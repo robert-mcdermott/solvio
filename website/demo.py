@@ -812,8 +812,12 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
     )
     client = Client(HTTP_HOST="localhost")
     client.force_login(user)
+    study = Project.objects.create(owner=user, title="Quitting smoking")
     for name in answers.ORDER:
-        answers.seed(root / "answers", name, user, workers)
+        project = study if name in answers.STUDY else None
+        answers.seed(root / "answers", name, user, workers, project)
+    # The other scenes choose the first project on the list, so this one comes last.
+    Project.objects.filter(pk=study.pk).update(updated=timezone.now() - timedelta(days=1))
     for name, note in answers.LIBRARY.items():
         table = (root / "docs/examples" / name).read_bytes()
         saved = client.post("/api/files", {"file": SimpleUploadedFile(name, table)})

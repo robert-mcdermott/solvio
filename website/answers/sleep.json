@@ -1,0 +1,1468 @@
+{
+ "title": "Do people with behavioural support sleep longer at week 12 than people w…",
+ "turns": [
+  {
+   "id": "047eedf8-c76e-4673-8d05-874916c1bfb3",
+   "question": "Do people with behavioural support sleep longer at week 12 than people with standard care?",
+   "mode": "chat",
+   "provider": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "generated": {
+     "version": 1,
+     "kind": "task",
+     "language": "auto",
+     "attempts": [],
+     "check": true,
+     "requirements": [],
+     "files": [
+      {
+       "input": "ede4eb5d-23aa-4cc0-bb50-a57ca9d627de",
+       "name": "support_trial.csv",
+       "original": "support_trial.csv",
+       "size": 8453,
+       "sha256": "3fb304b1fcbf891b87808e35cc2805734fa138c290b5eb80023551b3b164f1f9",
+       "rows": 260,
+       "columns": [
+        {
+         "name": "person",
+         "type": "text",
+         "blank": 0,
+         "distinct": 260
+        },
+        {
+         "name": "arm",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "age",
+         "type": "number",
+         "blank": 0,
+         "distinct": 52
+        },
+        {
+         "name": "sex",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "cigarettes_per_day",
+         "type": "number",
+         "blank": 0,
+         "distinct": 29
+        },
+        {
+         "name": "quit_12wk",
+         "type": "number",
+         "blank": 5,
+         "distinct": 2
+        },
+        {
+         "name": "sleep_hours",
+         "type": "number",
+         "blank": 9,
+         "distinct": 50
+        }
+       ]
+      }
+     ]
+    },
+    "task": {
+     "state": "done",
+     "review": false,
+     "literature": false,
+     "databases": [],
+     "approach": "This is a randomised trial, so the main step compares week-12 sleep hours between the arms, adjusting for the baseline covariates. A second step tests whether the result depends on how the 9 blank sleep values are handled.",
+     "steps": [
+      {
+       "id": "s1",
+       "title": "Sleep hours at week 12 by arm",
+       "kind": "analysis",
+       "question": "In support_trial.csv, do sleep_hours at week 12 differ between the behavioural support arm and the standard care arm (column arm)? Remove rows with blank sleep_hours and report how many rows are lost in each arm. Fit a linear regression of sleep_hours on arm, adjusted for age, sex and cigarettes_per_day. Report the adjusted mean difference (support minus standard care) with its 95% CI, and also report the unadjusted group means and SDs. Check the residuals for approximate normality and unequal variance. Use robust standard errors if they look doubtful. End with a plot showing the individual sleep_hours values by arm, with the group means and 95% CIs.",
+       "why": "Directly answers whether sleep at week 12 differs between support and standard care.",
+       "state": "done",
+       "alone": true,
+       "turn": "18f91530-59a6-4b54-bb3c-03abd14222ac",
+       "outcome": "Generated code · checks passed",
+       "finding": "Adults with behavioural support slept somewhat less at week 12 than those on standard care, but the data do not show a clear difference. The adjusted mean difference (support minus standard care) was -0.22 hours (95% CI -0.49 to 0.04, p = 0.10)."
+      },
+      {
+       "id": "s2",
+       "title": "Sensitivity to missing sleep values",
+       "kind": "analysis",
+       "question": "In support_trial.csv, check how much the difference in sleep_hours between arms depends on the 9 blank sleep_hours values. Use the same model as the main analysis: a linear regression of sleep_hours on arm, adjusted for age, sex and cigarettes_per_day. Fit it twice. First, on the complete cases. Second, after multiple imputation of the blank sleep_hours values using arm, age, sex and cigarettes_per_day (at least 20 imputations, pooled with Rubin's rules). Report the adjusted mean difference (support minus standard care) with its 95% CI from each approach, side by side. Also give a Mann-Whitney test of sleep_hours between arms on the complete cases as a check that does not assume normality.",
+       "why": "Shows whether the handling of the blank outcomes changes the conclusion.",
+       "state": "done",
+       "alone": true,
+       "turn": "42779fdb-fb9e-4e23-ae80-652733b37f79",
+       "outcome": "Generated code · checks passed",
+       "finding": "With the 9 blank sleep_hours values dropped or imputed, people with behavioural support slept about 0.22 hours less than people with standard care, but the difference is not clearly different from zero and barely depends on the blanks."
+      }
+     ],
+     "notes": [],
+     "methods": [],
+     "study": {
+      "private": [
+       "cigarettes_per_day",
+       "quit_12wk",
+       "support_trial",
+       "support_trial.csv"
+      ],
+      "read": [
+       {
+        "id": "f48242a5-9324-486b-8946-685127d41c0b",
+        "thread": "466b2c10-275d-4497-87c0-71071a33fd84",
+        "asked": "Does behavioural support help people stop smoking by week 12? quit_12wk is 1 for people who had quit."
+       }
+      ]
+     },
+     "made": 2,
+     "absent": [],
+     "look": [],
+     "promised": [],
+     "turn": "b92730b0-2239-4408-8366-277f45889b7c",
+     "report": "b92730b0-2239-4408-8366-277f45889b7c"
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 3740,
+     "output": 733,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Plan ready",
+   "answer": "**Plan for this research task.** This is a randomised trial, so the main step compares week-12 sleep hours between the arms, adjusting for the baseline covariates. A second step tests whether the result depends on how the 9 blank sleep values are handled.\n\n1. Sleep hours at week 12 by arm: In support_trial.csv, do sleep_hours at week 12 differ between the behavioural support arm and the standard care arm (column arm)? Remove rows with blank sleep_hours and report how many rows are lost in each arm. Fit a linear regression of sleep_hours on arm, adjusted for age, sex and cigarettes_per_day. Report the adjusted mean difference (support minus standard care) with its 95% CI, and also report the unadjusted group means and SDs. Check the residuals for approximate normality and unequal variance. Use robust standard errors if they look doubtful. End with a plot showing the individual sleep_hours values by arm, with the group means and 95% CIs.\n2. Sensitivity to missing sleep values: In support_trial.csv, check how much the difference in sleep_hours between arms depends on the 9 blank sleep_hours values. Use the same model as the main analysis: a linear regression of sleep_hours on arm, adjusted for age, sex and cigarettes_per_day. Fit it twice. First, on the complete cases. Second, after multiple imputation of the blank sleep_hours values using arm, age, sex and cigarettes_per_day (at least 20 imputations, pooled with Rubin's rules). Report the adjusted mean difference (support minus standard care) with its 95% CI from each approach, side by side. Also give a Mann-Whitney test of sleep_hours between arms on the complete cases as a check that does not assume normality.",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": []
+  },
+  {
+   "id": "18f91530-59a6-4b54-bb3c-03abd14222ac",
+   "question": "In support_trial.csv, do sleep_hours at week 12 differ between the behavioural support arm and the standard care arm (column arm)? Remove rows with blank sleep_hours and report how many rows are lost in each arm. Fit a linear regression of sleep_hours on arm, adjusted for age, sex and cigarettes_per_day. Report the adjusted mean difference (support minus standard care) with its 95% CI, and also report the unadjusted group means and SDs. Check the residuals for approximate normality and unequal variance. Use robust standard errors if they look doubtful. End with a plot showing the individual sleep_hours values by arm, with the group means and 95% CIs.",
+   "mode": "chat",
+   "provider": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "task": {
+     "root": "047eedf8-c76e-4673-8d05-874916c1bfb3",
+     "step": "s1"
+    },
+    "generated": {
+     "version": 1,
+     "language": "auto",
+     "attempts": [
+      "59a8874f-44e4-45d1-bf1c-607a6f20552d",
+      "9ec3485e-b9b1-4c52-b585-da7fed1edd8d"
+     ],
+     "requirements": [],
+     "check": true,
+     "files": [
+      {
+       "input": "ede4eb5d-23aa-4cc0-bb50-a57ca9d627de",
+       "name": "support_trial.csv",
+       "original": "support_trial.csv",
+       "size": 8453,
+       "sha256": "3fb304b1fcbf891b87808e35cc2805734fa138c290b5eb80023551b3b164f1f9",
+       "rows": 260,
+       "columns": [
+        {
+         "name": "person",
+         "type": "text",
+         "blank": 0,
+         "distinct": 260
+        },
+        {
+         "name": "arm",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "age",
+         "type": "number",
+         "blank": 0,
+         "distinct": 52
+        },
+        {
+         "name": "sex",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "cigarettes_per_day",
+         "type": "number",
+         "blank": 0,
+         "distinct": 29
+        },
+        {
+         "name": "quit_12wk",
+         "type": "number",
+         "blank": 5,
+         "distinct": 2
+        },
+        {
+         "name": "sleep_hours",
+         "type": "number",
+         "blank": 9,
+         "distinct": 50
+        }
+       ]
+      }
+     ],
+     "background": {
+      "goal": "Do people with behavioural support sleep longer at week 12 than people with standard care?",
+      "earlier": [],
+      "at_the_same_time": [
+       "In support_trial.csv, check how much the difference in sleep_hours between arms depends on the 9 blank sleep_hours values. Use the same model as the main analysis: a linear regression of sleep_hours on arm, adjusted for age, sex and cigarettes_per_day. Fit it twice. First, on the complete cases. Second, after multiple imputation of the blank sleep_hours values using arm, age, sex and cigarettes_per_day (at least 20 imputations, pooled with Rubin's rules). Report the adjusted mean difference (support minus standard care) with its 95% CI from each approach, side by side. Also give a Mann-Whitney test of sleep_hours between arms on the complete cases as a check that does not assume normality."
+      ]
+     },
+     "steps": [
+      {
+       "text": "Looked at the data",
+       "seconds": 0.688,
+       "problems": []
+      },
+      {
+       "text": "Checks passed",
+       "seconds": 3.256,
+       "problems": []
+      }
+     ],
+     "passed": true,
+     "prose": "Adults with behavioural support slept somewhat less at week 12 than those on standard care, but the data do not show a clear difference. The adjusted mean difference (support minus standard care) was -0.22 hours (95% CI -0.49 to 0.04, p = 0.10). The interval allows support to be anywhere from 0.49 lower to 0.04 higher than standard care.\n\nI removed 9 rows with blank sleep_hours (6 in the standard care arm, 3 in the support arm), leaving 124 and 127 people. Unadjusted, standard care averaged 6.73 (SD 1.10) and support 6.51 (SD 1.02). The model adjusted for age, sex and cigarettes per day.\n\nThe residuals looked roughly normal (Shapiro-Wilk p = 0.66) and the variances looked similar (Breusch-Pagan p = 0.35), so I kept the ordinary standard errors. Robust (HC3) standard errors gave nearly the same interval, -0.49 to 0.05. The plot shows individual values by arm with group means and 95% CIs.\n\nThis is an association from complete cases only. It assumes the blank values do not depend on sleep itself, and I did not test that here.",
+     "removed": 0,
+     "checks": [
+      {
+       "name": "Rows read match the file",
+       "problems": []
+      },
+      {
+       "name": "Rows used and excluded add up",
+       "problems": []
+      },
+      {
+       "name": "Group sizes match the file",
+       "problems": []
+      },
+      {
+       "name": "Intervals contain their estimates and p-values are valid",
+       "problems": []
+      },
+      {
+       "name": "Estimates, statistics and intervals agree in direction",
+       "problems": []
+      },
+      {
+       "name": "Each part of the question is accounted for",
+       "problems": []
+      },
+      {
+       "name": "Reported numbers and files exist",
+       "problems": []
+      },
+      {
+       "name": "Every number in the answer comes from the result",
+       "problems": []
+      },
+      {
+       "name": "The model looked at its figures",
+       "problems": [],
+       "note": "2 figures, before it answered."
+      },
+      {
+       "name": "Gives the same numbers when run again",
+       "problems": [],
+       "note": "Solvio ran the program again twice."
+      },
+      {
+       "name": "Numbers come from the data",
+       "problems": [],
+       "note": "They changed when Solvio removed half of the rows at random."
+      },
+      {
+       "name": "Finds no effect when the outcome is shuffled",
+       "problems": [],
+       "note": "2 of 40 shuffled copies showed an effect at most, across 3 estimates. Chance gives about 2."
+      },
+      {
+       "name": "Agrees with a second program",
+       "problems": [],
+       "note": "9 of 9 estimates compared."
+      }
+     ],
+     "result": {
+      "method": "Rows with blank sleep_hours removed. OLS of sleep_hours on arm (support vs standard), age, sex, cigarettes_per_day. Residual normality checked by Shapiro-Wilk and Q-Q plot, equal variance by Breusch-Pagan, Levene and residual-vs-fitted plot; diagnostics acceptable so model-based SEs are the headline; HC3 shown as a check.",
+      "rows": [
+       {
+        "file": "support_trial.csv",
+        "read": 260,
+        "used": 251,
+        "excluded": [
+         {
+          "reason": "blank sleep_hours, standard arm",
+          "n": 6
+         },
+         {
+          "reason": "blank sleep_hours, support arm",
+          "n": 3
+         }
+        ]
+       }
+      ],
+      "groups": [
+       {
+        "label": "standard arm",
+        "file": "support_trial.csv",
+        "where": {
+         "arm": "standard"
+        },
+        "without_blanks_in": [
+         "sleep_hours"
+        ],
+        "n": 124
+       },
+       {
+        "label": "support arm",
+        "file": "support_trial.csv",
+        "where": {
+         "arm": "support"
+        },
+        "without_blanks_in": [
+         "sleep_hours"
+        ],
+        "n": 127
+       }
+      ],
+      "estimates": [
+       {
+        "name": "Adjusted mean difference in sleep_hours, support minus standard care",
+        "value": -0.2213673995179033,
+        "low": -0.48622125718240716,
+        "high": 0.04348645814660057,
+        "level": 95.0,
+        "p": 0.10098801035259292,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": -1.6462558890972194
+        },
+        "shuffle": [
+         "sleep_hours"
+        ],
+        "how": "Coefficient of arm in OLS of sleep_hours on arm, age, sex, cigarettes_per_day"
+       },
+       {
+        "name": "Adjusted mean difference, support minus standard care, model-based SE",
+        "value": -0.2213673995179033,
+        "low": -0.48622125718240716,
+        "high": 0.04348645814660057,
+        "level": 95.0,
+        "p": 0.10098801035259292,
+        "null": 0.0,
+        "shuffle": [
+         "sleep_hours"
+        ],
+        "how": ""
+       },
+       {
+        "name": "Adjusted mean difference, support minus standard care, HC3 SE",
+        "value": -0.2213673995179033,
+        "low": -0.48818643093188796,
+        "high": 0.04545163189608137,
+        "level": 95.0,
+        "p": 0.10351042829496121,
+        "null": 0.0,
+        "shuffle": [
+         "sleep_hours"
+        ],
+        "how": ""
+       },
+       {
+        "name": "Unadjusted mean sleep_hours, standard arm",
+        "value": 6.734677419354839,
+        "low": 6.5390961331349375,
+        "high": 6.930258705574741,
+        "level": 95.0,
+        "shuffle": [],
+        "how": ""
+       },
+       {
+        "name": "Unadjusted SD of sleep_hours, standard arm",
+        "value": 1.1002619314781155,
+        "shuffle": [],
+        "how": ""
+       },
+       {
+        "name": "Unadjusted mean sleep_hours, support arm",
+        "value": 6.512598425196851,
+        "low": 6.333119734324132,
+        "high": 6.692077116069569,
+        "level": 95.0,
+        "shuffle": [],
+        "how": ""
+       },
+       {
+        "name": "Unadjusted SD of sleep_hours, support arm",
+        "value": 1.022057691502493,
+        "shuffle": [],
+        "how": ""
+       },
+       {
+        "name": "Shapiro-Wilk p of residuals",
+        "value": 0.6573607407691895,
+        "p": 0.6573607407691895,
+        "shuffle": [],
+        "how": ""
+       },
+       {
+        "name": "Breusch-Pagan p for unequal variance",
+        "value": 0.35051372005199194,
+        "p": 0.35051372005199194,
+        "shuffle": [],
+        "how": ""
+       }
+      ],
+      "requirements": [
+       {
+        "asked": "Remove rows with blank sleep_hours and report how many rows are lost in each arm",
+        "done": true,
+        "how": "lost per arm: {'standard': 6, 'support': 3}"
+       },
+       {
+        "asked": "linear regression of sleep_hours on arm adjusted for age, sex and cigarettes_per_day",
+        "done": true,
+        "how": "OLS"
+       },
+       {
+        "asked": "adjusted mean difference (support minus standard care) with 95% CI",
+        "done": true,
+        "how": "arm coefficient"
+       },
+       {
+        "asked": "unadjusted group means and SDs",
+        "done": true,
+        "how": "complete cases per arm"
+       },
+       {
+        "asked": "Check the residuals for approximate normality and unequal variance",
+        "done": true,
+        "how": "Shapiro-Wilk, Q-Q, Breusch-Pagan, Levene, residual plot"
+       },
+       {
+        "asked": "Use robust standard errors if they look doubtful",
+        "done": true,
+        "how": "not needed; HC3 reported as a check"
+       },
+       {
+        "asked": "plot showing individual values by arm with group means and 95% CIs",
+        "done": true,
+        "how": "jittered points, mean with t-based 95% CI"
+       }
+      ],
+      "assumptions": [
+       "rows independent",
+       "linear additive effects of covariates",
+       "blank sleep_hours ignorable (complete-case analysis)"
+      ]
+     },
+     "outputs": [
+      {
+       "name": "residuals.png",
+       "size": 74138,
+       "caption": "Residual Q-Q plot and residuals versus fitted values",
+       "kind": "figure",
+       "width": 1350,
+       "height": 600
+      },
+      {
+       "name": "sleep_by_arm.png",
+       "size": 68436,
+       "caption": "Individual sleep_hours by arm with group means and 95% CIs",
+       "kind": "figure",
+       "width": 900,
+       "height": 750
+      }
+     ],
+     "run": "9ec3485e-b9b1-4c52-b585-da7fed1edd8d",
+     "tested": [],
+     "image": "sha256:02bc0a8435a2ccdcfb805e82276368c913b91314cfc65a24f27a23ffa3581ae9",
+     "runs": 2,
+     "seconds": 3.9,
+     "label": "Generated code · checks passed",
+     "second": {
+      "model": "claude-sonnet-5-5",
+      "run": "0a9e1c70-3f1b-4017-99d0-bcff54e7419a",
+      "rows": [
+       {
+        "name": "Adjusted mean difference in sleep_hours, support minus standard care",
+        "first": "-0.2214 (-0.4862 to 0.04349)",
+        "second": "-0.2214 (-0.4862 to 0.04349)",
+        "differs": ""
+       },
+       {
+        "name": "Adjusted mean difference, support minus standard care, model-based SE",
+        "first": "-0.2214 (-0.4862 to 0.04349)",
+        "second": "-0.2214 (-0.4862 to 0.04349)",
+        "differs": ""
+       },
+       {
+        "name": "Adjusted mean difference, support minus standard care, HC3 SE",
+        "first": "-0.2214 (-0.4882 to 0.04545)",
+        "second": "-0.2214 (-0.4882 to 0.04545)",
+        "differs": ""
+       },
+       {
+        "name": "Unadjusted mean sleep_hours, standard arm",
+        "first": "6.735 (6.539 to 6.93)",
+        "second": "6.735 (6.539 to 6.93)",
+        "differs": ""
+       },
+       {
+        "name": "Unadjusted SD of sleep_hours, standard arm",
+        "first": "1.1",
+        "second": "1.1",
+        "differs": ""
+       },
+       {
+        "name": "Unadjusted mean sleep_hours, support arm",
+        "first": "6.513 (6.333 to 6.692)",
+        "second": "6.513 (6.333 to 6.692)",
+        "differs": ""
+       },
+       {
+        "name": "Unadjusted SD of sleep_hours, support arm",
+        "first": "1.022",
+        "second": "1.022",
+        "differs": ""
+       },
+       {
+        "name": "Shapiro-Wilk p of residuals",
+        "first": "0.6574 (p = 0.657)",
+        "second": "0.6574",
+        "differs": ""
+       },
+       {
+        "name": "Breusch-Pagan p for unequal variance",
+        "first": "0.3505 (p = 0.351)",
+        "second": "0.3505",
+        "differs": ""
+       }
+      ]
+     }
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 6581,
+     "output": 259,
+     "usd": null
+    },
+    {
+     "stage": "code2",
+     "input": 7238,
+     "output": 3522,
+     "usd": null
+    },
+    {
+     "stage": "code3",
+     "input": 14658,
+     "output": 545,
+     "usd": null
+    },
+    {
+     "stage": "code4",
+     "input": 15088,
+     "output": 420,
+     "usd": null
+    },
+    {
+     "stage": "code5",
+     "input": 1041,
+     "output": 239,
+     "usd": null
+    },
+    {
+     "stage": "codeCheck6",
+     "input": 5444,
+     "output": 243,
+     "usd": null
+    },
+    {
+     "stage": "codeCheck7",
+     "input": 6148,
+     "output": 2065,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Answered with generated code",
+   "answer": "**Generated code · checks passed.** claude-sonnet-5-5 wrote this program for the question. No person has reviewed it.\n\nAdults with behavioural support slept somewhat less at week 12 than those on standard care, but the data do not show a clear difference. The adjusted mean difference (support minus standard care) was -0.22 hours (95% CI -0.49 to 0.04, p = 0.10). The interval allows support to be anywhere from 0.49 lower to 0.04 higher than standard care.\n\nI removed 9 rows with blank sleep_hours (6 in the standard care arm, 3 in the support arm), leaving 124 and 127 people. Unadjusted, standard care averaged 6.73 (SD 1.10) and support 6.51 (SD 1.02). The model adjusted for age, sex and cigarettes per day.\n\nThe residuals looked roughly normal (Shapiro-Wilk p = 0.66) and the variances looked similar (Breusch-Pagan p = 0.35), so I kept the ordinary standard errors. Robust (HC3) standard errors gave nearly the same interval, -0.49 to 0.05. The plot shows individual values by arm with group means and 95% CIs.\n\nThis is an association from complete cases only. It assumes the blank values do not depend on sleep itself, and I did not test that here.\n\n| Estimate | Value | Interval | p |\n| --- | --- | --- | --- |\n| Adjusted mean difference in sleep_hours, support minus standard care | -0.2214 | -0.4862 to 0.04349 | 0.101 |\n| Adjusted mean difference, support minus standard care, model-based SE | -0.2214 | -0.4862 to 0.04349 | 0.101 |\n| Adjusted mean difference, support minus standard care, HC3 SE | -0.2214 | -0.4882 to 0.04545 | 0.104 |\n| Unadjusted mean sleep_hours, standard arm | 6.735 | 6.539 to 6.93 |  |\n| Unadjusted SD of sleep_hours, standard arm | 1.1 |  |  |\n| Unadjusted mean sleep_hours, support arm | 6.513 | 6.333 to 6.692 |  |\n| Unadjusted SD of sleep_hours, support arm | 1.022 |  |  |\n| Shapiro-Wilk p of residuals | 0.6574 |  | 0.657 |\n| Breusch-Pagan p for unequal variance | 0.3505 |  | 0.351 |\n\n**Figures, shown in the original chat** · Residual Q-Q plot and residuals versus fitted values Individual sleep_hours by arm with group means and 95% CIs\n\n**Method** · Rows with blank sleep_hours removed. OLS of sleep_hours on arm (support vs standard), age, sex, cigarettes_per_day. Residual normality checked by Shapiro-Wilk and Q-Q plot, equal variance by Breusch-Pagan, Levene and residual-vs-fitted plot; diagnostics acceptable so model-based SEs are the headline; HC3 shown as a check.\n\n**What the estimates mean** · Adjusted mean difference in sleep_hours, support minus standard care: Coefficient of arm in OLS of sleep_hours on arm, age, sex, cigarettes_per_day\n\n**Group sizes** · standard arm 124, support arm 127.\n\n**Rows** · support_trial.csv: used 251 of 260. Excluded 6 (blank sleep_hours, standard arm), 3 (blank sleep_hours, support arm).\n\n**Also checked** · The model looked at its figures. Gives the same numbers when run again. Numbers come from the data. Finds no effect when the outcome is shuffled. Agrees with a second program.",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": [
+    {
+     "id": "59a8874f-44e4-45d1-bf1c-607a6f20552d",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd\nd=pd.read_csv(\"in/support_trial.csv\")\nprint(d.head())\nprint(d.arm.value_counts(dropna=False), d.sex.value_counts(dropna=False))\nprint(d.describe())\nprint(d.person.duplicated().sum())\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 0.688,
+      "stdout": "  person       arm  age     sex  cigarettes_per_day  quit_12wk  sleep_hours\n0   S001  standard   48  female                   7        0.0          5.1\n1   S002   support   51  female                  17        0.0          6.1\n2   S003  standard   48  female                  13        0.0          4.7\n3   S004   support   47  female                  15        0.0          6.3\n4   S005  standard   74    male                  19        0.0          7.3\narm\nstandard    130\nsupport     130\nName: count, dtype: int64 sex\nfemale    139\nmale      121\nName: count, dtype: int64\n              age  cigarettes_per_day   quit_12wk  sleep_hours\ncount  260.000000          260.000000  255.000000   251.000000\nmean    45.623077           15.846154    0.270588     6.622311\nstd     11.284845            6.125409    0.445137     1.065110\nmin     19.000000            3.000000    0.000000     4.100000\n25%     38.000000           11.000000    0.000000     5.900000\n50%     46.000000           16.000000    0.000000     6.600000\n75%     53.000000           20.000000    1.000000     7.300000\nmax     74.000000           33.000000    1.000000     9.500000\n0\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "9ec3485e-b9b1-4c52-b585-da7fed1edd8d",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd, numpy as np, json, os\nimport statsmodels.formula.api as smf\nfrom statsmodels.stats.diagnostic import het_breuschpagan\nfrom scipy import stats\nimport matplotlib; matplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\n\nos.makedirs(\"out\", exist_ok=True)\nd = pd.read_csv(\"in/support_trial.csv\")\nread = len(d)\nblank = d.sleep_hours.isna()\nlost = d[blank].arm.value_counts().to_dict()\nprint(\"lost\", lost)\nc = d[~blank].copy()\nc[\"arm\"] = pd.Categorical(c[\"arm\"], categories=[\"standard\", \"support\"])\nm = smf.ols(\"sleep_hours ~ C(arm) + age + C(sex) + cigarettes_per_day\", c).fit()\nprint(m.params)\nres = m.resid\nsw = stats.shapiro(res)\nbp = het_breuschpagan(res, m.model.exog)\nsds = c.groupby(\"arm\", observed=True).sleep_hours.std()\nlev = stats.levene(*[g.sleep_hours for _, g in c.groupby(\"arm\", observed=True)])\nprint(\"shapiro\", sw, \"BP p\", bp[1], \"levene\", lev, \"skew\", stats.skew(res), \"kurt\", stats.kurtosis(res))\nrobust = (bp[1] < 0.05) or (lev.pvalue < 0.05) or (sw.pvalue < 0.01)\nmr = m.get_robustcov_results(\"HC3\")\nnames = list(m.params.index)\ni = names.index(\"C(arm)[T.support]\")\nprint(\"model-based\", m.params.iloc[i], m.conf_int().iloc[i].tolist(), m.pvalues.iloc[i])\nrci = mr.conf_int()[i]\nprint(\"HC3\", mr.params[i], rci, mr.pvalues[i], \"use robust:\", robust)\nf = mr if robust else m\nest = float(f.params[i]); ci = np.asarray(f.conf_int())[i]\np = float(np.asarray(f.pvalues)[i]); tv = float(np.asarray(f.tvalues)[i])\n\n# unadjusted\nstat = {}\nfor a, g in c.groupby(\"arm\", observed=True):\n    x = g.sleep_hours; n = len(x); mu = x.mean(); sd = x.std(); h = stats.t.ppf(.975, n-1)*sd/np.sqrt(n)\n    stat[a] = (n, mu, sd, mu-h, mu+h)\nprint(stat)\n\nfig, ax = plt.subplots(figsize=(6, 5), dpi=150)\nrng = np.random.default_rng(1)\nfor k, a in enumerate([\"standard\", \"support\"]):\n    x = c[c.arm == a].sleep_hours\n    ax.scatter(k + rng.uniform(-.15, .15, len(x)), x, alpha=.45, color=\"#0072B2\" if k == 0 else \"#D55E00\", s=16)\n    n, mu, sd, lo, hi = stat[a]\n    ax.errorbar(k+.3, mu, yerr=[[mu-lo], [hi-mu]], fmt=\"o\", color=\"black\", capsize=5)\nax.set_xticks([0, 1]); ax.set_xticklabels([f\"standard (n={stat['standard'][0]})\", f\"support (n={stat['support'][0]})\"])\nax.set_ylabel(\"Sleep hours at week 12\"); ax.set_title(\"Individual values, group mean and 95% CI (black)\")\nfig.tight_layout(); fig.savefig(\"out/sleep_by_arm.png\")\n\nfig2, axs = plt.subplots(1, 2, figsize=(9, 4), dpi=150)\nstats.probplot(res, plot=axs[0]); axs[0].set_title(\"Residual Q-Q\")\naxs[1].scatter(m.fittedvalues, res, s=12); axs[1].axhline(0, color=\"k\")\naxs[1].set_xlabel(\"Fitted sleep hours\"); axs[1].set_ylabel(\"Residual\"); axs[1].set_title(\"Residuals vs fitted\")\nfig2.tight_layout(); fig2.savefig(\"out/residuals.png\")\n\nests = [{\"name\": \"Adjusted mean difference in sleep_hours, support minus standard care\" + (\" (HC3 robust SE)\" if robust else \"\"),\n         \"value\": est, \"low\": float(ci[0]), \"high\": float(ci[1]), \"level\": 95, \"p\": p, \"null\": 0,\n         \"statistic\": {\"name\": \"t\", \"value\": tv}, \"shuffle\": [\"sleep_hours\"],\n         \"how\": \"Coefficient of arm in OLS of sleep_hours on arm, age, sex, cigarettes_per_day\"}]\nests.append({\"name\": \"Adjusted mean difference, support minus standard care, model-based SE\", \"value\": float(m.params.iloc[i]),\n             \"low\": float(m.conf_int().iloc[i, 0]), \"high\": float(m.conf_int().iloc[i, 1]), \"level\": 95,\n             \"p\": float(m.pvalues.iloc[i]), \"null\": 0, \"shuffle\": [\"sleep_hours\"]})\nests.append({\"name\": \"Adjusted mean difference, support minus standard care, HC3 SE\", \"value\": float(mr.params[i]),\n             \"low\": float(rci[0]), \"high\": float(rci[1]), \"level\": 95, \"p\": float(mr.pvalues[i]), \"null\": 0, \"shuffle\": [\"sleep_hours\"]})\nfor a in [\"standard\", \"support\"]:\n    n, mu, sd, lo, hi = stat[a]\n    ests.append({\"name\": f\"Unadjusted mean sleep_hours, {a} arm\", \"value\": float(mu), \"low\": float(lo), \"high\": float(hi), \"level\": 95})\n    ests.append({\"name\": f\"Unadjusted SD of sleep_hours, {a} arm\", \"value\": float(sd)})\nud = stat[\"support\"][1] - stat[\"standard\"][1]\nests.append({\"name\": \"Shapiro-Wilk p of residuals\", \"value\": float(sw.pvalue), \"p\": float(sw.pvalue)})\nests.append({\"name\": \"Breusch-Pagan p for unequal variance\", \"value\": float(bp[1]), \"p\": float(bp[1])})\n\nres_json = {\n \"status\": \"answered\",\n \"method\": \"Rows with blank sleep_hours removed. OLS of sleep_hours on arm (support vs standard), age, sex, cigarettes_per_day. Residual normality checked by Shapiro-Wilk and Q-Q plot, equal variance by Breusch-Pagan, Levene and residual-vs-fitted plot; \"\n           + (\"variance looked doubtful so HC3 robust SEs with t-based 95% CI are the headline.\" if robust else \"diagnostics acceptable so model-based SEs are the headline; HC3 shown as a check.\"),\n \"rows\": [{\"file\": \"support_trial.csv\", \"read\": read, \"used\": int(len(c)),\n           \"excluded\": [{\"reason\": f\"blank sleep_hours, {a} arm\", \"n\": int(lost.get(a, 0))} for a in [\"standard\", \"support\"]]}],\n \"groups\": [{\"label\": f\"{a} arm\", \"file\": \"support_trial.csv\", \"where\": {\"arm\": a}, \"n\": int(stat[a][0]), \"without_blanks_in\": [\"sleep_hours\"]} for a in [\"standard\", \"support\"]],\n \"estimates\": ests,\n \"requirements\": [\n  {\"asked\": \"Remove rows with blank sleep_hours and report how many rows are lost in each arm\", \"done\": True, \"how\": f\"lost per arm: {lost}\"},\n  {\"asked\": \"linear regression of sleep_hours on arm adjusted for age, sex and cigarettes_per_day\", \"done\": True, \"how\": \"OLS\"},\n  {\"asked\": \"adjusted mean difference (support minus standard care) with 95% CI\", \"done\": True, \"how\": \"arm coefficient\"},\n  {\"asked\": \"unadjusted group means and SDs\", \"done\": True, \"how\": \"complete cases per arm\"},\n  {\"asked\": \"Check the residuals for approximate normality and unequal variance\", \"done\": True, \"how\": \"Shapiro-Wilk, Q-Q, Breusch-Pagan, Levene, residual plot\"},\n  {\"asked\": \"Use robust standard errors if they look doubtful\", \"done\": True, \"how\": \"robust used\" if robust else \"not needed; HC3 reported as a check\"},\n  {\"asked\": \"plot showing individual values by arm with group means and 95% CIs\", \"done\": True, \"how\": \"jittered points, mean with t-based 95% CI\"}],\n \"assumptions\": [\"rows independent\", \"linear additive effects of covariates\", \"blank sleep_hours ignorable (complete-case analysis)\"],\n \"files\": [{\"path\": \"sleep_by_arm.png\", \"caption\": \"Individual sleep_hours by arm with group means and 95% CIs\"},\n           {\"path\": \"residuals.png\", \"caption\": \"Residual Q-Q plot and residuals versus fitted values\"}]}\njson.dump(res_json, open(\"out/result.json\", \"w\"), indent=1)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 3.256,
+      "stdout": "lost {'standard': 6, 'support': 3}\nIntercept             6.456589\nC(arm)[T.support]    -0.221367\nC(sex)[T.male]        0.101601\nage                   0.006500\ncigarettes_per_day   -0.004175\ndtype: float64\nshapiro ShapiroResult(statistic=np.float64(0.9953837312175705), pvalue=np.float64(0.6573607407691895)) BP p 0.35051372005199194 levene LeveneResult(statistic=np.float64(0.5143558501515786), pvalue=np.float64(0.47393151816723184)) skew 0.050525949202468355 kurt -0.2140427482282865\nmodel-based -0.2213673995179033 [-0.48622125718240716, 0.04348645814660057] 0.10098801035259292\nHC3 -0.2213673995179033 [-0.48818643  0.04545163] 0.10351042829496121 use robust: False\n{'standard': (124, np.float64(6.734677419354839), np.float64(1.1002619314781155), np.float64(6.5390961331349375), np.float64(6.930258705574741)), 'support': (127, np.float64(6.512598425196851), np.float64(1.022057691502493), np.float64(6.333119734324132), np.float64(6.692077116069569))}\n",
+      "stderr": "/work/program.py:32: FutureWarning: Series.__getitem__ treating keys as positions is deprecated. In a future version, integer keys will always be treated as labels (consistent with DataFrame behavior). To access a value by position, use `ser.iloc[pos]`\n  est = float(f.params[i]); ci = np.asarray(f.conf_int())[i]\n"
+     },
+     "figures": [
+      "residuals.png",
+      "sleep_by_arm.png"
+     ]
+    },
+    {
+     "id": "0932a285-d8a4-4e9b-857f-3ab0aac8e944",
+     "purpose": "repeat",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "\"\"\"Run one generated program again on the same, halved and shuffled data. Standard library only.\n\nSolvio sends this file to a worker as an ordinary program, in the same kind of container.\nIt starts the generated program in fresh folders and keeps only the numbers each run reports.\nThe generated program shares the container, so the server treats this report as untrusted.\n\"\"\"\n\nimport csv\nimport io\nimport json\nimport os\nimport random\nimport shutil\nimport signal\nimport subprocess\nimport time\nfrom concurrent.futures import ThreadPoolExecutor\nfrom pathlib import Path\n\nCOMMANDS = {\"python\": (\"program.py\", [\"python\"]), \"r\": (\"program.R\", [\"Rscript\", \"--vanilla\"])}\nKEPT = (\"name\", \"value\", \"low\", \"high\", \"p\")\nBLANK = {\"\", \"na\", \"n/a\", \"nan\", \"null\", \"none\"}\n\n\ndef opened(data, mark):\n    \"\"\"The rows above the data, the column names, the data and how the file is encoded.\"\"\"\n    encoding = \"utf-8-sig\" if data.startswith(b\"\\xef\\xbb\\xbf\") else \"utf-8\"\n    try:\n        text = data.decode(encoding)\n    except UnicodeDecodeError:\n        encoding = \"latin-1\"\n        text = data.decode(encoding)\n    rows = list(csv.reader(io.StringIO(text, newline=\"\"), delimiter=mark))\n    start = next(i for i, row in enumerate(rows) if any(c.strip() for c in row)) + 1\n    header = [\" \".join(label.split())[:120] for label in rows[start - 1]]\n    body = [r for r in rows[start:] if r and (len(r) > 1 or r[0].strip())]\n    return rows[:start], header, body, encoding\n\n\ndef keys(rows, at):\n    return [row[at].strip() if at < len(row) else \"\" for row in rows]\n\n\ndef left_out(files, seed):\n    \"\"\"Half of the IDs that link files, so that the same ones leave every file.\"\"\"\n    found = set()\n    for f in files:\n        if f.get(\"key\"):\n            _, header, body, _ = opened((Path(\"in\") / f[\"name\"]).read_bytes(), f[\"mark\"])\n            found.update(keys(body, header.index(f[\"key\"])))\n    return set(random.Random(seed).sample(sorted(found), len(found) // 2))\n\n\ndef changed(data, mark, kind, seed, together, key=None, without=(), samples=(), visits=()):\n    \"\"\"Return a table with half of its rows, or with each set of columns shuffled as one.\n\n    samples are the places of columns that swap their contents as a whole. The names stay in place,\n    so this also works for a program that finds its columns by position. visits are sets of columns\n    with one measurement at several times, which also change places within each row.\n    \"\"\"\n    head, header, body, encoding = opened(data, mark)\n    pick = random.Random(seed)\n    if kind == \"half\" and key:\n        known = keys(body, header.index(key))\n        body = [row for row, k in zip(body, known, strict=True) if k not in without]\n    elif kind == \"half\":\n        body = [body[i] for i in sorted(pick.sample(range(len(body)), (len(body) + 1) // 2))]\n    else:\n        body = [r + [\"\"] * (len(header) - len(r)) for r in body]\n        for columns in together:\n            places = [header.index(c) for c in columns]\n            moved = [[row[p] for p in places] for row in pick.sample(body, len(body))]\n            for row, cells in zip(body, moved, strict=True):\n                for p, cell in zip(places, cells, strict=True):\n                    row[p] = cell\n        for columns in visits:\n            places = [header.index(c) for c in columns]\n            for row in body:\n                # A blank keeps its place. Someone who left early has no later values.\n                kept = [p for p in places if row[p].strip().casefold() not in BLANK]\n                cells = pick.sample([row[p] for p in kept], len(kept))\n                for p, cell in zip(kept, cells, strict=True):\n                    row[p] = cell\n        if samples:\n            order = pick.sample(samples, len(samples))\n            for row in body:\n                cells = [row[p] for p in order]\n                for p, cell in zip(samples, cells, strict=True):\n                    row[p] = cell\n    out = io.StringIO(newline=\"\")\n    csv.writer(out, delimiter=mark, lineterminator=\"\\n\").writerows(head + body)\n    return out.getvalue().encode(encoding)\n\n\ndef numbers(path):\n    \"\"\"Read the estimates from one result.json, or nothing.\"\"\"\n    try:\n        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), \"rb\") as f:\n            data = json.loads(f.read(400_000), parse_constant=lambda _: None)\n        if data[\"status\"] != \"answered\":\n            return None\n        return [{k: e.get(k) for k in KEPT} for e in data[\"estimates\"][:80]]\n    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):\n        return None\n\n\ndef attempt(spec, kind, seed, end):\n    left = end - time.monotonic()\n    if left < 1:\n        return dict(kind=kind, seed=seed, state=\"skipped\", estimates=[])\n    name, command = COMMANDS[spec[\"language\"]]\n    folder = Path(f\"{kind}{seed}\")\n    (folder / \"in\").mkdir(parents=True)\n    (folder / \"out\").mkdir()\n    without = left_out(spec[\"files\"], seed) if kind == \"half\" else ()\n    for f in spec[\"files\"]:\n        data = (Path(\"in\") / f[\"name\"]).read_bytes()\n        samples = f.get(\"samples\", [])\n        if (kind == \"half\" and not f.get(\"whole\")) or (\n            kind == \"shuffle\" and (f[\"shuffle\"] or samples)\n        ):\n            sets = f[\"shuffle\"], f.get(\"key\"), without, samples, f.get(\"visits\", [])\n            data = changed(data, f[\"mark\"], kind, seed, *sets)\n        (folder / \"in\" / f[\"name\"]).write_bytes(data)\n    for name_kept in spec.get(\"beside\", []):\n        shutil.copy(Path(\"in\") / name_kept, folder / \"in\" / name_kept)\n    (folder / name).write_text(spec[\"program\"])\n    child = subprocess.Popen(\n        [*command, name],\n        cwd=folder,\n        env={**os.environ, **{k: \"1\" for k in os.environ if k.endswith(\"_NUM_THREADS\")}},\n        stdin=subprocess.DEVNULL,\n        stdout=subprocess.DEVNULL,\n        stderr=subprocess.DEVNULL,\n        start_new_session=True,\n    )\n    try:\n        state = \"ok\" if child.wait(min(left, spec[\"each\"])) == 0 else \"error\"\n    except subprocess.TimeoutExpired:\n        state = \"timeout\"\n    child.kill()\n    try:\n        # Stop anything the program left running.\n        os.killpg(child.pid, signal.SIGKILL)\n    except (ProcessLookupError, PermissionError):\n        # Nothing is left. macOS reports a group of finished processes as not permitted.\n        pass\n    child.wait()\n    estimates = numbers(folder / \"out\" / \"result.json\") if state == \"ok\" else None\n    shutil.rmtree(folder, ignore_errors=True)\n    if state == \"ok\" and estimates is None:\n        state = \"error\"\n    return dict(kind=kind, seed=seed, state=state, estimates=estimates or [])\n\n\ndef main():\n    spec = json.loads((Path(\"in\") / \"solvio_checks.json\").read_text())\n    end = time.monotonic() + spec[\"seconds\"]\n    slots = max(1, min(4, int(os.environ.get(\"OMP_NUM_THREADS\", \"1\")), spec.get(\"slots\", 4)))\n    if spec.get(\"alone\"):\n        slots = 1\n    plan = [(kind, seed) for kind, count in spec[\"runs\"].items() for seed in range(count)]\n    with ThreadPoolExecutor(slots) as pool:\n        runs = list(pool.map(lambda item: attempt(spec, *item, end), plan))\n    Path(\"out/checks.json\").write_text(json.dumps(dict(runs=runs)))\n    print({k: sum(r[\"state\"] == k for r in runs) for k in (\"ok\", \"error\", \"timeout\", \"skipped\")})\n\n\nif __name__ == \"__main__\":\n    main()\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 21.356,
+      "stdout": "{'ok': 45, 'error': 0, 'timeout': 0, 'skipped': 0}\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "83bec089-28d5-4ce9-b992-33a98ef65a79",
+     "purpose": "second",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd\nd=pd.read_csv(\"in/support_trial.csv\")\nprint(d.head())\nprint(d.arm.value_counts(dropna=False)); print(d.sex.value_counts(dropna=False))\nprint(d.describe())\nprint(d.person.duplicated().sum(), d.duplicated().sum())\nprint(d.groupby('arm').sleep_hours.apply(lambda s:s.isna().sum()))\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 1.043,
+      "stdout": "  person       arm  age     sex  cigarettes_per_day  quit_12wk  sleep_hours\n0   S001  standard   48  female                   7        0.0          5.1\n1   S002   support   51  female                  17        0.0          6.1\n2   S003  standard   48  female                  13        0.0          4.7\n3   S004   support   47  female                  15        0.0          6.3\n4   S005  standard   74    male                  19        0.0          7.3\narm\nstandard    130\nsupport     130\nName: count, dtype: int64\nsex\nfemale    139\nmale      121\nName: count, dtype: int64\n              age  cigarettes_per_day   quit_12wk  sleep_hours\ncount  260.000000          260.000000  255.000000   251.000000\nmean    45.623077           15.846154    0.270588     6.622311\nstd     11.284845            6.125409    0.445137     1.065110\nmin     19.000000            3.000000    0.000000     4.100000\n25%     38.000000           11.000000    0.000000     5.900000\n50%     46.000000           16.000000    0.000000     6.600000\n75%     53.000000           20.000000    1.000000     7.300000\nmax     74.000000           33.000000    1.000000     9.500000\n0 0\narm\nstandard    6\nsupport     3\nName: sleep_hours, dtype: int64\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "0a9e1c70-3f1b-4017-99d0-bcff54e7419a",
+     "purpose": "second",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd, numpy as np, json, os\nimport statsmodels.formula.api as smf\nfrom statsmodels.stats.diagnostic import het_breuschpagan\nfrom scipy import stats\nos.makedirs(\"out\",exist_ok=True)\nd=pd.read_csv(\"in/support_trial.csv\")\nread=len(d)\nmiss=d[d.sleep_hours.isna()].arm.value_counts().to_dict()\na=d.dropna(subset=[\"sleep_hours\"]).copy()\na[\"arm\"]=pd.Categorical(a.arm,categories=[\"standard\",\"support\"])\nm=smf.ols(\"sleep_hours~arm+age+C(sex)+cigarettes_per_day\",a).fit()\nh=m.get_robustcov_results(\"HC3\")\nnm=[n for n in m.params.index if n.startswith(\"arm\")][0]\ni=list(m.params.index).index(nm)\nci=m.conf_int().loc[nm].values\nhci=h.conf_int()[i]\nsw=stats.shapiro(m.resid)\nbp=het_breuschpagan(m.resid,m.model.exog)\nprint(m.params[nm],ci,hci,sw,bp, miss)\nest=[]\ndef add(name,v,lo=None,hi=None,p=None,stat=None,shuffle=False,null=None,how=None):\n    e={\"name\":name,\"value\":float(v)}\n    if lo is not None: e.update(low=float(lo),high=float(hi),level=95)\n    if p is not None: e[\"p\"]=float(p)\n    if stat: e[\"statistic\"]=stat\n    if null is not None: e[\"null\"]=null\n    if shuffle: e[\"shuffle\"]=[\"sleep_hours\"]\n    if how: e[\"how\"]=how\n    est.append(e)\nadd(\"Adjusted mean difference in sleep_hours, support minus standard care\",m.params[nm],ci[0],ci[1],m.pvalues[nm],{\"name\":\"t\",\"value\":float(m.tvalues[nm])},True,0)\nadd(\"Adjusted mean difference, support minus standard care, model-based SE\",m.params[nm],ci[0],ci[1],m.pvalues[nm],{\"name\":\"t\",\"value\":float(m.tvalues[nm])},True,0)\nadd(\"Adjusted mean difference, support minus standard care, HC3 SE\",m.params[nm],hci[0],hci[1],h.pvalues[i],{\"name\":\"t\",\"value\":float(h.tvalues[i])},True,0)\nn={}\nfor arm in [\"standard\",\"support\"]:\n    s=a.sleep_hours[a.arm==arm]; n[arm]=len(s)\n    se=s.std(ddof=1)/np.sqrt(len(s)); t=stats.t.ppf(.975,len(s)-1)\n    add(f\"Unadjusted mean sleep_hours, {arm} arm\",s.mean(),s.mean()-t*se,s.mean()+t*se)\n    add(f\"Unadjusted SD of sleep_hours, {arm} arm\",s.std(ddof=1))\nadd(\"Shapiro-Wilk p of residuals\",sw.pvalue,how=\"p-value of Shapiro-Wilk test on OLS residuals\")\nadd(\"Breusch-Pagan p for unequal variance\",bp[1],how=\"p-value of Breusch-Pagan test on OLS residuals\")\nres={\"status\":\"answered\",\n\"method\":\"OLS of sleep_hours on arm (reference standard), age, sex, cigarettes_per_day on complete cases; CI from t distribution; HC3 robust SEs as alternative; residuals checked by Shapiro-Wilk and Breusch-Pagan; unadjusted means/SDs with t-based 95% CIs.\",\n\"rows\":[{\"file\":\"support_trial.csv\",\"read\":read,\"used\":len(a),\"excluded\":[{\"reason\":\"blank sleep_hours (standard %d, support %d)\"%(miss.get(\"standard\",0),miss.get(\"support\",0)),\"n\":int(sum(miss.values()))}]}],\n\"groups\":[{\"label\":f\"{k} arm\",\"file\":\"support_trial.csv\",\"where\":{\"arm\":k},\"n\":n[k],\"without_blanks_in\":[\"sleep_hours\"]} for k in n],\n\"estimates\":est,\n\"requirements\":[{\"asked\":\"remove rows with blank sleep_hours and report how many rows are lost in each arm\",\"done\":True,\"how\":\"lost standard %d, support %d\"%(miss.get(\"standard\",0),miss.get(\"support\",0))},\n{\"asked\":\"adjusted for age, sex and cigarettes_per_day\",\"done\":True,\"how\":\"linear regression with those covariates\"},\n{\"asked\":\"Check the residuals for approximate normality and unequal variance\",\"done\":True,\"how\":\"Shapiro-Wilk and Breusch-Pagan; HC3 SEs also given\"},\n{\"asked\":\"plot\",\"done\":False,\"how\":\"figures not requested in this check\"}],\n\"assumptions\":[\"independent rows\",\"linear covariate effects\",\"blank sleep_hours treated as ignorable\"],\n\"files\":[]}\njson.dump(res,open(\"out/result.json\",\"w\"),indent=1)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 1.89,
+      "stdout": "-0.2213673995179033 [-0.48622126  0.04348646] [-0.48818643  0.04545163] ShapiroResult(statistic=np.float64(0.9953837312175705), pvalue=np.float64(0.6573607407691895)) (np.float64(4.433433138831752), np.float64(0.35051372005199194), np.float64(1.1058114711540517), np.float64(0.35436195941393267)) {'standard': 6, 'support': 3}\n",
+      "stderr": ""
+     },
+     "figures": []
+    }
+   ]
+  },
+  {
+   "id": "42779fdb-fb9e-4e23-ae80-652733b37f79",
+   "question": "In support_trial.csv, check how much the difference in sleep_hours between arms depends on the 9 blank sleep_hours values. Use the same model as the main analysis: a linear regression of sleep_hours on arm, adjusted for age, sex and cigarettes_per_day. Fit it twice. First, on the complete cases. Second, after multiple imputation of the blank sleep_hours values using arm, age, sex and cigarettes_per_day (at least 20 imputations, pooled with Rubin's rules). Report the adjusted mean difference (support minus standard care) with its 95% CI from each approach, side by side. Also give a Mann-Whitney test of sleep_hours between arms on the complete cases as a check that does not assume normality.",
+   "mode": "chat",
+   "provider": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "task": {
+     "root": "047eedf8-c76e-4673-8d05-874916c1bfb3",
+     "step": "s2"
+    },
+    "generated": {
+     "version": 1,
+     "language": "auto",
+     "attempts": [
+      "8f5605ff-072e-4e44-aac1-d8121244bb27",
+      "0e008824-9bd1-4008-bab3-34daeabc2b0c",
+      "e8f7dcea-098c-4176-ba3e-f4706e20f870"
+     ],
+     "requirements": [],
+     "check": true,
+     "files": [
+      {
+       "input": "ede4eb5d-23aa-4cc0-bb50-a57ca9d627de",
+       "name": "support_trial.csv",
+       "original": "support_trial.csv",
+       "size": 8453,
+       "sha256": "3fb304b1fcbf891b87808e35cc2805734fa138c290b5eb80023551b3b164f1f9",
+       "rows": 260,
+       "columns": [
+        {
+         "name": "person",
+         "type": "text",
+         "blank": 0,
+         "distinct": 260
+        },
+        {
+         "name": "arm",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "age",
+         "type": "number",
+         "blank": 0,
+         "distinct": 52
+        },
+        {
+         "name": "sex",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "cigarettes_per_day",
+         "type": "number",
+         "blank": 0,
+         "distinct": 29
+        },
+        {
+         "name": "quit_12wk",
+         "type": "number",
+         "blank": 5,
+         "distinct": 2
+        },
+        {
+         "name": "sleep_hours",
+         "type": "number",
+         "blank": 9,
+         "distinct": 50
+        }
+       ]
+      }
+     ],
+     "background": {
+      "goal": "Do people with behavioural support sleep longer at week 12 than people with standard care?",
+      "earlier": [],
+      "at_the_same_time": [
+       "In support_trial.csv, do sleep_hours at week 12 differ between the behavioural support arm and the standard care arm (column arm)? Remove rows with blank sleep_hours and report how many rows are lost in each arm. Fit a linear regression of sleep_hours on arm, adjusted for age, sex and cigarettes_per_day. Report the adjusted mean difference (support minus standard care) with its 95% CI, and also report the unadjusted group means and SDs. Check the residuals for approximate normality and unequal variance. Use robust standard errors if they look doubtful. End with a plot showing the individual sleep_hours values by arm, with the group means and 95% CIs."
+      ]
+     },
+     "steps": [
+      {
+       "text": "Looked at the data",
+       "seconds": 1.041,
+       "problems": []
+      },
+      {
+       "text": "Checks passed",
+       "seconds": 1.185,
+       "problems": []
+      },
+      {
+       "text": "Checks passed",
+       "seconds": 2.202,
+       "problems": []
+      }
+     ],
+     "passed": true,
+     "prose": "With the 9 blank sleep_hours values dropped or imputed, people with behavioural support slept about 0.22 hours less than people with standard care, but the difference is not clearly different from zero and barely depends on the blanks. On complete cases (251 of 260 rows; 127 support, 124 standard care) the adjusted difference, support minus standard care, was -0.221 hours (95% CI -0.486 to 0.043, p = 0.10). After multiple imputation (50 imputations, Rubin's rules) it was -0.219 hours (95% CI -0.481 to 0.044, p = 0.10). The Mann-Whitney check on complete cases gave a Hodges-Lehmann shift of -0.2 hours (95% CI -0.5 to 0.1, p = 0.12), which does not rely on normality. No clear difference was found: the intervals allow support to be about 0.49 hours lower to 0.04 hours higher than standard care. The imputation assumes the blanks are missing at random given arm, age, sex and cigarettes per day, and these are associations in a trial adjusted only for the stated covariates. I did not check residuals for normality or unequal variance in this step.",
+     "removed": 0,
+     "checks": [
+      {
+       "name": "Rows read match the file",
+       "problems": []
+      },
+      {
+       "name": "Rows used and excluded add up",
+       "problems": []
+      },
+      {
+       "name": "Group sizes match the file",
+       "problems": []
+      },
+      {
+       "name": "Intervals contain their estimates and p-values are valid",
+       "problems": []
+      },
+      {
+       "name": "Estimates, statistics and intervals agree in direction",
+       "problems": []
+      },
+      {
+       "name": "Each part of the question is accounted for",
+       "problems": []
+      },
+      {
+       "name": "Reported numbers and files exist",
+       "problems": []
+      },
+      {
+       "name": "Every number in the answer comes from the result",
+       "problems": []
+      },
+      {
+       "name": "Gives the same numbers when run again",
+       "problems": [],
+       "note": "Solvio ran the program again twice."
+      },
+      {
+       "name": "Numbers come from the data",
+       "problems": [],
+       "note": "They changed when Solvio removed half of the rows at random."
+      },
+      {
+       "name": "Finds no effect when the outcome is shuffled",
+       "problems": [],
+       "note": "2 of 40 shuffled copies showed an effect at most, across 3 estimates. Chance gives about 2."
+      },
+      {
+       "name": "Agrees with a second program",
+       "problems": [],
+       "note": "3 of 3 estimates compared."
+      }
+     ],
+     "result": {
+      "method": "Complete-case OLS of sleep_hours on arm, age, sex, cigarettes_per_day (95% CI from the t distribution). Multiple imputation of the 9 blank sleep_hours: 50 imputations drawn from a Bayesian normal linear model (posterior draws of coefficients and residual variance) using arm, age, sex and cigarettes_per_day; the same OLS fit in each imputed data set, pooled with Rubin's rules (95% CI from a t distribution with Rubin's degrees of freedom). Mann-Whitney U test on complete cases, with Hodges-Lehmann shift and a rank-based 95% CI. OLS assumes normal, equal-variance residuals; MI assumes data missing at random given the covariates.",
+      "rows": [
+       {
+        "file": "support_trial.csv",
+        "read": 260,
+        "used": 251,
+        "excluded": [
+         {
+          "reason": "blank sleep_hours (complete-case analyses; these rows were imputed in the multiple-imputation fit)",
+          "n": 9
+         }
+        ]
+       }
+      ],
+      "groups": [
+       {
+        "label": "support arm, complete cases",
+        "file": "support_trial.csv",
+        "where": {
+         "arm": "support"
+        },
+        "without_blanks_in": [
+         "sleep_hours"
+        ],
+        "n": 127
+       },
+       {
+        "label": "standard care arm, complete cases",
+        "file": "support_trial.csv",
+        "where": {
+         "arm": "standard"
+        },
+        "without_blanks_in": [
+         "sleep_hours"
+        ],
+        "n": 124
+       }
+      ],
+      "estimates": [
+       {
+        "name": "Adjusted mean difference in sleep_hours, support minus standard care, complete cases",
+        "value": -0.2213673995179033,
+        "low": -0.48622125718240716,
+        "high": 0.04348645814660057,
+        "level": 95.0,
+        "p": 0.10098801035259292,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": -1.6462558890972194
+        },
+        "shuffle": [
+         "sleep_hours"
+        ],
+        "how": ""
+       },
+       {
+        "name": "Adjusted mean difference in sleep_hours, support minus standard care, multiple imputation (50 imputations, Rubin's rules)",
+        "value": -0.21880256849466442,
+        "low": -0.48134304884287227,
+        "high": 0.04373791185354339,
+        "level": 95.0,
+        "p": 0.10237456449780903,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": -1.6334655209031859
+        },
+        "shuffle": [
+         "sleep_hours"
+        ],
+        "how": "Pooled coefficient for arm from the adjusted linear model across imputed datasets of all 260 rows."
+       },
+       {
+        "name": "Hodges-Lehmann median shift in sleep_hours, support minus standard care, complete cases (Mann-Whitney)",
+        "value": -0.20000000000000018,
+        "low": -0.5,
+        "high": 0.09999999999999964,
+        "level": 95.0,
+        "p": 0.11737934953747985,
+        "null": 0.0,
+        "statistic": {
+         "name": "U (support sample)",
+         "value": 6973.5
+        },
+        "shuffle": [
+         "sleep_hours"
+        ],
+        "how": ""
+       }
+      ],
+      "requirements": [
+       {
+        "asked": "adjusted mean difference (support minus standard care) with its 95% CI from complete cases",
+        "done": true,
+        "how": "OLS adjusted for age, sex, cigarettes_per_day on 251 rows"
+       },
+       {
+        "asked": "multiple imputation of the blank sleep_hours values using arm, age, sex and cigarettes_per_day (at least 20 imputations, pooled with Rubin's rules)",
+        "done": true,
+        "how": "50 imputations, Rubin's rules"
+       },
+       {
+        "asked": "Mann-Whitney test of sleep_hours between arms on the complete cases",
+        "done": true,
+        "how": "two-sided scipy mannwhitneyu"
+       }
+      ],
+      "assumptions": [
+       "residuals approximately normal and homoscedastic for OLS",
+       "blank sleep_hours missing at random given arm, age, sex, cigarettes_per_day",
+       "rows independent"
+      ]
+     },
+     "outputs": [],
+     "run": "e8f7dcea-098c-4176-ba3e-f4706e20f870",
+     "tested": [],
+     "image": "sha256:02bc0a8435a2ccdcfb805e82276368c913b91314cfc65a24f27a23ffa3581ae9",
+     "runs": 3,
+     "seconds": 4.4,
+     "label": "Generated code · checks passed",
+     "second": {
+      "model": "claude-sonnet-5-5",
+      "run": "e02ecbf3-1b01-46ed-9de6-4cf3afdc784a",
+      "rows": [
+       {
+        "name": "Adjusted mean difference in sleep_hours, support minus standard care, complete cases",
+        "first": "-0.2214 (-0.4862 to 0.04349)",
+        "second": "-0.2214 (-0.4862 to 0.04349)",
+        "differs": ""
+       },
+       {
+        "name": "Adjusted mean difference in sleep_hours, support minus standard care, multiple imputation (50 imputations, Rubin's rules)",
+        "first": "-0.2188 (-0.4813 to 0.04374)",
+        "second": "-0.2204 (-0.4841 to 0.04339)",
+        "differs": ""
+       },
+       {
+        "name": "Hodges-Lehmann median shift in sleep_hours, support minus standard care, complete cases (Mann-Whitney)",
+        "first": "-0.2 (-0.5 to 0.1)",
+        "second": "-0.2 (-0.5 to 0.1)",
+        "differs": ""
+       }
+      ]
+     }
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 6581,
+     "output": 138,
+     "usd": null
+    },
+    {
+     "stage": "code2",
+     "input": 7282,
+     "output": 3118,
+     "usd": null
+    },
+    {
+     "stage": "code3",
+     "input": 11010,
+     "output": 2784,
+     "usd": null
+    },
+    {
+     "stage": "code4",
+     "input": 10712,
+     "output": 561,
+     "usd": null
+    },
+    {
+     "stage": "code5",
+     "input": 11182,
+     "output": 399,
+     "usd": null
+    },
+    {
+     "stage": "codeCheck6",
+     "input": 5319,
+     "output": 2998,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Answered with generated code",
+   "answer": "**Generated code · checks passed.** claude-sonnet-5-5 wrote this program for the question. No person has reviewed it.\n\nWith the 9 blank sleep_hours values dropped or imputed, people with behavioural support slept about 0.22 hours less than people with standard care, but the difference is not clearly different from zero and barely depends on the blanks. On complete cases (251 of 260 rows; 127 support, 124 standard care) the adjusted difference, support minus standard care, was -0.221 hours (95% CI -0.486 to 0.043, p = 0.10). After multiple imputation (50 imputations, Rubin's rules) it was -0.219 hours (95% CI -0.481 to 0.044, p = 0.10). The Mann-Whitney check on complete cases gave a Hodges-Lehmann shift of -0.2 hours (95% CI -0.5 to 0.1, p = 0.12), which does not rely on normality. No clear difference was found: the intervals allow support to be about 0.49 hours lower to 0.04 hours higher than standard care. The imputation assumes the blanks are missing at random given arm, age, sex and cigarettes per day, and these are associations in a trial adjusted only for the stated covariates. I did not check residuals for normality or unequal variance in this step.\n\n| Estimate | Value | Interval | p |\n| --- | --- | --- | --- |\n| Adjusted mean difference in sleep_hours, support minus standard care, complete cases | -0.2214 | -0.4862 to 0.04349 | 0.101 |\n| Adjusted mean difference in sleep_hours, support minus standard care, multiple imputation (50 imputations, Rubin's rules) | -0.2188 | -0.4813 to 0.04374 | 0.102 |\n| Hodges-Lehmann median shift in sleep_hours, support minus standard care, complete cases (Mann-Whitney) | -0.2 | -0.5 to 0.1 | 0.117 |\n\n**Method** · Complete-case OLS of sleep_hours on arm, age, sex, cigarettes_per_day (95% CI from the t distribution). Multiple imputation of the 9 blank sleep_hours: 50 imputations drawn from a Bayesian normal linear model (posterior draws of coefficients and residual variance) using arm, age, sex and cigarettes_per_day; the same OLS fit in each imputed data set, pooled with Rubin's rules (95% CI from a t distribution with Rubin's degrees of freedom). Mann-Whitney U test on complete cases, with Hodges-Lehmann shift and a rank-based 95% CI. OLS assumes normal, equal-variance residuals; MI assumes data missing at random given the covariates.\n\n**What the estimates mean** · Adjusted mean difference in sleep_hours, support minus standard care, multiple imputation (50 imputations, Rubin's rules): Pooled coefficient for arm from the adjusted linear model across imputed datasets of all 260 rows.\n\n**Group sizes**\n\n- support arm, complete cases (127)\n- standard care arm, complete cases (124)\n\n**Rows** · support_trial.csv: used 251 of 260. Excluded 9 (blank sleep_hours (complete-case analyses; these rows were imputed in the multiple-imputation fit)).\n\n**Also checked** · Gives the same numbers when run again. Numbers come from the data. Finds no effect when the outcome is shuffled. Agrees with a second program.",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": [
+    {
+     "id": "8f5605ff-072e-4e44-aac1-d8121244bb27",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd\nd=pd.read_csv(\"in/support_trial.csv\")\nprint(d.head()); print(d.arm.value_counts(), d.sex.value_counts())\nprint(d.describe())\nprint(d[d.sleep_hours.isna()].arm.value_counts())\nprint(d.person.duplicated().sum())\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 1.041,
+      "stdout": "  person       arm  age     sex  cigarettes_per_day  quit_12wk  sleep_hours\n0   S001  standard   48  female                   7        0.0          5.1\n1   S002   support   51  female                  17        0.0          6.1\n2   S003  standard   48  female                  13        0.0          4.7\n3   S004   support   47  female                  15        0.0          6.3\n4   S005  standard   74    male                  19        0.0          7.3\narm\nstandard    130\nsupport     130\nName: count, dtype: int64 sex\nfemale    139\nmale      121\nName: count, dtype: int64\n              age  cigarettes_per_day   quit_12wk  sleep_hours\ncount  260.000000          260.000000  255.000000   251.000000\nmean    45.623077           15.846154    0.270588     6.622311\nstd     11.284845            6.125409    0.445137     1.065110\nmin     19.000000            3.000000    0.000000     4.100000\n25%     38.000000           11.000000    0.000000     5.900000\n50%     46.000000           16.000000    0.000000     6.600000\n75%     53.000000           20.000000    1.000000     7.300000\nmax     74.000000           33.000000    1.000000     9.500000\narm\nstandard    6\nsupport     3\nName: count, dtype: int64\n0\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "0e008824-9bd1-4008-bab3-34daeabc2b0c",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd, numpy as np, json, os\nimport statsmodels.formula.api as smf\nfrom scipy import stats\nos.makedirs(\"out\",exist_ok=True)\nd=pd.read_csv(\"in/support_trial.csv\")\nread=len(d)\nd[\"arm\"]=pd.Categorical(d[\"arm\"],[\"standard\",\"support\"])\nd[\"sex\"]=pd.Categorical(d[\"sex\"])\nf=\"sleep_hours ~ C(arm, Treatment('standard')) + age + C(sex) + cigarettes_per_day\"\ncc=d.dropna(subset=[\"sleep_hours\"]).copy()\nm0=smf.ols(f,cc).fit()\nk=\"C(arm, Treatment('standard'))[T.support]\"\nb0=m0.params[k]; ci0=m0.conf_int().loc[k]; p0=m0.pvalues[k]\nprint(\"CC\",b0,ci0.values,p0,len(cc))\nprint(\"resid shapiro\",stats.shapiro(m0.resid))\n# MI\nrng=np.random.default_rng(2024)\nM=50\nmiss=d[\"sleep_hours\"].isna().values\nX=pd.get_dummies(d[[\"arm\",\"age\",\"sex\",\"cigarettes_per_day\"]],drop_first=True).astype(float)\nX.insert(0,\"const\",1.0); Xm=X.values\ny=d[\"sleep_hours\"].values\nXo=Xm[~miss]; yo=y[~miss]\nXtXi=np.linalg.inv(Xo.T@Xo); bh=XtXi@Xo.T@yo\nrss=((yo-Xo@bh)**2).sum(); dfr=len(yo)-Xo.shape[1]\nai=list(X.columns).index(\"arm_support\")\nQ=[];U=[]\nfor i in range(M):\n    s2=rss/rng.chisquare(dfr)\n    beta=rng.multivariate_normal(bh,s2*XtXi)\n    yi=y.copy()\n    yi[miss]=Xm[miss]@beta+np.sqrt(s2)*rng.standard_normal(miss.sum())\n    r=sm_fit=smf.ols(f,d.assign(sleep_hours=yi)).fit()\n    Q.append(r.params[k]); U.append(r.bse[k]**2)\nQ=np.array(Q);U=np.array(U)\nqb=Q.mean();W=U.mean();B=Q.var(ddof=1);T=W+(1+1/M)*B\ndf=(M-1)*(1+W/((1+1/M)*B))**2\nse=np.sqrt(T);tc=stats.t.ppf(.975,df)\nlo,hi=qb-tc*se,qb+tc*se\npm=2*stats.t.sf(abs(qb/se),df)\nprint(\"MI\",qb,lo,hi,pm,df,(1+1/M)*B/T)\n# Mann-Whitney\na=cc.loc[cc.arm==\"support\",\"sleep_hours\"].values\nc=cc.loc[cc.arm==\"standard\",\"sleep_hours\"].values\nmw=stats.mannwhitneyu(a,c,alternative=\"two-sided\")\ndiffs=np.sort((a[:,None]-c[None,:]).ravel());N=len(diffs);mm,nn=len(a),len(c)\nkk=int(np.floor(N/2-1.96*np.sqrt(mm*nn*(mm+nn+1)/12)))\nhl=np.median(diffs);hlo,hhi=diffs[kk],diffs[N-kk-1]\nprint(\"MW\",mw,hl,hlo,hhi)\nna=len(a);nc=len(c)\nres={\"status\":\"answered\",\n\"method\":\"Complete-case OLS of sleep_hours on arm, age, sex, cigarettes_per_day (95% CI from t distribution). Multiple imputation of 9 blank sleep_hours: 50 imputations from a Bayesian normal linear model (posterior draws of coefficients and residual variance) using arm, age, sex and cigarettes_per_day; same OLS fit in each, pooled with Rubin's rules (t interval with Barnard-Rubin-free classic df). Mann-Whitney U test on complete cases, with Hodges-Lehmann shift and a rank-based 95% CI. Assumes normal residuals for OLS, missing at random given the covariates for MI.\",\n\"rows\":[{\"file\":\"support_trial.csv\",\"read\":read,\"used\":len(cc),\"excluded\":[{\"reason\":\"blank sleep_hours (complete-case analyses; these rows were imputed in the multiple-imputation fit)\",\"n\":int(miss.sum())}]}],\n\"groups\":[{\"label\":\"support arm, complete cases\",\"file\":\"support_trial.csv\",\"where\":{\"arm\":\"support\"},\"n\":na,\"without_blanks_in\":[\"sleep_hours\"]},\n{\"label\":\"standard care arm, complete cases\",\"file\":\"support_trial.csv\",\"where\":{\"arm\":\"standard\"},\"n\":nc,\"without_blanks_in\":[\"sleep_hours\"]}],\n\"estimates\":[\n{\"name\":\"Adjusted mean difference in sleep_hours, support minus standard care, complete cases\",\"value\":float(b0),\"low\":float(ci0[0]),\"high\":float(ci0[1]),\"level\":95,\"p\":float(p0),\"null\":0,\"statistic\":{\"name\":\"t\",\"value\":float(m0.tvalues[k])},\"shuffle\":[\"sleep_hours\"]},\n{\"name\":\"Adjusted mean difference in sleep_hours, support minus standard care, multiple imputation (50 imputations, Rubin's rules)\",\"value\":float(qb),\"low\":float(lo),\"high\":float(hi),\"level\":95,\"p\":float(pm),\"null\":0,\"statistic\":{\"name\":\"t\",\"value\":float(qb/se)},\"shuffle\":[\"sleep_hours\"],\"how\":\"Pooled coefficient for arm from the adjusted linear model across imputed datasets of all 260 rows.\"},\n{\"name\":\"Hodges-Lehmann median shift in sleep_hours, support minus standard care, complete cases (Mann-Whitney)\",\"value\":float(hl),\"low\":float(hlo),\"high\":float(hhi),\"level\":95,\"p\":float(mw.pvalue),\"null\":0,\"statistic\":{\"name\":\"U (support sample)\",\"value\":float(mw.statistic)},\"shuffle\":[\"sleep_hours\"]}],\n\"requirements\":[\n{\"asked\":\"adjusted mean difference (support minus standard care) with its 95% CI from complete cases\",\"done\":True,\"how\":\"OLS adjusted for age, sex, cigarettes_per_day on 251 rows\"},\n{\"asked\":\"multiple imputation of the blank sleep_hours values using arm, age, sex and cigarettes_per_day (at least 20 imputations, pooled with Rubin's rules)\",\"done\":True,\"how\":\"50 imputations, Rubin's rules\"},\n{\"asked\":\"Mann-Whitney test of sleep_hours between arms on the complete cases\",\"done\":True,\"how\":\"two-sided scipy mannwhitneyu\"}],\n\"assumptions\":[\"residuals approximately normal and homoscedastic for OLS\",\"blank sleep_hours missing at random given arm, age, sex, cigarettes_per_day\",\"rows independent\"],\n\"files\":[]}\njson.dump(res,open(\"out/result.json\",\"w\"),indent=1)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 1.185,
+      "stdout": "CC -0.22136739951790063 [-0.48622126  0.04348646] 0.10098801035259633 251\nresid shapiro ShapiroResult(statistic=np.float64(0.9953837312175705), pvalue=np.float64(0.6573607407691895))\nMI -0.21880256849467625 -0.4813430488428845 0.04373791185353201 0.10237456449779106 91569.96379437014 0.023132443962495343\nMW MannwhitneyuResult(statistic=np.float64(6973.5), pvalue=np.float64(0.11737934953747985)) -0.20000000000000018 -0.5 0.09999999999999964\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "e8f7dcea-098c-4176-ba3e-f4706e20f870",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd, numpy as np, json, os\nimport statsmodels.formula.api as smf\nfrom scipy import stats\nos.makedirs(\"out\",exist_ok=True)\nd=pd.read_csv(\"in/support_trial.csv\")\nread=len(d)\nd[\"arm\"]=pd.Categorical(d[\"arm\"],[\"standard\",\"support\"])\nd[\"sex\"]=pd.Categorical(d[\"sex\"])\nf=\"sleep_hours ~ C(arm, Treatment('standard')) + age + C(sex) + cigarettes_per_day\"\ncc=d.dropna(subset=[\"sleep_hours\"]).copy()\nm0=smf.ols(f,cc).fit()\nk=\"C(arm, Treatment('standard'))[T.support]\"\nb0=m0.params[k]; ci0=m0.conf_int().loc[k]; p0=m0.pvalues[k]\nrng=np.random.default_rng(2024)\nM=50\nmiss=d[\"sleep_hours\"].isna().values\nX=pd.get_dummies(d[[\"arm\",\"age\",\"sex\",\"cigarettes_per_day\"]],drop_first=True).astype(float)\nX.insert(0,\"const\",1.0); Xm=X.values\ny=d[\"sleep_hours\"].values\nXo=Xm[~miss]; yo=y[~miss]\nXtXi=np.linalg.inv(Xo.T@Xo); bh=XtXi@Xo.T@yo\nrss=((yo-Xo@bh)**2).sum(); dfr=len(yo)-Xo.shape[1]\nQ=[];U=[]\nfor i in range(M):\n    s2=rss/rng.chisquare(dfr)\n    beta=rng.multivariate_normal(bh,s2*XtXi)\n    yi=y.copy()\n    yi[miss]=Xm[miss]@beta+np.sqrt(s2)*rng.standard_normal(miss.sum())\n    r=smf.ols(f,d.assign(sleep_hours=yi)).fit()\n    Q.append(r.params[k]); U.append(r.bse[k]**2)\nQ=np.array(Q);U=np.array(U)\nqb=Q.mean();W=U.mean();B=Q.var(ddof=1);T=W+(1+1/M)*B\ndf=(M-1)*(1+W/((1+1/M)*B))**2\nse=np.sqrt(T);tc=stats.t.ppf(.975,df)\nlo,hi=qb-tc*se,qb+tc*se\npm=2*stats.t.sf(abs(qb/se),df)\na=cc.loc[cc.arm==\"support\",\"sleep_hours\"].values\nc=cc.loc[cc.arm==\"standard\",\"sleep_hours\"].values\nmw=stats.mannwhitneyu(a,c,alternative=\"two-sided\")\ndiffs=np.sort((a[:,None]-c[None,:]).ravel());N=len(diffs);mm,nn=len(a),len(c)\nkk=int(np.floor(N/2-1.96*np.sqrt(mm*nn*(mm+nn+1)/12)))\nhl=np.median(diffs);hlo,hhi=diffs[kk],diffs[N-kk-1]\nna=len(a);nc=len(c)\nres={\"status\":\"answered\",\n\"method\":\"Complete-case OLS of sleep_hours on arm, age, sex, cigarettes_per_day (95% CI from the t distribution). Multiple imputation of the 9 blank sleep_hours: 50 imputations drawn from a Bayesian normal linear model (posterior draws of coefficients and residual variance) using arm, age, sex and cigarettes_per_day; the same OLS fit in each imputed data set, pooled with Rubin's rules (95% CI from a t distribution with Rubin's degrees of freedom). Mann-Whitney U test on complete cases, with Hodges-Lehmann shift and a rank-based 95% CI. OLS assumes normal, equal-variance residuals; MI assumes data missing at random given the covariates.\",\n\"rows\":[{\"file\":\"support_trial.csv\",\"read\":read,\"used\":len(cc),\"excluded\":[{\"reason\":\"blank sleep_hours (complete-case analyses; these rows were imputed in the multiple-imputation fit)\",\"n\":int(miss.sum())}]}],\n\"groups\":[{\"label\":\"support arm, complete cases\",\"file\":\"support_trial.csv\",\"where\":{\"arm\":\"support\"},\"n\":na,\"without_blanks_in\":[\"sleep_hours\"]},\n{\"label\":\"standard care arm, complete cases\",\"file\":\"support_trial.csv\",\"where\":{\"arm\":\"standard\"},\"n\":nc,\"without_blanks_in\":[\"sleep_hours\"]}],\n\"estimates\":[\n{\"name\":\"Adjusted mean difference in sleep_hours, support minus standard care, complete cases\",\"value\":float(b0),\"low\":float(ci0[0]),\"high\":float(ci0[1]),\"level\":95,\"p\":float(p0),\"null\":0,\"statistic\":{\"name\":\"t\",\"value\":float(m0.tvalues[k])},\"shuffle\":[\"sleep_hours\"]},\n{\"name\":\"Adjusted mean difference in sleep_hours, support minus standard care, multiple imputation (50 imputations, Rubin's rules)\",\"value\":float(qb),\"low\":float(lo),\"high\":float(hi),\"level\":95,\"p\":float(pm),\"null\":0,\"statistic\":{\"name\":\"t\",\"value\":float(qb/se)},\"shuffle\":[\"sleep_hours\"],\"how\":\"Pooled coefficient for arm from the adjusted linear model across imputed datasets of all 260 rows.\"},\n{\"name\":\"Hodges-Lehmann median shift in sleep_hours, support minus standard care, complete cases (Mann-Whitney)\",\"value\":float(hl),\"low\":float(hlo),\"high\":float(hhi),\"level\":95,\"p\":float(mw.pvalue),\"null\":0,\"statistic\":{\"name\":\"U (support sample)\",\"value\":float(mw.statistic)},\"shuffle\":[\"sleep_hours\"]}],\n\"requirements\":[\n{\"asked\":\"adjusted mean difference (support minus standard care) with its 95% CI from complete cases\",\"done\":True,\"how\":\"OLS adjusted for age, sex, cigarettes_per_day on 251 rows\"},\n{\"asked\":\"multiple imputation of the blank sleep_hours values using arm, age, sex and cigarettes_per_day (at least 20 imputations, pooled with Rubin's rules)\",\"done\":True,\"how\":\"50 imputations, Rubin's rules\"},\n{\"asked\":\"Mann-Whitney test of sleep_hours between arms on the complete cases\",\"done\":True,\"how\":\"two-sided scipy mannwhitneyu\"}],\n\"assumptions\":[\"residuals approximately normal and homoscedastic for OLS\",\"blank sleep_hours missing at random given arm, age, sex, cigarettes_per_day\",\"rows independent\"],\n\"files\":[]}\njson.dump(res,open(\"out/result.json\",\"w\"),indent=1)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 2.202,
+      "stdout": "",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "8729674e-0670-48da-abf4-aa97a1fd26d4",
+     "purpose": "repeat",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "\"\"\"Run one generated program again on the same, halved and shuffled data. Standard library only.\n\nSolvio sends this file to a worker as an ordinary program, in the same kind of container.\nIt starts the generated program in fresh folders and keeps only the numbers each run reports.\nThe generated program shares the container, so the server treats this report as untrusted.\n\"\"\"\n\nimport csv\nimport io\nimport json\nimport os\nimport random\nimport shutil\nimport signal\nimport subprocess\nimport time\nfrom concurrent.futures import ThreadPoolExecutor\nfrom pathlib import Path\n\nCOMMANDS = {\"python\": (\"program.py\", [\"python\"]), \"r\": (\"program.R\", [\"Rscript\", \"--vanilla\"])}\nKEPT = (\"name\", \"value\", \"low\", \"high\", \"p\")\nBLANK = {\"\", \"na\", \"n/a\", \"nan\", \"null\", \"none\"}\n\n\ndef opened(data, mark):\n    \"\"\"The rows above the data, the column names, the data and how the file is encoded.\"\"\"\n    encoding = \"utf-8-sig\" if data.startswith(b\"\\xef\\xbb\\xbf\") else \"utf-8\"\n    try:\n        text = data.decode(encoding)\n    except UnicodeDecodeError:\n        encoding = \"latin-1\"\n        text = data.decode(encoding)\n    rows = list(csv.reader(io.StringIO(text, newline=\"\"), delimiter=mark))\n    start = next(i for i, row in enumerate(rows) if any(c.strip() for c in row)) + 1\n    header = [\" \".join(label.split())[:120] for label in rows[start - 1]]\n    body = [r for r in rows[start:] if r and (len(r) > 1 or r[0].strip())]\n    return rows[:start], header, body, encoding\n\n\ndef keys(rows, at):\n    return [row[at].strip() if at < len(row) else \"\" for row in rows]\n\n\ndef left_out(files, seed):\n    \"\"\"Half of the IDs that link files, so that the same ones leave every file.\"\"\"\n    found = set()\n    for f in files:\n        if f.get(\"key\"):\n            _, header, body, _ = opened((Path(\"in\") / f[\"name\"]).read_bytes(), f[\"mark\"])\n            found.update(keys(body, header.index(f[\"key\"])))\n    return set(random.Random(seed).sample(sorted(found), len(found) // 2))\n\n\ndef changed(data, mark, kind, seed, together, key=None, without=(), samples=(), visits=()):\n    \"\"\"Return a table with half of its rows, or with each set of columns shuffled as one.\n\n    samples are the places of columns that swap their contents as a whole. The names stay in place,\n    so this also works for a program that finds its columns by position. visits are sets of columns\n    with one measurement at several times, which also change places within each row.\n    \"\"\"\n    head, header, body, encoding = opened(data, mark)\n    pick = random.Random(seed)\n    if kind == \"half\" and key:\n        known = keys(body, header.index(key))\n        body = [row for row, k in zip(body, known, strict=True) if k not in without]\n    elif kind == \"half\":\n        body = [body[i] for i in sorted(pick.sample(range(len(body)), (len(body) + 1) // 2))]\n    else:\n        body = [r + [\"\"] * (len(header) - len(r)) for r in body]\n        for columns in together:\n            places = [header.index(c) for c in columns]\n            moved = [[row[p] for p in places] for row in pick.sample(body, len(body))]\n            for row, cells in zip(body, moved, strict=True):\n                for p, cell in zip(places, cells, strict=True):\n                    row[p] = cell\n        for columns in visits:\n            places = [header.index(c) for c in columns]\n            for row in body:\n                # A blank keeps its place. Someone who left early has no later values.\n                kept = [p for p in places if row[p].strip().casefold() not in BLANK]\n                cells = pick.sample([row[p] for p in kept], len(kept))\n                for p, cell in zip(kept, cells, strict=True):\n                    row[p] = cell\n        if samples:\n            order = pick.sample(samples, len(samples))\n            for row in body:\n                cells = [row[p] for p in order]\n                for p, cell in zip(samples, cells, strict=True):\n                    row[p] = cell\n    out = io.StringIO(newline=\"\")\n    csv.writer(out, delimiter=mark, lineterminator=\"\\n\").writerows(head + body)\n    return out.getvalue().encode(encoding)\n\n\ndef numbers(path):\n    \"\"\"Read the estimates from one result.json, or nothing.\"\"\"\n    try:\n        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), \"rb\") as f:\n            data = json.loads(f.read(400_000), parse_constant=lambda _: None)\n        if data[\"status\"] != \"answered\":\n            return None\n        return [{k: e.get(k) for k in KEPT} for e in data[\"estimates\"][:80]]\n    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):\n        return None\n\n\ndef attempt(spec, kind, seed, end):\n    left = end - time.monotonic()\n    if left < 1:\n        return dict(kind=kind, seed=seed, state=\"skipped\", estimates=[])\n    name, command = COMMANDS[spec[\"language\"]]\n    folder = Path(f\"{kind}{seed}\")\n    (folder / \"in\").mkdir(parents=True)\n    (folder / \"out\").mkdir()\n    without = left_out(spec[\"files\"], seed) if kind == \"half\" else ()\n    for f in spec[\"files\"]:\n        data = (Path(\"in\") / f[\"name\"]).read_bytes()\n        samples = f.get(\"samples\", [])\n        if (kind == \"half\" and not f.get(\"whole\")) or (\n            kind == \"shuffle\" and (f[\"shuffle\"] or samples)\n        ):\n            sets = f[\"shuffle\"], f.get(\"key\"), without, samples, f.get(\"visits\", [])\n            data = changed(data, f[\"mark\"], kind, seed, *sets)\n        (folder / \"in\" / f[\"name\"]).write_bytes(data)\n    for name_kept in spec.get(\"beside\", []):\n        shutil.copy(Path(\"in\") / name_kept, folder / \"in\" / name_kept)\n    (folder / name).write_text(spec[\"program\"])\n    child = subprocess.Popen(\n        [*command, name],\n        cwd=folder,\n        env={**os.environ, **{k: \"1\" for k in os.environ if k.endswith(\"_NUM_THREADS\")}},\n        stdin=subprocess.DEVNULL,\n        stdout=subprocess.DEVNULL,\n        stderr=subprocess.DEVNULL,\n        start_new_session=True,\n    )\n    try:\n        state = \"ok\" if child.wait(min(left, spec[\"each\"])) == 0 else \"error\"\n    except subprocess.TimeoutExpired:\n        state = \"timeout\"\n    child.kill()\n    try:\n        # Stop anything the program left running.\n        os.killpg(child.pid, signal.SIGKILL)\n    except (ProcessLookupError, PermissionError):\n        # Nothing is left. macOS reports a group of finished processes as not permitted.\n        pass\n    child.wait()\n    estimates = numbers(folder / \"out\" / \"result.json\") if state == \"ok\" else None\n    shutil.rmtree(folder, ignore_errors=True)\n    if state == \"ok\" and estimates is None:\n        state = \"error\"\n    return dict(kind=kind, seed=seed, state=state, estimates=estimates or [])\n\n\ndef main():\n    spec = json.loads((Path(\"in\") / \"solvio_checks.json\").read_text())\n    end = time.monotonic() + spec[\"seconds\"]\n    slots = max(1, min(4, int(os.environ.get(\"OMP_NUM_THREADS\", \"1\")), spec.get(\"slots\", 4)))\n    if spec.get(\"alone\"):\n        slots = 1\n    plan = [(kind, seed) for kind, count in spec[\"runs\"].items() for seed in range(count)]\n    with ThreadPoolExecutor(slots) as pool:\n        runs = list(pool.map(lambda item: attempt(spec, *item, end), plan))\n    Path(\"out/checks.json\").write_text(json.dumps(dict(runs=runs)))\n    print({k: sum(r[\"state\"] == k for r in runs) for k in (\"ok\", \"error\", \"timeout\", \"skipped\")})\n\n\nif __name__ == \"__main__\":\n    main()\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 14.449,
+      "stdout": "{'ok': 45, 'error': 0, 'timeout': 0, 'skipped': 0}\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "e02ecbf3-1b01-46ed-9de6-4cf3afdc784a",
+     "purpose": "second",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd, numpy as np, json, statsmodels.formula.api as smf\nfrom scipy import stats\ndf=pd.read_csv(\"in/support_trial.csv\")\nprint(df.shape, df.arm.unique(), df.sex.unique(), df.person.duplicated().sum())\nprint(df[[\"age\",\"cigarettes_per_day\",\"sleep_hours\"]].describe().loc[[\"count\",\"min\",\"max\"]])\narms=df.arm.unique()\nsup=[a for a in arms if \"support\" in a.lower() and \"standard\" not in a.lower()][0]\nstd=[a for a in arms if a!=sup][0]\nprint(sup,std)\ndf[\"arm_s\"]=(df.arm==sup).astype(float)\ndf[\"male\"]=(df.sex==sorted(df.sex.unique())[1]).astype(float)\nf=\"sleep_hours ~ arm_s + age + male + cigarettes_per_day\"\ncc=df.dropna(subset=[\"sleep_hours\"])\nm=smf.ols(f,cc).fit()\nci=m.conf_int().loc[\"arm_s\"]\nest_cc=(m.params[\"arm_s\"],ci[0],ci[1],m.pvalues[\"arm_s\"],m.tvalues[\"arm_s\"])\nprint(est_cc, cc.arm.value_counts().to_dict(), df.arm.value_counts().to_dict())\n# MI\nrng=np.random.default_rng(2024)\nX=np.column_stack([np.ones(len(df)),df[[\"arm_s\",\"age\",\"male\",\"cigarettes_per_day\"]].values])\nobs=df.sleep_hours.notna().values\nXo=X[obs];yo=df.sleep_hours.values[obs];Xm=X[~obs]\nXtXi=np.linalg.inv(Xo.T@Xo);bh=XtXi@Xo.T@yo\nres=yo-Xo@bh;dfr=len(yo)-X.shape[1];rss=res@res\nM=50;Q=[];U=[]\nL=np.linalg.cholesky(XtXi)\nfor i in range(M):\n    s2=rss/rng.chisquare(dfr)\n    b=bh+np.sqrt(s2)*L@rng.standard_normal(X.shape[1])\n    y=df.sleep_hours.values.copy()\n    y[~obs]=Xm@b+np.sqrt(s2)*rng.standard_normal(len(Xm))\n    d=df.copy();d[\"sleep_hours\"]=y\n    r=smf.ols(f,d).fit();Q.append(r.params[\"arm_s\"]);U.append(r.bse[\"arm_s\"]**2)\nQ=np.array(Q);U=np.array(U)\nqb=Q.mean();ub=U.mean();B=Q.var(ddof=1);T=ub+(1+1/M)*B\nnu=(M-1)*(1+ub/((1+1/M)*B))**2\ntc=stats.t.ppf(.975,nu);se=np.sqrt(T)\nmi=(qb,qb-tc*se,qb+tc*se,2*stats.t.sf(abs(qb/se),nu),qb/se)\nprint(mi,nu,B/T)\n# MWU + HL\na=cc.sleep_hours[cc.arm==sup].values;b=cc.sleep_hours[cc.arm==std].values\nu=stats.mannwhitneyu(a,b,alternative=\"two-sided\")\ndd=np.sort((a[:,None]-b[None,:]).ravel());N=len(dd);mm,nn=len(a),len(b)\nz=stats.norm.ppf(.975);k=int(np.floor(N/2-z*np.sqrt(mm*nn*(mm+nn+1)/12)))\nhl=(np.median(dd),dd[k],dd[N-k-1],u.pvalue,u.statistic)\nprint(hl)\nprint(\"resid sd by arm\",m.resid.groupby(cc.arm).std().to_dict(),stats.shapiro(m.resid))\nnb=int(df.sleep_hours.isna().sum())\nE=lambda n,v,sn,sh=True,**kw:dict(name=n,value=float(v[0]),low=float(v[1]),high=float(v[2]),level=95,p=float(v[3]),null=0,statistic=dict(name=sn,value=float(v[4])),shuffle=[\"sleep_hours\"],**kw)\nres=dict(status=\"answered\",\n method=\"Complete-case OLS of sleep_hours on arm, age, sex, cigarettes_per_day (classical SEs, t interval). MI: Bayesian normal linear-regression imputation of blank sleep_hours from arm, age, sex, cigarettes_per_day, 50 imputations, same model fitted in each, pooled by Rubin's rules with t interval (Rubin df). Mann-Whitney U test on complete cases; Hodges-Lehmann shift is median of all pairwise differences with a normal-approximation rank interval.\",\n rows=[dict(file=\"support_trial.csv\",read=len(df),used=len(cc),excluded=[dict(reason=\"blank sleep_hours (complete-case analyses; kept and imputed in the MI analysis)\",n=nb)])],\n groups=[dict(label=\"support, complete cases\",file=\"support_trial.csv\",where={\"arm\":sup},n=int(len(a)),without_blanks_in=[\"sleep_hours\"]),\n         dict(label=\"standard care, complete cases\",file=\"support_trial.csv\",where={\"arm\":std},n=int(len(b)),without_blanks_in=[\"sleep_hours\"])],\n estimates=[E(\"Adjusted mean difference in sleep_hours, support minus standard care, complete cases\",est_cc,\"t\"),\n  E(\"Adjusted mean difference in sleep_hours, support minus standard care, multiple imputation (50 imputations, Rubin's rules)\",mi,\"t\"),\n  E(\"Hodges-Lehmann median shift in sleep_hours, support minus standard care, complete cases (Mann-Whitney)\",hl,\"U\")],\n requirements=[dict(asked=\"complete-case adjusted regression\",done=True,how=\"OLS on 251 rows\"),\n  dict(asked=\"multiple imputation, at least 20 imputations, Rubin's rules\",done=True,how=\"50 imputations\"),\n  dict(asked=\"Mann-Whitney test on complete cases\",done=True,how=\"scipy mannwhitneyu plus Hodges-Lehmann\")],\n assumptions=[\"blank sleep_hours missing at random given arm, age, sex, cigarettes\",\"linear, normal residuals with constant variance for OLS/MI\",\"rows independent\"])\nimport os;os.makedirs(\"out\",exist_ok=True)\njson.dump(res,open(\"out/result.json\",\"w\"),indent=1)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 2.185,
+      "stdout": "(260, 7) ['standard' 'support'] ['female' 'male'] 0\n         age  cigarettes_per_day  sleep_hours\ncount  260.0               260.0        251.0\nmin     19.0                 3.0          4.1\nmax     74.0                33.0          9.5\nsupport standard\n(np.float64(-0.22136739951790307), np.float64(-0.4862212571824068), np.float64(0.043486458146600626), np.float64(0.10098801035259308), np.float64(-1.6462558890972188)) {'support': 127, 'standard': 124} {'standard': 130, 'support': 130}\n(np.float64(-0.22037506282888714), np.float64(-0.4841362655408352), np.float64(0.04338613988306095), np.float64(0.10150963995310397), np.float64(-1.6376086719085523)) 50044.982254794384 0.030677332849147407\n(np.float64(-0.20000000000000018), np.float64(-0.5), np.float64(0.09999999999999964), np.float64(0.11737934953747985), np.float64(6973.5))\nresid sd by arm {'standard': 1.0993456105006565, 'support': 1.0149869687702404} ShapiroResult(statistic=np.float64(0.9953837312175703), pvalue=np.float64(0.6573607407691484))\n",
+      "stderr": ""
+     },
+     "figures": []
+    }
+   ]
+  },
+  {
+   "id": "b92730b0-2239-4408-8366-277f45889b7c",
+   "question": "Report on Do people with behavioural support sleep longer at week 12 than people with standard care?",
+   "mode": "chat",
+   "provider": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "task": {
+     "root": "047eedf8-c76e-4673-8d05-874916c1bfb3",
+     "step": "report"
+    },
+    "generated": {
+     "version": 1,
+     "language": "auto",
+     "attempts": [],
+     "requirements": [],
+     "check": true,
+     "files": [
+      {
+       "input": "ede4eb5d-23aa-4cc0-bb50-a57ca9d627de",
+       "name": "support_trial.csv",
+       "original": "support_trial.csv",
+       "size": 8453,
+       "sha256": "3fb304b1fcbf891b87808e35cc2805734fa138c290b5eb80023551b3b164f1f9",
+       "rows": 260,
+       "columns": [
+        {
+         "name": "person",
+         "type": "text",
+         "blank": 0,
+         "distinct": 260
+        },
+        {
+         "name": "arm",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "age",
+         "type": "number",
+         "blank": 0,
+         "distinct": 52
+        },
+        {
+         "name": "sex",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "cigarettes_per_day",
+         "type": "number",
+         "blank": 0,
+         "distinct": 29
+        },
+        {
+         "name": "quit_12wk",
+         "type": "number",
+         "blank": 5,
+         "distinct": 2
+        },
+        {
+         "name": "sleep_hours",
+         "type": "number",
+         "blank": 9,
+         "distinct": 50
+        }
+       ]
+      }
+     ],
+     "kind": "report",
+     "report": {
+      "title": "Behavioural support versus standard care and sleep hours at week 12 in a randomised trial",
+      "answer": "No clear difference in week-12 sleep was found. People with behavioural support slept 0.22 hours less on average than those with standard care (95% CI -0.49 to 0.04). The data fit anything from about half an hour less sleep to a tiny gain with support.",
+      "figures": [
+       {
+        "step": 1,
+        "turn": "18f91530-59a6-4b54-bb3c-03abd14222ac",
+        "name": "sleep_by_arm.png",
+        "caption": "Individual sleep_hours by arm with group means and 95% CIs",
+        "width": 900,
+        "height": 750
+       }
+      ],
+      "chart": {
+       "rows": [
+        {
+         "step": 2,
+         "name": "Adjusted mean difference in sleep_hours, support minus standard care, complete cases",
+         "value": -0.2213673995179033,
+         "low": -0.48622125718240716,
+         "high": 0.04348645814660057,
+         "level": 95.0,
+         "null": 0.0
+        },
+        {
+         "step": 2,
+         "name": "Adjusted mean difference in sleep_hours, support minus standard care, multiple imputation (50 imputations, Rubin's rules)",
+         "value": -0.21880256849466442,
+         "low": -0.48134304884287227,
+         "high": 0.04373791185354339,
+         "level": 95.0,
+         "null": 0.0
+        },
+        {
+         "step": 2,
+         "name": "Hodges-Lehmann median shift in sleep_hours, support minus standard care, complete cases (Mann-Whitney)",
+         "value": -0.20000000000000018,
+         "low": -0.5,
+         "high": 0.09999999999999964,
+         "level": 95.0,
+         "null": 0.0
+        }
+       ],
+       "caption": "Main estimates. Each line is the 95% interval, and the dashed line at 0 means no difference."
+      },
+      "findings": [
+       {
+        "text": "Adjusted for age, sex and cigarettes per day, support minus standard care was -0.22 hours (95% CI -0.49 to 0.04, p = 0.10). Unadjusted means were 6.51 hours (SD 1.02) with support and 6.73 (SD 1.10) with standard care. This is not a clear difference.",
+        "steps": [
+         1
+        ]
+       },
+       {
+        "text": "Residuals looked roughly normal (Shapiro-Wilk p = 0.66) and variances similar (Breusch-Pagan p = 0.35). Robust HC3 standard errors gave almost the same interval, -0.49 to 0.05.",
+        "steps": [
+         1
+        ]
+       },
+       {
+        "text": "Multiple imputation of the 9 blank sleep values gave -0.22 hours (95% CI -0.48 to 0.04, p = 0.10), matching the complete-case result. The rank-based Mann-Whitney check gave a shift of -0.2 hours (95% CI -0.5 to 0.1, p = 0.12). Results hardly depend on the blanks or on normality.",
+        "steps": [
+         2
+        ]
+       },
+       {
+        "text": "The 9 blank values were 6 in the standard care arm and 3 in the support arm, leaving 124 and 127 people. The step 1 residual checks were not repeated in step 2.",
+        "steps": [
+         1,
+         2
+        ]
+       }
+      ],
+      "unsettled": [
+       "The interval is compatible with both a modest reduction in sleep with support and no difference, so the data neither show nor rule out a small harm.",
+       "Imputation assumes blanks are missing at random given arm, age, sex and cigarettes per day. It cannot rule out blanks that depend on sleep itself, and the uneven split of blanks (6 versus 3) was not examined."
+      ],
+      "next": [
+       "Among people who quit smoking by week 12 versus those who did not, does sleep_hours at week 12 differ, within each arm?",
+       "Does the difference in sleep_hours between arms vary by sex or by age group?"
+      ],
+      "earlier": [
+       {
+        "id": "f48242a5-9324-486b-8946-685127d41c0b",
+        "thread": "466b2c10-275d-4497-87c0-71071a33fd84",
+        "asked": "Does behavioural support help people stop smoking by week 12? quit_12wk is 1 for people who had quit.",
+        "fit": "adds",
+        "text": "The earlier answer concerned quitting smoking at 12 weeks, whereas this one concerns sleep, so it covers another outcome in the same trial and neither confirms the other."
+       }
+      ],
+      "removed": 0,
+      "tests": 8,
+      "look": [],
+      "absent": [],
+      "allowance": {
+       "rows": [
+        {
+         "asks": "Do people with behavioural support sleep longer at week 12 than people with standard care?",
+         "main": true,
+         "steps": [
+          1
+         ],
+         "p": 0.10098801035259292,
+         "ways": 6,
+         "corrected": 0.10098801035259292,
+         "result": "none",
+         "verdict": "No clear effect",
+         "shown": [
+          "0.10",
+          "0.10"
+         ]
+        }
+       ],
+       "checks": 2,
+       "summary": "The main question stands on its own, so its p-value isn’t corrected for the others."
+      },
+      "study": {
+       "same": {},
+       "effect": {
+        "files": [
+         "support_trial.csv"
+        ],
+        "questions": 2,
+        "earlier": 1,
+        "lost": [],
+        "lost_main": false,
+        "earlier_lost": [],
+        "differ": []
+       },
+       "text": "This project has now tested 2 questions on support_trial.csv, counting earlier chats. Counting them all changes none of the results above."
+      },
+      "certainty": {
+       "level": "moderate",
+       "why": "Randomised comparison with consistent results across three analyses, but the interval is fairly wide and 9 of 260 sleep values were blank."
+      },
+      "record": {
+       "steps": [
+        {
+         "step": 1,
+         "title": "Sleep hours at week 12 by arm",
+         "method": "Rows with blank sleep_hours removed. OLS of sleep_hours on arm (support vs standard), age, sex, cigarettes_per_day. Residual normality checked by Shapiro-Wilk and Q-Q plot, equal variance by Breusch-Pagan, Levene and residual-vs-fitted plot; diagnostics acceptable so model-based SEs are the headline; HC3 shown as a check.",
+         "assumes": [
+          "rows independent",
+          "linear additive effects of covariates",
+          "blank sleep_hours ignorable (complete-case analysis)"
+         ],
+         "rows": [
+          {
+           "file": "support_trial.csv",
+           "read": 260,
+           "used": 251,
+           "excluded": [
+            {
+             "reason": "blank sleep_hours, standard arm",
+             "n": 6
+            },
+            {
+             "reason": "blank sleep_hours, support arm",
+             "n": 3
+            }
+           ]
+          }
+         ],
+         "groups": [
+          {
+           "label": "standard arm",
+           "n": 124
+          },
+          {
+           "label": "support arm",
+           "n": 127
+          }
+         ]
+        },
+        {
+         "step": 2,
+         "title": "Sensitivity to missing sleep values",
+         "method": "Complete-case OLS of sleep_hours on arm, age, sex, cigarettes_per_day (95% CI from the t distribution). Multiple imputation of the 9 blank sleep_hours: 50 imputations drawn from a Bayesian normal linear model (posterior draws of coefficients and residual variance) using arm, age, sex and cigarettes_per_day; the same OLS fit in each imputed data set, pooled with Rubin's rules (95% CI from a t distribution with Rubin's degrees of freedom). Mann-Whitney U test on complete cases, with Hodges-Lehmann shift and a rank-based 95% CI. OLS assumes normal, equal-variance residuals; MI assumes data missing at random given the covariates.",
+         "assumes": [
+          "residuals approximately normal and homoscedastic for OLS",
+          "blank sleep_hours missing at random given arm, age, sex, cigarettes_per_day",
+          "rows independent"
+         ],
+         "rows": [
+          {
+           "file": "support_trial.csv",
+           "read": 260,
+           "used": 251,
+           "excluded": [
+            {
+             "reason": "blank sleep_hours (complete-case analyses; these rows were imputed in the multiple-imputation fit)",
+             "n": 9
+            }
+           ]
+          }
+         ],
+         "groups": [
+          {
+           "label": "support arm, complete cases",
+           "n": 127
+          },
+          {
+           "label": "standard care arm, complete cases",
+           "n": 124
+          }
+         ]
+        }
+       ],
+       "summary": "Solvio 0.14.0 ran 2 analyses. claude-sonnet-5-5 wrote the programs. Software: Python 3.12, pandas 2.3.3, scipy 1.18.1, statsmodels 0.14.6, matplotlib 3.11.2. For steps 1 and 2, a second program was written without seeing the first, and the results were compared.",
+       "sources": []
+      }
+     },
+     "label": "Research report"
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 5599,
+     "output": 15,
+     "usd": null
+    },
+    {
+     "stage": "code2",
+     "input": 2145,
+     "output": 118,
+     "usd": null
+    },
+    {
+     "stage": "code3",
+     "input": 472,
+     "output": 13,
+     "usd": null
+    },
+    {
+     "stage": "code4",
+     "input": 6526,
+     "output": 1177,
+     "usd": null
+    },
+    {
+     "stage": "code5",
+     "input": 3093,
+     "output": 936,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Report ready",
+   "answer": "**Research report.** claude-sonnet-5-5 planned the steps and wrote this summary. No person has reviewed it.\n\nNo clear difference in week-12 sleep was found. People with behavioural support slept 0.22 hours less on average than those with standard care (95% CI -0.49 to 0.04). The data fit anything from about half an hour less sleep to a tiny gain with support.\n\n**Certainty: moderate.** Randomised comparison with consistent results across three analyses, but the interval is fairly wide and 9 of 260 sleep values were blank. This is about these data. It doesn’t say whether other studies agree.\n\n**Figure 1** · Main estimates. Each line is the 95% interval, and the dashed line at 0 means no difference.\n\n**Figure 2** · Individual sleep_hours by arm with group means and 95% CIs. From step 1.\n\n**Findings**\n\n- Adjusted for age, sex and cigarettes per day, support minus standard care was -0.22 hours (95% CI -0.49 to 0.04, p = 0.10). Unadjusted means were 6.51 hours (SD 1.02) with support and 6.73 (SD 1.10) with standard care. This is not a clear difference. (step 1)\n- Residuals looked roughly normal (Shapiro-Wilk p = 0.66) and variances similar (Breusch-Pagan p = 0.35). Robust HC3 standard errors gave almost the same interval, -0.49 to 0.05. (step 1)\n- Multiple imputation of the 9 blank sleep values gave -0.22 hours (95% CI -0.48 to 0.04, p = 0.10), matching the complete-case result. The rank-based Mann-Whitney check gave a shift of -0.2 hours (95% CI -0.5 to 0.1, p = 0.12). Results hardly depend on the blanks or on normality. (step 2)\n- The 9 blank values were 6 in the standard care arm and 3 in the support arm, leaving 124 and 127 people. The step 1 residual checks were not repeated in step 2. (steps 1 and 2)\n\n**Not settled**\n\n- The interval is compatible with both a modest reduction in sleep with support and no difference, so the data neither show nor rule out a small harm.\n- Imputation assumes blanks are missing at random given arm, age, sex and cigarettes per day. It cannot rule out blanks that depend on sleep itself, and the uneven split of blanks (6 versus 3) was not examined.\n\n**Compared with earlier answers**\n\n- Adds to it. The earlier answer concerned quitting smoking at 12 weeks, whereas this one concerns sleep, so it covers another outcome in the same trial and neither confirms the other. (“Does behavioural support help people stop smoking by week 12? quit_12wk is 1 for people who had quit.”)\n\n**What was analysed**\n\n| Step | Rows used | Left out | Groups |\n| --- | --- | --- | --- |\n| 1 | 251 of 260 | 6 blank sleep_hours, standard arm; 3 blank sleep_hours, support arm | standard arm: 124; support arm: 127 |\n| 2 | 251 of 260 | 9 blank sleep_hours (complete-case analyses; these rows were imputed in the multiple-imputation fit) | support arm, complete cases: 127; standard care arm, complete cases: 124 |\n\n**Methods**\n\nSolvio 0.14.0 ran 2 analyses. claude-sonnet-5-5 wrote the programs. Software: Python 3.12, pandas 2.3.3, scipy 1.18.1, statsmodels 0.14.6, matplotlib 3.11.2. For steps 1 and 2, a second program was written without seeing the first, and the results were compared.\n\n**Step 1. Sleep hours at week 12 by arm.** Rows with blank sleep_hours removed. OLS of sleep_hours on arm (support vs standard), age, sex, cigarettes_per_day. Residual normality checked by Shapiro-Wilk and Q-Q plot, equal variance by Breusch-Pagan, Levene and residual-vs-fitted plot; diagnostics acceptable so model-based SEs are the headline; HC3 shown as a check. Assumptions: rows independent; linear additive effects of covariates; blank sleep_hours ignorable (complete-case analysis).\n\n**Step 2. Sensitivity to missing sleep values.** Complete-case OLS of sleep_hours on arm, age, sex, cigarettes_per_day (95% CI from the t distribution). Multiple imputation of the 9 blank sleep_hours: 50 imputations drawn from a Bayesian normal linear model (posterior draws of coefficients and residual variance) using arm, age, sex and cigarettes_per_day; the same OLS fit in each imputed data set, pooled with Rubin's rules (95% CI from a t distribution with Rubin's degrees of freedom). Mann-Whitney U test on complete cases, with Hodges-Lehmann shift and a rank-based 95% CI. OLS assumes normal, equal-variance residuals; MI assumes data missing at random given the covariates. Assumptions: residuals approximately normal and homoscedastic for OLS; blank sleep_hours missing at random given arm, age, sex, cigarettes_per_day; rows independent.\n\n**Allowing for the number of tests**\n\nThe main question stands on its own, so its p-value isn’t corrected for the others.\n\n| Question | Step | p | Corrected p | After correction |\n| --- | --- | --- | --- | --- |\n| Do people with behavioural support sleep longer at week 12 than people with standard care? (main) | 1 | 0.10 | 0.10 | No clear effect |\n\n**Across this project**\n\nThis project has now tested 2 questions on support_trial.csv, counting earlier chats. Counting them all changes none of the results above.\n\n**Everything that was run**\n\n| Step | Origin | Outcome |\n| --- | --- | --- |\n| 1. Sleep hours at week 12 by arm | planned | Generated code · checks passed |\n| 2. Sensitivity to missing sleep values | planned | Generated code · checks passed |",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": []
+  }
+ ]
+}

@@ -19,6 +19,9 @@ from pathlib import Path
 FOLDER = Path(__file__).resolve().parent / "answers"
 # Oldest first. The last one tops the list of recent chats.
 ORDER = (
+    "quit",
+    "sleep",
+    "repeated",
     "method",
     "cells",
     "genes",
@@ -30,6 +33,8 @@ ORDER = (
     "task",
     "curves",
 )
+# These chats belong to one project, so its study record lists them.
+STUDY = ("quit", "sleep", "repeated")
 # Files in the demo's library, from docs/examples.
 LIBRARY = {
     "synthetic-air-quality.csv": "Ozone in parts per billion and temperature in °C at 16 stations",

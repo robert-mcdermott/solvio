@@ -101,6 +101,14 @@ FEATURES = {
     "workers": Feature(
         "See which workers are connected", "see-which-workers-are-connected", "Workspace"
     ),
+    "record": Feature(
+        "Build on what you already found",
+        "continue-a-study-over-several-chats",
+        "Generated analyses",
+    ),
+    "repeated": Feature(
+        "Repeat a finding on new data", "repeat-a-finding-on-new-data", "Generated analyses"
+    ),
     "noticed": Feature(
         "Spot problems in the data first", "problems-in-the-data", "Generated analyses"
     ),

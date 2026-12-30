@@ -1,0 +1,965 @@
+{
+ "title": "Does this repeat in new data? Risk difference, support minus standard",
+ "turns": [
+  {
+   "id": "f82e5893-912e-49ed-a77b-60d06b61e99d",
+   "question": "Does this repeat in new data? Risk difference, support minus standard",
+   "mode": "chat",
+   "provider": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "generated": {
+     "version": 1,
+     "kind": "task",
+     "language": "python",
+     "attempts": [],
+     "check": true,
+     "requirements": [],
+     "files": [
+      {
+       "input": "44edbb0f-7142-4882-9ee3-dc1a8c8b3fe2",
+       "name": "community_clinics.csv",
+       "original": "community_clinics.csv",
+       "size": 17973,
+       "sha256": "a614a1b5a0ff24fe82c6e9fa793982288b060f70eb0b90d62208bc323f1bb3f5",
+       "rows": 480,
+       "columns": [
+        {
+         "name": "id",
+         "type": "text",
+         "blank": 0,
+         "distinct": 480
+        },
+        {
+         "name": "treatment",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "age_years",
+         "type": "number",
+         "blank": 0,
+         "distinct": 56
+        },
+        {
+         "name": "gender",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "cigs_daily",
+         "type": "number",
+         "blank": 0,
+         "distinct": 29
+        },
+        {
+         "name": "abstinent_12wk",
+         "type": "text",
+         "blank": 26,
+         "distinct": 2
+        },
+        {
+         "name": "sleep_min",
+         "type": "number",
+         "blank": 19,
+         "distinct": 207
+        }
+       ]
+      }
+     ]
+    },
+    "task": {
+     "state": "done",
+     "review": true,
+     "literature": false,
+     "databases": [],
+     "approach": "Compare the proportion abstinent at 12 weeks between behavioural support and usual care in community_clinics.csv. The risk difference (support minus usual care) is the main estimate, with the same adjusted logistic regression for the odds ratio.",
+     "steps": [
+      {
+       "id": "s1",
+       "title": "Quit rate at 12 weeks by arm in the community clinics",
+       "kind": "analysis",
+       "question": "In community_clinics.csv, does the proportion who had quit at 12 weeks differ between the two arms defined by the column treatment? The outcome is abstinent_12wk, where 'yes' is the event (quit, coded 1) and 'no' is not quit (coded 0). The arms are 'behavioural support' (the support arm) and 'usual care' (the standard, no-support control and the reference). Use all rows; there is no subset. Leave out rows with a blank abstinent_12wk and report how many rows are lost in each arm. Do not impute. Report the quit proportion in each arm with Wilson 95% confidence intervals. Report the risk difference, behavioural support minus usual care, with a Wald 95% confidence interval and a pooled two-proportion z-test, so that a positive difference means more quitting with support. Also report the odds ratio, behavioural support versus usual care, from a logistic regression of abstinent_12wk (yes=1, no=0) on treatment (reference usual care), age_years, gender (reference F) and cigs_daily, with a Wald 95% confidence interval for the odds ratio. Age is in years and cigs_daily is cigarettes per day, the same units as before, so no conversion is needed. Treat age_years and cigs_daily as linear terms. Do not use sleep_min. The main estimate is the risk difference. End with a plot of the quit proportion by arm with 95% confidence intervals.",
+       "why": "Repeats the first analysis",
+       "state": "done",
+       "turn": "22ef6a8f-0cb3-43e6-ad33-315b8e5ae3fa",
+       "outcome": "Generated code · checks passed",
+       "finding": "Quit rates at 12 weeks were higher with behavioural support than with usual care. Among participants with a recorded outcome, 35.2% quit with support (Wilson 95% CI 29.3% to 41.7%) and 15.9% quit with usual care (11.7% to 21.2%)."
+      }
+     ],
+     "notes": [],
+     "methods": [],
+     "repeat": {
+      "first": {
+       "entry": "f48242a5-9324-486b-8946-685127d41c0b",
+       "thread": "466b2c10-275d-4497-87c0-71071a33fd84",
+       "turn": "b166b465-1526-4ca9-acec-b933f477baa9",
+       "step": 1,
+       "asked": "Does behavioural support help people stop smoking by week 12? quit_12wk is 1 for people who had quit.",
+       "question": "In support_trial.csv, does the proportion who had quit at 12 weeks (quit_12wk, 1 = quit, 0 = not quit) differ between the two arms defined by the column arm? Leave out rows with a blank quit_12wk and report how many rows are lost in each arm. Report the quit proportion in each arm, the risk difference with a 95% confidence interval, and the odds ratio from a logistic regression of quit_12wk on arm adjusted for age, sex and cigarettes_per_day (baseline covariates). Code arm so that the control or no-support arm is the reference, matching the labels found in the data. End with a plot of the quit proportion by arm with 95% confidence intervals.",
+       "method": "Rows with blank quit_12wk removed. Proportions with Wilson 95% CIs; risk difference (support minus standard) with Wald 95% CI and pooled two-proportion z-test; logistic regression of quit_12wk on arm (reference standard = no-support control), age, sex (reference female) and cigarettes_per_day, Wald CI for odds ratio.",
+       "assumptions": [
+        "participants independent",
+        "logistic model linear in age and cigarettes_per_day on log-odds",
+        "blank outcomes assumed ignorable in this primary analysis"
+       ],
+       "rows": 255,
+       "read": 260,
+       "outcome": [
+        "quit_12wk"
+       ],
+       "files": [
+        "support_trial.csv"
+       ],
+       "on": "2026-12-30",
+       "name": "Risk difference, support minus standard",
+       "value": 0.16984615384615387,
+       "low": 0.0632121751008053,
+       "high": 0.27648013259150245,
+       "level": 95.0,
+       "null": 0.0,
+       "how": ""
+      },
+      "shared": null,
+      "columns": [
+       {
+        "first": "arm",
+        "now": "treatment",
+        "note": "behavioural support is the support arm (counselling); usual care is the standard, no-support control and the reference"
+       },
+       {
+        "first": "quit_12wk",
+        "now": "abstinent_12wk",
+        "note": "text yes and no instead of 1 and 0; yes = quit at 12 weeks (event), no = not quit"
+       },
+       {
+        "first": "age",
+        "now": "age_years",
+        "note": "age in years"
+       },
+       {
+        "first": "sex",
+        "now": "gender",
+        "note": "F and M instead of female and male; F is the reference"
+       },
+       {
+        "first": "cigarettes_per_day",
+        "now": "cigs_daily",
+        "note": "cigarettes per day; the quartiles are similar in size to the first file, so the unit is taken to be the same"
+       }
+      ],
+      "differs": [],
+      "notes": [
+       "Solvio couldn’t check whether the two sets of data share rows. Make sure that they don’t hold the same people or samples."
+      ],
+      "rule": "The finding counts as repeated if the new 95% interval lies fully above 0, as the first one did, and still does after counting other questions already tested on these data. If the interval includes 0, the finding is not repeated if the interval lies fully below 0.0832, and unclear if not. A weaker effect than that would have had less than a one in three chance to show up in the first data. An effect in the opposite direction means not repeated.",
+      "chance": "If the effect is as large as it was at first, these data would show it with a chance of more than 95%. This assumes that about 471 of the 480 rows can be used, the same share as at first. The chance is lower if the plan leaves out more rows, or if the first result was too large, which is common.",
+      "fixed": "2026-12-30T09:22:03.727453+00:00"
+     },
+     "study": {},
+     "made": 1,
+     "turn": "f73244d3-cfd7-43c3-bf05-aa3964f9793e",
+     "report": "f73244d3-cfd7-43c3-bf05-aa3964f9793e"
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 5253,
+     "output": 890,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Plan ready",
+   "answer": "**Plan for this research task.** Compare the proportion abstinent at 12 weeks between behavioural support and usual care in community_clinics.csv. The risk difference (support minus usual care) is the main estimate, with the same adjusted logistic regression for the odds ratio.\n\n1. Quit rate at 12 weeks by arm in the community clinics: In community_clinics.csv, does the proportion who had quit at 12 weeks differ between the two arms defined by the column treatment? The outcome is abstinent_12wk, where 'yes' is the event (quit, coded 1) and 'no' is not quit (coded 0). The arms are 'behavioural support' (the support arm) and 'usual care' (the standard, no-support control and the reference). Use all rows; there is no subset. Leave out rows with a blank abstinent_12wk and report how many rows are lost in each arm. Do not impute. Report the quit proportion in each arm with Wilson 95% confidence intervals. Report the risk difference, behavioural support minus usual care, with a Wald 95% confidence interval and a pooled two-proportion z-test, so that a positive difference means more quitting with support. Also report the odds ratio, behavioural support versus usual care, from a logistic regression of abstinent_12wk (yes=1, no=0) on treatment (reference usual care), age_years, gender (reference F) and cigs_daily, with a Wald 95% confidence interval for the odds ratio. Age is in years and cigs_daily is cigarettes per day, the same units as before, so no conversion is needed. Treat age_years and cigs_daily as linear terms. Do not use sleep_min. The main estimate is the risk difference. End with a plot of the quit proportion by arm with 95% confidence intervals.",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": []
+  },
+  {
+   "id": "22ef6a8f-0cb3-43e6-ad33-315b8e5ae3fa",
+   "question": "In community_clinics.csv, does the proportion who had quit at 12 weeks differ between the two arms defined by the column treatment? The outcome is abstinent_12wk, where 'yes' is the event (quit, coded 1) and 'no' is not quit (coded 0). The arms are 'behavioural support' (the support arm) and 'usual care' (the standard, no-support control and the reference). Use all rows; there is no subset. Leave out rows with a blank abstinent_12wk and report how many rows are lost in each arm. Do not impute. Report the quit proportion in each arm with Wilson 95% confidence intervals. Report the risk difference, behavioural support minus usual care, with a Wald 95% confidence interval and a pooled two-proportion z-test, so that a positive difference means more quitting with support. Also report the odds ratio, behavioural support versus usual care, from a logistic regression of abstinent_12wk (yes=1, no=0) on treatment (reference usual care), age_years, gender (reference F) and cigs_daily, with a Wald 95% confidence interval for the odds ratio. Age is in years and cigs_daily is cigarettes per day, the same units as before, so no conversion is needed. Treat age_years and cigs_daily as linear terms. Do not use sleep_min. The main estimate is the risk difference. End with a plot of the quit proportion by arm with 95% confidence intervals.",
+   "mode": "chat",
+   "provider": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "task": {
+     "root": "f82e5893-912e-49ed-a77b-60d06b61e99d",
+     "step": "s1"
+    },
+    "generated": {
+     "version": 1,
+     "language": "python",
+     "attempts": [
+      "a532e4da-f59a-44d9-989d-173ff66b115a"
+     ],
+     "requirements": [],
+     "check": true,
+     "files": [
+      {
+       "input": "44edbb0f-7142-4882-9ee3-dc1a8c8b3fe2",
+       "name": "community_clinics.csv",
+       "original": "community_clinics.csv",
+       "size": 17973,
+       "sha256": "a614a1b5a0ff24fe82c6e9fa793982288b060f70eb0b90d62208bc323f1bb3f5",
+       "rows": 480,
+       "columns": [
+        {
+         "name": "id",
+         "type": "text",
+         "blank": 0,
+         "distinct": 480
+        },
+        {
+         "name": "treatment",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "age_years",
+         "type": "number",
+         "blank": 0,
+         "distinct": 56
+        },
+        {
+         "name": "gender",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "cigs_daily",
+         "type": "number",
+         "blank": 0,
+         "distinct": 29
+        },
+        {
+         "name": "abstinent_12wk",
+         "type": "text",
+         "blank": 26,
+         "distinct": 2
+        },
+        {
+         "name": "sleep_min",
+         "type": "number",
+         "blank": 19,
+         "distinct": 207
+        }
+       ]
+      }
+     ],
+     "repeats": {
+      "first": {
+       "turn": "b166b465-1526-4ca9-acec-b933f477baa9",
+       "name": "Risk difference, support minus standard",
+       "null": 0.0
+      }
+     },
+     "steps": [
+      {
+       "text": "Checks passed",
+       "seconds": 3.253,
+       "problems": []
+      }
+     ],
+     "passed": true,
+     "prose": "Quit rates at 12 weeks were higher with behavioural support than with usual care. Among participants with a recorded outcome, 35.2% quit with support (Wilson 95% CI 29.3% to 41.7%) and 15.9% quit with usual care (11.7% to 21.2%). The risk difference, support minus usual care, was 0.194 (Wald 95% CI 0.116 to 0.272; pooled z = 4.73, p = 2.2e-06), meaning a higher share quit with support. In the logistic regression adjusted for age_years, gender and cigs_daily, the odds ratio for support versus usual care was 2.89 (95% CI 1.84 to 4.55). I left out 26 rows with a blank outcome, 13 in each arm, and did not impute them, leaving 227 per arm. The result assumes those missing outcomes do not bias the comparison. This is an association, and the interval for the risk difference allows anything from a modest to a large benefit.",
+     "removed": 0,
+     "checks": [
+      {
+       "name": "Rows read match the file",
+       "problems": []
+      },
+      {
+       "name": "Rows used and excluded add up",
+       "problems": []
+      },
+      {
+       "name": "Group sizes match the file",
+       "problems": []
+      },
+      {
+       "name": "Intervals contain their estimates and p-values are valid",
+       "problems": []
+      },
+      {
+       "name": "Estimates, statistics and intervals agree in direction",
+       "problems": []
+      },
+      {
+       "name": "Each part of the question is accounted for",
+       "problems": []
+      },
+      {
+       "name": "Reported numbers and files exist",
+       "problems": []
+      },
+      {
+       "name": "Every number in the answer comes from the result",
+       "problems": []
+      },
+      {
+       "name": "The model looked at its figures",
+       "problems": [],
+       "note": "1 figure, before it answered."
+      },
+      {
+       "name": "Gives the same numbers when run again",
+       "problems": [],
+       "note": "Solvio ran the program again twice."
+      },
+      {
+       "name": "Numbers come from the data",
+       "problems": [],
+       "note": "They changed when Solvio removed half of the rows at random."
+      },
+      {
+       "name": "Finds no effect when the outcome is shuffled",
+       "problems": [],
+       "note": "2 of 40 shuffled copies showed an effect at most, across 2 estimates. Chance gives about 2."
+      },
+      {
+       "name": "Agrees with a second program",
+       "problems": [],
+       "note": "6 of 6 estimates compared."
+      }
+     ],
+     "result": {
+      "method": "Rows with blank abstinent_12wk removed (no imputation). Wilson 95% CIs for quit proportions; risk difference (support minus usual care) with Wald 95% CI and pooled two-proportion z-test; logistic regression of abstinent_12wk (yes=1) on treatment (reference usual care), age_years, gender (reference F) and cigs_daily as linear terms, Wald CI for the odds ratio.",
+      "rows": [
+       {
+        "file": "community_clinics.csv",
+        "read": 480,
+        "used": 454,
+        "excluded": [
+         {
+          "reason": "blank abstinent_12wk",
+          "n": 26
+         }
+        ]
+       }
+      ],
+      "groups": [
+       {
+        "label": "usual care arm",
+        "file": "community_clinics.csv",
+        "where": {
+         "treatment": "usual care"
+        },
+        "without_blanks_in": [
+         "abstinent_12wk"
+        ],
+        "n": 227
+       },
+       {
+        "label": "behavioural support arm",
+        "file": "community_clinics.csv",
+        "where": {
+         "treatment": "behavioural support"
+        },
+        "without_blanks_in": [
+         "abstinent_12wk"
+        ],
+        "n": 227
+       }
+      ],
+      "estimates": [
+       {
+        "name": "Risk difference, support minus standard",
+        "value": 0.19383259911894274,
+        "low": 0.11559894125101293,
+        "high": 0.27206625698687253,
+        "level": 95.0,
+        "p": 2.1937001346561402e-06,
+        "null": 0.0,
+        "statistic": {
+         "name": "z",
+         "value": 4.734708631299434
+        },
+        "shuffle": [
+         "abstinent_12wk"
+        ],
+        "how": "quit proportion with behavioural support minus usual care; Wald interval, pooled z-test"
+       },
+       {
+        "name": "Quit proportion, usual care arm",
+        "value": 0.15859030837004406,
+        "low": 0.11680745119553117,
+        "high": 0.2117360401172833,
+        "level": 95.0,
+        "shuffle": [],
+        "how": "share with abstinent_12wk = yes among rows with non-blank outcome; Wilson interval"
+       },
+       {
+        "name": "Quit proportion, behavioural support arm",
+        "value": 0.3524229074889868,
+        "low": 0.2932031298636399,
+        "high": 0.41655437928447997,
+        "level": 95.0,
+        "shuffle": [],
+        "how": "share with abstinent_12wk = yes among rows with non-blank outcome; Wilson interval"
+       },
+       {
+        "name": "Odds ratio, behavioural support vs usual care (adjusted for age_years, gender, cigs_daily)",
+        "value": 2.8944363371976567,
+        "low": 1.8420733417967783,
+        "high": 4.548006596696323,
+        "level": 95.0,
+        "p": 4.036208232654585e-06,
+        "null": 1.0,
+        "statistic": {
+         "name": "z",
+         "value": 4.609509122737569
+        },
+        "shuffle": [
+         "abstinent_12wk"
+        ],
+        "how": ""
+       },
+       {
+        "name": "Rows lost to blank abstinent_12wk, usual care arm",
+        "value": 13.0,
+        "shuffle": [],
+        "how": "count of rows with blank abstinent_12wk in this arm"
+       },
+       {
+        "name": "Rows lost to blank abstinent_12wk, behavioural support arm",
+        "value": 13.0,
+        "shuffle": [],
+        "how": "count of rows with blank abstinent_12wk in this arm"
+       }
+      ],
+      "requirements": [
+       {
+        "asked": "Leave out rows with a blank abstinent_12wk and report how many rows are lost in each arm",
+        "done": true,
+        "how": "dropped 26 rows, no imputation; lost per arm: {'behavioural support': 13, 'usual care': 13}"
+       },
+       {
+        "asked": "Wilson 95% confidence intervals for the quit proportion in each arm",
+        "done": true,
+        "how": "Wilson intervals"
+       },
+       {
+        "asked": "risk difference, behavioural support minus usual care, with a Wald 95% confidence interval and a pooled two-proportion z-test",
+        "done": true,
+        "how": "Wald CI and pooled z-test"
+       },
+       {
+        "asked": "odds ratio from a logistic regression on treatment, age_years, gender and cigs_daily with a Wald 95% confidence interval",
+        "done": true,
+        "how": "statsmodels logit, usual care and F as references, linear age and cigs_daily"
+       },
+       {
+        "asked": "plot of the quit proportion by arm with 95% confidence intervals",
+        "done": true,
+        "how": "bar plot with Wilson CIs"
+       }
+      ],
+      "assumptions": [
+       "participants independent",
+       "logistic model linear in age_years and cigs_daily on the log-odds",
+       "blank outcomes assumed ignorable in this analysis"
+      ]
+     },
+     "outputs": [
+      {
+       "name": "quit_by_arm.png",
+       "size": 26712,
+       "caption": "Quit proportion at 12 weeks by arm with 95% Wilson confidence intervals",
+       "kind": "figure",
+       "width": 750,
+       "height": 600
+      }
+     ],
+     "run": "a532e4da-f59a-44d9-989d-173ff66b115a",
+     "tested": [],
+     "image": "sha256:02bc0a8435a2ccdcfb805e82276368c913b91314cfc65a24f27a23ffa3581ae9",
+     "runs": 1,
+     "seconds": 3.3,
+     "label": "Generated code · checks passed",
+     "second": {
+      "model": "claude-sonnet-5-5",
+      "run": "c4e6144d-d413-4cfd-83d1-6ddba590372f",
+      "rows": [
+       {
+        "name": "Risk difference, support minus standard",
+        "first": "0.1938 (0.1156 to 0.2721)",
+        "second": "0.1938 (0.1156 to 0.2721)",
+        "differs": ""
+       },
+       {
+        "name": "Quit proportion, usual care arm",
+        "first": "0.1586 (0.1168 to 0.2117)",
+        "second": "0.1586 (0.1168 to 0.2117)",
+        "differs": ""
+       },
+       {
+        "name": "Quit proportion, behavioural support arm",
+        "first": "0.3524 (0.2932 to 0.4166)",
+        "second": "0.3524 (0.2932 to 0.4166)",
+        "differs": ""
+       },
+       {
+        "name": "Odds ratio, behavioural support vs usual care (adjusted for age_years, gender, cigs_daily)",
+        "first": "2.894 (1.842 to 4.548)",
+        "second": "2.894 (1.842 to 4.548)",
+        "differs": ""
+       },
+       {
+        "name": "Rows lost to blank abstinent_12wk, usual care arm",
+        "first": "13",
+        "second": "13",
+        "differs": ""
+       },
+       {
+        "name": "Rows lost to blank abstinent_12wk, behavioural support arm",
+        "first": "13",
+        "second": "13",
+        "differs": ""
+       }
+      ]
+     }
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 8443,
+     "output": 2755,
+     "usd": null
+    },
+    {
+     "stage": "code2",
+     "input": 14215,
+     "output": 333,
+     "usd": null
+    },
+    {
+     "stage": "code3",
+     "input": 14579,
+     "output": 337,
+     "usd": null
+    },
+    {
+     "stage": "code4",
+     "input": 14965,
+     "output": 333,
+     "usd": null
+    },
+    {
+     "stage": "codeCheck5",
+     "input": 5068,
+     "output": 2361,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Answered with generated code",
+   "answer": "**Generated code · checks passed.** claude-sonnet-5-5 wrote this program for the question. No person has reviewed it.\n\nQuit rates at 12 weeks were higher with behavioural support than with usual care. Among participants with a recorded outcome, 35.2% quit with support (Wilson 95% CI 29.3% to 41.7%) and 15.9% quit with usual care (11.7% to 21.2%). The risk difference, support minus usual care, was 0.194 (Wald 95% CI 0.116 to 0.272; pooled z = 4.73, p = 2.2e-06), meaning a higher share quit with support. In the logistic regression adjusted for age_years, gender and cigs_daily, the odds ratio for support versus usual care was 2.89 (95% CI 1.84 to 4.55). I left out 26 rows with a blank outcome, 13 in each arm, and did not impute them, leaving 227 per arm. The result assumes those missing outcomes do not bias the comparison. This is an association, and the interval for the risk difference allows anything from a modest to a large benefit.\n\n| Estimate | Value | Interval | p |\n| --- | --- | --- | --- |\n| Risk difference, support minus standard | 0.1938 | 0.1156 to 0.2721 | <0.0001 |\n| Quit proportion, usual care arm | 0.1586 | 0.1168 to 0.2117 |  |\n| Quit proportion, behavioural support arm | 0.3524 | 0.2932 to 0.4166 |  |\n| Odds ratio, behavioural support vs usual care (adjusted for age_years, gender, cigs_daily) | 2.894 | 1.842 to 4.548 | <0.0001 |\n| Rows lost to blank abstinent_12wk, usual care arm | 13 |  |  |\n| Rows lost to blank abstinent_12wk, behavioural support arm | 13 |  |  |\n\n**Figures, shown in the original chat** · Quit proportion at 12 weeks by arm with 95% Wilson confidence intervals\n\n**Method** · Rows with blank abstinent_12wk removed (no imputation). Wilson 95% CIs for quit proportions; risk difference (support minus usual care) with Wald 95% CI and pooled two-proportion z-test; logistic regression of abstinent_12wk (yes=1) on treatment (reference usual care), age_years, gender (reference F) and cigs_daily as linear terms, Wald CI for the odds ratio.\n\n**What the estimates mean** · Risk difference, support minus standard: quit proportion with behavioural support minus usual care; Wald interval, pooled z-test Quit proportion, usual care arm: share with abstinent_12wk = yes among rows with non-blank outcome; Wilson interval Quit proportion, behavioural support arm: share with abstinent_12wk = yes among rows with non-blank outcome; Wilson interval Rows lost to blank abstinent_12wk, usual care arm: count of rows with blank abstinent_12wk in this arm Rows lost to blank abstinent_12wk, behavioural support arm: count of rows with blank abstinent_12wk in this arm\n\n**Group sizes** · usual care arm 227, behavioural support arm 227.\n\n**Rows** · community_clinics.csv: used 454 of 480. Excluded 26 (blank abstinent_12wk).\n\n**Also checked** · The model looked at its figures. Gives the same numbers when run again. Numbers come from the data. Finds no effect when the outcome is shuffled. Agrees with a second program.",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": [
+    {
+     "id": "a532e4da-f59a-44d9-989d-173ff66b115a",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd, numpy as np, json, os\nimport statsmodels.formula.api as smf\nfrom statsmodels.stats.proportion import proportion_confint\nfrom scipy import stats\nimport matplotlib; matplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\nos.makedirs(\"out\",exist_ok=True)\nd=pd.read_csv(\"in/community_clinics.csv\")\nread=len(d)\nprint(d.treatment.value_counts(dropna=False).to_dict(), d.gender.value_counts(dropna=False).to_dict(), d.abstinent_12wk.value_counts(dropna=False).to_dict())\nprint(d[[\"age_years\",\"cigs_daily\"]].describe().loc[[\"min\",\"max\"]])\nU,S=\"usual care\",\"behavioural support\"\nlost=d[d.abstinent_12wk.isna()].treatment.value_counts().to_dict()\nprint(\"lost\",lost)\na=d.dropna(subset=[\"abstinent_12wk\"]).copy()\na[\"y\"]=(a.abstinent_12wk==\"yes\").astype(int)\nassert set(a.abstinent_12wk.unique())<={\"yes\",\"no\"}\nres={}\nfor g in [U,S]:\n    s=a[a.treatment==g]; k=int(s.y.sum()); n=len(s)\n    lo,hi=proportion_confint(k,n,method=\"wilson\")\n    res[g]=(k,n,k/n,lo,hi)\nprint(res)\nk0,n0,p0,_,_=res[U];k1,n1,p1,_,_=res[S]\nrd=p1-p0; se=np.sqrt(p0*(1-p0)/n0+p1*(1-p1)/n1)\nrdl,rdh=rd-1.96*se,rd+1.96*se\npp=(k0+k1)/(n0+n1)\nz=rd/np.sqrt(pp*(1-pp)*(1/n0+1/n1)); pz=2*(1-stats.norm.cdf(abs(z)))\nm=smf.logit(\"y ~ C(treatment, Treatment('usual care')) + age_years + C(gender, Treatment('F')) + cigs_daily\",a).fit(disp=0)\nprint(m.summary())\nnm=[i for i in m.params.index if \"treatment\" in i][0]\nOR=float(np.exp(m.params[nm])); ci=np.exp(m.conf_int().loc[nm]); pv=float(m.pvalues[nm]); zv=float(m.tvalues[nm])\nprint(rd,rdl,rdh,pz,OR,ci.values,pv)\nfig,ax=plt.subplots(figsize=(5,4),dpi=150)\nfor i,g in enumerate([U,S]):\n    k,n,p,lo,hi=res[g]\n    ax.bar(i,p,color=[\"#0072B2\",\"#E69F00\"][i],width=0.5)\n    ax.errorbar(i,p,yerr=[[p-lo],[hi-p]],color=\"k\",capsize=5)\nax.set_xticks([0,1]);ax.set_xticklabels([U,S])\nax.set_xlabel(\"Arm\");ax.set_ylabel(\"Proportion quit at 12 weeks (95% Wilson CI)\")\nax.set_ylim(0,max(r[4] for r in res.values())+0.1)\nfig.tight_layout();fig.savefig(\"out/quit_by_arm.png\")\nest=[{\"name\":\"Risk difference, support minus standard\",\"value\":rd,\"low\":rdl,\"high\":rdh,\"level\":95,\"p\":pz,\"null\":0.0,\"statistic\":{\"name\":\"z\",\"value\":z},\"shuffle\":[\"abstinent_12wk\"],\"how\":\"quit proportion with behavioural support minus usual care; Wald interval, pooled z-test\"}]\nfor g in [U,S]:\n    k,n,p,lo,hi=res[g]\n    est.append({\"name\":f\"Quit proportion, {g} arm\",\"value\":p,\"low\":lo,\"high\":hi,\"level\":95,\"how\":\"share with abstinent_12wk = yes among rows with non-blank outcome; Wilson interval\"})\nest.append({\"name\":\"Odds ratio, behavioural support vs usual care (adjusted for age_years, gender, cigs_daily)\",\"value\":OR,\"low\":float(ci.iloc[0]),\"high\":float(ci.iloc[1]),\"level\":95,\"p\":pv,\"null\":1,\"statistic\":{\"name\":\"z\",\"value\":zv},\"shuffle\":[\"abstinent_12wk\"]})\nfor g in [U,S]:\n    est.append({\"name\":f\"Rows lost to blank abstinent_12wk, {g} arm\",\"value\":int(lost.get(g,0)),\"how\":\"count of rows with blank abstinent_12wk in this arm\"})\nout={\"status\":\"answered\",\n\"method\":\"Rows with blank abstinent_12wk removed (no imputation). Wilson 95% CIs for quit proportions; risk difference (support minus usual care) with Wald 95% CI and pooled two-proportion z-test; logistic regression of abstinent_12wk (yes=1) on treatment (reference usual care), age_years, gender (reference F) and cigs_daily as linear terms, Wald CI for the odds ratio.\",\n\"rows\":[{\"file\":\"community_clinics.csv\",\"read\":read,\"used\":len(a),\"excluded\":[{\"reason\":\"blank abstinent_12wk\",\"n\":int(read-len(a))}]}],\n\"groups\":[{\"label\":f\"{g} arm\",\"file\":\"community_clinics.csv\",\"where\":{\"treatment\":g},\"n\":int(res[g][1]),\"without_blanks_in\":[\"abstinent_12wk\"]} for g in [U,S]],\n\"estimates\":est,\n\"requirements\":[\n{\"asked\":\"Leave out rows with a blank abstinent_12wk and report how many rows are lost in each arm\",\"done\":True,\"how\":f\"dropped {read-len(a)} rows, no imputation; lost per arm: {lost}\"},\n{\"asked\":\"Wilson 95% confidence intervals for the quit proportion in each arm\",\"done\":True,\"how\":\"Wilson intervals\"},\n{\"asked\":\"risk difference, behavioural support minus usual care, with a Wald 95% confidence interval and a pooled two-proportion z-test\",\"done\":True,\"how\":\"Wald CI and pooled z-test\"},\n{\"asked\":\"odds ratio from a logistic regression on treatment, age_years, gender and cigs_daily with a Wald 95% confidence interval\",\"done\":True,\"how\":\"statsmodels logit, usual care and F as references, linear age and cigs_daily\"},\n{\"asked\":\"plot of the quit proportion by arm with 95% confidence intervals\",\"done\":True,\"how\":\"bar plot with Wilson CIs\"}],\n\"assumptions\":[\"participants independent\",\"logistic model linear in age_years and cigs_daily on the log-odds\",\"blank outcomes assumed ignorable in this analysis\"],\n\"files\":[{\"path\":\"quit_by_arm.png\",\"caption\":\"Quit proportion at 12 weeks by arm with 95% Wilson confidence intervals\"}]}\njson.dump(out,open(\"out/result.json\",\"w\"),default=float,indent=1)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 3.253,
+      "stdout": "{'usual care': 240, 'behavioural support': 240} {'M': 245, 'F': 235} {'no': 338, 'yes': 116, nan: 26}\n     age_years  cigs_daily\nmin       19.0         3.0\nmax       76.0        31.0\nlost {'behavioural support': 13, 'usual care': 13}\n{'usual care': (36, 227, 0.15859030837004406, 0.11680745119553117, 0.2117360401172833), 'behavioural support': (80, 227, 0.3524229074889868, 0.2932031298636399, 0.41655437928447997)}\n                           Logit Regression Results                           \n==============================================================================\nDep. Variable:                      y   No. Observations:                  454\nModel:                          Logit   Df Residuals:                      449\nMethod:                           MLE   Df Model:                            4\nDate:                Wed, 30 Dec 2026   Pseudo R-squ.:                 0.05532\nTime:                        09:22:22   Log-Likelihood:                -243.74\nconverged:                       True   LL-Null:                       -258.01\nCovariance Type:            nonrobust   LLR p-value:                 9.668e-06\n================================================================================================================================\n                                                                   coef    std err          z      P>|z|      [0.025      0.975]\n--------------------------------------------------------------------------------------------------------------------------------\nIntercept                                                       -1.1484      0.569     -2.017      0.044      -2.264      -0.032\nC(treatment, Treatment('usual care'))[T.behavioural support]     1.0628      0.231      4.610      0.000       0.611       1.515\nC(gender, Treatment('F'))[T.M]                                  -0.0567      0.223     -0.254      0.799      -0.494       0.381\nage_years                                                        0.0031      0.010      0.322      0.747      -0.016       0.022\ncigs_daily                                                      -0.0445      0.019     -2.330      0.020      -0.082      -0.007\n================================================================================================================================\n0.19383259911894274 0.11559894125101293 0.27206625698687253 2.1937001346561402e-06 2.8944363371976567 [1.84207334 4.5480066 ] 4.036208232654585e-06\n",
+      "stderr": ""
+     },
+     "figures": [
+      "quit_by_arm.png"
+     ]
+    },
+    {
+     "id": "d882c816-871f-454f-9c21-1b998c8448ff",
+     "purpose": "repeat",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "\"\"\"Run one generated program again on the same, halved and shuffled data. Standard library only.\n\nSolvio sends this file to a worker as an ordinary program, in the same kind of container.\nIt starts the generated program in fresh folders and keeps only the numbers each run reports.\nThe generated program shares the container, so the server treats this report as untrusted.\n\"\"\"\n\nimport csv\nimport io\nimport json\nimport os\nimport random\nimport shutil\nimport signal\nimport subprocess\nimport time\nfrom concurrent.futures import ThreadPoolExecutor\nfrom pathlib import Path\n\nCOMMANDS = {\"python\": (\"program.py\", [\"python\"]), \"r\": (\"program.R\", [\"Rscript\", \"--vanilla\"])}\nKEPT = (\"name\", \"value\", \"low\", \"high\", \"p\")\nBLANK = {\"\", \"na\", \"n/a\", \"nan\", \"null\", \"none\"}\n\n\ndef opened(data, mark):\n    \"\"\"The rows above the data, the column names, the data and how the file is encoded.\"\"\"\n    encoding = \"utf-8-sig\" if data.startswith(b\"\\xef\\xbb\\xbf\") else \"utf-8\"\n    try:\n        text = data.decode(encoding)\n    except UnicodeDecodeError:\n        encoding = \"latin-1\"\n        text = data.decode(encoding)\n    rows = list(csv.reader(io.StringIO(text, newline=\"\"), delimiter=mark))\n    start = next(i for i, row in enumerate(rows) if any(c.strip() for c in row)) + 1\n    header = [\" \".join(label.split())[:120] for label in rows[start - 1]]\n    body = [r for r in rows[start:] if r and (len(r) > 1 or r[0].strip())]\n    return rows[:start], header, body, encoding\n\n\ndef keys(rows, at):\n    return [row[at].strip() if at < len(row) else \"\" for row in rows]\n\n\ndef left_out(files, seed):\n    \"\"\"Half of the IDs that link files, so that the same ones leave every file.\"\"\"\n    found = set()\n    for f in files:\n        if f.get(\"key\"):\n            _, header, body, _ = opened((Path(\"in\") / f[\"name\"]).read_bytes(), f[\"mark\"])\n            found.update(keys(body, header.index(f[\"key\"])))\n    return set(random.Random(seed).sample(sorted(found), len(found) // 2))\n\n\ndef changed(data, mark, kind, seed, together, key=None, without=(), samples=(), visits=()):\n    \"\"\"Return a table with half of its rows, or with each set of columns shuffled as one.\n\n    samples are the places of columns that swap their contents as a whole. The names stay in place,\n    so this also works for a program that finds its columns by position. visits are sets of columns\n    with one measurement at several times, which also change places within each row.\n    \"\"\"\n    head, header, body, encoding = opened(data, mark)\n    pick = random.Random(seed)\n    if kind == \"half\" and key:\n        known = keys(body, header.index(key))\n        body = [row for row, k in zip(body, known, strict=True) if k not in without]\n    elif kind == \"half\":\n        body = [body[i] for i in sorted(pick.sample(range(len(body)), (len(body) + 1) // 2))]\n    else:\n        body = [r + [\"\"] * (len(header) - len(r)) for r in body]\n        for columns in together:\n            places = [header.index(c) for c in columns]\n            moved = [[row[p] for p in places] for row in pick.sample(body, len(body))]\n            for row, cells in zip(body, moved, strict=True):\n                for p, cell in zip(places, cells, strict=True):\n                    row[p] = cell\n        for columns in visits:\n            places = [header.index(c) for c in columns]\n            for row in body:\n                # A blank keeps its place. Someone who left early has no later values.\n                kept = [p for p in places if row[p].strip().casefold() not in BLANK]\n                cells = pick.sample([row[p] for p in kept], len(kept))\n                for p, cell in zip(kept, cells, strict=True):\n                    row[p] = cell\n        if samples:\n            order = pick.sample(samples, len(samples))\n            for row in body:\n                cells = [row[p] for p in order]\n                for p, cell in zip(samples, cells, strict=True):\n                    row[p] = cell\n    out = io.StringIO(newline=\"\")\n    csv.writer(out, delimiter=mark, lineterminator=\"\\n\").writerows(head + body)\n    return out.getvalue().encode(encoding)\n\n\ndef numbers(path):\n    \"\"\"Read the estimates from one result.json, or nothing.\"\"\"\n    try:\n        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), \"rb\") as f:\n            data = json.loads(f.read(400_000), parse_constant=lambda _: None)\n        if data[\"status\"] != \"answered\":\n            return None\n        return [{k: e.get(k) for k in KEPT} for e in data[\"estimates\"][:80]]\n    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):\n        return None\n\n\ndef attempt(spec, kind, seed, end):\n    left = end - time.monotonic()\n    if left < 1:\n        return dict(kind=kind, seed=seed, state=\"skipped\", estimates=[])\n    name, command = COMMANDS[spec[\"language\"]]\n    folder = Path(f\"{kind}{seed}\")\n    (folder / \"in\").mkdir(parents=True)\n    (folder / \"out\").mkdir()\n    without = left_out(spec[\"files\"], seed) if kind == \"half\" else ()\n    for f in spec[\"files\"]:\n        data = (Path(\"in\") / f[\"name\"]).read_bytes()\n        samples = f.get(\"samples\", [])\n        if (kind == \"half\" and not f.get(\"whole\")) or (\n            kind == \"shuffle\" and (f[\"shuffle\"] or samples)\n        ):\n            sets = f[\"shuffle\"], f.get(\"key\"), without, samples, f.get(\"visits\", [])\n            data = changed(data, f[\"mark\"], kind, seed, *sets)\n        (folder / \"in\" / f[\"name\"]).write_bytes(data)\n    for name_kept in spec.get(\"beside\", []):\n        shutil.copy(Path(\"in\") / name_kept, folder / \"in\" / name_kept)\n    (folder / name).write_text(spec[\"program\"])\n    child = subprocess.Popen(\n        [*command, name],\n        cwd=folder,\n        env={**os.environ, **{k: \"1\" for k in os.environ if k.endswith(\"_NUM_THREADS\")}},\n        stdin=subprocess.DEVNULL,\n        stdout=subprocess.DEVNULL,\n        stderr=subprocess.DEVNULL,\n        start_new_session=True,\n    )\n    try:\n        state = \"ok\" if child.wait(min(left, spec[\"each\"])) == 0 else \"error\"\n    except subprocess.TimeoutExpired:\n        state = \"timeout\"\n    child.kill()\n    try:\n        # Stop anything the program left running.\n        os.killpg(child.pid, signal.SIGKILL)\n    except (ProcessLookupError, PermissionError):\n        # Nothing is left. macOS reports a group of finished processes as not permitted.\n        pass\n    child.wait()\n    estimates = numbers(folder / \"out\" / \"result.json\") if state == \"ok\" else None\n    shutil.rmtree(folder, ignore_errors=True)\n    if state == \"ok\" and estimates is None:\n        state = \"error\"\n    return dict(kind=kind, seed=seed, state=state, estimates=estimates or [])\n\n\ndef main():\n    spec = json.loads((Path(\"in\") / \"solvio_checks.json\").read_text())\n    end = time.monotonic() + spec[\"seconds\"]\n    slots = max(1, min(4, int(os.environ.get(\"OMP_NUM_THREADS\", \"1\")), spec.get(\"slots\", 4)))\n    if spec.get(\"alone\"):\n        slots = 1\n    plan = [(kind, seed) for kind, count in spec[\"runs\"].items() for seed in range(count)]\n    with ThreadPoolExecutor(slots) as pool:\n        runs = list(pool.map(lambda item: attempt(spec, *item, end), plan))\n    Path(\"out/checks.json\").write_text(json.dumps(dict(runs=runs)))\n    print({k: sum(r[\"state\"] == k for r in runs) for k in (\"ok\", \"error\", \"timeout\", \"skipped\")})\n\n\nif __name__ == \"__main__\":\n    main()\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 21.615,
+      "stdout": "{'ok': 45, 'error': 0, 'timeout': 0, 'skipped': 0}\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "c4e6144d-d413-4cfd-83d1-6ddba590372f",
+     "purpose": "second",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd, numpy as np, json, os\nimport statsmodels.formula.api as smf\nfrom statsmodels.stats.proportion import proportion_confint\nfrom scipy.stats import norm\n\nos.makedirs(\"out\", exist_ok=True)\ndf = pd.read_csv(\"in/community_clinics.csv\")\nprint(df.treatment.value_counts(dropna=False).to_dict())\nprint(df.gender.value_counts(dropna=False).to_dict())\nprint(df.abstinent_12wk.value_counts(dropna=False).to_dict())\ndf[\"treatment\"] = df.treatment.str.strip()\ndf[\"gender\"] = df.gender.str.strip()\ny = df.abstinent_12wk.astype(\"string\").str.strip().str.lower()\ndf[\"y\"] = y.map({\"yes\": 1, \"no\": 0})\nblank = df.y.isna()\nprint(\"unmapped non-blank:\", int((blank & df.abstinent_12wk.notna()).sum()))\nS, U = \"behavioural support\", \"usual care\"\nlost = {a: int((blank & (df.treatment == a)).sum()) for a in (S, U)}\nd = df[~blank].copy()\nres = {}\nfor a in (S, U):\n    s = d[d.treatment == a].y\n    x, n = int(s.sum()), len(s)\n    lo, hi = proportion_confint(x, n, alpha=0.05, method=\"wilson\")\n    res[a] = (x, n, x/n, lo, hi)\n    print(a, x, n, x/n, lo, hi)\nxs, ns, ps, _, _ = res[S]; xu, nu, pu, _, _ = res[U]\nrd = ps - pu\nse = np.sqrt(ps*(1-ps)/ns + pu*(1-pu)/nu)\npp = (xs+xu)/(ns+nu)\nsep = np.sqrt(pp*(1-pp)*(1/ns+1/nu))\nz = rd/sep\np = 2*(1-norm.cdf(abs(z)))\nprint(\"RD\", rd, rd-1.96*se, rd+1.96*se, z, p)\n\nm = smf.logit(\"y ~ C(treatment, Treatment('usual care')) + age_years + C(gender, Treatment('F')) + cigs_daily\", data=d).fit(disp=0)\nprint(m.summary().tables[1])\nk = [i for i in m.params.index if \"treatment\" in i][0]\norr = np.exp(m.params[k]); ci = np.exp(m.conf_int().loc[k])\nprint(\"OR\", orr, ci.values, m.pvalues[k])\n\nest = [\n {\"name\": \"Risk difference, support minus standard\", \"value\": rd, \"low\": rd-1.96*se, \"high\": rd+1.96*se,\n  \"level\": 95, \"p\": p, \"null\": 0.0, \"statistic\": {\"name\": \"z\", \"value\": z}, \"shuffle\": [\"abstinent_12wk\"]},\n {\"name\": \"Quit proportion, usual care arm\", \"value\": pu, \"low\": res[U][3], \"high\": res[U][4], \"level\": 95},\n {\"name\": \"Quit proportion, behavioural support arm\", \"value\": ps, \"low\": res[S][3], \"high\": res[S][4], \"level\": 95},\n {\"name\": \"Odds ratio, behavioural support vs usual care (adjusted for age_years, gender, cigs_daily)\",\n  \"value\": orr, \"low\": ci.iloc[0], \"high\": ci.iloc[1], \"level\": 95, \"p\": m.pvalues[k], \"null\": 1.0,\n  \"statistic\": {\"name\": \"z\", \"value\": m.tvalues[k]}, \"shuffle\": [\"abstinent_12wk\"]},\n {\"name\": \"Rows lost to blank abstinent_12wk, usual care arm\", \"value\": lost[U]},\n {\"name\": \"Rows lost to blank abstinent_12wk, behavioural support arm\", \"value\": lost[S]},\n]\nout = {\n \"status\": \"answered\",\n \"method\": \"Rows with blank abstinent_12wk removed (no imputation). Wilson 95% CIs per arm; risk difference with unpooled Wald 95% CI and pooled two-proportion z-test; odds ratio from one logistic regression (yes=1) on treatment (ref usual care), age_years, gender (ref F), cigs_daily as linear terms, Wald 95% CI. sleep_min not used.\",\n \"rows\": [{\"file\": \"community_clinics.csv\", \"read\": int(len(df)), \"used\": int(len(d)),\n           \"excluded\": [{\"reason\": \"blank abstinent_12wk\", \"n\": int(blank.sum())}]}],\n \"groups\": [{\"label\": a, \"file\": \"community_clinics.csv\", \"where\": {\"treatment\": a},\n             \"n\": res[a][1], \"without_blanks_in\": [\"abstinent_12wk\"]} for a in (S, U)],\n \"estimates\": est,\n \"requirements\": [\n  {\"asked\": \"Leave out rows with a blank abstinent_12wk and report how many rows are lost in each arm\", \"done\": True, \"how\": f\"lost {lost[U]} usual care, {lost[S]} behavioural support\"},\n  {\"asked\": \"Wilson 95% confidence intervals for quit proportion in each arm\", \"done\": True, \"how\": \"statsmodels wilson\"},\n  {\"asked\": \"risk difference with Wald 95% CI and pooled z-test\", \"done\": True, \"how\": \"support minus usual care\"},\n  {\"asked\": \"odds ratio from logistic regression adjusted for age_years, gender, cigs_daily\", \"done\": True, \"how\": \"Wald CI\"},\n  {\"asked\": \"plot of quit proportion by arm\", \"done\": False, \"how\": \"figures were not to be drawn in this check\"}],\n \"assumptions\": [\"rows independent\", \"missing outcome assumed ignorable for complete-case analysis\", \"linear log-odds in age_years and cigs_daily\"],\n}\njson.dump(out, open(\"out/result.json\", \"w\"), default=float, indent=1)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 1.908,
+      "stdout": "{'usual care': 240, 'behavioural support': 240}\n{'M': 245, 'F': 235}\n{'no': 338, 'yes': 116, nan: 26}\nunmapped non-blank: 0\nbehavioural support 80 227 0.3524229074889868 0.2932031298636399 0.41655437928447997\nusual care 36 227 0.15859030837004406 0.11680745119553117 0.2117360401172833\nRD 0.19383259911894274 0.11559894125101293 0.27206625698687253 4.734708631299434 2.1937001346561402e-06\n================================================================================================================================\n                                                                   coef    std err          z      P>|z|      [0.025      0.975]\n--------------------------------------------------------------------------------------------------------------------------------\nIntercept                                                       -1.1484      0.569     -2.017      0.044      -2.264      -0.032\nC(treatment, Treatment('usual care'))[T.behavioural support]     1.0628      0.231      4.610      0.000       0.611       1.515\nC(gender, Treatment('F'))[T.M]                                  -0.0567      0.223     -0.254      0.799      -0.494       0.381\nage_years                                                        0.0031      0.010      0.322      0.747      -0.016       0.022\ncigs_daily                                                      -0.0445      0.019     -2.330      0.020      -0.082      -0.007\n================================================================================================================================\nOR 2.8944363371976567 [1.84207334 4.5480066 ] 4.036208232654585e-06\n",
+      "stderr": ""
+     },
+     "figures": []
+    }
+   ]
+  },
+  {
+   "id": "f73244d3-cfd7-43c3-bf05-aa3964f9793e",
+   "question": "Report on Does this repeat in new data? Risk difference, support minus standard",
+   "mode": "chat",
+   "provider": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "task": {
+     "root": "f82e5893-912e-49ed-a77b-60d06b61e99d",
+     "step": "report"
+    },
+    "generated": {
+     "version": 1,
+     "language": "python",
+     "attempts": [],
+     "requirements": [],
+     "check": true,
+     "files": [
+      {
+       "input": "44edbb0f-7142-4882-9ee3-dc1a8c8b3fe2",
+       "name": "community_clinics.csv",
+       "original": "community_clinics.csv",
+       "size": 17973,
+       "sha256": "a614a1b5a0ff24fe82c6e9fa793982288b060f70eb0b90d62208bc323f1bb3f5",
+       "rows": 480,
+       "columns": [
+        {
+         "name": "id",
+         "type": "text",
+         "blank": 0,
+         "distinct": 480
+        },
+        {
+         "name": "treatment",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "age_years",
+         "type": "number",
+         "blank": 0,
+         "distinct": 56
+        },
+        {
+         "name": "gender",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "cigs_daily",
+         "type": "number",
+         "blank": 0,
+         "distinct": 29
+        },
+        {
+         "name": "abstinent_12wk",
+         "type": "text",
+         "blank": 26,
+         "distinct": 2
+        },
+        {
+         "name": "sleep_min",
+         "type": "number",
+         "blank": 19,
+         "distinct": 207
+        }
+       ]
+      }
+     ],
+     "kind": "report",
+     "report": {
+      "title": "Behavioural support versus usual care for quitting smoking at 12 weeks, repeated in community clinics",
+      "answer": "The earlier finding repeated in the new data. A higher share quit at 12 weeks with behavioural support than with usual care: the risk difference was 0.194 (95% CI 0.116 to 0.272). In everyday terms, support was linked to clearly more people quitting. The first data gave 0.17 (0.06 to 0.28), pointing the same way.",
+      "figures": [
+       {
+        "step": 1,
+        "turn": "22ef6a8f-0cb3-43e6-ad33-315b8e5ae3fa",
+        "name": "quit_by_arm.png",
+        "caption": "Quit proportion at 12 weeks by arm with 95% Wilson confidence intervals",
+        "width": 750,
+        "height": 600
+       }
+      ],
+      "findings": [
+       {
+        "text": "Among 227 participants per arm with a recorded outcome, 35.2% quit with behavioural support (Wilson 95% CI 29.3% to 41.7%) and 15.9% with usual care (11.7% to 21.2%).",
+        "steps": [
+         1
+        ]
+       },
+       {
+        "text": "The risk difference, support minus usual care, was 0.194 (Wald 95% CI 0.116 to 0.272; p = 2.2e-06). Even the lower end of the interval is a benefit, and the result holds up after correction for the number of tests.",
+        "steps": [
+         1
+        ]
+       },
+       {
+        "text": "In a logistic regression adjusted for age, gender and cigarettes per day, the odds ratio for support versus usual care was 2.89 (95% CI 1.84 to 4.55), pointing the same way as the risk difference.",
+        "steps": [
+         1
+        ]
+       },
+       {
+        "text": "The new risk difference of 0.194 (0.116 to 0.272) agrees in direction with the first data's 0.17 (0.06 to 0.28), and the new interval is narrower. Solvio's pre-set rule judged the finding repeated.",
+        "steps": [
+         1
+        ]
+       }
+      ],
+      "unsettled": [
+       "26 rows (13 per arm) with a blank outcome were dropped without imputation. If those people differ in how likely they were to quit, the estimate could be biased.",
+       "Solvio couldn't check whether the new and first datasets share people. If they do, the repeat is not independent confirmation.",
+       "The data don't show whether people were randomly assigned to arms, so the result is an association and not proof that support caused the quitting."
+      ],
+      "next": [
+       "Does the 12-week quit rate difference between behavioural support and usual care differ between women and men?",
+       "Does the 12-week quit rate difference between behavioural support and usual care differ between lighter and heavier smokers (cigs_daily)?"
+      ],
+      "earlier": [],
+      "removed": 0,
+      "tests": 2,
+      "look": [],
+      "absent": [],
+      "allowance": {
+       "rows": [
+        {
+         "asks": "Does the proportion who quit by 12 weeks differ between behavioural support and usual care?",
+         "main": true,
+         "steps": [
+          1
+         ],
+         "p": 2.1937001346561402e-06,
+         "ways": 2,
+         "corrected": 2.1937001346561402e-06,
+         "result": "holds",
+         "verdict": "Holds up",
+         "shown": [
+          "< 0.0001",
+          "< 0.0001"
+         ]
+        }
+       ],
+       "checks": 0,
+       "summary": "The main question stands on its own, so its p-value isn’t corrected for the others."
+      },
+      "repeat": {
+       "verdict": "repeated",
+       "label": "Repeated",
+       "text": "The new data show the effect too, in the same direction.",
+       "rows": [
+        {
+         "name": "Risk difference, support minus standard",
+         "value": 0.16984615384615387,
+         "low": 0.0632121751008053,
+         "high": 0.27648013259150245,
+         "level": 95.0,
+         "null": 0.0,
+         "step": 1,
+         "source": "First data",
+         "shown": "0.17 (0.06 to 0.28)"
+        },
+        {
+         "name": "Risk difference, support minus standard",
+         "value": 0.19383259911894274,
+         "low": 0.11559894125101293,
+         "high": 0.27206625698687253,
+         "level": 95.0,
+         "null": 0.0,
+         "step": 1,
+         "source": "New data",
+         "shown": "0.194 (0.116 to 0.272)"
+        }
+       ],
+       "used": [
+        255,
+        454
+       ],
+       "files": [
+        [
+         "support_trial.csv"
+        ],
+        [
+         "community_clinics.csv"
+        ]
+       ],
+       "entry": "f48242a5-9324-486b-8946-685127d41c0b",
+       "thread": "466b2c10-275d-4497-87c0-71071a33fd84",
+       "name": "Risk difference, support minus standard",
+       "columns": [
+        {
+         "first": "arm",
+         "now": "treatment",
+         "note": "behavioural support is the support arm (counselling); usual care is the standard, no-support control and the reference"
+        },
+        {
+         "first": "quit_12wk",
+         "now": "abstinent_12wk",
+         "note": "text yes and no instead of 1 and 0; yes = quit at 12 weeks (event), no = not quit"
+        },
+        {
+         "first": "age",
+         "now": "age_years",
+         "note": "age in years"
+        },
+        {
+         "first": "sex",
+         "now": "gender",
+         "note": "F and M instead of female and male; F is the reference"
+        },
+        {
+         "first": "cigarettes_per_day",
+         "now": "cigs_daily",
+         "note": "cigarettes per day; the quartiles are similar in size to the first file, so the unit is taken to be the same"
+        }
+       ],
+       "differs": [],
+       "rule": "The finding counts as repeated if the new 95% interval lies fully above 0, as the first one did, and still does after counting other questions already tested on these data. If the interval includes 0, the finding is not repeated if the interval lies fully below 0.0832, and unclear if not. A weaker effect than that would have had less than a one in three chance to show up in the first data. An effect in the opposite direction means not repeated.",
+       "fixed": "2026-12-30T09:22:03.727453+00:00",
+       "notes": [
+        "Solvio couldn’t check whether the two sets of data share rows. Make sure that they don’t hold the same people or samples."
+       ]
+      },
+      "chart": {
+       "rows": [
+        {
+         "name": "First data",
+         "value": 0.16984615384615387,
+         "low": 0.0632121751008053,
+         "high": 0.27648013259150245,
+         "level": 95.0,
+         "null": 0.0,
+         "step": 1,
+         "source": "support_trial.csv",
+         "shown": "0.17 (0.06 to 0.28)",
+         "measure": "Risk difference, support minus standard"
+        },
+        {
+         "name": "New data",
+         "value": 0.19383259911894274,
+         "low": 0.11559894125101293,
+         "high": 0.27206625698687253,
+         "level": 95.0,
+         "null": 0.0,
+         "step": 1,
+         "source": "community_clinics.csv",
+         "shown": "0.194 (0.116 to 0.272)",
+         "measure": "Risk difference, support minus standard"
+        }
+       ],
+       "caption": "Risk difference, support minus standard, at first and in the new data. Each line is the 95% interval, and the dashed line at 0 means no effect."
+      },
+      "certainty": {
+       "level": "moderate",
+       "why": "The effect is clear and the repeat rule was fixed beforehand, but 26 outcomes were blank, it is not stated whether people were randomly assigned, and overlap with the first data could not be checked."
+      },
+      "record": {
+       "steps": [
+        {
+         "step": 1,
+         "title": "Quit rate at 12 weeks by arm in the community clinics",
+         "method": "Rows with blank abstinent_12wk removed (no imputation). Wilson 95% CIs for quit proportions; risk difference (support minus usual care) with Wald 95% CI and pooled two-proportion z-test; logistic regression of abstinent_12wk (yes=1) on treatment (reference usual care), age_years, gender (reference F) and cigs_daily as linear terms, Wald CI for the odds ratio.",
+         "assumes": [
+          "participants independent",
+          "logistic model linear in age_years and cigs_daily on the log-odds",
+          "blank outcomes assumed ignorable in this analysis"
+         ],
+         "rows": [
+          {
+           "file": "community_clinics.csv",
+           "read": 480,
+           "used": 454,
+           "excluded": [
+            {
+             "reason": "blank abstinent_12wk",
+             "n": 26
+            }
+           ]
+          }
+         ],
+         "groups": [
+          {
+           "label": "usual care arm",
+           "n": 227
+          },
+          {
+           "label": "behavioural support arm",
+           "n": 227
+          }
+         ]
+        }
+       ],
+       "summary": "Solvio 0.14.0 ran one analysis. claude-sonnet-5-5 wrote the programs. Software: Python 3.12, pandas 2.3.3, scipy 1.18.1, statsmodels 0.14.6, matplotlib 3.11.2. For step 1, a second program was written without seeing the first, and the results were compared.",
+       "sources": []
+      }
+     },
+     "label": "Research report"
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 1772,
+     "output": 96,
+     "usd": null
+    },
+    {
+     "stage": "code2",
+     "input": 4822,
+     "output": 931,
+     "usd": null
+    },
+    {
+     "stage": "code3",
+     "input": 5785,
+     "output": 935,
+     "usd": null
+    },
+    {
+     "stage": "code4",
+     "input": 2350,
+     "output": 739,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Report ready",
+   "answer": "**Research report.** claude-sonnet-5-5 planned the steps and wrote this summary. No person has reviewed it.\n\n**Repeated.** The new data show the effect too, in the same direction.\n\nThe earlier finding repeated in the new data. A higher share quit at 12 weeks with behavioural support than with usual care: the risk difference was 0.194 (95% CI 0.116 to 0.272). In everyday terms, support was linked to clearly more people quitting. The first data gave 0.17 (0.06 to 0.28), pointing the same way.\n\n**Certainty: moderate.** The effect is clear and the repeat rule was fixed beforehand, but 26 outcomes were blank, it is not stated whether people were randomly assigned, and overlap with the first data could not be checked. This is about these data. It doesn’t say whether other studies agree.\n\n**Figure 1** · Risk difference, support minus standard, at first and in the new data. Each line is the 95% interval, and the dashed line at 0 means no effect.\n\n**Figure 2** · Quit proportion at 12 weeks by arm with 95% Wilson confidence intervals. From step 1.\n\n**The first result and the new one**\n\n|  | Files | Rows used | Risk difference, support minus standard |\n| --- | --- | --- | --- |\n| First data | support_trial.csv | 255 | 0.17 (0.06 to 0.28) |\n| New data | community_clinics.csv | 454 | 0.194 (0.116 to 0.272) |\n\n**Findings**\n\n- Among 227 participants per arm with a recorded outcome, 35.2% quit with behavioural support (Wilson 95% CI 29.3% to 41.7%) and 15.9% with usual care (11.7% to 21.2%). (step 1)\n- The risk difference, support minus usual care, was 0.194 (Wald 95% CI 0.116 to 0.272; p = 2.2e-06). Even the lower end of the interval is a benefit, and the result holds up after correction for the number of tests. (step 1)\n- In a logistic regression adjusted for age, gender and cigarettes per day, the odds ratio for support versus usual care was 2.89 (95% CI 1.84 to 4.55), pointing the same way as the risk difference. (step 1)\n- The new risk difference of 0.194 (0.116 to 0.272) agrees in direction with the first data's 0.17 (0.06 to 0.28), and the new interval is narrower. Solvio's pre-set rule judged the finding repeated. (step 1)\n\n**Not settled**\n\n- 26 rows (13 per arm) with a blank outcome were dropped without imputation. If those people differ in how likely they were to quit, the estimate could be biased.\n- Solvio couldn't check whether the new and first datasets share people. If they do, the repeat is not independent confirmation.\n- The data don't show whether people were randomly assigned to arms, so the result is an association and not proof that support caused the quitting.\n\n**The plan of the repeat**\n\nFixed on 2026-12-30 at 09:22 UTC. The finding counts as repeated if the new 95% interval lies fully above 0, as the first one did, and still does after counting other questions already tested on these data. If the interval includes 0, the finding is not repeated if the interval lies fully below 0.0832, and unclear if not. A weaker effect than that would have had less than a one in three chance to show up in the first data. An effect in the opposite direction means not repeated.\n\n- Solvio couldn’t check whether the two sets of data share rows. Make sure that they don’t hold the same people or samples.\n\n| Column at first | Column now | Note |\n| --- | --- | --- |\n| arm | treatment | behavioural support is the support arm (counselling); usual care is the standard, no-support control and the reference |\n| quit_12wk | abstinent_12wk | text yes and no instead of 1 and 0; yes = quit at 12 weeks (event), no = not quit |\n| age | age_years | age in years |\n| sex | gender | F and M instead of female and male; F is the reference |\n| cigarettes_per_day | cigs_daily | cigarettes per day; the quartiles are similar in size to the first file, so the unit is taken to be the same |\n\n**What was analysed**\n\n| Step | Rows used | Left out | Groups |\n| --- | --- | --- | --- |\n| 1 | 454 of 480 | 26 blank abstinent_12wk | usual care arm: 227; behavioural support arm: 227 |\n\n**Methods**\n\nSolvio 0.14.0 ran one analysis. claude-sonnet-5-5 wrote the programs. Software: Python 3.12, pandas 2.3.3, scipy 1.18.1, statsmodels 0.14.6, matplotlib 3.11.2. For step 1, a second program was written without seeing the first, and the results were compared.\n\n**Step 1. Quit rate at 12 weeks by arm in the community clinics.** Rows with blank abstinent_12wk removed (no imputation). Wilson 95% CIs for quit proportions; risk difference (support minus usual care) with Wald 95% CI and pooled two-proportion z-test; logistic regression of abstinent_12wk (yes=1) on treatment (reference usual care), age_years, gender (reference F) and cigs_daily as linear terms, Wald CI for the odds ratio. Assumptions: participants independent; logistic model linear in age_years and cigs_daily on the log-odds; blank outcomes assumed ignorable in this analysis.\n\n**Allowing for the number of tests**\n\nThe main question stands on its own, so its p-value isn’t corrected for the others.\n\n| Question | Step | p | Corrected p | After correction |\n| --- | --- | --- | --- | --- |\n| Does the proportion who quit by 12 weeks differ between behavioural support and usual care? (main) | 1 | < 0.0001 | < 0.0001 | Holds up |\n\n**Everything that was run**\n\n| Step | Origin | Outcome |\n| --- | --- | --- |\n| 1. Quit rate at 12 weeks by arm in the community clinics | planned | Generated code · checks passed |",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": []
+  }
+ ]
+}

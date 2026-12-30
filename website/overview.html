@@ -1,5 +1,5 @@
 {% set tour = ['evidence','review','figure'] %}
-{% set asked = ['workbook','trial','approve','task','together','report','lookup','counted','genes','method'] %}
+{% set asked = ['workbook','trial','approve','task','together','report','record','repeated','lookup','counted','genes','method'] %}
 {% set checked = ['noticed','checks','cells'] %}
 {% set notes = {
   'workbook': 'Drop in a workbook and Solvio lists its sheets as tables, with anything it left out. Only the tables you approve are sent.',
@@ -11,6 +11,8 @@
   'lookup': 'A step can read a public database such as UniProt, GEO or ClinicalTrials.gov. The checklist shows every name that was looked up. Your file is never sent there.',
   'counted': 'Test enough subgroups and one looks good by chance. The report corrects p-values for the number of questions tested and says which results hold up.',
   'report': 'The report starts with a plain answer, how certain it is and a chart. Every finding links to its step. Download it as Word or PDF.',
+  'record': 'Keep a study together in a project. New research builds on earlier answers, and tests from all your chats on the same data are counted together.',
+  'repeated': 'Test a finding on a second study. You fix the plan before anyone knows the result, and a set rule decides whether the finding repeated.',
   'genes': 'Compare raw RNA-seq counts between conditions with edgeR, DESeq2 or limma-voom. This example has 8,441 simulated genes from six donors.',
   'method': 'Solvio tests a saved program on made-up data with a known answer. After that it runs on new files without a model.',
   'files': 'Keep public tables on your own server. Find them by name, column or description, then use one in the chat.',
@@ -135,6 +137,7 @@
 </div>
 <p class="sample-note"><strong>Don’t expect these rates on your own data.</strong> The sealed questions were reviewed after the run, and the scores are the ones from before. No one outside the project has written or scored questions yet. The files are small, and a model may have seen the public ones before. One wrong answer passed every check. <a href="accuracy.html#sealed-questions">Read about the misses</a>.</p>
 <p class="sample-note"><strong>Published studies.</strong> The six studies are about heart failure, breast and bowel cancer, liver transplantation, smoking and pain after lung surgery. The expected answers were written before any run, and the developers judged the reports. Solvio was improved with the help of these studies. On the first try, 14 of the 18 reports were right and 4 partly right, which is the better guide for new data. <a href="accuracy.html#published-studies">See each study and result</a>.</p>
+<p class="sample-note"><strong>Repeated findings.</strong> Two Claude models repeated four findings from real public studies on birth weight, breast cancer, and depression and haemoglobin in kidney disease. All eight verdicts were the ones worked out beforehand. The developers chose the studies, and Solvio was improved with their help. <a href="accuracy.html#repeated-findings">Compare the numbers</a>.</p>
 <p class="sample-note"><strong>Open questions.</strong> A research task gets a goal and chooses its own steps. On 18 goals with a hidden problem in the data, Claude Sonnet 5.5 reached the right conclusion 18 times and Claude Haiku 5.5 16 times, with 2 partly right. This set was made and judged during Solvio’s own development, and nobody else has checked it. <a href="accuracy.html#open-questions">See the goals and how they were scored</a>.</p>
 </div>
 </section>

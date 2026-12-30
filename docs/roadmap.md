@@ -1,10 +1,10 @@
 # Solvio roadmap
 
-Updated December 29, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.14.0...main) · [Design and verification criteria](product.md)
+Updated December 30, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.15.0...main) · [Design and verification criteria](product.md)
 
 | Status | Scope |
 | --- | --- |
-| **Current release** | [v0.14.0](https://github.com/robert-mcdermott/solvio/releases/tag/v0.14.0). See [what it adds](#released-in-v0140). |
+| **Current release** | [v0.15.0](https://github.com/robert-mcdermott/solvio/releases/tag/v0.15.0). See [what it adds](#released-in-v0150). |
 | **Needs outside evaluation** | Chat analyses, [generated analyses](generated-analysis.md) and research tasks work and have been [tested by the developers](accuracy.md). Nobody outside the project has scored them yet. |
 | **Next release** | Have a person outside the project write [open questions](accuracy.md#open-questions) on real studies and score the reports. [Release checks](#next-release) still apply. No tag or date is set. |
 | **Later** | More scientific domains and work on institutional clusters. See [remaining work](#remaining-work). |
@@ -15,7 +15,7 @@ The [development record](#development-record) at the end lists finished work wit
 
 ## Next release
 
-v0.14.0 is a research preview for public, non-sensitive data. The next milestone is independent review of generated analyses, research reports and claims, along with validation on more deployments.
+v0.15.0 is a research preview for public, non-sensitive data. The next milestone is independent review of generated analyses, research reports and claims, along with validation on more deployments.
 
 **Beta readiness.** Before proposing a beta, demonstrate repeatable installation, upgrades and recovery on representative deployments. Compare research outputs with independent judgments on held-out studies and publish the observed limitations. The [question set for generated analyses](accuracy.md#question-set) has to give similar results on questions written by someone else.
 
@@ -23,7 +23,7 @@ Repeat these checks on the revision selected for release.
 
 - [ ] Repeat the [cohort checks against R](chat-analysis.md#check-cohort-results-against-r) on the release candidate, including missing values, repeated identifiers and zero variance.
 - [ ] Synchronize the app, analysis environment, lockfile and notebook versions.
-- [ ] Run [verification](../README.md#verification), [PostgreSQL checks](postgres.md#verify-without-an-existing-database) and a fresh install and upgrade from v0.14.0.
+- [ ] Run [verification](../README.md#verification), [PostgreSQL checks](postgres.md#verify-without-an-existing-database) and a fresh install and upgrade from v0.15.0.
 - [ ] Rebuild and test the analysis image. Build both [worker images](lab-compute.md#build-the-worker-images) with the script on x86 and Arm, which includes containment. Exercise the workflow in a browser with synthetic data and check saved results and exports.
 - [ ] Document changes, limitations and [upgrade steps](system.md#back-up-and-upgrade). Publish and verify the GitHub tag and notes.
 - [ ] Regenerate [desktop screenshots and guides](../website/README.md) from the released revision. Verify the preview, publish to `gh-pages` and confirm live navigation, search and gallery behavior.
@@ -40,7 +40,7 @@ Repeat these checks on the revision selected for release.
 | Needs evaluation | [Generated analyses](generated-analysis.md) for questions that no built-in method covers. Available wherever a worker can run it, with a personal switch. Researchers approve each question in chat, a worker runs the program in a container, and Solvio tests the answer with repeat runs, shuffled outcomes and a second program. Programs can call [tested methods](generated-analysis.md#tested-methods) for PCA, UMAP, t-SNE, clustering, heatmaps, comparisons of thousands of features and RNA-seq counts, and use limma, edgeR, DESeq2 and Gene Ontology in R. | The [first 48 questions](accuracy.md#question-set), written by the developers, were answered right by Claude Sonnet 5.5 and GPT-6.2 Sol. The 25 [sealed questions](accuracy.md#sealed-questions) have been scored and reviewed. Measure accuracy, refusals and silently ignored requirements on questions from outside the project. |
 | Needs evaluation | [Research tasks](generated-analysis.md#research-tasks) that plan several analyses, adapt to each result and write a report. [Lab methods](generated-analysis.md#lab-methods) that a second person approves and that run without a model. | A [first set of 18 open questions](accuracy.md#open-questions) gave no wrong conclusions. Have someone outside the project score open questions on real studies. Check that methods refuse files they don’t fit. |
 | Needs evaluation | [Study records](chat-analysis.md#continue-a-study-over-several-chats) that let new research in a project use earlier answers and count tests over all chats. | Check on real studies that repeated questions are matched correctly and that reports describe earlier answers fairly. |
-| Needs evaluation | [Repeat a finding on new data](chat-analysis.md#repeat-a-finding-on-new-data) with a plan that is fixed before the new result is known. | Tried on one made-up study with two models. Check on pairs of real studies that columns and groups are matched correctly and that the verdict fits. |
+| Needs evaluation | [Repeat a finding on new data](chat-analysis.md#repeat-a-finding-on-new-data) with a plan that is fixed before the new result is known. | [Three pairs of real studies](accuracy.md#repeated-findings) gave the expected verdicts with two models. Try pairs in which a real finding didn’t repeat, and studies chosen by someone outside the project. |
 | Parked | [gVisor isolation](code-isolation.md#gvisor-strongly-recommended) for generated code. Strongly recommended, not required. | Repeat the hostile programs under gVisor, check the limits and measure the slowdown. |
 | Planned | [Agent-proposed workflows](product.md#pipeline-discovery-and-custom-proposals) assembled from reviewed steps. | Flag missing inputs, show dependencies and resource needs, and keep newly generated code in draft until reviewed and tested. |
 | Planned | [Institutional pipeline execution](hpc-testing.md#validate-at-a-participating-institution) with an approved scheduler account and site-specific configuration. | Compare the same synthetic run locally and on a real cluster. Check identity, limits, cancellation, restart and artifact access. |
@@ -83,6 +83,16 @@ Start with public, precomputed research tables. Preserve study design, units and
 - **Genomics** · Expand single-table review to larger summary files. Check build, effect definitions and allele alignment before supporting cross-study comparisons.
 - **Proteomics** · Inspect sample annotations, intensity units, normalization and missingness by group. Distinguish peptide measurements from protein groups and identify ambiguous mappings. Record which rows and samples contributed to each figure.
 - **Validation** · Compare counts and statistics with independently produced reference outputs on public data. Keep raw human sequence files outside model prompts. Carry reviewed findings, plots and limitations into the same chat and exportable report.
+
+## Released in v0.15.0
+
+[Release notes](https://github.com/robert-mcdermott/solvio/releases/tag/v0.15.0) · [Changes since v0.14.0](https://github.com/robert-mcdermott/solvio/compare/v0.14.0...v0.15.0) · [Upgrade guide](system.md#back-up-and-upgrade)
+
+| Start here | What changed |
+| --- | --- |
+| [Study record](chat-analysis.md#continue-a-study-over-several-chats) | A project remembers your research. New plans use earlier answers, reports compare with them, and p-values are corrected for the tests of all your chats on the same data. |
+| [Repeat a finding on new data](chat-analysis.md#repeat-a-finding-on-new-data) | Solvio adapts an analysis to a second study. The plan is fixed before the result is known, and a fixed rule gives the verdict. |
+| [Results on real study pairs](accuracy.md#repeated-findings) | Two models repeated four findings from public data. |
 
 ## Released in v0.14.0
 
@@ -301,7 +311,7 @@ Document each new researcher workflow in the linked user guide alongside the imp
 
 Update this page with each feature wave. Plan a release when a researcher can complete a new workflow end to end and the release checks pass. Move completed work to **Done on main** with a link to the user guide. At publication, link the GitHub release, reset the checklist for the next candidate and update the comparison link. [Product design](product.md#capabilities-and-verification) holds the detailed scope and verification criteria.
 
-Use patch numbers such as `v0.14.1` for fixes and a new minor version such as `v0.15.0` for features. All releases so far are research previews.
+Use patch numbers such as `v0.15.1` for fixes and a new minor version such as `v0.16.0` for features. All releases so far are research previews.
 
 ## Development record
 
