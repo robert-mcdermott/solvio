@@ -33,6 +33,7 @@ from . import (
     code_runs,
     code_scales,
     code_tables,
+    interval_ends,
     methods,
     notebooks,
     research_files,
@@ -169,7 +170,9 @@ columns in "without_blanks_in", such as ["change"]. For a group that column valu
 as age over 60 or women under 50, leave "where" empty. Do the same if n doesn't count rows of the file,
 such as patients with several rows each. Compute each n from the rows you analyse, by name and not by position in a table.
 6. "estimates" holds every other number a reader needs. Name the direction, such as "treated minus
-control". Give "null" (0 for differences, 1 for ratios) and "statistic" when there is a test, with
+control". Always subtract the comparison group from the group the question is about: treated, added, exposed or
+new minus control, usual, unexposed or old. Never let the alphabet decide, and keep one direction for all
+outcomes. A ratio goes the same way. Give "null" (0 for differences, 1 for ratios) and "statistic" when there is a test, with
 matching direction. Use null for values that do not exist. Give "how", one sentence, when the name
 leaves open what was measured, such as an index, a score or a share of variance. Say there what it was
 measured on and how the data were scaled. For events per column of a model, say what counts as a column. Never put a result in "how".
@@ -554,6 +557,8 @@ def feedback(seen, runs, left):
         text += "\nCorrect the program, or explain a check that cannot be met in requirements."
     else:
         text += REREAD + (ADVICE if seen.advice else "")
+    if seen.result and not seen.declined:
+        text += interval_ends.told(seen.result.model_dump()["estimates"])
     return text
 
 
@@ -641,6 +646,53 @@ def untried(seen, plan):
         and seen.run.language == "python"
         and not methods.version(seen.run.program)
     )
+
+
+async def misread(turn, call, question, texts, estimates):
+    """The sentences that seem to swap the ends of an interval. Nothing if that can't be told."""
+    asked = interval_ends.questions(texts, estimates)
+    if not asked:
+        return []
+    content = json.dumps(interval_ends.payload(asked, question), ensure_ascii=False)
+    try:
+        raw = await call(
+            [{"role": "user", "content": content}],
+            interval_ends.STAGE,
+            f"code{len(turn.usage) + 1}",
+            system=interval_ends.CLAIMS,
+        )
+        return interval_ends.swapped(claims(raw), asked)
+    except (BadReply, ProviderError, TimeoutError):
+        return []
+
+
+def claims(raw):
+    found = re.search(r"\{.*\}", raw, re.S)
+    try:
+        return interval_ends.Claims.model_validate_json(found[0] if found else "")
+    except ValidationError as exc:
+        raise BadReply("Reply with the JSON only.") from exc
+
+
+async def reread(turn, call, messages, raw, answer, result, context):
+    """Let the writer correct swapped ends once. Return the answer and what stays in doubt."""
+    estimates = result.model_dump()["estimates"]
+    wrong = await misread(turn, call, turn.question, [answer], estimates)
+    if not wrong:
+        return answer, []
+    messages = [
+        *messages,
+        {"role": "assistant", "content": raw[-20_000:]},
+        {"role": "user", "content": interval_ends.request(wrong)},
+    ]
+    try:
+        raw = await call(messages, "Correcting the answer", f"code{len(turn.usage) + 1}")
+        kind, value = parse_reply(raw, turn.plan["generated"]["language"])
+    except (BadReply, ProviderError, TimeoutError):
+        return answer, wrong
+    if kind != "answer" or stray_numbers(value, result, context):
+        return answer, wrong
+    return value, await misread(turn, call, turn.question, [value], estimates)
 
 
 async def advance(turn, call, call_second):
@@ -733,7 +785,16 @@ async def advance(turn, call, call_second):
                 raise BadReply("There is no result to report yet. Send a program.")
             strays = stray_numbers(value, seen.result, context)
             if not strays:
+                value, wrong = await reread(turn, call, messages, raw, value, seen.result, context)
                 answered(turn, seen, runs, value, 0)
+                if wrong:
+                    turn.plan["generated"]["checks"].append(
+                        dict(
+                            name=interval_ends.CHECK,
+                            problems=[],
+                            warning=interval_ends.warning(wrong),
+                        )
+                    )
                 break
             if last:
                 answered(turn, seen, runs, *without_strays(value, seen.result, context))

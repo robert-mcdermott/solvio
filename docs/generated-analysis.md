@@ -490,6 +490,19 @@ A report can quote every number correctly and still read a result backwards. For
 
 **First results.** In December 2026, the check read 120 stored reports, each with the model that had written it. It flagged one, which had such a mistake in three places, and it found all three. The developers then turned one sentence around in each of 25 reports, for example “higher” to “lower”, and the check found all 25. These were plain reversals, so expect it to miss subtler ones. It uses the same model as the report, which can repeat its own mistake, and adds one or two short requests to each report.
 
+### Checking the ends of intervals
+
+“Control minus treated, −1.9 to 1.2” means that the treatment may lower pain by up to 1.2 points or raise it by up to 1.9. A text that turns the comparison around can easily swap the two, and then calls the largest possible harm the largest possible benefit. Every number is still correct, so the check on numbers can’t notice.
+
+1. **Programs subtract the comparison group** from the group the question is about, such as treated minus control.
+2. **Solvio puts both ends in words** for the model that writes the answer or the report, for each comparison of two groups that includes no effect.
+3. **Solvio checks sentences that quote the size of an end.** The model is asked only what the sentence says: how much lower or higher it lets a group be. Solvio compares that with the interval.
+4. **The writer gets one chance to correct** a sentence that seems swapped. What stays in doubt is shown to the reader, under **Check before using this result** in an answer and **Check the direction** in a report.
+
+**Results.** In December 2026, Claude Haiku 5.5 checked 824 stored answers and reports from earlier tests. Only 98 of them quoted an end, so the others needed no extra request. The developers had found seven with swapped ends, all written by Claude Haiku 5.5, and the check found all seven. In three passes, it wrongly questioned two others once each. When 23 flagged answers were sent back once, all came back with the ends the right way round.
+
+It covers comparisons whose name gives both groups, such as “treated minus control” or “yes vs no”. Interactions, effects per unit and sentences without a size aren’t checked.
+
 ### Allowing for the number of tests
 
 Of 20 tests without any real effect, one is expected to give p < 0.05 by chance. A research task can easily run that many, so before the report is written, Solvio corrects them for one another.
