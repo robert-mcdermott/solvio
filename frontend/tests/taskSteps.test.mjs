@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { asksFor, asksForSteps, kindOf, latestTask, numbered, partOf, planOf, progressOf, shares, taskSearches, underWay } from '../src/taskSteps.ts'
+import { asksFor, asksForSteps, kindOf, latestTask, numbered, partOf, planOf, progressOf, refreshed, shares, stagesOf, taskSearches, underWay } from '../src/taskSteps.ts'
 
 const step = (id, state, extra = {}) => ({
   id, title: 'Title ' + id, kind: 'analysis', question: 'q', why: '', state, ...extra,
@@ -112,4 +112,36 @@ test('the approval lists only databases that a task can read', () => {
   const tools = ['Web search', 'UniProt', 'PubMed', 'NIH RePORTER', 'GEO'].map((name) => ({ name }))
   assert.deepEqual(taskSearches(tools), ['PubMed', 'GEO', 'UniProt'])
   assert.deepEqual(taskSearches([{ name: 'Web search' }]), [])
+})
+
+test('follows several steps at once', () => {
+  const turns = chat()
+  const task = planOf(turns[1])
+  task.steps[3].state = 'running'
+  assert.equal(progressOf(task), '1 of 3 steps finished · 2 running')
+  turns[1].status = 'complete'
+  turns[4] = { ...turns[4], status: 'running', stage: 'Writing the program' }
+  turns.push({ id: 'c', status: 'running', plan: {}, stage: 'Checking the result' }, { id: 'd', status: 'running', plan: {} })
+  assert.deepEqual(stagesOf(turns, 'b', 'Reading the files'), {
+    b: 'Reading the files', c: 'Checking the result', d: 'Waiting to start',
+  })
+  // Without news from the followed run, the last known stage is shown.
+  assert.equal(stagesOf(turns, 'b', '').b, 'Writing the program')
+  assert.deepEqual(stagesOf(chat(), undefined, 'x'), {})
+})
+
+test('a refresh keeps the text that arrives live', () => {
+  const old = [{ id: 'a', status: 'running', answer: 'Long text', plan: {} }, { id: 'b', status: 'running', answer: '', plan: {} }]
+  const found = [
+    { id: 'a', status: 'running', answer: 'Long', plan: { task: { root: 'r' } } },
+    { id: 'b', status: 'complete', answer: 'Done', plan: {} },
+    { id: 'c', status: 'running', answer: '', plan: {} },
+  ]
+  const next = refreshed(old, found, 'a')
+  assert.equal(next[0].answer, 'Long text')
+  assert.deepEqual(next[0].plan, { task: { root: 'r' } })
+  assert.deepEqual([next[1].answer, next[2].id], ['Done', 'c'])
+  // A run that has ended on the server is replaced as a whole.
+  assert.equal(refreshed(old, [{ ...found[0], status: 'complete' }], 'a')[0].answer, 'Long')
+  assert.equal(refreshed(old, found, undefined)[0].answer, 'Long')
 })

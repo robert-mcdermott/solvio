@@ -307,7 +307,11 @@ def conversation_detail(request, pk):
         return JsonResponse({"title": thread.title, "project_id": thread.project_id})
     turns = list(
         thread.turns.values(
-            *[f.attname for f in Turn._meta.fields if f.name not in ("retrieval", "unread_since")],
+            *[
+                f.attname
+                for f in Turn._meta.fields
+                if f.name not in ("retrieval", "unread_since", "lane")
+            ],
             unread=Turn.UNREAD,
         )
     )

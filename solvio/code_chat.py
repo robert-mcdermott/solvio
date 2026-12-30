@@ -430,7 +430,11 @@ def task(turn, prior, runs=MAX_RUNS, guide=methods.GUIDE):
         text += (
             "\n\nThis question is one step of a larger piece of research. Answer only this question. Where "
             "it does not say otherwise, keep the exclusions, codings and definitions of the earlier steps "
-            "below, so that results can be compared. Do not repeat their analyses.\n"
+            "below, so that results can be compared. Do not repeat their analyses. Steps in "
+            "“at_the_same_time” run now, so their results are not known. Where their questions say which "
+            "rows to leave out, how to code a column that you use or how to fit a model that yours "
+            "repeats, do the same. If your model has an interaction and you report one overall effect, average "
+            "it over the rows analysed, not over equal groups, unless the question says otherwise.\n"
             + json.dumps(background, ensure_ascii=False)
         )
     if prior:
@@ -1523,7 +1527,8 @@ def queue(request, lab, target, data, question, plan, project, thread, *, other=
     waiting = Turn.objects.filter(
         thread__owner=request.user, status="running", plan__has_key="generated"
     )
-    if waiting.count() >= MAX_WAITING:
+    # The steps that a research task runs side by side count as one analysis.
+    if waiting.order_by().values("thread").distinct().count() >= MAX_WAITING:
         raise Refused(
             error(f"{MAX_WAITING} analyses are already running. Wait for one to finish.", 429)
         )

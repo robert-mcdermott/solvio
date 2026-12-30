@@ -9,6 +9,7 @@ import itertools
 import json
 import re
 import zipfile
+from contextlib import suppress
 from functools import partial
 from typing import Annotated, Literal
 from uuid import UUID
@@ -21,7 +22,14 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.http import content_disposition_header
 from django.views.decorators.http import require_GET, require_POST
-from pydantic import AfterValidator, BaseModel, Field, ValidationError, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    Field,
+    PrivateAttr,
+    ValidationError,
+    model_validator,
+)
 
 from . import (
     code_data,
@@ -100,6 +108,8 @@ from .tool_registry import SearchArguments
 # Steps in a first plan, and steps that may run once some were added.
 PLANNED = 6
 MAX_STEPS = 8
+# Steps of one task that may run side by side.
+ABREAST = 3
 OPEN = ("running", "awaiting")
 # Steps that read public services and not the researcher's files.
 SEARCHES = ("literature", "lookup")
@@ -155,7 +165,7 @@ Reply with exactly one ```json block and nothing else:
  "steps": [
   {{"title": "Change in pain by arm", "kind": "analysis", "question": "In trial.csv, does the change in
     pain from baseline to week 12 differ between the two arms? Use ANCOVA adjusted for baseline pain.",
-    "why": "Answers the main question"}}
+    "why": "Answers the main question", "after": []}}
  ],
  "absent": [{{"name": "Age", "why": "Older patients have more pain and may get another dose."}}]
 }}
@@ -165,6 +175,8 @@ sex: list either one if no column holds it and it could matter. Look through the
 before you list one. Leave it empty for experiments on cells, for randomised comparisons and if nothing
 important is missing.
 A step that builds a table for later steps also has "saves", such as "saves": "patients.csv".
+"after" lists the numbers of the earlier steps that must finish before this one can start. Rule 10 says
+which do.
 If the goal cannot be planned without a choice that only the researcher can make, reply with
 {{"ask": "one short question"}} instead. Use this rarely.
 
@@ -223,6 +235,14 @@ second estimate with the blanks imputed or kept as a category. If features jump 
 clearest others first. If a column holds values that can't be right, ask the steps that use it to read
 those as blank and to say how many there were. Never plan a step that is only about those features, or one that counts again
 what a note has counted.
+10. Steps with an empty "after" run at the same time, which saves the researcher much waiting. A second
+outcome, a subgroup, another way to test the main result and a search for published evidence seldom need
+an earlier result, so give them an empty list. A step needs an earlier one if it reads the table that
+one saves, if its question can only be written once the result is known, or if a likely result would make
+it pointless. Steps that run together don't see one another. Give each the same rules for which rows to
+leave out, which values to read as blank and how to code the groups. Spell out the model and its covariates in
+every question. Don't write "the main model" or "step 1" for them. If two of them give the same quantity,
+say in both how it is defined, such as an overall effect averaged over the people analysed.
 {DATA}"""
 
 DECIDE = f"""You lead a piece of research that is under way. You receive the goal, the finished steps
@@ -246,6 +266,8 @@ keeps the name shown in its "saves" unless you give another.
 {{"ask": "one short question"}} asks the researcher. Use this only for a choice that neither the goal nor
 the data can settle.
 Add "skip": [{{"step": 4, "why": "..."}}] beside "next" to drop planned steps that no longer help.
+Add "also": [4, 5] beside "next" to run more planned steps at the same time, as they are. Do this for
+each planned step that you would run whatever "next" finds. It saves the researcher much waiting.
 
 {KINDS}
 
@@ -311,6 +333,9 @@ finding only if you say that its checks failed. If a step has a warning, say so 
 An estimate that is adjusted for something measured after the treatment started answers another question.
 Never give it as a reason to doubt the main one. Say that an effect grows or shrinks with another variable only if a step reports the effect at several
 of its values, never from an interaction term alone.
+If two steps give different numbers for the same quantity on the same rows, or a step repeats the main
+estimate for comparison and gets another number, the definition differs, such as how groups were averaged.
+Say so. Compare a changed analysis only with the unchanged one in the same step.
 A check with too little power to succeed doesn't weaken the main result. Say that it couldn't tell, and
 keep it out of the answer.
 4. If a step was added or changed after results were seen, call its finding exploratory.
@@ -380,6 +405,8 @@ class Step(Filled):
     names: list[Annotated[str, cut(80)]] = Field(default_factory=list, max_length=40)
     # The name of a table that later steps read.
     saves: Annotated[str, cut(80)] = ""
+    # Earlier steps that it needs. Nothing means that the plan doesn't say, so it waits for all.
+    after: list[int] | None = Field(default=None, max_length=20)
 
 
 class Absent(Loose):
@@ -417,6 +444,9 @@ class Decision(Loose):
     next: Next | Literal["report"]
     reply: Annotated[str, cut(500)] = ""
     skip: list[Skip] = Field(default_factory=list, max_length=PLANNED + MAX_STEPS)
+    # Planned steps to run beside the next one, unchanged.
+    also: list[int] = Field(default_factory=list, max_length=PLANNED + MAX_STEPS)
+    _beside: list = PrivateAttr(default_factory=list)
 
 
 class Finding(Loose):
@@ -722,9 +752,16 @@ def attached(root, names, turns):
     return files
 
 
-def background(root, turns):
+def background(root, turns, step):
     """What the program for one step should know about the others."""
     task = root.plan["task"]
+    beside = [
+        s["question"][:900]
+        for s in task["steps"]
+        if s is not step
+        and s["kind"] not in SEARCHES
+        and (s["state"] == "running" or s["state"] == "pending" and free(task, s))
+    ][: ABREAST + 1]
     earlier = []
     for item in finished_steps(task, turns):
         found = item["result"]
@@ -740,7 +777,11 @@ def background(root, turns):
     while len(text) > 9000 and len(earlier) > 1:
         earlier.pop(0)
         text = json.dumps(earlier, ensure_ascii=False)
-    return dict(goal=root.question[:2000], earlier=earlier if len(text) <= 9000 else [])
+    return dict(
+        goal=root.question[:2000],
+        earlier=earlier if len(text) <= 9000 else [],
+        **(dict(at_the_same_time=beside) if beside else {}),
+    )
 
 
 @sync_to_async
@@ -951,6 +992,8 @@ def as_step(step, task, **extra):
         **({"method": step.method} if step.kind == "method" else {}),
         **({"saves": step.saves} if step.saves else {}),
         **({"database": step.database, "names": step.names} if step.kind == "lookup" else {}),
+        # Whether it can start without the result of another step.
+        **({"alone": True} if getattr(step, "after", None) == [] else {}),
         **extra,
     )
 
@@ -1003,6 +1046,9 @@ async def plan_task(turn, call):
             saved += [step.saves] if step.saves else []
         if all(s.kind in SEARCHES for s in found.steps):
             raise BadReply("At least one step must use the researcher's files.")
+        for step in found.steps:
+            if leans(step, saved):
+                step.after = None
         return found
 
     messages = [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
@@ -1027,6 +1073,24 @@ async def plan_task(turn, call):
     return Outcome(
         fields=dict(
             status="complete", stage="Plan ready", plan=turn.plan, answer=plan_text(task), notice=""
+        )
+    )
+
+
+def leans(step, saved):
+    """Whether a question needs what another step found or saved, whatever the plan says.
+
+    It may repeat the main model. Steps that run together know each other's questions, so only the
+    results are missing.
+    """
+    others = [n for n in saved if n != step.saves]
+    return bool(
+        named_in(step.question, others)
+        or re.search(
+            r"(?i)\bsteps? \d|\b(earlier|previous|preceding|first) (steps?|analys[ie]s|models?)\b"
+            r"|\b(earlier|previous|preceding|first|main) (results?|findings?|estimates?|steps?)\b"
+            r"|\bmain (model|analysis)(['’]s|\W+(found|showed|gave|shows|finds))\b",
+            step.question,
         )
     )
 
@@ -1135,8 +1199,19 @@ async def decide(turn, call):
             if not answered:
                 raise BadReply("No step has a result yet. Choose another step or ask.")
             return found
-        chosen = found.next
         dropped = [s.step for s in found.skip]
+        fit(found.next, dropped, last)
+        for n in dict.fromkeys(found.also):
+            # One that can't run now is no reason to ask again. It keeps its place in the plan.
+            if n != found.next.step:
+                item = Next(step=n)
+                with suppress(BadReply):
+                    fit(item, dropped, True)
+                    found._beside.append(item)
+        return found
+
+    def fit(chosen, dropped, last):
+        """Complete the choice of a step and refuse one that could not run."""
         others = [s["saves"] for n, s in pending.items() if s.get("saves") and n not in dropped]
         if chosen.step is not None:
             if chosen.step not in pending or chosen.step in dropped:
@@ -1175,7 +1250,6 @@ async def decide(turn, call):
         if chosen.kind == "analysis":
             promised = task.get("promised", [])
             chosen.files = reads(chosen, chosen.question, files, made, promised, last)
-        return found
 
     messages = [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
     found = await converse(turn, call, messages, "Choosing the next step", parse)
@@ -1230,6 +1304,19 @@ def apply(turn, decision, seen):
         task["steps"].append(step)
     else:
         step = steps[chosen.step]
+    take(task, step, chosen)
+    for item in decision._beside:
+        take(task, steps[item.step], item)
+        steps[item.step]["cleared"] = True
+    fields = start_step(root, step, turn)
+    fill(root, root.thread.lab)
+    save(root)
+    return dict(fields, started=None)
+
+
+def take(task, step, chosen):
+    """Record in the plan what was decided about a step."""
+    if chosen.step is not None:
         if left_open(step, chosen):
             step["question"] = chosen.question
         elif chosen.question != step["question"]:
@@ -1257,14 +1344,14 @@ def apply(turn, decision, seen):
             step[key] = value
     if step.get("saves") and step["saves"] not in task.get("promised", []):
         task["promised"] = [*task.get("promised", []), step["saves"]]
-    fields = start_step(root, step, turn)
-    save(root)
-    return dict(fields, started=None)
 
 
 def arrange(task):
-    """Finished steps in the order they ran, then the current and planned ones, then skipped ones."""
-    order = dict(done=0, failed=0, running=1, pending=2, skipped=3)
+    """Steps in the order they started, then the planned ones, then skipped ones.
+
+    A step keeps its number while others that started later finish first.
+    """
+    order = dict(done=0, failed=0, running=0, pending=1, skipped=2)
     task["steps"].sort(key=lambda s: order[s["state"]])
 
 
@@ -1335,7 +1422,7 @@ def step_fields(root, step):
                 step["from"] = [dict(name=f["name"], step=f["made"]["step"]) for f in made]
         if step.get("saves"):
             plan["saves"] = step["saves"]
-        plan["background"] = background(root, turns)
+        plan["background"] = background(root, turns, step)
         if before := earlier_result(root):
             plan["background"]["before_this_task"] = {
                 k: before[k] for k in ("question", "answer", "method", "rows") if k in before
@@ -1761,40 +1848,77 @@ def refusal(root, lab):
     return ""
 
 
+def unsettled(task):
+    """The turns whose outcome the plan doesn't hold yet."""
+    steps = task["steps"]
+    waiting = [s["turn"] for s in steps if s["state"] == "running" and s.get("turn")]
+    settled = {t for s in steps for t in [s.get("turn"), *s.get("past", [])]}
+    last = task.get("turn")
+    # A decision or the report belongs to no step.
+    return [*waiting, last] if last and last not in settled else waiting
+
+
 def move_on(thread_id, *, stop=""):
-    """Start the next turn of a task once the last one has ended. Safe to call at any time."""
+    """Record what has ended and start what comes next. Safe to call at any time."""
     lab_id = Conversation.objects.filter(pk=thread_id).values_list("lab_id", flat=True).first()
     with transaction.atomic():
         lab = Lab.objects.select_for_update().get(pk=lab_id) if lab_id else None
         root = current_task(thread_id, locked=True)
         if not root or root.plan["task"]["state"] != "running":
             return
-        if root.thread.turns.filter(status__in=OPEN).exists():
-            return
         task = root.plan["task"]
-        last = task.get("turn")
-        turn = last and Turn.objects.filter(pk=last, thread_id=thread_id).first()
-        why = stop
-        if last and not turn:
-            why = why or "A step of this task was removed."
-        elif turn:
-            ended = settle(root, turn)
-            why = why or ended
-            if task["state"] == "running" and not why:
+        opened = root.thread.turns.filter(status__in=OPEN)
+        still = {str(pk) for pk in opened.values_list("pk", flat=True)}
+        waiting = unsettled(task)
+        over = [pk for pk in waiting if pk not in still]
+        if still and not over:
+            return
+        found = {str(t.pk): t for t in root.thread.turns.filter(pk__in=over)}
+        shown = root
+        for pk in over:
+            if turn := found.get(pk):
+                why, shown = settle(root, turn), turn
+            else:
+                why = "A step of this task was removed."
+                for step in task["steps"]:
+                    if step.get("turn") == pk:
+                        step.update(state="pending")
+                        del step["turn"]
+            if why:
+                # Steps beside it may still run. Their results are worth waiting for.
+                task.setdefault("held", why)
+            elif task["state"] == "running" and not stop:
                 # Only the report, or a pause, needs the researcher's attention.
-                Turn.objects.filter(pk=turn.pk).update(unread_since=None)
-        else:
+                Turn.objects.filter(pk=pk).update(unread_since=None)
+        if not waiting:
             Turn.objects.filter(pk=root.pk).update(unread_since=None)
         arrange(task)
+        if still:
+            if not still.isdisjoint(waiting):
+                keep_place(root)
+                if not task.get("held"):
+                    fill(root, lab)
+            save(root)
+            return
+        why = stop or task.pop("held", "")
+        task.pop("held", None)
         if task["state"] == "running" and not why:
             why = begin(root, lab)
         if why:
             task.update(state="paused", notice=why)
-            shown = turn or root
             Turn.objects.filter(pk=shown.pk, status__in=Turn.NOTIFIABLE).update(
                 unread_since=timezone.now()
             )
         save(root)
+
+
+def keep_place(root):
+    """Pass lane 0 to a step that still runs, so that no other question can start in this chat."""
+    opened = root.thread.turns.filter(status__in=OPEN)
+    if not opened.filter(lane=0).exists() and (first := opened.order_by("created").first()):
+        # Another question may have taken it a moment ago. The task goes on beside that one.
+        with suppress(IntegrityError), transaction.atomic():
+            Turn.objects.filter(pk=first.pk).update(lane=0)
 
 
 LIMIT = f"The task had reached its limit of {MAX_STEPS} steps, so no step was added for this."
@@ -1804,6 +1928,13 @@ def early(task, step):
     """Whether a step reads a table that another one was to make, which the researcher removed."""
     promised = [n for n in task.get("promised", []) if n != step.get("saves")]
     return bool(named_in(step["question"], promised))
+
+
+def free(task, step):
+    """Whether a planned step can start while others run."""
+    if step.get("cleared"):
+        return True
+    return bool(step.get("alone")) and named(step) and not early(task, step)
 
 
 def named(step):
@@ -1838,6 +1969,16 @@ def begin(root, lab):
             reviewer=None,
             plan=plan,
         )
+    turn = open_turn(root, fields)
+    task["turn"] = str(turn.pk)
+    task.pop("notice", None)
+    if step := next((s for s in task["steps"] if s["state"] == "running"), None):
+        step["turn"] = str(turn.pk)
+        fill(root, lab)
+    return ""
+
+
+def open_turn(root, fields, lane=0):
     turn = Turn.objects.create(
         thread=root.thread,
         project_origin=root.project_origin,
@@ -1846,14 +1987,32 @@ def begin(root, lab):
         route=root.route,
         route_fingerprint=root.route_fingerprint,
         reasoning=root.reasoning,
+        lane=lane,
         **fields,
     )
     root.thread.save(update_fields=["updated"])
-    task["turn"] = str(turn.pk)
-    task.pop("notice", None)
-    if step := next((s for s in task["steps"] if s["state"] == "running"), None):
-        step["turn"] = str(turn.pk)
-    return ""
+    return turn
+
+
+def fill(root, lab):
+    """Start planned steps that don't need the ones that run now, as far as there is room."""
+    task = root.plan["task"]
+    if any(not n.get("used") for n in task["notes"]):
+        # The next decision reads the guidance before anything else starts.
+        return
+    for step in [s for s in task["steps"] if s["state"] == "pending"]:
+        running = sum(s["state"] == "running" for s in task["steps"])
+        if running >= ABREAST or running + len(ran(task)) >= MAX_STEPS:
+            return
+        if not free(task, step):
+            continue
+        if refusal(root, lab):
+            # The next decision meets the same obstacle and says so.
+            return
+        opened = root.thread.turns.filter(status__in=OPEN)
+        taken = {0, *opened.values_list("lane", flat=True)}
+        lane = next(n for n in itertools.count(1) if n not in taken)
+        step["turn"] = str(open_turn(root, start_step(root, step), lane).pk)
 
 
 proceed = sync_to_async(move_on)
@@ -1862,12 +2021,22 @@ proceed = sync_to_async(move_on)
 def sweep():
     """Continue tasks whose last turn ended outside a worker, such as one that expired."""
     # However old the task is. An unanswered search approval takes a day to expire.
-    for thread_id in list(
-        Turn.objects.filter(status="complete", plan__task__state="running")
-        .exclude(thread__turns__status__in=OPEN)
-        .values_list("thread_id", flat=True)[:50]
+    roots = list(
+        Turn.objects.filter(status="complete", plan__task__state="running").only(
+            "thread_id", "plan"
+        )[:200]
+    )
+    opened = {}
+    chats = [r.thread_id for r in roots]
+    for chat, pk in Turn.objects.filter(thread_id__in=chats, status__in=OPEN).values_list(
+        "thread_id", "pk"
     ):
-        move_on(thread_id)
+        opened.setdefault(chat, set()).add(str(pk))
+    for root in roots:
+        # One of several steps can end while the others still run.
+        still = opened.get(root.thread_id, set())
+        if not still or not still.issuperset(unsettled(root.plan["task"])):
+            move_on(root.thread_id)
 
 
 # Endpoints
@@ -2043,6 +2212,8 @@ def edited(task, wanted):
             step = as_step(Step(title=title[:90], question=question), task, written=True)
         elif question != step["question"]:
             step.update(question=question, written=True)
+            # The new wording may build on another step.
+            step.pop("alone", None)
             if step["kind"] == "lookup":
                 # The names were chosen for another question.
                 step["names"] = []
@@ -2079,8 +2250,8 @@ def hold(turn):
 def stopped_by_person(turn):
     """Pause the task of a turn that the researcher just stopped."""
     root = current_task(turn.thread_id)
-    if root and root.plan["task"].get("turn") == str(turn.pk):
-        move_on(turn.thread_id, stop=PAUSED)
+    if root and str(turn.pk) in unsettled(root.plan["task"]):
+        halt(root)
 
 
 def task_of(request, pk):
