@@ -633,6 +633,86 @@ def test_groups_are_counted_in_the_file():
     assert "groups is empty" in problems(estimates=[dict(name="x", value=1, null=0)])[0]
 
 
+def recount(*groups, estimates=(), rows=None, data=None):
+    """What the check says about groups of a file where two outcomes have different blanks."""
+    data = data or (
+        b"arm,sex,pump_24h,pump_48h,dose level,note\n"
+        b"A,F,1,,1,x\nA,M,2,5,1,\nA,M,NA,6,2,\nA,F,4,,,\nB,F,5,7,1,\nB,M,,8,2,\nB,M,7,9,2,\n"
+    )
+    count = data.count(b"\n") - 1
+    parsed = code_contract.Result.model_validate(
+        dict(
+            status="answered",
+            rows=[rows or dict(file="t.csv", read=count, used=count)],
+            estimates=[dict(name="x", value=1), *estimates],
+            groups=[dict(where=dict(arm="A")) | g for g in groups],
+        )
+    )
+    return code_contract.check_groups(parsed, {"t.csv": data})
+
+
+def test_each_outcome_may_have_its_own_blanks():
+    both = [dict(name="Median", value=1, shuffle=[c]) for c in ("pump_24h", "pump_48h")]
+    # The label names the column, or an estimate does.
+    assert recount(dict(label="A, pump_24h", n=3), dict(label="A, pump_48h", n=2)) == []
+    assert recount(dict(label="A, day 1", n=3), dict(label="A, day 2", n=2), estimates=both) == []
+    assert recount(dict(label="A", n=2), estimates=[dict(name="Pump_48h, median", value=1)]) == []
+    how = [dict(name="Effect", value=1, how="Adjusted for dose level.")]
+    assert recount(dict(label="A", n=3), estimates=how) == []
+    # A model that uses both columns keeps only the rows where both are filled in.
+    joint = [dict(name="Slope", value=1, shuffle=["pump_24h", "pump_48h"])]
+    assert recount(dict(label="A", n=1), estimates=joint) == []
+    # Every group of the file, not only the first.
+    b = dict(label="B, pump_24h", where=dict(arm="B"), n=2)
+    assert recount(dict(label="A, pump_24h", n=3), b) == []
+
+
+@pytest.mark.parametrize(
+    "group,said",
+    [
+        # No column that the result names has this many.
+        (dict(label="A", n=3), "list the columns in without_blanks_in"),
+        (dict(label="A, note", n=2), "A, note” has 2 rows. t.csv has 4 where arm is A"),
+        # A label that names one outcome isn't measured by the blanks of another.
+        (dict(label="A, pump_24h", n=2), "4 where arm is A"),
+        (dict(label="A, pump_48h", n=3), "4 where arm is A"),
+        # More than the file holds, or the size of the other arm.
+        (dict(label="A, pump_24h", n=5), "4 where arm is A"),
+        (dict(label="B, pump_48h", where=dict(arm="B"), n=2), "3 where arm is B"),
+    ],
+)
+def test_a_wrong_group_size_is_still_noticed(group, said):
+    both = [dict(name="Median", value=1, shuffle=[c]) for c in ("pump_24h", "pump_48h")]
+    found = recount(group, estimates=both if "," in group["label"] else ())
+    assert len(found) == 1 and said in found[0]
+
+
+def test_a_program_can_say_which_blanks_it_left_out():
+    def said(columns, n, **extra):
+        return recount(dict(label="A", without_blanks_in=columns, n=n), **extra)
+
+    assert said(["pump_24h"], 3) == [] and said(["pump_24h", "pump_48h"], 1) == []
+    # R writes a list of one as the name itself.
+    assert said("pump_48h", 2) == [] and said({}, 4) == []
+    assert "has 3 where arm is A and pump_24h is filled in" in said(["pump_24h"], 2)[0]
+    # Other rows were excluded as well.
+    fewer = dict(file="t.csv", read=7, used=6, excluded=[dict(reason="duplicate", n=1)])
+    assert said(["pump_24h"], 2, rows=fewer) == []
+    assert "Name the file’s own columns" in said(["pump"], 2)[0]
+    # What fits without it never fails because of it.
+    assert said(["pump_24h"], 4) == [] and said(["pump"], 4) == []
+
+
+def test_blanks_follow_the_same_rules_as_elsewhere():
+    # Among words, “none” is a group. Among numbers it is a blank.
+    data = b"arm,drug,score\nA,none,none\nA,statin,2\nA,,3\nA,none,4\n"
+    assert recount(dict(label="A, drug", n=3), data=data) == []
+    assert recount(dict(label="A, score", n=3), data=data) == []
+    assert recount(dict(label="A, drug", n=1), data=data)
+    # A short row has no entry in the last column.
+    assert recount(dict(label="A, score", n=1), data=b"arm,drug,score\nA,x,1\nA,y\n") == []
+
+
 def test_a_follow_up_revises_the_saved_program(desk):
     d = desk
     data = d.ask().json()
