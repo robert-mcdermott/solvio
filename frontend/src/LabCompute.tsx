@@ -349,7 +349,7 @@ function CopyInput({
       form.set('project', project)
       form.set('file', new File([csv], name, { type: 'text/csv' }))
       const { files } = await api<Inventory>('files', 'POST', form)
-      const saved = files.find((f) => f.project === project && f.name === name)
+      const saved = files.find((f) => f.project === project && !f.folder && f.name === name)
       if (!saved) throw Error('Check the project library for the saved file.')
       setReference(saved.mention + '#v1')
     } catch (e) {

@@ -27,6 +27,7 @@ from . import (
     project_measurements,
     recovered,
     reproduce,
+    research_files,
     research_tasks,
     runner_events,
     study_releases,
@@ -168,6 +169,7 @@ def expire():
     )
     now = timezone.now()
     code_runs.sweep()
+    research_files.purge()
     # A question whose program is queued or running waits for that program instead.
     abandoned = Turn.objects.filter(
         status="running", started__lt=now - timedelta(minutes=4)

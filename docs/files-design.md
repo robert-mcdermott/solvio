@@ -1,6 +1,6 @@
 # Design: Files
 
-Draft for review, December 30, 2026. Nothing here is built yet except where it says so. Open the [clickable mockup](files-mockup.html) in a browser to see the page.
+Step 1, the [Files page](data-library.md#keep-files-in-one-place), is built. The later steps are planned. Open the [clickable mockup](files-mockup.html) in a browser to see the first draft of the page.
 
 ## Goal
 
@@ -8,11 +8,11 @@ Researchers and labs get one place for their data. They can upload, organize, pr
 
 The same features work with a folder on the server or with an S3 bucket.
 
-## What exists today
+## What changes
 
-[Research files](data-library.md) already have personal and project folders, versions, checksums, lab roles, `@` references, search by column name, and storage in a local folder or an S3 bucket. This design keeps all of that. Files, references and saved results from today keep working.
+[Research files](data-library.md) had personal and project spaces, versions, checksums, lab roles, `@` references, search by column name, and storage in a local folder or an S3 bucket. This design keeps all of that. Existing files, references and saved results keep working.
 
-| Gap | Today | With this design |
+| Gap | Before | With this design |
 | --- | --- | --- |
 | Finding files | A panel inside the message box | A **Files** page in the sidebar |
 | Lab files | Must belong to a project | A space for the whole lab |
@@ -47,7 +47,7 @@ The **Files** button in the message box and typing `@` stay. The button opens th
 | Lab files | All members | Owner and editors | Owner, and editors for files they uploaded |
 | Project files | Members with access to the project | Owner and editors with access | As for lab files |
 
-One change from today is that editors can delete their own uploads. Today only the owner can delete anything.
+Editors can delete a file if they uploaded every version of it.
 
 A chat in a lab can use lab files and its project’s files. A chat in a personal workspace can’t use lab files, as today.
 
@@ -134,7 +134,7 @@ Each step is useful alone and gets its own review.
 
 | Step | What you get | Done when |
 | --- | --- | --- |
-| **1. Files page** | The page, folders, lab space, previews of tables, recently deleted | Owner, editor and reader each see and change only what the table above allows, on SQLite and PostgreSQL. Today’s references still work |
+| **1. Files page** (built) | The page, folders, lab space, previews of tables, recently deleted | Owner, editor and reader each see and change only what the table above allows, on SQLite and PostgreSQL. Today’s references still work |
 | **2. Large uploads and S3** | Resumable uploads up to 10 GB, larger limits, `check_storage`, `move_files` | A 10 GB upload survives a dropped connection. A test bucket on AWS passes. A move that is interrupted twice loses nothing |
 | **3. Full-size files for programs** | Workers fetch and keep files, Parquet and compressed tables | A question about a 5 GB file runs on both processor types. Deleting the file removes the workers’ copies. One lab can’t reach another’s copy |
 | **4. Single-cell data** | `.h5ad` previews and questions | Known results are found again in a public dataset, counted by patient |
@@ -146,6 +146,4 @@ Each step is useful alone and gets its own review.
 
 ## Questions to settle
 
-1. **Editors deleting.** Should editors delete their own uploads in a lab, or only the owner, as today? The design says their own.
-2. **Recently deleted.** Is 30 days right? Some institutions need a shorter time.
-3. **Default sizes.** Are 10 GB per file, 20 GB per person and 100 GB per lab or project sensible starting points?
+1. **Default sizes.** Are 10 GB per file, 20 GB per person and 100 GB per lab or project sensible starting points?

@@ -51,7 +51,7 @@ export function matchesMetadata(file: Entry, query: string, natural = false) {
     file.name,
     file.description ?? '',
     ...(file.columns ?? []),
-    decodeURIComponent(file.mention.split('/')[0]),
+    decodeURIComponent(file.mention.split('/').slice(0, -1).join('/')),
   ]
   const terms = words(queryText(query)).filter((w) => !natural || !skip.has(w))
   if (!natural && fields.some((f) => f.toLowerCase().includes(query.trim().toLowerCase())))

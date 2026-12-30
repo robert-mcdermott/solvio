@@ -47,6 +47,7 @@ import type { AskAgain } from './StudyRecord'
 import type { RepeatRequest } from './projectStudy'
 import { RepeatFinding, type RepeatChoice } from './RepeatFinding'
 import { Workers } from './Workers'
+import { FilesPage } from './FilesPage'
 import { asksForCode, keepsDataLocal, namesRunner } from './generatedCode'
 import { TableComposer } from './TableComposer'
 import { addTables, bytes, isTable, MAX_BYTES, MAX_TABLES, openTables, originalTable, tableTypes, withoutMentions, type TableDraft } from './tableFiles'
@@ -146,6 +147,7 @@ import {
   Download,
   Ellipsis,
   Folder,
+  FolderOpen,
   FolderPlus,
   History,
   Menu,
@@ -415,6 +417,8 @@ function App() {
   const [file, setFile] = useState<Attachment | null>(null)
   const [thread, setThread] = useState('')
   const [projectHome, setProjectHome] = useState('')
+  // The Files page covers the open chat, which stays as it was.
+  const [showFiles, setShowFiles] = useState(false)
   const [note, setNote] = useState<{ turn: Turn; project: string }>()
   const [draft, setDraft] = useState<Selection>()
   const [editing, setEditing] = useState<Thread>()
@@ -1162,6 +1166,7 @@ function App() {
         const id = location.hash.slice(1)
         if (data.threads.some((t) => t.id === id)) await loadChat(id)
         else if (data.projects.some((p) => 'project/' + p.id === id)) openProject(id.slice(8))
+        else if (id === 'files' && data.name && !data.guest) setShowFiles(true)
         setStartup('ready')
       })
       .catch((error) => {
@@ -1547,6 +1552,7 @@ function App() {
     setWatchTarget(undefined)
     setContextOpen(false)
     setProjectHome(projectId)
+    setShowFiles(false)
     setDraft(undefined)
     generation.current++
     setFasta(undefined)
@@ -1580,6 +1586,36 @@ function App() {
   function openProject(id: string) {
     navigate('', id)
   }
+  function openFiles() {
+    if (!ws.name || ws.guest) return show('account')
+    setReading(null)
+    setMobile(false)
+    close()
+    setShowFiles(true)
+    history.replaceState(null, '', '#files')
+  }
+  function closeFiles() {
+    setShowFiles(false)
+    history.replaceState(
+      null,
+      '',
+      thread ? '#' + thread : projectHome ? '#project/' + projectHome : location.pathname + labQuery,
+    )
+  }
+  // Start a question about these files. A question that is being written on an empty page stays.
+  function askFiles(files: LibraryEntry[]) {
+    const names = files.map((f) => f.mention).join(' ') + ' '
+    const empty = home && !project && !blockTable && !tableDraft
+    if (empty) closeFiles()
+    else if (
+      (text.trim() || file || draft || memory || tableDraft) &&
+      !window.confirm('Start a new chat? Your unsent message and attachments will be cleared.')
+    )
+      return
+    else navigate('')
+    setText(empty && text.trim() ? text.trimEnd() + ' ' + names : names)
+    focus()
+  }
   function updateProject(p: Project) {
     setDraft(undefined)
     setWs((w) => ({
@@ -1608,6 +1644,7 @@ function App() {
   }
   async function openNotification(kind: 'chat' | 'watch', id: string, run: string) {
     if (kind === 'chat' && id === thread && turns.some((t) => t.id === run) && busy) {
+      if (showFiles) closeFiles()
       setReading(null)
       close()
       setJump(run)
@@ -4530,6 +4567,7 @@ function App() {
           },
           run: (goal, entries, inspect, model, resolved) => runLibrary(goal, entries, inspect, model, undefined, resolved),
           code: codeForLibrary,
+          openPage: openFiles,
         } : undefined}
         suggestion={storedEdit || pipelineFollowup || workflowExport || compareRuns || workflowChange ? undefined : suggestion}
         plan={
@@ -4984,6 +5022,10 @@ function App() {
             <Search />
             Search chats<kbd>⌘ K</kbd>
           </button>
+          <button aria-current={showFiles ? 'page' : undefined} onClick={openFiles}>
+            <FolderOpen />
+            Files
+          </button>
           <button onClick={() => show('runs')}>
             <Activity />
             Research activity
@@ -5018,7 +5060,7 @@ function App() {
               </div>
             )}
             {ws.projects.map((p) => (
-              <div key={p.id} className={'thread ' + (project?.id === p.id ? 'current' : '')}>
+              <div key={p.id} className={'thread ' + (project?.id === p.id && !showFiles ? 'current' : '')}>
                 <button title={p.title} onClick={() => openProject(p.id)}>
                   <Folder size={16} />
                   <span>{p.title}</span>
@@ -5034,8 +5076,11 @@ function App() {
             </div>
           )}
           {ws.threads.map((t) => (
-            <div className={'thread ' + (t.id === thread ? 'current' : '')} key={t.id}>
-              <button title={t.title} onClick={() => loadChat(t.id)}>
+            <div className={'thread ' + (t.id === thread && !showFiles ? 'current' : '')} key={t.id}>
+              <button
+                title={t.title}
+                onClick={() => (showFiles && t.id === thread ? closeFiles() : loadChat(t.id))}
+              >
                 {t.awaiting ? (
                   <ClipboardCheck size={16} aria-label="Awaiting review" color="var(--accent)" />
                 ) : t.running ? (
@@ -5088,8 +5133,8 @@ function App() {
         onDragOver={(e) => {
           if (!e.dataTransfer.types.includes('Files')) return
           e.preventDefault()
-          e.dataTransfer.dropEffect = blockTable ? 'none' : 'copy'
-          setDragging(!blockTable)
+          e.dataTransfer.dropEffect = blockTable || showFiles ? 'none' : 'copy'
+          setDragging(!blockTable && !showFiles)
         }}
         onDragLeave={(e) => {
           if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget))
@@ -5099,7 +5144,7 @@ function App() {
           if (!e.dataTransfer.types.includes('Files')) return
           e.preventDefault()
           setDragging(false)
-          if (blockTable) return
+          if (blockTable || showFiles) return
           const dropped = [...e.dataTransfer.files]
           if (tableDraft) {
             if (!dropped.every(f => isTable(f.name))) return report('Drop a CSV, TSV or Excel table.')
@@ -5149,14 +5194,14 @@ function App() {
             <ChevronDown size={15} />
           </button>
           <div className="spacer" />
-          {showResults && (
+          {!showFiles && showResults && (
             <ResultsButton
               count={saved.length}
               open={!!resultList}
               toggle={() => setResultList(resultList ? undefined : { query: '' })}
             />
           )}
-          {current && !dataset && ws.lab && ws.lab.role !== 'reader' && project && (
+          {!showFiles && current && !dataset && ws.lab && ws.lab.role !== 'reader' && project && (
             <ShareChat
               key={current.id + project.id}
               thread={current.id}
@@ -5165,7 +5210,7 @@ function App() {
               disabled={busy}
             />
           )}
-          {current && !dataset && (
+          {!showFiles && current && !dataset && (
             <button
               title="Export chat"
               className="icon"
@@ -5184,7 +5229,7 @@ function App() {
             <CircleHelp />
           </button>
         </header>
-        {showResults && resultList && (
+        {!showFiles && showResults && resultList && (
           <ResultList
             switching={!!choosingPlot && !!file?.chart}
             key={choosingPlot ? resultList.request : 'browse'}
@@ -5227,7 +5272,13 @@ function App() {
             }
           />
         )}
-        {!workingInChat && home && project ? (
+        {showFiles ? (
+          <FilesPage
+            ws={ws}
+            ask={askFiles}
+            back={thread || turns.length || text.trim() || workingInChat ? closeFiles : undefined}
+          />
+        ) : !workingInChat && home && project ? (
           <ResultBridge.Provider
             value={blockTable ? null : (result) => persistResult(result, result.chart.title, text)}
           >

@@ -46,7 +46,7 @@ for name in workspace research search usage budget retention holds checkpoints r
   study_review screening branding templates watches watch_digests reviewer screening_rounds \
   project_collaboration screening_batches cohort_assessments screening_conflicts multi_step \
   trial_assessments execution_policy runner_events library study_releases generated_code \
-  study_records
+  study_records file_spaces
 do
   PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f "deploy/postgres/$name.sql" || break
 done
@@ -62,11 +62,11 @@ uv run manage.py check_db_role web && uv run uvicorn solvio.asgi:application --h
 uv run manage.py check_db_role worker && uv run manage.py worker
 ```
 
-The checks inspect the login, selected privileges, policy names, target role, active forced row security, queue permissions and lifecycle triggers. They do not verify SQL expression equivalence. Review the policy definitions and test the deployment with separate accounts. Follow the [HTTPS deployment guidance](architecture.md) and keep the profile limited to public data.
+The checks inspect the login, selected privileges, policy names, target role, active forced row security, queue permissions and lifecycle triggers. They do not verify SQL expression equivalence. Review the policy definitions and test the deployment with separate accounts. Follow the [HTTPS deployment guidance](architecture.md).
 
 ## Upgrade an older profile
 
-Keep the application code, the worker and the database profile on the same release. A profile installed with v0.8.0 to v0.14.0 needs only `study_records`. One from v0.15.0 needs no new script. Follow the [general upgrade steps](system.md#back-up-and-upgrade), run the Django migrations as the migration owner and repeat both role checks.
+Keep the application code, the worker and the database profile on the same release. A profile installed with v0.8.0 to v0.14.0 needs `study_records` and then `file_spaces`. One from v0.15.0 or v0.16.0 needs only `file_spaces`. Follow the [general upgrade steps](system.md#back-up-and-upgrade), run the Django migrations as the migration owner and repeat both role checks.
 
 For an older profile, do the following.
 
@@ -107,6 +107,7 @@ Some older profiles need one more step.
 | [trial_assessments](../deploy/postgres/trial_assessments.sql) | Keeps trial assessments within the private chat. They are deleted with their turn |
 | [execution_policy](../deploy/postgres/execution_policy.sql), [runner_events](../deploy/postgres/runner_events.sql) | Protect the local runner policy and its operational log. These grants do not enable execution |
 | [library](../deploy/postgres/library.sql) | Limits stored files to the active account or an authorized project. The worker has no file access |
+| [file_spaces](../deploy/postgres/file_spaces.sql) | Adds the files and folders of a lab. Editors can delete only files whose versions they all uploaded. The worker has no access |
 | [study_releases](../deploy/postgres/study_releases.sql) | Lets chat deletion clean up study watches |
 | [generated_code](../deploy/postgres/generated_code.sql) | Hides every row of generated programs, files and results from both roles. Django looks for these records when it deletes a chat or an account, so the script is required even though the feature is unavailable |
 | [study_records](../deploy/postgres/study_records.sql) | Hides every row of project study records from both roles. Django looks for them when it deletes a project or an account |

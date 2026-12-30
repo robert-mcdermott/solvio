@@ -614,22 +614,58 @@ class RunnerEvent(models.Model):
         ordering = ["-created", "-id"]
 
 
+def one_space(name):
+    """A file or folder belongs to one person, one project or one lab."""
+    used = ["owner", "project", "lab"]
+    choices = models.Q()
+    for field in used:
+        choices |= models.Q(**{f"{other}__isnull": other != field for other in used})
+    return models.CheckConstraint(condition=choices, name=name)
+
+
 class LibraryFile(models.Model):
     description = models.CharField(max_length=400, blank=True, default="")
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.CASCADE)
     project = models.ForeignKey(Project, null=True, on_delete=models.CASCADE)
+    # A file for the whole lab. A project's files have only the project.
+    lab = models.ForeignKey(Lab, null=True, on_delete=models.CASCADE)
+    # A path such as "Baseline/Surveys". Empty at the top of the space.
+    folder = models.CharField(max_length=200, blank=True, default="")
     name = models.CharField(max_length=120)
+    # Set while the file can still be restored.
+    deleted = models.DateTimeField(null=True, db_index=True)
 
     class Meta:
         constraints = [
-            models.CheckConstraint(
-                condition=models.Q(owner__isnull=True, project__isnull=False)
-                | models.Q(owner__isnull=False, project__isnull=True),
-                name="one_library_scope",
+            one_space("one_library_scope"),
+            *(
+                models.UniqueConstraint(
+                    fields=[space, "folder", "name"],
+                    condition=models.Q(deleted=None),
+                    name=f"{label}_filename",
+                )
+                for space, label in (("owner", "personal"), ("project", "project"), ("lab", "lab"))
             ),
-            models.UniqueConstraint(fields=["owner", "name"], name="personal_filename"),
-            models.UniqueConstraint(fields=["project", "name"], name="project_filename"),
+        ]
+
+
+class LibraryFolder(models.Model):
+    """Keeps a folder that has no files yet. Files carry their own path."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.CASCADE)
+    project = models.ForeignKey(Project, null=True, on_delete=models.CASCADE)
+    lab = models.ForeignKey(Lab, null=True, on_delete=models.CASCADE)
+    path = models.CharField(max_length=200)
+
+    class Meta:
+        constraints = [
+            one_space("one_folder_scope"),
+            *(
+                models.UniqueConstraint(fields=[space, "path"], name=f"{label}_folder")
+                for space, label in (("owner", "personal"), ("project", "project"), ("lab", "lab"))
+            ),
         ]
 
 

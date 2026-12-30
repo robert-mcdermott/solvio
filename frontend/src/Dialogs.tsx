@@ -483,8 +483,10 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
       </p>
       <h3>Data library</h3>
       <p>
-        Files uploads a complete copy to the server’s private storage. In a shared project,
-        authorized members can download every version. Deleting a chat leaves these files intact.
+        Files uploads a complete copy to the server’s private storage. Every member of a lab can
+        download the lab files, and members with access to a project can download its files, in
+        every version. A deleted file can be restored for a limited time unless someone deletes it
+        forever. Deleting a chat leaves these files intact.
         An @ reference retrieves a file for browser inspection or calculation. The question,
         version, summary and any saved chart remain in chat. Asking a model about a result can
         share the summary.

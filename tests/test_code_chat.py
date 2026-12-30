@@ -29,6 +29,7 @@ from solvio.models import (
     Lab,
     LabBudget,
     LabUsage,
+    LibraryFile,
     Membership,
     Turn,
 )
@@ -1345,3 +1346,26 @@ def test_a_program_that_never_shows_it_still_gets_a_warning(desk):
     turn.refresh_from_db()
     assert turn.status == "complete" and turn.plan["generated"]["label"].endswith("with a warning")
     assert "didn’t work out every result with them kept" in turn.answer
+
+
+def test_a_lab_file_in_a_folder_can_be_used_by_a_program(desk, tmp_path, settings):
+    settings.LIBRARY_ROOT = tmp_path / "library"
+    lab = {"HTTP_X_SOLVIO_LAB": str(desk.lab.pk)}
+    form = {"file": SimpleUploadedFile("trial.csv", TABLE), "folder": "Baseline", "project": "lab"}
+    listed = desk.client.post("/api/files", form, **lab).json()["files"]
+    saved = next(f for f in listed if f["name"] == "trial.csv")
+    assert saved["mention"] == "@lab/Baseline/trial.csv"
+    version = {"version": saved["versions"][0]["id"]}
+
+    def use(**headers):
+        return desk.client.post(
+            "/api/code/inputs", version, content_type="application/json", **headers
+        )
+
+    assert use(**lab).json()["name"] == "trial.csv"
+    # The lab's files stay in the lab, and a deleted file is not used again.
+    assert use().status_code in (403, 404)
+    file = LibraryFile.objects.get(pk=saved["id"])
+    file.deleted = timezone.now()
+    file.save(update_fields=["deleted"])
+    assert use(**lab).status_code == 404

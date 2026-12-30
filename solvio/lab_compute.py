@@ -240,6 +240,7 @@ def storage_source(project, pin):
         sha256=pin.sha256,
         file__name=pin.name,
         file__project_id=project,
+        file__deleted=None,
         store=library_storage.store_id(),
         suffix__in=(".csv", ".tsv"),
     )
@@ -344,6 +345,7 @@ def proposal(request, project, lab, origin):
             pk=pin.id,
             number=pin.number,
             file__project_id=project,
+            file__deleted=None,
             sha256=sha,
             suffix="." + pin.format,
             store=library_storage.store_id(),
@@ -1174,6 +1176,7 @@ def register_validation(request, project, origin, version):
         LibraryVersion,
         pk=version,
         file__project_id=project,
+        file__deleted=None,
         store=library_storage.store_id(),
         suffix__in=[".csv", ".tsv"],
         size__lte=1024**2,

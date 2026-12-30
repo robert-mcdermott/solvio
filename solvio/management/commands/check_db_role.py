@@ -7,6 +7,7 @@ from django.db import connection
 POLICIES = {
     "solvio_studywatch": {"study_watch_cleanup", "study_watch_internal"},
     "solvio_libraryfile": {"file_read", "file_add", "file_edit", "file_remove"},
+    "solvio_libraryfolder": {"folder_read", "folder_add", "folder_edit", "folder_remove"},
     "solvio_libraryversion": {"version_read", "version_add", "version_remove"},
     "solvio_trialassessment": {"trial_read", "trial_add", "trial_remove"},
     "solvio_screeningconflictreview": {"conflict_read", "conflict_add", "conflict_remove"},
@@ -214,6 +215,15 @@ class Command(BaseCommand):
                 raise CommandError(
                     "Unexpected trial review privileges. Check trial_assessments.sql."
                 )
+            cursor.execute("""
+                SELECT has_column_privilege('solvio_libraryfile','folder','UPDATE'),
+                       has_column_privilege('solvio_libraryfile','deleted','UPDATE'),
+                       has_column_privilege('solvio_libraryfile','lab_id','UPDATE'),
+                       has_function_privilege(
+                         to_regprocedure('public.solvio_space_role(uuid,integer,uuid)'),'EXECUTE')
+            """)
+            if cursor.fetchone() != (service == "web", service == "web", False, service == "web"):
+                raise CommandError("Unexpected file privileges. Check file_spaces.sql.")
             for table, policies in POLICIES.items():
                 cursor.execute(
                     """

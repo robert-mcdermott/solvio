@@ -3,7 +3,10 @@ import type { Entry, Inventory } from './libraryInput'
 type Options = {
   files: File[]
   data: Inventory
+  // A project, or null for the person's own files or the lab's.
   folder: string | null
+  path?: string
+  lab?: boolean
   previous?: Entry
   release?: string
   stopped: () => boolean
@@ -16,6 +19,7 @@ type Options = {
 // into an implicit new version, even after a lost response or concurrent write.
 export async function uploadLibraryFiles(options: Options) {
   const { files, folder, previous } = options
+  const path = (previous ? previous.folder : options.path) ?? ''
   let data = options.data
   let saved = 0
   const failures: string[] = []
@@ -31,7 +35,9 @@ export async function uploadLibraryFiles(options: Options) {
       'Uploading ' + (i + 1) + ' of ' + files.length + ' · ' + file.name,
       i + 1 < files.length,
     )
-    const existing = data.files.find((f) => f.project === folder && f.name === file.name)
+    const existing = data.files.find(
+      (f) => f.project === folder && (f.folder ?? '') === path && f.name === file.name,
+    )
     let issue = ''
     if (!file.size || file.size > data.maxSize)
       issue = 'Choose a nonempty file within the upload limit.'
@@ -42,7 +48,7 @@ export async function uploadLibraryFiles(options: Options) {
       (files.length !== 1 || previous.name !== file.name || previous.project !== folder)
     )
       issue = 'Choose one file named ' + previous.name + ' to add a version.'
-    else if (!previous && existing) issue = 'Already saved here. Use New version to update it.'
+    else if (!previous && existing) issue = 'Already saved here. To replace it, open the file and add a new version.'
     if (issue) {
       failures.push(file.name + ' · ' + issue)
       continue
@@ -50,7 +56,8 @@ export async function uploadLibraryFiles(options: Options) {
 
     const form = new FormData()
     form.append('file', file)
-    if (folder) form.append('project', folder)
+    if (folder || options.lab) form.append('project', folder ?? 'lab')
+    if (path) form.append('folder', path)
     if (previous) form.append('previous', previous.versions[0].id)
     if (previous && options.release) form.append('release', options.release)
     try {

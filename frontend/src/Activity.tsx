@@ -47,6 +47,19 @@ type Event = {
   }
 }
 
+const fileEvents: Record<string, string> = {
+  'library.upload': 'File added',
+  'library.describe': 'File description changed',
+  'library.rename': 'File renamed',
+  'library.move': 'File moved',
+  'library.copy': 'File copied',
+  'library.preview': 'File previewed',
+  'library.download': 'File downloaded',
+  'library.delete': 'File deleted',
+  'library.restore': 'File restored',
+  'library.erase': 'File deleted forever',
+}
+
 function describe(event: Event) {
   const d = event.detail
   if (d.proposal && d.digest) {
@@ -265,14 +278,14 @@ function ActivityFeed({
           <div className="lab-event" key={event.id}>
             <History size={15} aria-hidden="true" />
             <div>
-              <strong>{event.action}</strong>
+              <strong>{fileEvents[event.action] ?? event.action}</strong>
               <small>
                 {event.detail.scheduled ? 'Scheduler · authorized by ' + event.actor : event.actor}{' '}
                 · <time dateTime={event.created}>{new Date(event.created).toLocaleString()}</time>
               </small>
               {id && (
                 <small className="event-project" title={id}>
-                  {names.get(id) || 'Unavailable project'} · {id.slice(0, 8)}
+                  {id === 'lab' ? 'Lab files' : (names.get(id) || 'Unavailable project') + ' · ' + id.slice(0, 8)}
                 </small>
               )}
               {summary && <small>{summary}</small>}

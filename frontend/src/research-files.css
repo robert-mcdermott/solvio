@@ -35,6 +35,16 @@
   max-width: 100%;
   min-width: 0;
 }
+.research-files select {
+  height: 38px;
+  padding: 0 8px;
+  border: 1px solid var(--outline);
+  border-radius: 9px;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+}
 .research-files .library-selection {
   position: sticky;
   top: 0;

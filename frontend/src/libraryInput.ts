@@ -32,6 +32,12 @@ export type Entry = {
   mention: string
   columns?: string[] | null
   description?: string
+  // A path such as "Baseline/Surveys". Empty at the top of the space.
+  folder?: string
+  // Whether this person can delete the file.
+  remove?: boolean
+  // Who added the current version.
+  by?: string | null
   versions: Version[]
 }
 export type Inventory = {
@@ -40,6 +46,9 @@ export type Inventory = {
   maxSize: number
   write: boolean
   delete: boolean
+  folders?: { project: string | null; path: string }[]
+  // Days in which a deleted file can be restored.
+  keepDeleted?: number
 }
 
 // A filename fragment helps people find a file. A complete unscoped filename
@@ -185,7 +194,8 @@ function routeFiles(
   const followup = preview && previewFollowup(goal)
   if (preview && followup) {
     const prior = inventory.files.find(
-      f => f.name === preview.name && templateName(f.name) && f.project === (project ?? null),
+      f => f.name === preview.name && templateName(f.name) && f.project === (project ?? null) &&
+        f.versions.some((v) => v.id === preview.id),
     )
     const version = prior?.versions.find(
       v => v.id === preview.id && v.number === preview.number && v.sha256 === preview.sha256,

@@ -313,7 +313,9 @@ def prepare(request, pk):
         lab = files.authorize(request, write=True)
         original = pinned(request, lab, pin)
         other = pinned(request, lab, guide) if guide else None
-        if other and (other.file.project_id != original.file.project_id or other.pk == original.pk):
+        if other and (
+            files.space_of(other.file) != files.space_of(original.file) or other.pk == original.pk
+        ):
             raise InvalidRule("Choose distinct inputs in the same personal or project folder.")
         return original, other
 
@@ -412,13 +414,14 @@ def prepare(request, pk):
             description = f"Prepared from {pin.name} v{pin.number} · SHA-256 {pin.sha256} · Rules by column (1-based) {summary}"
             return files.publish_file(
                 request,
-                original.file.project_id,
+                files.space_of(original.file),
                 name,
                 None,
                 version,
                 out,
                 validate=current,
                 description=description,
+                folder=original.file.folder,
             )
     except storage.ERRORS:
         return error("Could not verify the input files. No copy saved.", 503)

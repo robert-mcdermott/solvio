@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api } from './api'
 import { operations } from './dataPlans'
+import { spaceOf } from './fileSpaces'
 import { libraryFile, type Entry, type Inventory } from './libraryInput'
 import type { Snapshot } from './resultSummary'
 import { hash } from './visits'
@@ -46,9 +47,12 @@ export function SaveWorkflowTemplate({ snapshot }: { snapshot: Snapshot }) {
       const digest = await hash(body)
       const form = new FormData()
       form.append('file', blob)
-      if (file.project) form.append('project', file.project)
+      const space = spaceOf(file)
+      if (space) form.append('project', space)
       const next = await api<Inventory>('files', 'POST', form)
-      const entry = next.files.find((f) => f.project === file.project && f.name === filename)
+      const entry = next.files.find(
+        (f) => f.project === file.project && !f.folder && f.name === filename,
+      )
       const version = entry?.versions.find((v) => v.sha256 === digest)
       if (!entry || !version)
         throw Error('Check Files to confirm the new template before trying again.')
@@ -86,7 +90,9 @@ export function SaveWorkflowTemplate({ snapshot }: { snapshot: Snapshot }) {
             out of the template.
           </p>
           <p>
-            {draft.file.project
+            {spaceOf(draft.file) === 'lab'
+              ? 'Everyone in the lab can read and reuse the template.'
+              : draft.file.project
               ? 'Everyone with access to this project can read and reuse the template in ' +
                 draft.file.mention.split('/')[0] +
                 '.'

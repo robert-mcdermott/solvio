@@ -45,6 +45,7 @@ export type LibraryContext = {
   ) => Promise<void>
   // Offer to write code for a request that no built-in analysis accepts.
   code?: (question: string, goal: string, inputs: Entry[]) => boolean
+  openPage?: () => void
 }
 
 function capability(file: Entry, available: boolean, labInvestigations?: boolean) {
@@ -118,14 +119,17 @@ export function useResearchFiles(
   }
   const project = scope?.project
   const folders = project ? [project] : scope?.fresh ? scope.projects : []
-  const folder = destination || (scope?.lab ? project?.id : null)
+  // A project, or null for the person's own files or the lab's.
+  const folder = destination === 'lab' ? null : destination || (scope?.lab ? (project?.id ?? null) : null)
   const token = text.match(/(?:^|[\s(])(@[^\s@]*)$/)?.[1]
   const referenced = hasMention(text)
   const enabled = !!scope
   const active = open || !!token || referenced
   const here = (file: Entry) => !file.project || scope?.fresh || file.project === project?.id
   const files = data?.files.filter(here) ?? []
-  const current = files.filter((f) => f.project === folder)
+  const current = files
+    .filter((f) => f.project === folder)
+    .sort((a, b) => (a.folder ?? '').localeCompare(b.folder ?? '') || a.name.localeCompare(b.name))
   const workflow = scope?.preview && workflowChoices(text, files, project?.id)
   const choosingInput = workflow?.add === false
   const chat = useLibraryChat(
@@ -289,7 +293,7 @@ export function useResearchFiles(
     chat.clear()
   }
   async function upload(files: File[], previous?: Entry) {
-    if (working || !data?.write || folder === undefined || !files.length) return
+    if (working || !data?.write || !files.length) return
     const id = ++serial.current
     resetFolder()
     stop.current = false
@@ -301,6 +305,7 @@ export function useResearchFiles(
         files,
         data,
         folder,
+        lab: !!scope?.lab,
         previous,
         release: previous && release?.file===previous.id ? release.label.trim() : undefined,
         stopped: () => stop.current || id !== serial.current,
@@ -401,6 +406,11 @@ export function useResearchFiles(
       <section className="research-files" aria-label="Data library">
         <header>
           <strong>Data library</strong>
+          {scope.openPage && (
+            <button type="button" className="link" disabled={working} onClick={scope.openPage}>
+              Open the Files page
+            </button>
+          )}
           <button type="button" className="link" disabled={working} onClick={refresh}>
             Refresh
           </button>
@@ -414,11 +424,11 @@ export function useResearchFiles(
             <X size={18} />
           </button>
         </header>
-        {scope.lab && <strong>Shared with authorized project members · {scope.lab}</strong>}
+        {scope.lab && <strong>Shared with members of {scope.lab}</strong>}
         {folders.length ? (
           <select
             aria-label="Save files to"
-            value={folder ?? ''}
+            value={folder ?? (scope.lab ? 'lab' : '')}
             disabled={working}
             onChange={(e) => {
               select(e.target.value)
@@ -426,9 +436,7 @@ export function useResearchFiles(
             }}
           >
             {scope.lab ? (
-              <option disabled value="">
-                Choose a shared project
-              </option>
+              <option value="lab">Lab files</option>
             ) : (
               <option value="">Personal files</option>
             )}
@@ -443,7 +451,7 @@ export function useResearchFiles(
           </select>
         ) : (
           <strong>
-            {scope.lab ? 'Open a lab project to access its files.' : 'Personal files'}
+            {scope.lab ? 'Lab files' : 'Personal files'}
           </strong>
         )}
         {working && (
@@ -468,7 +476,7 @@ export function useResearchFiles(
         )}
         {receipt && <small role="status">{receipt}</small>}
         {error && <p role="alert">{error}</p>}
-        {data && folder !== undefined && (
+        {data && (
           <>
             <small>
               {size(current.reduce((n, f) => n + f.versions.reduce((n, v) => n + v.size, 0), 0))} of{' '}
@@ -553,7 +561,10 @@ export function useResearchFiles(
                         }
                       />
                     )}
-                    <strong>{f.name}</strong>
+                    <strong>
+                      {f.folder && <small>{f.folder} / </small>}
+                      <span>{f.name}</span>
+                    </strong>
                     <small>
                       {capability(f, !!scope?.storageRunner, scope?.labInvestigations)} · v
                       {f.versions[0].number} · {size(f.versions[0].size)}
@@ -638,7 +649,7 @@ export function useResearchFiles(
                         >
                           Rename
                         </button>
-                        {data.delete && (
+                        {(f.remove ?? data.delete) && (
                           <button
                             type="button"
                             className="link"
@@ -674,8 +685,8 @@ export function useResearchFiles(
                     )}
                     {deleting === f.id && (
                       <div>
-                        Delete all versions? Saved charts stay in chat, but file replay will stop
-                        working.
+                        Delete this file? You can restore it for {data.keepDeleted ?? 30} days on the Files page.
+                        Until then, saved answers can’t be run again.
                         <button className="link" type="button" onClick={() => remove('')}>
                           Cancel
                         </button>
@@ -685,7 +696,7 @@ export function useResearchFiles(
                           disabled={working}
                           onClick={() => manage(f, 'DELETE')}
                         >
-                          Delete all versions
+                          Delete file
                         </button>
                       </div>
                     )}

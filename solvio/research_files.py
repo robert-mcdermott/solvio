@@ -1,21 +1,28 @@
 """Workspace-scoped native files and content-addressed chat inputs."""
 
+import csv
 import hashlib
 import re
 import uuid
+import zlib
 from collections import Counter
+from copy import copy
+from datetime import timedelta
+from itertools import islice
 from urllib.parse import quote
 
 from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Prefetch, Q, Sum
 from django.http import Http404, HttpResponse, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.utils.http import content_disposition_header
 from django.utils.text import slugify
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from . import library_storage as storage
 from . import worker_pool
@@ -24,11 +31,21 @@ from .audit import record
 from .db_scope import bind_workspace
 from .library_contract import MAX_SIZE
 from .library_metadata import column_names
-from .models import LibraryFile, LibraryVersion
+from .models import LibraryFile, LibraryFolder, LibraryVersion
 
-MAX_FILES = 200
+MAX_FILES = 1000
+MAX_FOLDERS = 200
 MAX_VERSIONS = 50
+# A folder path has up to this many levels.
+MAX_DEPTH = 5
+PREVIEW = 128 * 1024
+SPACE = "lab"
 PRIVATE = {"Cache-Control": "private, no-store"}
+FOLDER_NAME = (
+    "Use folder names of up to 60 letters, digits, spaces, dots, underscores, parentheses or "
+    f"hyphens, up to {MAX_DEPTH} levels deep."
+)
+TOO_MANY_FOLDERS = f"A space can have up to {MAX_FOLDERS} folders."
 
 
 def authorize(request, *, write=False, owner=False):
@@ -41,11 +58,58 @@ def authorize(request, *, write=False, owner=False):
     return lab
 
 
+def visible(request, lab):
+    """Spaces of this workspace. Files outside a project belong to the person or the lab."""
+    return Q(project__in=projects(request)) | (Q(lab=lab) if lab else Q(owner=request.user))
+
+
 def accessible(request, lab):
-    visible = Q(project__in=projects(request))
-    if not lab:
-        visible |= Q(owner=request.user)
-    return LibraryFile.objects.filter(visible)
+    return LibraryFile.objects.filter(visible(request, lab), deleted=None)
+
+
+def space_of(file):
+    """The space as the browser names it. None is the person's own."""
+    return file.project_id or (SPACE if file.lab_id else None)
+
+
+def locate(request, lab, space):
+    """The fields that select one space, after checking access. None if none was chosen."""
+    if space == SPACE and lab:
+        return dict(lab=lab)
+    if space:
+        try:
+            return dict(project=get_object_or_404(projects(request), pk=uuid.UUID(str(space))))
+        except ValueError as exc:
+            raise Http404 from exc
+    return None if lab else dict(owner=request.user)
+
+
+def valid_folder(path):
+    parts = path.split("/") if isinstance(path, str) and len(path) <= 200 else []
+    return path == "" or (
+        0 < len(parts) <= MAX_DEPTH
+        and all(re.fullmatch(r"\w(?:[\w .()-]{0,58}[\w)])?", part) for part in parts)
+    )
+
+
+def keep_folder(place, path):
+    """Record a folder and those above it, so that it stays when its last file leaves."""
+    parts = path.split("/") if path else []
+    paths = ["/".join(parts[: i + 1]) for i in range(len(parts))]
+    known = LibraryFolder.objects.filter(**place)
+    missing = set(paths) - set(known.filter(path__in=paths).values_list("path", flat=True))
+    if missing and known.count() + len(missing) > MAX_FOLDERS:
+        return False
+    for item in sorted(missing):
+        LibraryFolder(path=item, **place).save(force_insert=True)
+    return True
+
+
+def removable(file, user, lab):
+    """Owners remove any file. Editors remove those that nobody else added a version to."""
+    if not lab or lab.role == "owner":
+        return True
+    return lab.role == "editor" and all(v.uploader == user.pk for v in file.versions.all())
 
 
 def aliases(request, lab):
@@ -53,13 +117,20 @@ def aliases(request, lab):
     names = {pk: slugify(title) or "project" for pk, title in entries}
     counts = Counter(names.values())
     return {
-        pk: f"{name}~{pk.hex}" if counts[name] > 1 or name == "me" else name
+        pk: f"{name}~{pk.hex}" if counts[name] > 1 or name == ("lab" if lab else "me") else name
         for pk, name in names.items()
-    } | ({} if lab else {None: "me"})
+    } | {None: "lab" if lab else "me"}
 
 
 def mention(file, folders):
-    return f"@{folders[file.project_id]}/{quote(file.name, safe='')}"
+    path = [*file.folder.split("/"), file.name] if file.folder else [file.name]
+    return "/".join([f"@{folders[file.project_id]}", *(quote(part, safe="") for part in path)])
+
+
+def people(files):
+    """Names for the numbers of the people who added these files."""
+    keys = {v.uploader for f in files for v in f.versions.all()}
+    return dict(User.objects.filter(pk__in=keys).values_list("pk", "username"))
 
 
 def listing(request, lab, *, prepared=None):
@@ -68,17 +139,22 @@ def listing(request, lab, *, prepared=None):
     versions_query = LibraryVersion.objects.defer("preparation").annotate(
         prepared_copy=Q(preparation__isnull=False)
     )
-    for file in (
+    files = list(
         accessible(request, lab)
         .order_by("name")
         .prefetch_related(Prefetch("versions", queryset=versions_query))
-    ):
+    )
+    names = people(files)
+    for file in files:
         versions = file.versions.all()
         items.append(
             {
                 "id": file.pk,
                 "name": file.name,
                 "project": file.project_id,
+                "folder": file.folder,
+                "remove": removable(file, request.user, lab),
+                "by": names.get(versions[0].uploader) if versions else None,
                 "mention": mention(file, folders),
                 "description": file.description,
                 "columns": versions[0].columns if versions else None,
@@ -99,11 +175,17 @@ def listing(request, lab, *, prepared=None):
     return JsonResponse(
         {
             "files": items,
+            "folders": list(
+                LibraryFolder.objects.filter(visible(request, lab))
+                .order_by("path")
+                .values("project", "path")
+            ),
+            "keepDeleted": settings.LIBRARY_KEEP_DELETED,
             "quota": settings.LIBRARY_QUOTA,
             "maxSize": MAX_SIZE,
             **({"prepared": prepared} if prepared else {}),
             "write": not lab or lab.role != "reader",
-            "delete": not lab or lab.role == "owner",
+            "delete": not lab or lab.role != "reader",
         },
         headers=PRIVATE,
     )
@@ -120,7 +202,7 @@ def valid_name(name):
 def check_inspection(request, lab, project, pin, *, exact_scope=False):
     scope = Q(project=project)
     if not exact_scope:
-        scope |= Q(owner=request.user)
+        scope |= Q(project=None)
     return accessible(request, lab).filter(
         scope,
         name=pin.name,
@@ -177,7 +259,7 @@ def check_pins(request, lab, project, run):
         expected.append(run.settings.plan.transport)
     if len(run.files) != len(expected) or is_guest(request.user):
         return False
-    allowed_files = accessible(request, lab).filter(Q(project=project) | Q(owner=request.user))
+    allowed_files = accessible(request, lab).filter(Q(project=project) | Q(project=None))
     template = run.template
     if run.settings.kind in ("workflowComparison", "adjustedCohorts") or template:
         allowed_files = allowed_files.filter(project=project)
@@ -215,28 +297,31 @@ def log(lab, user, action, file, version):
         lab,
         user,
         "library." + action,
-        project=str(file.project_id),
+        project=str(space_of(file)),
         file=str(file.pk),
         version=version.number,
     )
 
 
-def allocate(request, project_id, name, previous, version):
+def allocate(request, space, folder, name, previous, version):
     """Validate under lock both before storing bytes and before publishing metadata."""
     lab = authorize(request, write=True)
-    if project_id:
-        project = get_object_or_404(projects(request), pk=project_id)
-        files = LibraryFile.objects.filter(project=project)
-        owner = None
-    elif not lab:
-        owner, project = request.user, None
-        files = LibraryFile.objects.filter(owner=owner)
-    else:
-        return error("Select a shared project.")
+    place = locate(request, lab, space)
+    if place is None:
+        return error("Choose lab files or a shared project.")
+    if not valid_folder(folder):
+        return error(FOLDER_NAME)
+    if not lab or lab.role == "owner":
+        purge(**place)
+    files = LibraryFile.objects.filter(**place)
     used = LibraryVersion.objects.filter(file__in=files).aggregate(total=Sum("size"))["total"] or 0
     if used + version.size > settings.LIBRARY_QUOTA:
-        return error("This library is full, including previous versions.", 413)
-    file = files.filter(name=name).first()
+        return error(
+            "There is no space left here. Earlier versions and recently deleted files count too.",
+            413,
+        )
+    files = files.filter(deleted=None)
+    file = files.filter(folder=folder, name=name).first()
     if file:
         latest = file.versions.first()
         if str(latest.pk) != previous:
@@ -256,7 +341,7 @@ def allocate(request, project_id, name, previous, version):
             return error("Select the same filename for a new version.", 409)
         if files.count() >= MAX_FILES:
             return error("File limit reached for this library.")
-        file = LibraryFile(name=name, project=project, owner=owner)
+        file = LibraryFile(name=name, folder=folder, **place)
         version.number = 1
     version.file = file
     return lab
@@ -277,17 +362,14 @@ def collection(request):
         return error(
             "Use a filename with an extension, up to 120 characters. Use letters, digits, spaces, dots, underscores, parentheses or hyphens."
         )
-    project_id = request.POST.get("project")
+    space = request.POST.get("project")
+    folder = request.POST.get("folder", "")
     previous = request.POST.get("previous")
     label = request.POST.get("release")
     if label is not None and (
         not previous or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,47}", label)
     ):
         return error("Use a short release label on a new version of an existing file.")
-    try:
-        project_id = uuid.UUID(project_id) if project_id else None
-    except ValueError as exc:
-        raise Http404 from exc
     fingerprint = hashlib.sha256()
     for chunk in upload.chunks(storage.CHUNK):
         fingerprint.update(chunk)
@@ -300,16 +382,25 @@ def collection(request):
         suffix="." + name.rsplit(".", 1)[1].lower(),
         store=storage.store_id(),
     )
-    return publish_file(request, project_id, name, previous, version, upload.file)
+    return publish_file(request, space, name, previous, version, upload.file, folder=folder)
 
 
 def publish_file(
-    request, project_id, name, previous, version, stream, validate=None, *, description=""
+    request,
+    space,
+    name,
+    previous,
+    version,
+    stream,
+    validate=None,
+    *,
+    description="",
+    folder="",
 ):
     cleanup = False
     try:
         with transaction.atomic():
-            pending = allocate(request, project_id, name, previous, version)
+            pending = allocate(request, space, folder, name, previous, version)
             if isinstance(pending, JsonResponse):
                 return pending
         # Never hold the SQLite write lock or a lab lock across an S3 transfer.
@@ -317,13 +408,15 @@ def publish_file(
         cleanup = True
         storage.put(version, stream)
         with transaction.atomic():
-            lab = allocate(request, project_id, name, previous, version)
+            lab = allocate(request, space, folder, name, previous, version)
             if isinstance(lab, JsonResponse):
                 return lab
             if validate:
                 validate()
             file = version.file
             if version.number == 1:
+                if not keep_folder(locate(request, lab, space), folder):
+                    return error(TOO_MANY_FOLDERS)
                 file.description = description
                 file.save(force_insert=True)
             version.save(force_insert=True)
@@ -343,7 +436,7 @@ def publish_file(
 @require_http_methods(["DELETE", "PATCH"])
 @transaction.atomic
 def manage(request, pk):
-    lab = authorize(request, write=True, owner=request.method == "DELETE")
+    lab = authorize(request, write=True)
     file = get_object_or_404(accessible(request, lab), pk=pk)
     latest = file.versions.first()
     data = body(request)
@@ -362,18 +455,262 @@ def manage(request, pk):
         log(lab, request.user, "describe", file, latest)
         return listing(request, lab)
     if request.method == "DELETE":
+        if not removable(file, request.user, lab):
+            raise PermissionDenied
         log(lab, request.user, "delete", file, latest)
-        file.delete()
-    else:
-        name = data.get("name")
-        if not valid_name(name) or not name.lower().endswith(latest.suffix):
-            return error("Choose a valid filename and keep the extension.")
-        if LibraryFile.objects.filter(owner=file.owner, project=file.project, name=name).exists():
-            return error("Choose a different filename.", 409)
-        file.name = name
-        file.save(update_fields=["name"])
-        log(lab, request.user, "rename", file, latest)
+        file.deleted = timezone.now()
+        file.save(update_fields=["deleted"])
+        return listing(request, lab)
+    name, folder = data.get("name", file.name), data.get("folder", file.folder)
+    if not valid_name(name) or not name.lower().endswith(latest.suffix):
+        return error("Choose a valid filename and keep the extension.")
+    if not valid_folder(folder):
+        return error(FOLDER_NAME)
+    place = locate(request, lab, space_of(file))
+    if LibraryFile.objects.filter(**place, folder=folder, name=name, deleted=None).exists():
+        return error("Choose a different filename.", 409)
+    if not keep_folder(place, folder):
+        return error(TOO_MANY_FOLDERS)
+    moved = folder != file.folder
+    file.name, file.folder = name, folder
+    file.save(update_fields=["name", "folder"])
+    log(lab, request.user, "move" if moved else "rename", file, latest)
     return listing(request, lab)
+
+
+def cutoff():
+    return timezone.now() - timedelta(days=settings.LIBRARY_KEEP_DELETED)
+
+
+def trashed(request, lab):
+    return LibraryFile.objects.filter(visible(request, lab), deleted__gte=cutoff())
+
+
+@require_GET
+@transaction.atomic
+def deleted(request):
+    """Files that can still be restored."""
+    lab = authorize(request)
+    files = list(trashed(request, lab).order_by("-deleted").prefetch_related("versions"))
+    keep = timedelta(days=settings.LIBRARY_KEEP_DELETED)
+    return JsonResponse(
+        {
+            "files": [
+                {
+                    "id": f.pk,
+                    "name": f.name,
+                    "project": f.project_id,
+                    "folder": f.folder,
+                    "size": sum(v.size for v in f.versions.all()),
+                    "until": f.deleted + keep,
+                    "remove": removable(f, request.user, lab),
+                }
+                for f in files
+            ]
+        },
+        headers=PRIVATE,
+    )
+
+
+@require_http_methods(["DELETE", "POST"])
+@transaction.atomic
+def recover(request, pk):
+    """Bring back a deleted file, or remove it and its versions at once."""
+    lab = authorize(request, write=True)
+    file = get_object_or_404(trashed(request, lab), pk=pk)
+    if not removable(file, request.user, lab):
+        raise PermissionDenied
+    latest = file.versions.first()
+    if request.method == "DELETE":
+        log(lab, request.user, "erase", file, latest)
+        file.delete()
+        return JsonResponse({}, headers=PRIVATE)
+    place = locate(request, lab, space_of(file))
+    if LibraryFile.objects.filter(
+        **place, folder=file.folder, name=file.name, deleted=None
+    ).exists():
+        return error(
+            f"There is a newer file named {file.name} in the same folder. Rename or move that one first.",
+            409,
+        )
+    if not keep_folder(place, file.folder):
+        return error(TOO_MANY_FOLDERS)
+    file.deleted = None
+    file.save(update_fields=["deleted"])
+    log(lab, request.user, "restore", file, latest)
+    return listing(request, lab)
+
+
+@transaction.atomic
+def purge(**place):
+    """Remove deleted files whose time is over. Removing a row also schedules its contents."""
+    over = LibraryFile.objects.filter(deleted__lt=cutoff(), **place)
+    return over.delete()[1].get("solvio.LibraryFile", 0)
+
+
+@require_http_methods(["DELETE", "PATCH", "POST"])
+@transaction.atomic
+def folders(request):
+    lab = authorize(request, write=True)
+    data = body(request)
+    place = locate(request, lab, data.get("project"))
+    path = data.get("path")
+    if place is None:
+        return error("Choose lab files or a shared project.")
+    if not path or not valid_folder(path):
+        return error(FOLDER_NAME)
+    known = LibraryFolder.objects.filter(**place)
+    if request.method == "POST":
+        if known.filter(path=path).exists():
+            return error("This folder already exists.", 409)
+        if not keep_folder(place, path):
+            return error(TOO_MANY_FOLDERS)
+        return listing(request, lab)
+    folder = get_object_or_404(known, path=path)
+    # SQLite ignores case in a prefix search, so compare the paths here.
+    inside = path + "/"
+    files = [
+        f
+        for f in LibraryFile.objects.filter(**place, deleted=None).prefetch_related("versions")
+        if (f.folder + "/").startswith(inside)
+    ]
+    below = [folder, *(f for f in known if f.path.startswith(inside))]
+    if request.method == "DELETE":
+        if not all(removable(f, request.user, lab) for f in files):
+            return error(
+                "This folder has files that other people added. Only the lab owner can delete them.",
+                403,
+            )
+        for file in files:
+            log(lab, request.user, "delete", file, file.versions.all()[0])
+        LibraryFile.objects.filter(pk__in=[f.pk for f in files]).update(deleted=timezone.now())
+        LibraryFolder.objects.filter(pk__in=[f.pk for f in below]).delete()
+        return listing(request, lab)
+    to = data.get("to")
+    if not to or not valid_folder(to) or (to + "/").startswith(path + "/"):
+        return error(FOLDER_NAME)
+    if known.filter(path=to).exists():
+        return error("This folder already exists.", 409)
+    if any(not valid_folder(to + f.path[len(path) :]) for f in below):
+        return error(FOLDER_NAME)
+    parent = to.rpartition("/")[0]
+    if not keep_folder(place, parent):
+        return error(TOO_MANY_FOLDERS)
+    for item in below:
+        item.path = to + item.path[len(path) :]
+        item.save(update_fields=["path"])
+    for file in files:
+        file.folder = to + file.folder[len(path) :]
+        file.save(update_fields=["folder"])
+        log(lab, request.user, "move", file, file.versions.all()[0])
+    return listing(request, lab)
+
+
+def in_workspace(request, lab):
+    """The same person's request, addressed to another of their workspaces."""
+    other = copy(request)
+    other.META = {k: v for k, v in request.META.items() if k != "HTTP_X_SOLVIO_LAB"}
+    if lab:
+        other.META["HTTP_X_SOLVIO_LAB"] = str(lab)
+    # Both were read from the first workspace.
+    other.__dict__.pop("headers", None)
+    other.__dict__.pop("workspace_lab", None)
+    return other
+
+
+@require_POST
+def copy_version(request, pk):
+    """Copy one version to another space, which can be in another workspace."""
+    data = body(request)
+    with transaction.atomic():
+        lab = authorize(request)
+        version = get_object_or_404(
+            LibraryVersion.objects.select_related("file"),
+            pk=pk,
+            file__in=accessible(request, lab),
+        )
+        log(lab, request.user, "copy", version.file, version)
+    try:
+        source = storage.verified_copy(version)
+    except storage.ERRORS:
+        return error("File unavailable or checksum mismatch.", 503)
+    with source:
+        saved = publish_file(
+            in_workspace(request, data.get("lab")),
+            data.get("project"),
+            version.file.name,
+            None,
+            LibraryVersion(
+                uploader=request.user.pk,
+                size=version.size,
+                sha256=version.sha256,
+                suffix=version.suffix,
+                store=storage.store_id(),
+            ),
+            source,
+            description=version.file.description,
+            folder=data.get("folder", ""),
+        )
+    # The list belongs to the other workspace, so don't show it in this one.
+    return JsonResponse({}, headers=PRIVATE) if saved.status_code == 200 else saved
+
+
+TEXT = (".txt", ".md", ".json", ".jsonl", ".ndjson", ".yaml", ".yml", ".log")
+TEXT += (".fasta", ".fa", ".fna", ".faa", ".fastq", ".vcf", ".bed", ".gff", ".gtf", ".r", ".py")
+
+
+def beginning(version):
+    """The first part of a file as text, and whether there is more."""
+    with storage.open_source(version) as stream:
+        data = stream.read(PREVIEW + 1)
+    more = len(data) > PREVIEW
+    if version.suffix == ".gz":
+        unpack = zlib.decompressobj(16 + zlib.MAX_WBITS)
+        data = unpack.decompress(data, PREVIEW + 1)
+        more = len(data) > PREVIEW or not unpack.eof
+    text = data[:PREVIEW].decode("utf-8-sig", errors="replace")
+    # The last line may be cut off.
+    return (text[: text.rfind("\n") + 1] or text if more else text), more
+
+
+@require_GET
+def preview(request, pk):
+    """The first rows or lines. It is for looking only, so the checksum isn't checked."""
+    with transaction.atomic():
+        lab = authorize(request)
+        version = get_object_or_404(
+            LibraryVersion.objects.select_related("file"),
+            pk=pk,
+            file__in=accessible(request, lab),
+        )
+        name = version.file.name.lower().removesuffix(".gz")
+        table = name.endswith((".csv", ".tsv"))
+        if not table and not name.endswith(TEXT):
+            return JsonResponse({"kind": None}, headers=PRIVATE)
+        log(lab, request.user, "preview", version.file, version)
+    try:
+        text, more = beginning(version)
+        if not table:
+            lines = text.splitlines()
+            shown = "\n".join(line[:400] for line in lines[:60])
+            return JsonResponse(
+                {"kind": "text", "text": shown, "more": more or len(lines) > 60}, headers=PRIVATE
+            )
+        reader = csv.reader(text.splitlines(True), delimiter="\t" if name.endswith("tsv") else ",")
+        rows = [[cell[:120] for cell in row[:40]] for row in islice(reader, 22)]
+    except storage.ERRORS:
+        return error("File unavailable. Check the storage configuration.", 503)
+    except (zlib.error, csv.Error):
+        return JsonResponse({"kind": None}, headers=PRIVATE)
+    return JsonResponse(
+        {
+            "kind": "table",
+            "columns": rows[0] if rows else [],
+            "rows": rows[1:21],
+            "more": more or len(rows) > 21,
+        },
+        headers=PRIVATE,
+    )
 
 
 @require_http_methods(["GET"])
