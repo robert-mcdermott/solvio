@@ -130,6 +130,7 @@ SOLVIO_API_KEY=your-key
 SOLVIO_MODEL=us.anthropic.claude-haiku-5-5
 AWS_REGION=us-west-2
 </code></pre>
+<p>To use a named AWS profile, add <code>AWS_PROFILE=your-profile</code>. If the profile signs in through your organization, run <code>aws sso login --profile your-profile</code> first, and again when the sign-in expires.</p>
 <p><strong>Ollama.</strong> Start the Ollama app, sign in for cloud models and run <code>ollama pull ergo:cloud</code>. This is what Solvio uses if you set nothing, so these lines are optional.</p>
 <pre><code class="language-dotenv">SOLVIO_PROVIDER=ollama
 SOLVIO_MODEL=ergo:cloud
