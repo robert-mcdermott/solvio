@@ -1,0 +1,1659 @@
+{
+ "title": "Quitting smoking, still running",
+ "turns": [
+  {
+   "id": "a5aae379-ab12-4c8c-ada9-84f835574aaa",
+   "question": "Did text-message coaching help people quit smoking by month 6, and did quitters gain weight? People were assigned at random to coaching or a leaflet.",
+   "mode": "chat",
+   "provider": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "generated": {
+     "version": 1,
+     "kind": "task",
+     "language": "auto",
+     "attempts": [],
+     "check": true,
+     "requirements": [],
+     "files": [
+      {
+       "input": "e0539fe6-4196-42e7-88fc-da1671a790b7",
+       "name": "quit_smoking_trial.csv",
+       "original": "quit_smoking_trial.csv",
+       "size": 17516,
+       "sha256": "421104964248fd5791d7d0a854ba40a52d1ab8b8c2bd4aae9eaa786835989a1a",
+       "rows": 320,
+       "columns": [
+        {
+         "name": "id",
+         "type": "text",
+         "blank": 0,
+         "distinct": 320
+        },
+        {
+         "name": "arm",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "age",
+         "type": "number",
+         "blank": 0,
+         "distinct": 53
+        },
+        {
+         "name": "sex",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "cigarettes_per_day",
+         "type": "number",
+         "blank": 0,
+         "distinct": 27
+        },
+        {
+         "name": "years_smoked",
+         "type": "number",
+         "blank": 0,
+         "distinct": 53
+        },
+        {
+         "name": "first_cigarette",
+         "type": "text",
+         "blank": 0,
+         "distinct": 4
+        },
+        {
+         "name": "weight_kg",
+         "type": "number",
+         "blank": 0,
+         "distinct": 242
+        },
+        {
+         "name": "quit_month_6",
+         "type": "text",
+         "blank": 53,
+         "distinct": 2
+        },
+        {
+         "name": "weight_kg_month_6",
+         "type": "number",
+         "blank": 53,
+         "distinct": 210
+        }
+       ],
+       "look": [
+        {
+         "kind": "values",
+         "columns": [
+          "age"
+         ],
+         "limits": [
+          999.0
+         ],
+         "text": "age has 999 in 4 rows, which is far from every other value. These are most likely slips or stand for a missing value, so they are best read as blank."
+        },
+        {
+         "kind": "gaps",
+         "columns": [
+          "arm",
+          "quit_month_6",
+          "weight_kg_month_6"
+         ],
+         "text": "quit_month_6, weight_kg_month_6 are blank for 43 of 160 rows (27%) where arm is leaflet, and for 10 of 160 (6%) where it is coaching. Leaving out these rows removes the two groups unequally, which can distort any link with arm."
+        }
+       ]
+      }
+     ]
+    },
+    "task": {
+     "state": "running",
+     "review": false,
+     "literature": false,
+     "databases": [],
+     "approach": "Because assignment was random, compare quitting at month 6 between arms directly, then compare weight change between quitters in each arm and between quit statuses. Missing outcomes differ by arm (27% leaflet vs 6% coaching), so each step reports the rows lost and a second estimate that handles the blanks.",
+     "steps": [
+      {
+       "id": "s1",
+       "title": "Quit rate at month 6 by arm",
+       "kind": "analysis",
+       "question": "In quit_smoking_trial.csv, does the proportion who quit smoking by month 6 (quit_month_6, coded as a yes/no outcome; let the program inspect the two labels) differ between coaching and leaflet arms (arm)? Read age values of 999 as blank and say how many there were. Estimate the risk difference and the odds ratio with 95% intervals, using logistic regression of quit_month_6 on arm, adjusted for baseline cigarettes_per_day only (age is not required). Report how many rows have blank quit_month_6 in each arm. Give a primary complete-case estimate, and a second estimate in which all participants with blank quit_month_6 are counted as still smoking (non-quitters). End with a bar chart of the quit proportion by arm with 95% intervals.",
+       "why": "Answers the main question of whether coaching helped people quit",
+       "state": "done",
+       "alone": true,
+       "turn": "a1f7faf4-f941-4edc-87d9-75c73924207d",
+       "outcome": "Generated code · checks passed, with a warning",
+       "finding": "Coaching was associated with a higher quit rate at month 6 than the leaflet. In the complete-case analysis (150 coaching and 117 leaflet participants), the adjusted risk difference, coaching minus leaflet, was 0.17 (95% interval 0.07 to 0.27), and the odds ratio was 2.75 (1.48 to 5.12, p = 0.0014)."
+      },
+      {
+       "id": "s2",
+       "title": "Weight change from baseline to month 6 by quit status",
+       "kind": "analysis",
+       "question": "In quit_smoking_trial.csv, among participants with non-blank weight_kg_month_6 and quit_month_6, compute weight change = weight_kg_month_6 minus weight_kg. Read age values of 999 as blank and say how many there were. Compare the weight change between quitters and non-quitters using linear regression of weight change on quit status, adjusted for baseline weight_kg, arm, sex, and age (age blanks dropped from this model, with the count given). Report mean change with 95% interval in each group and the adjusted difference with 95% interval. Report how many rows are lost in each arm. Note that quit status is not randomised, so this is an association. End with a plot of the individual weight changes by quit status, with group means.",
+       "why": "Answers whether quitters gained weight",
+       "state": "running",
+       "alone": true,
+       "turn": "a6e8e73e-7e1f-42bc-a25e-74e1e40cb84a"
+      },
+      {
+       "id": "s3",
+       "title": "Weight change by arm, with missing data handled",
+       "kind": "analysis",
+       "question": "In quit_smoking_trial.csv, does the change in weight (weight_kg_month_6 minus weight_kg) differ between coaching and leaflet arms among all randomised participants? Read age values of 999 as blank. Use ANCOVA of weight at month 6 on arm adjusted for baseline weight_kg, as a complete-case analysis, and report the number of rows lost in each arm. As a second estimate, impute the missing month-6 weights with multiple imputation using arm, baseline weight_kg, sex, age and cigarettes_per_day, and pool the arm difference with its 95% interval. End with a plot of the individual weight changes by arm, with group means.",
+       "why": "Gives a randomised view of weight effects, which is not affected by who chooses to quit, and checks the effect of unequal missing data",
+       "state": "running",
+       "alone": true,
+       "turn": "a536bbd4-44ee-4b33-8710-0e2a7b5f245f"
+      }
+     ],
+     "notes": [],
+     "methods": [],
+     "made": 3,
+     "absent": [],
+     "look": [
+      {
+       "file": "quit_smoking_trial.csv",
+       "text": "age has 999 in 4 rows, which is far from every other value. These are most likely slips or stand for a missing value, so they are best read as blank."
+      },
+      {
+       "file": "quit_smoking_trial.csv",
+       "text": "quit_month_6, weight_kg_month_6 are blank for 43 of 160 rows (27%) where arm is leaflet, and for 10 of 160 (6%) where it is coaching. Leaving out these rows removes the two groups unequally, which can distort any link with arm."
+      }
+     ],
+     "promised": [],
+     "turn": "a1f7faf4-f941-4edc-87d9-75c73924207d"
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 3471,
+     "output": 1092,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Plan ready",
+   "answer": "**Plan for this research task.** Because assignment was random, compare quitting at month 6 between arms directly, then compare weight change between quitters in each arm and between quit statuses. Missing outcomes differ by arm (27% leaflet vs 6% coaching), so each step reports the rows lost and a second estimate that handles the blanks.\n\n1. Quit rate at month 6 by arm: In quit_smoking_trial.csv, does the proportion who quit smoking by month 6 (quit_month_6, coded as a yes/no outcome; let the program inspect the two labels) differ between coaching and leaflet arms (arm)? Read age values of 999 as blank and say how many there were. Estimate the risk difference and the odds ratio with 95% intervals, using logistic regression of quit_month_6 on arm, adjusted for baseline cigarettes_per_day only (age is not required). Report how many rows have blank quit_month_6 in each arm. Give a primary complete-case estimate, and a second estimate in which all participants with blank quit_month_6 are counted as still smoking (non-quitters). End with a bar chart of the quit proportion by arm with 95% intervals.\n2. Weight change from baseline to month 6 by quit status: In quit_smoking_trial.csv, among participants with non-blank weight_kg_month_6 and quit_month_6, compute weight change = weight_kg_month_6 minus weight_kg. Read age values of 999 as blank and say how many there were. Compare the weight change between quitters and non-quitters using linear regression of weight change on quit status, adjusted for baseline weight_kg, arm, sex, and age (age blanks dropped from this model, with the count given). Report mean change with 95% interval in each group and the adjusted difference with 95% interval. Report how many rows are lost in each arm. Note that quit status is not randomised, so this is an association. End with a plot of the individual weight changes by quit status, with group means.\n3. Weight change by arm, with missing data handled: In quit_smoking_trial.csv, does the change in weight (weight_kg_month_6 minus weight_kg) differ between coaching and leaflet arms among all randomised participants? Read age values of 999 as blank. Use ANCOVA of weight at month 6 on arm adjusted for baseline weight_kg, as a complete-case analysis, and report the number of rows lost in each arm. As a second estimate, impute the missing month-6 weights with multiple imputation using arm, baseline weight_kg, sex, age and cigarettes_per_day, and pool the arm difference with its 95% interval. End with a plot of the individual weight changes by arm, with group means.\n\n**Check in the data**\n\n- quit_smoking_trial.csv: age has 999 in 4 rows, which is far from every other value. These are most likely slips or stand for a missing value, so they are best read as blank.\n- quit_smoking_trial.csv: quit_month_6, weight_kg_month_6 are blank for 43 of 160 rows (27%) where arm is leaflet, and for 10 of 160 (6%) where it is coaching. Leaving out these rows removes the two groups unequally, which can distort any link with arm.",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": []
+  },
+  {
+   "id": "a1f7faf4-f941-4edc-87d9-75c73924207d",
+   "question": "In quit_smoking_trial.csv, does the proportion who quit smoking by month 6 (quit_month_6, coded as a yes/no outcome; let the program inspect the two labels) differ between coaching and leaflet arms (arm)? Read age values of 999 as blank and say how many there were. Estimate the risk difference and the odds ratio with 95% intervals, using logistic regression of quit_month_6 on arm, adjusted for baseline cigarettes_per_day only (age is not required). Report how many rows have blank quit_month_6 in each arm. Give a primary complete-case estimate, and a second estimate in which all participants with blank quit_month_6 are counted as still smoking (non-quitters). End with a bar chart of the quit proportion by arm with 95% intervals.",
+   "mode": "chat",
+   "provider": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "task": {
+     "root": "a5aae379-ab12-4c8c-ada9-84f835574aaa",
+     "step": "s1"
+    },
+    "generated": {
+     "version": 1,
+     "language": "auto",
+     "attempts": [
+      "a960ba9d-384b-4530-a96f-3c8ac6e5521b",
+      "a43b965b-63a3-4f92-b118-8f87ab4499b3"
+     ],
+     "requirements": [],
+     "check": true,
+     "files": [
+      {
+       "input": "e0539fe6-4196-42e7-88fc-da1671a790b7",
+       "name": "quit_smoking_trial.csv",
+       "original": "quit_smoking_trial.csv",
+       "size": 17516,
+       "sha256": "421104964248fd5791d7d0a854ba40a52d1ab8b8c2bd4aae9eaa786835989a1a",
+       "rows": 320,
+       "columns": [
+        {
+         "name": "id",
+         "type": "text",
+         "blank": 0,
+         "distinct": 320
+        },
+        {
+         "name": "arm",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "age",
+         "type": "number",
+         "blank": 0,
+         "distinct": 53
+        },
+        {
+         "name": "sex",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "cigarettes_per_day",
+         "type": "number",
+         "blank": 0,
+         "distinct": 27
+        },
+        {
+         "name": "years_smoked",
+         "type": "number",
+         "blank": 0,
+         "distinct": 53
+        },
+        {
+         "name": "first_cigarette",
+         "type": "text",
+         "blank": 0,
+         "distinct": 4
+        },
+        {
+         "name": "weight_kg",
+         "type": "number",
+         "blank": 0,
+         "distinct": 242
+        },
+        {
+         "name": "quit_month_6",
+         "type": "text",
+         "blank": 53,
+         "distinct": 2
+        },
+        {
+         "name": "weight_kg_month_6",
+         "type": "number",
+         "blank": 53,
+         "distinct": 210
+        }
+       ],
+       "look": [
+        {
+         "kind": "values",
+         "columns": [
+          "age"
+         ],
+         "limits": [
+          999.0
+         ],
+         "text": "age has 999 in 4 rows, which is far from every other value. These are most likely slips or stand for a missing value, so they are best read as blank."
+        },
+        {
+         "kind": "gaps",
+         "columns": [
+          "arm",
+          "quit_month_6",
+          "weight_kg_month_6"
+         ],
+         "text": "quit_month_6, weight_kg_month_6 are blank for 43 of 160 rows (27%) where arm is leaflet, and for 10 of 160 (6%) where it is coaching. Leaving out these rows removes the two groups unequally, which can distort any link with arm."
+        }
+       ]
+      }
+     ],
+     "background": {
+      "goal": "Did text-message coaching help people quit smoking by month 6, and did quitters gain weight? People were assigned at random to coaching or a leaflet.",
+      "earlier": [],
+      "at_the_same_time": [
+       "In quit_smoking_trial.csv, among participants with non-blank weight_kg_month_6 and quit_month_6, compute weight change = weight_kg_month_6 minus weight_kg. Read age values of 999 as blank and say how many there were. Compare the weight change between quitters and non-quitters using linear regression of weight change on quit status, adjusted for baseline weight_kg, arm, sex, and age (age blanks dropped from this model, with the count given). Report mean change with 95% interval in each group and the adjusted difference with 95% interval. Report how many rows are lost in each arm. Note that quit status is not randomised, so this is an association. End with a plot of the individual weight changes by quit status, with group means.",
+       "In quit_smoking_trial.csv, does the change in weight (weight_kg_month_6 minus weight_kg) differ between coaching and leaflet arms among all randomised participants? Read age values of 999 as blank. Use ANCOVA of weight at month 6 on arm adjusted for baseline weight_kg, as a complete-case analysis, and report the number of rows lost in each arm. As a second estimate, impute the missing month-6 weights with multiple imputation using arm, baseline weight_kg, sex, age and cigarettes_per_day, and pool the arm difference with its 95% interval. End with a plot of the individual weight changes by arm, with group means."
+      ]
+     },
+     "steps": [
+      {
+       "text": "Looked at the data",
+       "seconds": 0.675,
+       "problems": []
+      },
+      {
+       "text": "Checks passed",
+       "seconds": 3.073,
+       "problems": []
+      }
+     ],
+     "passed": true,
+     "prose": "Coaching was associated with a higher quit rate at month 6 than the leaflet. In the complete-case analysis (150 coaching and 117 leaflet participants), the adjusted risk difference, coaching minus leaflet, was 0.17 (95% interval 0.07 to 0.27), and the odds ratio was 2.75 (1.48 to 5.12, p = 0.0014). These come from logistic regression adjusted for baseline cigarettes per day; the risk-difference interval is a bootstrap interval. When all 53 participants with a blank quit_month_6 were counted as non-quitters (160 per arm), the risk difference was 0.19 (0.11 to 0.28) and the odds ratio was 3.64 (1.98 to 6.68). Blank quit_month_6 values were unequal across arms: 10 of 160 in coaching and 43 of 160 in leaflet, so the complete-case result assumes missingness is unrelated to quitting within each arm, which is doubtful with such a gap. The non-quitter analysis takes the opposite extreme for those participants. Both analyses point the same way, but the size of the effect depends on what happened to the missing participants. Four age values of 999 were read as blank; age is not in this model. The bar chart shows the quit proportion by arm with 95% Wilson intervals for both analyses.",
+     "removed": 0,
+     "checks": [
+      {
+       "name": "Rows read match the file",
+       "problems": []
+      },
+      {
+       "name": "Rows used and excluded add up",
+       "problems": []
+      },
+      {
+       "name": "Group sizes match the file",
+       "problems": []
+      },
+      {
+       "name": "Intervals contain their estimates and p-values are valid",
+       "problems": []
+      },
+      {
+       "name": "Estimates, statistics and intervals agree in direction",
+       "problems": []
+      },
+      {
+       "name": "Each part of the question is accounted for",
+       "problems": []
+      },
+      {
+       "name": "Reported numbers and files exist",
+       "problems": []
+      },
+      {
+       "name": "Every number in the answer comes from the result",
+       "problems": []
+      },
+      {
+       "name": "Problems in the data",
+       "problems": [],
+       "warning": "quit_month_6, weight_kg_month_6 are blank for 43 of 160 rows (27%) where arm is leaflet, and for 10 of 160 (6%) where it is coaching. Leaving out these rows removes the two groups unequally, which can distort any link with arm."
+      },
+      {
+       "name": "The model looked at its figures",
+       "problems": [],
+       "note": "1 figure, before it answered."
+      },
+      {
+       "name": "Gives the same numbers when run again",
+       "problems": [],
+       "note": "Solvio ran the program again twice."
+      },
+      {
+       "name": "Numbers come from the data",
+       "problems": [],
+       "note": "They changed when Solvio removed half of the rows at random."
+      },
+      {
+       "name": "Finds no effect when the outcome is shuffled",
+       "problems": [],
+       "note": "2 of 40 shuffled copies showed an effect at most, across 4 estimates. Chance gives about 2."
+      },
+      {
+       "name": "Agrees with a second program",
+       "problems": [],
+       "note": "7 of 7 estimates compared."
+      }
+     ],
+     "result": {
+      "method": "Logistic regression of quit_month_6 (yes=1) on arm and cigarettes_per_day. Primary: complete cases. Second: blank quit_month_6 counted as non-quitters (all 320 rows). Odds ratio with Wald 95% interval; risk difference by standardisation over the analysed rows' cigarettes_per_day with bootstrap percentile 95% interval. Bar chart uses Wilson intervals. Age 999 read as blank (not used in the model).",
+      "rows": [
+       {
+        "file": "quit_smoking_trial.csv",
+        "read": 320,
+        "used": 267,
+        "excluded": [
+         {
+          "reason": "blank quit_month_6 (primary analysis; all 320 rows used in the second analysis)",
+          "n": 53
+         }
+        ]
+       }
+      ],
+      "groups": [
+       {
+        "label": "coaching, complete case",
+        "file": "quit_smoking_trial.csv",
+        "where": {
+         "arm": "coaching"
+        },
+        "without_blanks_in": [
+         "quit_month_6"
+        ],
+        "n": 150
+       },
+       {
+        "label": "leaflet, complete case",
+        "file": "quit_smoking_trial.csv",
+        "where": {
+         "arm": "leaflet"
+        },
+        "without_blanks_in": [
+         "quit_month_6"
+        ],
+        "n": 117
+       },
+       {
+        "label": "coaching, blanks as non-quitters",
+        "file": "quit_smoking_trial.csv",
+        "where": {
+         "arm": "coaching"
+        },
+        "without_blanks_in": [],
+        "n": 160
+       },
+       {
+        "label": "leaflet, blanks as non-quitters",
+        "file": "quit_smoking_trial.csv",
+        "where": {
+         "arm": "leaflet"
+        },
+        "without_blanks_in": [],
+        "n": 160
+       }
+      ],
+      "estimates": [
+       {
+        "name": "Risk difference in quitting by month 6, coaching minus leaflet (primary, complete case)",
+        "value": 0.17226408396719925,
+        "low": 0.0706073981248638,
+        "high": 0.26609207652375677,
+        "level": 95.0,
+        "null": 0.0,
+        "unit": "proportion",
+        "shuffle": [
+         "quit_month_6"
+        ],
+        "how": "Average predicted risk with everyone set to coaching minus with everyone set to leaflet, from logistic regression adjusted for cigarettes_per_day; bootstrap percentile interval (1000 resamples)."
+       },
+       {
+        "name": "Odds ratio for quitting, coaching vs leaflet (primary, complete case)",
+        "value": 2.753676221465126,
+        "low": 1.4802176823965343,
+        "high": 5.122714599913233,
+        "level": 95.0,
+        "p": 0.0013825395215944125,
+        "null": 1.0,
+        "statistic": {
+         "name": "z",
+         "value": 3.198271704107018
+        },
+        "shuffle": [
+         "quit_month_6"
+        ],
+        "how": "Exponentiated arm coefficient from logistic regression of quit_month_6 (yes=1) on arm and cigarettes_per_day; Wald interval."
+       },
+       {
+        "name": "Risk difference in quitting by month 6, coaching minus leaflet (blank quit_month_6 counted as non-quitters)",
+        "value": 0.19345202408071435,
+        "low": 0.11180729959897165,
+        "high": 0.2794521334826951,
+        "level": 95.0,
+        "null": 0.0,
+        "unit": "proportion",
+        "shuffle": [
+         "quit_month_6"
+        ],
+        "how": "Average predicted risk with everyone set to coaching minus with everyone set to leaflet, from logistic regression adjusted for cigarettes_per_day; bootstrap percentile interval (1000 resamples)."
+       },
+       {
+        "name": "Odds ratio for quitting, coaching vs leaflet (blank quit_month_6 counted as non-quitters)",
+        "value": 3.635409540960432,
+        "low": 1.9783424302283827,
+        "high": 6.680442338276313,
+        "level": 95.0,
+        "p": 3.215512128032478e-05,
+        "null": 1.0,
+        "statistic": {
+         "name": "z",
+         "value": 4.157640714210309
+        },
+        "shuffle": [
+         "quit_month_6"
+        ],
+        "how": "Exponentiated arm coefficient from logistic regression of quit_month_6 (yes=1) on arm and cigarettes_per_day; Wald interval."
+       },
+       {
+        "name": "Blank quit_month_6, coaching arm",
+        "value": 10.0,
+        "shuffle": [],
+        "how": ""
+       },
+       {
+        "name": "Blank quit_month_6, leaflet arm",
+        "value": 43.0,
+        "shuffle": [],
+        "how": ""
+       },
+       {
+        "name": "Age values of 999 read as blank",
+        "value": 4.0,
+        "shuffle": [],
+        "how": "Count of rows; age is not used in the requested model."
+       }
+      ],
+      "requirements": [
+       {
+        "asked": "proportion who quit by month 6 differs between coaching and leaflet",
+        "done": true,
+        "how": "risk difference and odds ratio with 95% intervals"
+       },
+       {
+        "asked": "Read age values of 999 as blank and say how many",
+        "done": true,
+        "how": "4 values set to blank"
+       },
+       {
+        "asked": "logistic regression adjusted for cigarettes_per_day only",
+        "done": true,
+        "how": "arm + cigarettes_per_day"
+       },
+       {
+        "asked": "blank quit_month_6 in each arm",
+        "done": true,
+        "how": "coaching 10, leaflet 43"
+       },
+       {
+        "asked": "second estimate with blanks counted as non-quitters",
+        "done": true,
+        "how": "same model on all 320 rows"
+       },
+       {
+        "asked": "bar chart of quit proportion by arm with 95% intervals",
+        "done": true,
+        "how": "two panels, Wilson intervals"
+       }
+      ],
+      "assumptions": [
+       "rows independent",
+       "logit linear in cigarettes_per_day",
+       "complete-case analysis assumes blanks unrelated to outcome given arm and cigarettes (doubtful: blanks 27% leaflet vs 6% coaching)"
+      ]
+     },
+     "outputs": [
+      {
+       "name": "quit_by_arm.png",
+       "size": 45522,
+       "caption": "Quit proportion by arm at month 6 with 95% Wilson intervals; left complete case, right blanks counted as non-quitters",
+       "kind": "figure",
+       "width": 1350,
+       "height": 600
+      }
+     ],
+     "run": "a43b965b-63a3-4f92-b118-8f87ab4499b3",
+     "tested": [],
+     "image": "sha256:ed47524d57ef4f3187cb56778d0d173190e375b66fb493abb5c9ceb95a766658",
+     "runs": 2,
+     "seconds": 3.7,
+     "label": "Generated code · checks passed, with a warning",
+     "second": {
+      "model": "claude-sonnet-5-5",
+      "run": "ab53f3ee-a5a7-4dcb-a6a0-5e41b2096746",
+      "rows": [
+       {
+        "name": "Risk difference in quitting by month 6, coaching minus leaflet (primary, complete case)",
+        "first": "0.1723 (0.07061 to 0.2661)",
+        "second": "0.1723 (0.0736 to 0.2692)",
+        "differs": ""
+       },
+       {
+        "name": "Odds ratio for quitting, coaching vs leaflet (primary, complete case)",
+        "first": "2.754 (1.48 to 5.123)",
+        "second": "2.754 (1.48 to 5.123)",
+        "differs": ""
+       },
+       {
+        "name": "Risk difference in quitting by month 6, coaching minus leaflet (blank quit_month_6 counted as non-quitters)",
+        "first": "0.1935 (0.1118 to 0.2795)",
+        "second": "0.1935 (0.1056 to 0.281)",
+        "differs": ""
+       },
+       {
+        "name": "Odds ratio for quitting, coaching vs leaflet (blank quit_month_6 counted as non-quitters)",
+        "first": "3.635 (1.978 to 6.68)",
+        "second": "3.635 (1.978 to 6.68)",
+        "differs": ""
+       },
+       {
+        "name": "Blank quit_month_6, coaching arm",
+        "first": "10",
+        "second": "10",
+        "differs": ""
+       },
+       {
+        "name": "Blank quit_month_6, leaflet arm",
+        "first": "43",
+        "second": "43",
+        "differs": ""
+       },
+       {
+        "name": "Age values of 999 read as blank",
+        "first": "4",
+        "second": "4",
+        "differs": ""
+       }
+      ]
+     }
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 7107,
+     "output": 338,
+     "usd": null
+    },
+    {
+     "stage": "code2",
+     "input": 7704,
+     "output": 3636,
+     "usd": null
+    },
+    {
+     "stage": "code3",
+     "input": 13959,
+     "output": 677,
+     "usd": null
+    },
+    {
+     "stage": "code4",
+     "input": 14435,
+     "output": 453,
+     "usd": null
+    },
+    {
+     "stage": "codeCheck5",
+     "input": 6223,
+     "output": 125,
+     "usd": null
+    },
+    {
+     "stage": "codeCheck6",
+     "input": 6594,
+     "output": 2615,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Answered with generated code",
+   "answer": "**Generated code · checks passed, with a warning.** claude-sonnet-5-5 wrote this program for the question. No person has reviewed it.\n\n**Check before using this result** · quit_month_6, weight_kg_month_6 are blank for 43 of 160 rows (27%) where arm is leaflet, and for 10 of 160 (6%) where it is coaching. Leaving out these rows removes the two groups unequally, which can distort any link with arm.\n\nCoaching was associated with a higher quit rate at month 6 than the leaflet. In the complete-case analysis (150 coaching and 117 leaflet participants), the adjusted risk difference, coaching minus leaflet, was 0.17 (95% interval 0.07 to 0.27), and the odds ratio was 2.75 (1.48 to 5.12, p = 0.0014). These come from logistic regression adjusted for baseline cigarettes per day; the risk-difference interval is a bootstrap interval. When all 53 participants with a blank quit_month_6 were counted as non-quitters (160 per arm), the risk difference was 0.19 (0.11 to 0.28) and the odds ratio was 3.64 (1.98 to 6.68). Blank quit_month_6 values were unequal across arms: 10 of 160 in coaching and 43 of 160 in leaflet, so the complete-case result assumes missingness is unrelated to quitting within each arm, which is doubtful with such a gap. The non-quitter analysis takes the opposite extreme for those participants. Both analyses point the same way, but the size of the effect depends on what happened to the missing participants. Four age values of 999 were read as blank; age is not in this model. The bar chart shows the quit proportion by arm with 95% Wilson intervals for both analyses.\n\n| Estimate | Value | Interval | p |\n| --- | --- | --- | --- |\n| Risk difference in quitting by month 6, coaching minus leaflet (primary, complete case) | 0.1723 proportion | 0.07061 to 0.2661 |  |\n| Odds ratio for quitting, coaching vs leaflet (primary, complete case) | 2.754 | 1.48 to 5.123 | 0.00138 |\n| Risk difference in quitting by month 6, coaching minus leaflet (blank quit_month_6 counted as non-quitters) | 0.1935 proportion | 0.1118 to 0.2795 |  |\n| Odds ratio for quitting, coaching vs leaflet (blank quit_month_6 counted as non-quitters) | 3.635 | 1.978 to 6.68 | <0.0001 |\n| Blank quit_month_6, coaching arm | 10 |  |  |\n| Blank quit_month_6, leaflet arm | 43 |  |  |\n| Age values of 999 read as blank | 4 |  |  |\n\n**Figures, shown in the original chat** · Quit proportion by arm at month 6 with 95% Wilson intervals; left complete case, right blanks counted as non-quitters\n\n**Method** · Logistic regression of quit_month_6 (yes=1) on arm and cigarettes_per_day. Primary: complete cases. Second: blank quit_month_6 counted as non-quitters (all 320 rows). Odds ratio with Wald 95% interval; risk difference by standardisation over the analysed rows' cigarettes_per_day with bootstrap percentile 95% interval. Bar chart uses Wilson intervals. Age 999 read as blank (not used in the model).\n\n**What the estimates mean** · Risk difference in quitting by month 6, coaching minus leaflet (primary, complete case): Average predicted risk with everyone set to coaching minus with everyone set to leaflet, from logistic regression adjusted for cigarettes_per_day; bootstrap percentile interval (1000 resamples). Odds ratio for quitting, coaching vs leaflet (primary, complete case): Exponentiated arm coefficient from logistic regression of quit_month_6 (yes=1) on arm and cigarettes_per_day; Wald interval. Risk difference in quitting by month 6, coaching minus leaflet (blank quit_month_6 counted as non-quitters): Average predicted risk with everyone set to coaching minus with everyone set to leaflet, from logistic regression adjusted for cigarettes_per_day; bootstrap percentile interval (1000 resamples). Odds ratio for quitting, coaching vs leaflet (blank quit_month_6 counted as non-quitters): Exponentiated arm coefficient from logistic regression of quit_month_6 (yes=1) on arm and cigarettes_per_day; Wald interval. Age values of 999 read as blank: Count of rows; age is not used in the requested model.\n\n**Group sizes**\n\n- coaching, complete case (150)\n- leaflet, complete case (117)\n- coaching, blanks as non-quitters (160)\n- leaflet, blanks as non-quitters (160)\n\n**Rows** · quit_smoking_trial.csv: used 267 of 320. Excluded 53 (blank quit_month_6 (primary analysis; all 320 rows used in the second analysis)).\n\n**Also checked** · The model looked at its figures. Gives the same numbers when run again. Numbers come from the data. Finds no effect when the outcome is shuffled. Agrees with a second program.",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": [
+    {
+     "id": "a960ba9d-384b-4530-a96f-3c8ac6e5521b",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd\nd=pd.read_csv(\"in/quit_smoking_trial.csv\")\nprint(d.shape)\nprint(d.arm.value_counts())\nprint(d.quit_month_6.value_counts(dropna=False))\nprint(pd.crosstab(d.arm,d.quit_month_6.fillna(\"NA\")))\nprint(d.age.describe(), (d.age==999).sum())\nprint(d.cigarettes_per_day.describe())\nprint(d.id.duplicated().sum())\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 0.675,
+      "stdout": "(320, 10)\narm\nleaflet     160\ncoaching    160\nName: count, dtype: int64\nquit_month_6\nno     202\nyes     65\nNaN     53\nName: count, dtype: int64\nquit_month_6  NA   no  yes\narm                       \ncoaching      10  102   48\nleaflet       43  100   17\ncount    320.000000\nmean      57.165625\nstd      106.716397\nmin       21.000000\n25%       37.000000\n50%       45.000000\n75%       54.000000\nmax      999.000000\nName: age, dtype: float64 4\ncount    320.000000\nmean      16.918750\nstd        5.913665\nmin        5.000000\n25%       13.000000\n50%       17.000000\n75%       21.000000\nmax       31.000000\nName: cigarettes_per_day, dtype: float64\n0\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "a43b965b-63a3-4f92-b118-8f87ab4499b3",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd, numpy as np, json, os\nimport statsmodels.api as sm\nimport matplotlib; matplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\nfrom statsmodels.stats.proportion import proportion_confint\nos.makedirs(\"out\",exist_ok=True)\nd=pd.read_csv(\"in/quit_smoking_trial.csv\")\nn_read=len(d)\nn999=int((d.age==999).sum()); d.loc[d.age==999,\"age\"]=np.nan\nblank_by_arm=d[d.quit_month_6.isna()].arm.value_counts().to_dict()\nd[\"arm_coaching\"]=(d.arm==\"coaching\").astype(float)\nd[\"y_cc\"]=d.quit_month_6.map({\"yes\":1.0,\"no\":0.0})\nd[\"y_nq\"]=d.y_cc.fillna(0.0)\nrng=np.random.default_rng(1)\n\ndef fit(df,y):\n    X=sm.add_constant(df[[\"arm_coaching\",\"cigarettes_per_day\"]].values)\n    return sm.Logit(df[y].values,X).fit(disp=0),X\ndef rd(res,df):\n    b=res.params\n    c=df.cigarettes_per_day.values\n    p1=1/(1+np.exp(-(b[0]+b[1]+b[2]*c))); p0=1/(1+np.exp(-(b[0]+b[2]*c)))\n    return p1.mean()-p0.mean()\ndef analyse(df,y):\n    res,X=fit(df,y)\n    est=rd(res,df)\n    bs=[]\n    for _ in range(1000):\n        s=df.sample(len(df),replace=True,random_state=int(rng.integers(1e9)))\n        try: bs.append(rd(fit(s,y)[0],s))\n        except Exception: pass\n    lo,hi=np.percentile(bs,[2.5,97.5])\n    ci=res.conf_int()[1]\n    return dict(res=res,rd=est,rdlo=lo,rdhi=hi,orr=np.exp(res.params[1]),orlo=np.exp(ci[0]),orhi=np.exp(ci[1]),p=res.pvalues[1],z=res.tvalues[1])\ncc=d[d.y_cc.notna()].copy()\nA=analyse(cc,\"y_cc\"); B=analyse(d,\"y_nq\")\nfor n,a in ((\"cc\",A),(\"nq\",B)):\n    print(n,{k:round(v,4) for k,v in a.items() if k!=\"res\"})\nprint(pd.crosstab(cc.arm,cc.y_cc))\n\ndef mk(label,a,tag):\n    return [\n     dict(name=f\"Risk difference in quitting by month 6, coaching minus leaflet ({label})\",value=a[\"rd\"],low=a[\"rdlo\"],high=a[\"rdhi\"],level=95,null=0,unit=\"proportion\",shuffle=[\"quit_month_6\"],\n          how=\"Average predicted risk with everyone set to coaching minus with everyone set to leaflet, from logistic regression adjusted for cigarettes_per_day; bootstrap percentile interval (1000 resamples).\"),\n     dict(name=f\"Odds ratio for quitting, coaching vs leaflet ({label})\",value=a[\"orr\"],low=a[\"orlo\"],high=a[\"orhi\"],level=95,p=a[\"p\"],null=1,statistic={\"name\":\"z\",\"value\":a[\"z\"]},shuffle=[\"quit_month_6\"],\n          how=\"Exponentiated arm coefficient from logistic regression of quit_month_6 (yes=1) on arm and cigarettes_per_day; Wald interval.\")]\nest=mk(\"primary, complete case\",A,\"cc\")+mk(\"blank quit_month_6 counted as non-quitters\",B,\"nq\")\nest+=[dict(name=\"Blank quit_month_6, coaching arm\",value=int(blank_by_arm.get(\"coaching\",0))),\n      dict(name=\"Blank quit_month_6, leaflet arm\",value=int(blank_by_arm.get(\"leaflet\",0))),\n      dict(name=\"Age values of 999 read as blank\",value=n999,how=\"Count of rows; age is not used in the requested model.\")]\n\n# figure\nfig,axs=plt.subplots(1,2,figsize=(9,4),sharey=True)\nfor ax,(df,y,t) in zip(axs,[(cc,\"y_cc\",\"Complete case\"),(d,\"y_nq\",\"Blanks counted as non-quitters\")]):\n    arms=[\"leaflet\",\"coaching\"]; ps=[];los=[];his=[];ns=[]\n    for a in arms:\n        s=df[df.arm==a][y]; k=int(s.sum()); n=len(s)\n        l,h=proportion_confint(k,n,method=\"wilson\"); ps.append(k/n);los.append(l);his.append(h);ns.append(n)\n    ps=np.array(ps)\n    ax.bar(arms,ps,yerr=[ps-np.array(los),np.array(his)-ps],capsize=6,color=[\"#E69F00\",\"#0072B2\"])\n    for i,n in enumerate(ns): ax.text(i,0.01,f\"n={n}\",ha=\"center\",color=\"white\")\n    ax.set_title(t);ax.set_xlabel(\"Arm\")\naxs[0].set_ylabel(\"Proportion quit by month 6 (95% Wilson CI)\")\nfig.tight_layout();fig.savefig(\"out/quit_by_arm.png\",dpi=150)\n\nnco=int((cc.arm==\"coaching\").sum()); nle=int((cc.arm==\"leaflet\").sum())\nout=dict(status=\"answered\",\n method=\"Logistic regression of quit_month_6 (yes=1) on arm and cigarettes_per_day. Primary: complete cases. Second: blank quit_month_6 counted as non-quitters (all 320 rows). Odds ratio with Wald 95% interval; risk difference by standardisation over the analysed rows' cigarettes_per_day with bootstrap percentile 95% interval. Bar chart uses Wilson intervals. Age 999 read as blank (not used in the model).\",\n rows=[dict(file=\"quit_smoking_trial.csv\",read=n_read,used=len(cc),excluded=[dict(reason=\"blank quit_month_6 (primary analysis; all 320 rows used in the second analysis)\",n=n_read-len(cc))])],\n groups=[dict(label=\"coaching, complete case\",file=\"quit_smoking_trial.csv\",where={\"arm\":\"coaching\"},n=nco,without_blanks_in=[\"quit_month_6\"]),\n         dict(label=\"leaflet, complete case\",file=\"quit_smoking_trial.csv\",where={\"arm\":\"leaflet\"},n=nle,without_blanks_in=[\"quit_month_6\"]),\n         dict(label=\"coaching, blanks as non-quitters\",file=\"quit_smoking_trial.csv\",where={\"arm\":\"coaching\"},n=int((d.arm==\"coaching\").sum())),\n         dict(label=\"leaflet, blanks as non-quitters\",file=\"quit_smoking_trial.csv\",where={\"arm\":\"leaflet\"},n=int((d.arm==\"leaflet\").sum()))],\n estimates=est,\n requirements=[dict(asked=\"proportion who quit by month 6 differs between coaching and leaflet\",done=True,how=\"risk difference and odds ratio with 95% intervals\"),\n  dict(asked=\"Read age values of 999 as blank and say how many\",done=True,how=f\"{n999} values set to blank\"),\n  dict(asked=\"logistic regression adjusted for cigarettes_per_day only\",done=True,how=\"arm + cigarettes_per_day\"),\n  dict(asked=\"blank quit_month_6 in each arm\",done=True,how=f\"coaching {blank_by_arm.get('coaching',0)}, leaflet {blank_by_arm.get('leaflet',0)}\"),\n  dict(asked=\"second estimate with blanks counted as non-quitters\",done=True,how=\"same model on all 320 rows\"),\n  dict(asked=\"bar chart of quit proportion by arm with 95% intervals\",done=True,how=\"two panels, Wilson intervals\")],\n assumptions=[\"rows independent\",\"logit linear in cigarettes_per_day\",\"complete-case analysis assumes blanks unrelated to outcome given arm and cigarettes (doubtful: blanks 27% leaflet vs 6% coaching)\"],\n files=[dict(path=\"quit_by_arm.png\",caption=\"Quit proportion by arm at month 6 with 95% Wilson intervals; left complete case, right blanks counted as non-quitters\")])\njson.dump(out,open(\"out/result.json\",\"w\"),indent=1,default=float)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 3.073,
+      "stdout": "cc {'rd': np.float64(0.1723), 'rdlo': np.float64(0.0706), 'rdhi': np.float64(0.2661), 'orr': np.float64(2.7537), 'orlo': np.float64(1.4802), 'orhi': np.float64(5.1227), 'p': np.float64(0.0014), 'z': np.float64(3.1983)}\nnq {'rd': np.float64(0.1935), 'rdlo': np.float64(0.1118), 'rdhi': np.float64(0.2795), 'orr': np.float64(3.6354), 'orlo': np.float64(1.9783), 'orhi': np.float64(6.6804), 'p': np.float64(0.0), 'z': np.float64(4.1576)}\ny_cc      0.0  1.0\narm               \ncoaching  102   48\nleaflet   100   17\n",
+      "stderr": ""
+     },
+     "figures": [
+      "quit_by_arm.png"
+     ]
+    },
+    {
+     "id": "ab9cde52-713a-49e4-ae3d-b78f586a7cfa",
+     "purpose": "repeat",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "\"\"\"Run one generated program again on the same, halved and shuffled data. Standard library only.\n\nSolvio sends this file to a worker as an ordinary program, in the same kind of container.\nIt starts the generated program in fresh folders and keeps only the numbers each run reports.\nThe generated program shares the container, so the server treats this report as untrusted.\n\"\"\"\n\nimport csv\nimport io\nimport json\nimport os\nimport random\nimport shutil\nimport signal\nimport subprocess\nimport time\nfrom concurrent.futures import ThreadPoolExecutor\nfrom pathlib import Path\n\nCOMMANDS = {\"python\": (\"program.py\", [\"python\"]), \"r\": (\"program.R\", [\"Rscript\", \"--vanilla\"])}\nKEPT = (\"name\", \"value\", \"low\", \"high\", \"p\")\nBLANK = {\"\", \"na\", \"n/a\", \"nan\", \"null\", \"none\"}\n\n\ndef opened(data, mark):\n    \"\"\"The rows above the data, the column names, the data and how the file is encoded.\"\"\"\n    encoding = \"utf-8-sig\" if data.startswith(b\"\\xef\\xbb\\xbf\") else \"utf-8\"\n    try:\n        text = data.decode(encoding)\n    except UnicodeDecodeError:\n        encoding = \"latin-1\"\n        text = data.decode(encoding)\n    rows = list(csv.reader(io.StringIO(text, newline=\"\"), delimiter=mark))\n    start = next(i for i, row in enumerate(rows) if any(c.strip() for c in row)) + 1\n    header = [\" \".join(label.split())[:120] for label in rows[start - 1]]\n    body = [r for r in rows[start:] if r and (len(r) > 1 or r[0].strip())]\n    return rows[:start], header, body, encoding\n\n\ndef keys(rows, at):\n    return [row[at].strip() if at < len(row) else \"\" for row in rows]\n\n\ndef left_out(files, seed):\n    \"\"\"Half of the IDs that link files, so that the same ones leave every file.\"\"\"\n    found = set()\n    for f in files:\n        if f.get(\"key\"):\n            _, header, body, _ = opened((Path(\"in\") / f[\"name\"]).read_bytes(), f[\"mark\"])\n            found.update(keys(body, header.index(f[\"key\"])))\n    return set(random.Random(seed).sample(sorted(found), len(found) // 2))\n\n\ndef changed(data, mark, kind, seed, together, key=None, without=(), samples=(), visits=()):\n    \"\"\"Return a table with half of its rows, or with each set of columns shuffled as one.\n\n    samples are the places of columns that swap their contents as a whole. The names stay in place,\n    so this also works for a program that finds its columns by position. visits are sets of columns\n    with one measurement at several times, which also change places within each row.\n    \"\"\"\n    head, header, body, encoding = opened(data, mark)\n    pick = random.Random(seed)\n    if kind == \"half\" and key:\n        known = keys(body, header.index(key))\n        body = [row for row, k in zip(body, known, strict=True) if k not in without]\n    elif kind == \"half\":\n        body = [body[i] for i in sorted(pick.sample(range(len(body)), (len(body) + 1) // 2))]\n    else:\n        body = [r + [\"\"] * (len(header) - len(r)) for r in body]\n        for columns in together:\n            places = [header.index(c) for c in columns]\n            moved = [[row[p] for p in places] for row in pick.sample(body, len(body))]\n            for row, cells in zip(body, moved, strict=True):\n                for p, cell in zip(places, cells, strict=True):\n                    row[p] = cell\n        for columns in visits:\n            places = [header.index(c) for c in columns]\n            for row in body:\n                # A blank keeps its place. Someone who left early has no later values.\n                kept = [p for p in places if row[p].strip().casefold() not in BLANK]\n                cells = pick.sample([row[p] for p in kept], len(kept))\n                for p, cell in zip(kept, cells, strict=True):\n                    row[p] = cell\n        if samples:\n            order = pick.sample(samples, len(samples))\n            for row in body:\n                cells = [row[p] for p in order]\n                for p, cell in zip(samples, cells, strict=True):\n                    row[p] = cell\n    out = io.StringIO(newline=\"\")\n    csv.writer(out, delimiter=mark, lineterminator=\"\\n\").writerows(head + body)\n    return out.getvalue().encode(encoding)\n\n\ndef numbers(path):\n    \"\"\"Read the estimates from one result.json, or nothing.\"\"\"\n    try:\n        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), \"rb\") as f:\n            data = json.loads(f.read(400_000), parse_constant=lambda _: None)\n        if data[\"status\"] != \"answered\":\n            return None\n        return [{k: e.get(k) for k in KEPT} for e in data[\"estimates\"][:80]]\n    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):\n        return None\n\n\ndef attempt(spec, kind, seed, end):\n    left = end - time.monotonic()\n    if left < 1:\n        return dict(kind=kind, seed=seed, state=\"skipped\", estimates=[])\n    name, command = COMMANDS[spec[\"language\"]]\n    folder = Path(f\"{kind}{seed}\")\n    (folder / \"in\").mkdir(parents=True)\n    (folder / \"out\").mkdir()\n    without = left_out(spec[\"files\"], seed) if kind == \"half\" else ()\n    for f in spec[\"files\"]:\n        data = (Path(\"in\") / f[\"name\"]).read_bytes()\n        samples = f.get(\"samples\", [])\n        if (kind == \"half\" and not f.get(\"whole\")) or (\n            kind == \"shuffle\" and (f[\"shuffle\"] or samples)\n        ):\n            sets = f[\"shuffle\"], f.get(\"key\"), without, samples, f.get(\"visits\", [])\n            data = changed(data, f[\"mark\"], kind, seed, *sets)\n        (folder / \"in\" / f[\"name\"]).write_bytes(data)\n    for name_kept in spec.get(\"beside\", []):\n        shutil.copy(Path(\"in\") / name_kept, folder / \"in\" / name_kept)\n    (folder / name).write_text(spec[\"program\"])\n    child = subprocess.Popen(\n        [*command, name],\n        cwd=folder,\n        env={**os.environ, **{k: \"1\" for k in os.environ if k.endswith(\"_NUM_THREADS\")}},\n        stdin=subprocess.DEVNULL,\n        stdout=subprocess.DEVNULL,\n        stderr=subprocess.DEVNULL,\n        start_new_session=True,\n    )\n    try:\n        state = \"ok\" if child.wait(min(left, spec[\"each\"])) == 0 else \"error\"\n    except subprocess.TimeoutExpired:\n        state = \"timeout\"\n    child.kill()\n    try:\n        # Stop anything the program left running.\n        os.killpg(child.pid, signal.SIGKILL)\n    except (ProcessLookupError, PermissionError):\n        # Nothing is left. macOS reports a group of finished processes as not permitted.\n        pass\n    child.wait()\n    estimates = numbers(folder / \"out\" / \"result.json\") if state == \"ok\" else None\n    shutil.rmtree(folder, ignore_errors=True)\n    if state == \"ok\" and estimates is None:\n        state = \"error\"\n    return dict(kind=kind, seed=seed, state=state, estimates=estimates or [])\n\n\ndef main():\n    spec = json.loads((Path(\"in\") / \"solvio_checks.json\").read_text())\n    end = time.monotonic() + spec[\"seconds\"]\n    slots = max(1, min(4, int(os.environ.get(\"OMP_NUM_THREADS\", \"1\")), spec.get(\"slots\", 4)))\n    if spec.get(\"alone\"):\n        slots = 1\n    plan = [(kind, seed) for kind, count in spec[\"runs\"].items() for seed in range(count)]\n    with ThreadPoolExecutor(slots) as pool:\n        runs = list(pool.map(lambda item: attempt(spec, *item, end), plan))\n    Path(\"out/checks.json\").write_text(json.dumps(dict(runs=runs)))\n    print({k: sum(r[\"state\"] == k for r in runs) for k in (\"ok\", \"error\", \"timeout\", \"skipped\")})\n\n\nif __name__ == \"__main__\":\n    main()\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 36.107,
+      "stdout": "{'ok': 45, 'error': 0, 'timeout': 0, 'skipped': 0}\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "af4839b4-4497-40ff-a80f-aaf4909031f1",
+     "purpose": "second",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd, numpy as np\ndf=pd.read_csv('in/quit_smoking_trial.csv')\nprint(df.arm.value_counts(), df.quit_month_6.value_counts(dropna=False))\nprint((df.age==999).sum(), df.cigarettes_per_day.describe())\nprint(df.id.duplicated().sum())\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 1.04,
+      "stdout": "arm\nleaflet     160\ncoaching    160\nName: count, dtype: int64 quit_month_6\nno     202\nyes     65\nNaN     53\nName: count, dtype: int64\n4 count    320.000000\nmean      16.918750\nstd        5.913665\nmin        5.000000\n25%       13.000000\n50%       17.000000\n75%       21.000000\nmax       31.000000\nName: cigarettes_per_day, dtype: float64\n0\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "ab53f3ee-a5a7-4dcb-a6a0-5e41b2096746",
+     "purpose": "second",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd, numpy as np, json, os\nimport statsmodels.api as sm\nos.makedirs('out',exist_ok=True)\ndf=pd.read_csv('in/quit_smoking_trial.csv')\nn_read=len(df)\nn999=int((df.age==999).sum())\ndf['age']=df.age.replace(999,np.nan)\ndf['coach']=(df.arm=='coaching').astype(float)\nblank={a:int(df[(df.arm==a)].quit_month_6.isna().sum()) for a in ['coaching','leaflet']}\nprint(blank,n999)\n\ndef fit(d):\n    X=sm.add_constant(d[['coach','cigarettes_per_day']])\n    return sm.Logit(d.quit,X).fit(disp=0)\ndef rd(m,d):\n    X1=sm.add_constant(d[['coach','cigarettes_per_day']]).copy();X0=X1.copy()\n    X1['coach']=1;X0['coach']=0\n    return m.predict(X1).mean()-m.predict(X0).mean()\nrng=np.random.default_rng(1)\ndef analyse(d):\n    m=fit(d);est=rd(m,d)\n    bs=[]\n    for _ in range(1000):\n        b=d.iloc[rng.integers(0,len(d),len(d))]\n        try: bs.append(rd(fit(b),b))\n        except Exception: pass\n    lo,hi=np.percentile(bs,[2.5,97.5])\n    ci=np.exp(m.conf_int().loc['coach'])\n    return dict(rd=est,rdlo=lo,rdhi=hi,orr=float(np.exp(m.params['coach'])),orlo=float(ci[0]),orhi=float(ci[1]),\n                p=float(m.pvalues['coach']),z=float(m.tvalues['coach']),nb=len(bs))\nd1=df[df.quit_month_6.notna()].copy();d1['quit']=(d1.quit_month_6=='yes').astype(float)\nd2=df.copy();d2['quit']=(d2.quit_month_6=='yes').astype(float)\nr1=analyse(d1);r2=analyse(d2)\nprint(r1,r2)\nprint(d1.groupby('arm').quit.agg(['mean','size']),d2.groupby('arm').quit.agg(['mean','size']))\nsh=[\"quit_month_6\"]\ndef ests(r,tag):\n    return [\n     {\"name\":f\"Risk difference in quitting by month 6, coaching minus leaflet ({tag})\",\"value\":r['rd'],\"low\":r['rdlo'],\"high\":r['rdhi'],\"level\":95,\"null\":0,\"unit\":\"proportion\",\"shuffle\":sh},\n     {\"name\":f\"Odds ratio for quitting, coaching vs leaflet ({tag})\",\"value\":r['orr'],\"low\":r['orlo'],\"high\":r['orhi'],\"level\":95,\"null\":1,\"p\":r['p'],\"statistic\":{\"name\":\"z\",\"value\":r['z']},\"shuffle\":sh}]\nE=ests(r1,\"primary, complete case\")+ests(r2,\"blank quit_month_6 counted as non-quitters\")\nE+=[{\"name\":\"Blank quit_month_6, coaching arm\",\"value\":blank['coaching']},\n    {\"name\":\"Blank quit_month_6, leaflet arm\",\"value\":blank['leaflet']},\n    {\"name\":\"Age values of 999 read as blank\",\"value\":n999}]\ng=[]\nfor a in ['coaching','leaflet']:\n    g.append({\"label\":f\"{a} arm, complete case\",\"file\":\"quit_smoking_trial.csv\",\"where\":{\"arm\":a},\"n\":int((d1.arm==a).sum()),\"without_blanks_in\":[\"quit_month_6\"]})\nfor a in ['coaching','leaflet']:\n    g.append({\"label\":f\"{a} arm, blanks as non-quitters\",\"file\":\"quit_smoking_trial.csv\",\"where\":{\"arm\":a},\"n\":int((d2.arm==a).sum())})\nres={\"status\":\"answered\",\n \"method\":\"Logistic regression of quit_month_6 (yes=1) on arm (coaching=1) and cigarettes_per_day. Odds ratio is exp(arm coefficient) with Wald 95% interval. Risk difference is the average predicted risk with everyone set to coaching minus everyone set to leaflet (standardisation), with a bootstrap percentile 95% interval from 1000 resamples. Primary is complete case; second analysis counts blank quit_month_6 as no (non-quitter). Age 999 set to blank but age is not in the model, so no rows were dropped for it.\",\n \"rows\":[{\"file\":\"quit_smoking_trial.csv\",\"read\":n_read,\"used\":len(d1),\"excluded\":[{\"reason\":\"blank quit_month_6 (primary complete case)\",\"n\":n_read-len(d1)}]}],\n \"groups\":g,\n \"estimates\":E,\n \"requirements\":[\n  {\"asked\":\"proportion who quit differs between coaching and leaflet\",\"done\":True,\"how\":\"risk difference and odds ratio, coaching minus leaflet\"},\n  {\"asked\":\"Read age values of 999 as blank and say how many\",\"done\":True,\"how\":f\"{n999} rows with age 999 set to blank; age not used in the model\"},\n  {\"asked\":\"logistic regression adjusted for cigarettes_per_day only\",\"done\":True,\"how\":\"quit_month_6 ~ arm + cigarettes_per_day\"},\n  {\"asked\":\"blank quit_month_6 in each arm\",\"done\":True,\"how\":f\"coaching {blank['coaching']}, leaflet {blank['leaflet']}\"},\n  {\"asked\":\"second estimate counting blank quit_month_6 as non-quitters\",\"done\":True,\"how\":\"all 320 rows, blanks coded no\"},\n  {\"asked\":\"bar chart\",\"done\":False,\"how\":\"this step asked for no figures\"}],\n \"assumptions\":[\"rows independent\",\"logistic model linear in cigarettes_per_day on the log-odds scale\",\"blank outcomes are not random between arms (27% leaflet vs 6% coaching), so the complete-case result may be biased\"],\n \"files\":[]}\njson.dump(res,open('out/result.json','w'),indent=1)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 3.632,
+      "stdout": "{'coaching': 10, 'leaflet': 43} 4\n{'rd': np.float64(0.17226408396719925), 'rdlo': np.float64(0.07360337478937908), 'rdhi': np.float64(0.26916276366484804), 'orr': 2.753676221465126, 'orlo': 1.4802176823965343, 'orhi': 5.122714599913233, 'p': 0.0013825395215944125, 'z': 3.198271704107018, 'nb': 1000} {'rd': np.float64(0.19345202408071435), 'rdlo': np.float64(0.10557151346458425), 'rdhi': np.float64(0.2809899008714233), 'orr': 3.635409540960432, 'orlo': 1.9783424302283827, 'orhi': 6.680442338276313, 'p': 3.215512128032478e-05, 'z': 4.157640714210309, 'nb': 1000}\n              mean  size\narm                     \ncoaching  0.320000   150\nleaflet   0.145299   117              mean  size\narm                    \ncoaching  0.30000   160\nleaflet   0.10625   160\n",
+      "stderr": ""
+     },
+     "figures": []
+    }
+   ]
+  },
+  {
+   "id": "a6e8e73e-7e1f-42bc-a25e-74e1e40cb84a",
+   "question": "In quit_smoking_trial.csv, among participants with non-blank weight_kg_month_6 and quit_month_6, compute weight change = weight_kg_month_6 minus weight_kg. Read age values of 999 as blank and say how many there were. Compare the weight change between quitters and non-quitters using linear regression of weight change on quit status, adjusted for baseline weight_kg, arm, sex, and age (age blanks dropped from this model, with the count given). Report mean change with 95% interval in each group and the adjusted difference with 95% interval. Report how many rows are lost in each arm. Note that quit status is not randomised, so this is an association. End with a plot of the individual weight changes by quit status, with group means.",
+   "mode": "chat",
+   "provider": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "task": {
+     "root": "a5aae379-ab12-4c8c-ada9-84f835574aaa",
+     "step": "s2"
+    },
+    "generated": {
+     "version": 1,
+     "language": "auto",
+     "attempts": [
+      "bdbb09dd-dae3-41c3-978f-894b287fbe6c",
+      "af958a31-ff48-4dd5-ae17-a035fd82ed0b"
+     ],
+     "requirements": [],
+     "check": true,
+     "files": [
+      {
+       "input": "e0539fe6-4196-42e7-88fc-da1671a790b7",
+       "name": "quit_smoking_trial.csv",
+       "original": "quit_smoking_trial.csv",
+       "size": 17516,
+       "sha256": "421104964248fd5791d7d0a854ba40a52d1ab8b8c2bd4aae9eaa786835989a1a",
+       "rows": 320,
+       "columns": [
+        {
+         "name": "id",
+         "type": "text",
+         "blank": 0,
+         "distinct": 320
+        },
+        {
+         "name": "arm",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "age",
+         "type": "number",
+         "blank": 0,
+         "distinct": 53
+        },
+        {
+         "name": "sex",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "cigarettes_per_day",
+         "type": "number",
+         "blank": 0,
+         "distinct": 27
+        },
+        {
+         "name": "years_smoked",
+         "type": "number",
+         "blank": 0,
+         "distinct": 53
+        },
+        {
+         "name": "first_cigarette",
+         "type": "text",
+         "blank": 0,
+         "distinct": 4
+        },
+        {
+         "name": "weight_kg",
+         "type": "number",
+         "blank": 0,
+         "distinct": 242
+        },
+        {
+         "name": "quit_month_6",
+         "type": "text",
+         "blank": 53,
+         "distinct": 2
+        },
+        {
+         "name": "weight_kg_month_6",
+         "type": "number",
+         "blank": 53,
+         "distinct": 210
+        }
+       ],
+       "look": [
+        {
+         "kind": "values",
+         "columns": [
+          "age"
+         ],
+         "limits": [
+          999.0
+         ],
+         "text": "age has 999 in 4 rows, which is far from every other value. These are most likely slips or stand for a missing value, so they are best read as blank."
+        },
+        {
+         "kind": "gaps",
+         "columns": [
+          "arm",
+          "quit_month_6",
+          "weight_kg_month_6"
+         ],
+         "text": "quit_month_6, weight_kg_month_6 are blank for 43 of 160 rows (27%) where arm is leaflet, and for 10 of 160 (6%) where it is coaching. Leaving out these rows removes the two groups unequally, which can distort any link with arm."
+        }
+       ]
+      }
+     ],
+     "background": {
+      "goal": "Did text-message coaching help people quit smoking by month 6, and did quitters gain weight? People were assigned at random to coaching or a leaflet.",
+      "earlier": [],
+      "at_the_same_time": [
+       "In quit_smoking_trial.csv, does the proportion who quit smoking by month 6 (quit_month_6, coded as a yes/no outcome; let the program inspect the two labels) differ between coaching and leaflet arms (arm)? Read age values of 999 as blank and say how many there were. Estimate the risk difference and the odds ratio with 95% intervals, using logistic regression of quit_month_6 on arm, adjusted for baseline cigarettes_per_day only (age is not required). Report how many rows have blank quit_month_6 in each arm. Give a primary complete-case estimate, and a second estimate in which all participants with blank quit_month_6 are counted as still smoking (non-quitters). End with a bar chart of the quit proportion by arm with 95% intervals.",
+       "In quit_smoking_trial.csv, does the change in weight (weight_kg_month_6 minus weight_kg) differ between coaching and leaflet arms among all randomised participants? Read age values of 999 as blank. Use ANCOVA of weight at month 6 on arm adjusted for baseline weight_kg, as a complete-case analysis, and report the number of rows lost in each arm. As a second estimate, impute the missing month-6 weights with multiple imputation using arm, baseline weight_kg, sex, age and cigarettes_per_day, and pool the arm difference with its 95% interval. End with a plot of the individual weight changes by arm, with group means."
+      ]
+     },
+     "steps": [
+      {
+       "text": "Looked at the data",
+       "seconds": 0.641,
+       "problems": []
+      },
+      {
+       "text": "Checks passed",
+       "seconds": 1.73,
+       "problems": []
+      }
+     ],
+     "passed": null,
+     "prose": "Quitters gained more weight than non-quitters, by an adjusted 2.04 kg (95% CI 1.32 to 2.75, p < 0.001). The adjustment was for baseline weight, arm, sex and age, in 264 participants. Unadjusted mean change was 2.73 kg (95% CI 2.09 to 3.36) in the 65 quitters and 0.67 kg (95% CI 0.34 to 1.01) in the 202 non-quitters. Quit status was not randomised, so this is an association and not evidence that quitting causes the gain. The age value 999 appeared in 4 rows and was read as blank. Three of those rows were among the 267 participants with both quit status and month-6 weight, and they were dropped from the adjusted model only. Month-6 weight or quit status was blank for 43 of 160 participants in the leaflet arm and 10 of 160 in the coaching arm. These rows are missing from every estimate, and because the loss is unequal between arms the complete-case result could be biased. No imputation or sensitivity analysis was done for this question.",
+     "removed": 0,
+     "checks": [
+      {
+       "name": "Rows read match the file",
+       "problems": []
+      },
+      {
+       "name": "Rows used and excluded add up",
+       "problems": []
+      },
+      {
+       "name": "Group sizes match the file",
+       "problems": []
+      },
+      {
+       "name": "Intervals contain their estimates and p-values are valid",
+       "problems": []
+      },
+      {
+       "name": "Estimates, statistics and intervals agree in direction",
+       "problems": []
+      },
+      {
+       "name": "Each part of the question is accounted for",
+       "problems": []
+      },
+      {
+       "name": "Reported numbers and files exist",
+       "problems": []
+      },
+      {
+       "name": "Every number in the answer comes from the result",
+       "problems": []
+      },
+      {
+       "name": "Problems in the data",
+       "problems": [],
+       "warning": "quit_month_6, weight_kg_month_6 are blank for 43 of 160 rows (27%) where arm is leaflet, and for 10 of 160 (6%) where it is coaching. Leaving out these rows removes the two groups unequally, which can distort any link with arm."
+      },
+      {
+       "name": "The model looked at its figures",
+       "problems": [],
+       "note": "1 figure, before it answered."
+      }
+     ],
+     "result": {
+      "method": "Weight change = weight_kg_month_6 - weight_kg among rows with non-blank quit_month_6 and weight_kg_month_6. Age 999 read as blank. Group means with t-based 95% intervals. Adjusted difference from OLS linear regression of change on quit status, baseline weight_kg, arm, sex and age (rows with blank age dropped); 95% interval from the t distribution. Assumes independent rows, linearity, roughly constant variance. Quit status is not randomised so this is an association.",
+      "rows": [
+       {
+        "file": "quit_smoking_trial.csv",
+        "read": 320,
+        "used": 264,
+        "excluded": [
+         {
+          "reason": "blank quit_month_6 or weight_kg_month_6",
+          "n": 53
+         },
+         {
+          "reason": "age 999 read as blank, dropped from adjusted model",
+          "n": 3
+         }
+        ]
+       }
+      ],
+      "groups": [
+       {
+        "label": "non-quitters",
+        "file": "quit_smoking_trial.csv",
+        "where": {
+         "quit_month_6": "no"
+        },
+        "without_blanks_in": [
+         "weight_kg_month_6"
+        ],
+        "n": 202
+       },
+       {
+        "label": "quitters",
+        "file": "quit_smoking_trial.csv",
+        "where": {
+         "quit_month_6": "yes"
+        },
+        "without_blanks_in": [
+         "weight_kg_month_6"
+        ],
+        "n": 65
+       },
+       {
+        "label": "leaflet arm",
+        "file": "quit_smoking_trial.csv",
+        "where": {
+         "arm": "leaflet"
+        },
+        "without_blanks_in": [],
+        "n": 160
+       },
+       {
+        "label": "coaching arm",
+        "file": "quit_smoking_trial.csv",
+        "where": {
+         "arm": "coaching"
+        },
+        "without_blanks_in": [],
+        "n": 160
+       }
+      ],
+      "estimates": [
+       {
+        "name": "Mean weight change, non-quitters (unadjusted)",
+        "value": 0.6717821782178223,
+        "low": 0.3353108808104594,
+        "high": 1.008253475625185,
+        "level": 95.0,
+        "null": 0.0,
+        "shuffle": [],
+        "how": "weight_kg_month_6 minus weight_kg, complete cases, t interval"
+       },
+       {
+        "name": "Mean weight change, quitters (unadjusted)",
+        "value": 2.726153846153846,
+        "low": 2.0928498391505492,
+        "high": 3.359457853157143,
+        "level": 95.0,
+        "null": 0.0,
+        "shuffle": [],
+        "how": "weight_kg_month_6 minus weight_kg, complete cases, t interval"
+       },
+       {
+        "name": "Adjusted difference in weight change, quitters minus non-quitters",
+        "value": 2.039065540022106,
+        "low": 1.3249289926605057,
+        "high": 2.7532020873837064,
+        "level": 95.0,
+        "p": 4.8773539432461e-08,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": 5.622637159333297
+        },
+        "shuffle": [
+         "weight_kg_month_6",
+         "weight_kg"
+        ],
+        "how": "OLS of change on quit status adjusted for baseline weight_kg, arm, sex, age; n=264"
+       },
+       {
+        "name": "Rows lost (blank quit status or month-6 weight), leaflet arm",
+        "value": 43.0,
+        "shuffle": [],
+        "how": "count of rows of 160 randomised in that arm"
+       },
+       {
+        "name": "Rows lost (blank quit status or month-6 weight), coaching arm",
+        "value": 10.0,
+        "shuffle": [],
+        "how": "count of rows of 160 randomised in that arm"
+       },
+       {
+        "name": "Age values of 999 read as blank (all rows)",
+        "value": 4.0,
+        "shuffle": [],
+        "how": "count of rows in the file"
+       },
+       {
+        "name": "Rows dropped from adjusted model for blank age",
+        "value": 3.0,
+        "shuffle": [],
+        "how": "among rows with outcome and quit status"
+       }
+      ],
+      "requirements": [
+       {
+        "asked": "non-blank weight_kg_month_6 and quit_month_6",
+        "done": true,
+        "how": "kept 267 rows"
+       },
+       {
+        "asked": "age values of 999 as blank",
+        "done": true,
+        "how": "4 values of 999 set to blank; 3 of them in the analysed rows"
+       },
+       {
+        "asked": "linear regression adjusted for baseline weight_kg, arm, sex, and age",
+        "done": true,
+        "how": "OLS, age blanks dropped"
+       },
+       {
+        "asked": "mean change with 95% interval in each group",
+        "done": true,
+        "how": "t intervals"
+       },
+       {
+        "asked": "rows lost in each arm",
+        "done": true,
+        "how": "{\"leaflet\": 43, \"coaching\": 10}"
+       },
+       {
+        "asked": "association, not randomised",
+        "done": true,
+        "how": "stated in method"
+       },
+       {
+        "asked": "plot of individual weight changes with group means",
+        "done": true,
+        "how": "strip plot with means and 95% CI"
+       }
+      ],
+      "assumptions": [
+       "rows independent",
+       "linear effects of covariates",
+       "residual variance roughly constant, approximately normal residuals",
+       "missing month-6 data (more in leaflet arm) assumed ignorable for this complete-case analysis"
+      ]
+     },
+     "outputs": [
+      {
+       "name": "weight_change_by_quit.png",
+       "size": 66579,
+       "caption": "Individual weight changes by quit status with group means and 95% intervals",
+       "kind": "figure",
+       "width": 900,
+       "height": 750
+      }
+     ],
+     "run": "af958a31-ff48-4dd5-ae17-a035fd82ed0b",
+     "tested": [],
+     "image": "sha256:ed47524d57ef4f3187cb56778d0d173190e375b66fb493abb5c9ceb95a766658",
+     "runs": 2,
+     "seconds": 2.4,
+     "checking": {},
+     "label": "Generated code · checking"
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 7107,
+     "output": 174,
+     "usd": null
+    },
+    {
+     "stage": "code2",
+     "input": 7956,
+     "output": 2897,
+     "usd": null
+    },
+    {
+     "stage": "code3",
+     "input": 13064,
+     "output": 834,
+     "usd": null
+    },
+    {
+     "stage": "code4",
+     "input": 13450,
+     "output": 366,
+     "usd": null
+    },
+    {
+     "stage": "codeCheck5",
+     "input": 6039,
+     "output": 2304,
+     "usd": null
+    }
+   ],
+   "status": "running",
+   "stage": "Checking the answer",
+   "answer": "",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": [
+    {
+     "id": "bdbb09dd-dae3-41c3-978f-894b287fbe6c",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd, numpy as np\nd=pd.read_csv(\"in/quit_smoking_trial.csv\")\nprint(d.shape)\nprint(d.head())\nprint(d.quit_month_6.value_counts(dropna=False))\nprint(d.arm.value_counts(), d.sex.value_counts())\nprint(d.age.describe(), (d.age==999).sum())\nprint(d.weight_kg.describe(), d.weight_kg_month_6.describe())\nprint(d.id.duplicated().sum())\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 0.641,
+      "stdout": "(320, 10)\n     id       arm  age  ... weight_kg  quit_month_6  weight_kg_month_6\n0  S213   leaflet   40  ...      89.0            no               89.0\n1  S263   leaflet   32  ...      89.3            no               84.5\n2  S298  coaching   28  ...      69.2           NaN                NaN\n3  S052  coaching   62  ...      72.0            no               70.5\n4  S138  coaching   37  ...      96.7           yes               97.9\n\n[5 rows x 10 columns]\nquit_month_6\nno     202\nyes     65\nNaN     53\nName: count, dtype: int64\narm\nleaflet     160\ncoaching    160\nName: count, dtype: int64 sex\nfemale    164\nmale      156\nName: count, dtype: int64\ncount    320.000000\nmean      57.165625\nstd      106.716397\nmin       21.000000\n25%       37.000000\n50%       45.000000\n75%       54.000000\nmax      999.000000\nName: age, dtype: float64 4\ncount    320.000000\nmean      77.153125\nstd       13.465399\nmin       42.800000\n25%       67.075000\n50%       77.050000\n75%       86.725000\nmax      125.800000\nName: weight_kg, dtype: float64 count    267.000000\nmean      77.892509\nstd       14.133135\nmin       42.000000\n25%       68.250000\n50%       77.300000\n75%       87.850000\nmax      131.800000\nName: weight_kg_month_6, dtype: float64\n0\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "af958a31-ff48-4dd5-ae17-a035fd82ed0b",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd, numpy as np, json, os\nimport statsmodels.formula.api as smf\nfrom scipy import stats\nimport matplotlib; matplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\nos.makedirs(\"out\",exist_ok=True)\nd=pd.read_csv(\"in/quit_smoking_trial.csv\")\nread=len(d)\nn999=int((d.age==999).sum())\nd[\"age_c\"]=d.age.where(d.age!=999)\nlost_arm={a:int(((d.arm==a)&(d.quit_month_6.isna()|d.weight_kg_month_6.isna())).sum()) for a in d.arm.unique()}\na=d[d.quit_month_6.notna()&d.weight_kg_month_6.notna()].copy()\na[\"change\"]=a.weight_kg_month_6-a.weight_kg\nn_age_blank=int(a.age_c.isna().sum())\nn_age_blank_arm={k:int(v) for k,v in a[a.age_c.isna()].arm.value_counts().items()}\nprint(n999,lost_arm,n_age_blank,n_age_blank_arm,a.quit_month_6.value_counts().to_dict())\nm=a.dropna(subset=[\"age_c\"]).copy()\nm[\"quit\"]=(m.quit_month_6==\"yes\").astype(int)\nfit=smf.ols(\"change~quit+weight_kg+C(arm)+C(sex)+age_c\",m).fit()\nprint(fit.summary().tables[1])\nci=fit.conf_int().loc[\"quit\"]\n# diagnostics\nprint(\"resid sd\",fit.resid.std(),\"shapiro p\",stats.shapiro(fit.resid).pvalue)\nest=[];grp=[]\nfor lab,v in [(\"non-quitters\",\"no\"),(\"quitters\",\"yes\")]:\n    x=a.change[a.quit_month_6==v]\n    mu=x.mean();se=x.sem();t=stats.t.ppf(.975,len(x)-1)\n    est.append({\"name\":f\"Mean weight change, {lab} (unadjusted)\",\"value\":float(mu),\"low\":float(mu-t*se),\"high\":float(mu+t*se),\"level\":95,\"null\":0,\"how\":\"weight_kg_month_6 minus weight_kg, complete cases, t interval\"})\n    grp.append({\"label\":lab,\"file\":\"quit_smoking_trial.csv\",\"where\":{\"quit_month_6\":v},\"n\":int(len(x)),\"without_blanks_in\":[\"weight_kg_month_6\"]})\nest.append({\"name\":\"Adjusted difference in weight change, quitters minus non-quitters\",\"value\":float(fit.params[\"quit\"]),\"low\":float(ci[0]),\"high\":float(ci[1]),\"level\":95,\"p\":float(fit.pvalues[\"quit\"]),\"null\":0,\"statistic\":{\"name\":\"t\",\"value\":float(fit.tvalues[\"quit\"])},\"shuffle\":[\"weight_kg_month_6\",\"weight_kg\"],\"how\":f\"OLS of change on quit status adjusted for baseline weight_kg, arm, sex, age; n={len(m)}\"})\nfor k,v in lost_arm.items():\n    est.append({\"name\":f\"Rows lost (blank quit status or month-6 weight), {k} arm\",\"value\":v,\"how\":\"count of rows of 160 randomised in that arm\"})\nest.append({\"name\":\"Age values of 999 read as blank (all rows)\",\"value\":n999,\"how\":\"count of rows in the file\"})\nest.append({\"name\":\"Rows dropped from adjusted model for blank age\",\"value\":n_age_blank,\"how\":\"among rows with outcome and quit status\"})\nfor k in a.arm.unique():\n    grp.append({\"label\":f\"{k} arm\",\"file\":\"quit_smoking_trial.csv\",\"where\":{\"arm\":k},\"n\":int((d.arm==k).sum())})\nfig,ax=plt.subplots(figsize=(6,5))\nrng=np.random.default_rng(1)\nfor i,v in enumerate([\"no\",\"yes\"]):\n    x=a.change[a.quit_month_6==v]\n    ax.scatter(i+rng.uniform(-.15,.15,len(x)),x,alpha=.5,color=\"#0072B2\" if v==\"no\" else \"#D55E00\",s=14)\n    mu=x.mean();t=stats.t.ppf(.975,len(x)-1)*x.sem()\n    ax.errorbar(i+.3,mu,yerr=t,fmt=\"D\",color=\"k\",capsize=4)\nax.axhline(0,color=\"grey\",lw=.8)\nax.set_xticks([0,1]);ax.set_xticklabels([\"non-quitters\",\"quitters\"])\nax.set_ylabel(\"Weight change, month 6 minus baseline (kg)\");ax.set_title(\"Individual weight change (black = mean, 95% CI)\")\nfig.tight_layout();fig.savefig(\"out/weight_change_by_quit.png\",dpi=150)\nres={\"status\":\"answered\",\n\"method\":\"Weight change = weight_kg_month_6 - weight_kg among rows with non-blank quit_month_6 and weight_kg_month_6. Age 999 read as blank. Group means with t-based 95% intervals. Adjusted difference from OLS linear regression of change on quit status, baseline weight_kg, arm, sex and age (rows with blank age dropped); 95% interval from the t distribution. Assumes independent rows, linearity, roughly constant variance. Quit status is not randomised so this is an association.\",\n\"rows\":[{\"file\":\"quit_smoking_trial.csv\",\"read\":read,\"used\":len(m),\"excluded\":[{\"reason\":\"blank quit_month_6 or weight_kg_month_6\",\"n\":int(read-len(a))},{\"reason\":\"age 999 read as blank, dropped from adjusted model\",\"n\":n_age_blank}]}],\n\"groups\":grp,\"estimates\":est,\n\"requirements\":[\n{\"asked\":\"non-blank weight_kg_month_6 and quit_month_6\",\"done\":True,\"how\":f\"kept {len(a)} rows\"},\n{\"asked\":\"age values of 999 as blank\",\"done\":True,\"how\":f\"{n999} values of 999 set to blank; {n_age_blank} of them in the analysed rows\"},\n{\"asked\":\"linear regression adjusted for baseline weight_kg, arm, sex, and age\",\"done\":True,\"how\":\"OLS, age blanks dropped\"},\n{\"asked\":\"mean change with 95% interval in each group\",\"done\":True,\"how\":\"t intervals\"},\n{\"asked\":\"rows lost in each arm\",\"done\":True,\"how\":json.dumps(lost_arm)},\n{\"asked\":\"association, not randomised\",\"done\":True,\"how\":\"stated in method\"},\n{\"asked\":\"plot of individual weight changes with group means\",\"done\":True,\"how\":\"strip plot with means and 95% CI\"}],\n\"assumptions\":[\"rows independent\",\"linear effects of covariates\",\"residual variance roughly constant, approximately normal residuals\",\"missing month-6 data (more in leaflet arm) assumed ignorable for this complete-case analysis\"],\n\"files\":[{\"path\":\"weight_change_by_quit.png\",\"caption\":\"Individual weight changes by quit status with group means and 95% intervals\"}]}\njson.dump(res,open(\"out/result.json\",\"w\"),indent=1)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 1.73,
+      "stdout": "4 {'leaflet': 43, 'coaching': 10} 3 {'leaflet': 3} {'no': 202, 'yes': 65}\n=====================================================================================\n                        coef    std err          t      P>|t|      [0.025      0.975]\n-------------------------------------------------------------------------------------\nIntercept             0.3052      1.127      0.271      0.787      -1.914       2.525\nC(arm)[T.leaflet]    -0.0619      0.315     -0.197      0.844      -0.681       0.558\nC(sex)[T.male]       -0.2344      0.361     -0.649      0.517      -0.946       0.477\nquit                  2.0391      0.363      5.623      0.000       1.325       2.753\nweight_kg             0.0147      0.013      1.123      0.263      -0.011       0.040\nage_c                -0.0137      0.014     -0.997      0.320      -0.041       0.013\n=====================================================================================\nresid sd 2.4414097524075955 shapiro p 0.16965731784587185\n",
+      "stderr": ""
+     },
+     "figures": [
+      "weight_change_by_quit.png"
+     ]
+    },
+    {
+     "id": "aea204b0-9ee0-4958-942b-f0e005234c95",
+     "purpose": "repeat",
+     "state": "running",
+     "note": "Sent to a worker.",
+     "language": "python",
+     "program": "\"\"\"Run one generated program again on the same, halved and shuffled data. Standard library only.\n\nSolvio sends this file to a worker as an ordinary program, in the same kind of container.\nIt starts the generated program in fresh folders and keeps only the numbers each run reports.\nThe generated program shares the container, so the server treats this report as untrusted.\n\"\"\"\n\nimport csv\nimport io\nimport json\nimport os\nimport random\nimport shutil\nimport signal\nimport subprocess\nimport time\nfrom concurrent.futures import ThreadPoolExecutor\nfrom pathlib import Path\n\nCOMMANDS = {\"python\": (\"program.py\", [\"python\"]), \"r\": (\"program.R\", [\"Rscript\", \"--vanilla\"])}\nKEPT = (\"name\", \"value\", \"low\", \"high\", \"p\")\nBLANK = {\"\", \"na\", \"n/a\", \"nan\", \"null\", \"none\"}\n\n\ndef opened(data, mark):\n    \"\"\"The rows above the data, the column names, the data and how the file is encoded.\"\"\"\n    encoding = \"utf-8-sig\" if data.startswith(b\"\\xef\\xbb\\xbf\") else \"utf-8\"\n    try:\n        text = data.decode(encoding)\n    except UnicodeDecodeError:\n        encoding = \"latin-1\"\n        text = data.decode(encoding)\n    rows = list(csv.reader(io.StringIO(text, newline=\"\"), delimiter=mark))\n    start = next(i for i, row in enumerate(rows) if any(c.strip() for c in row)) + 1\n    header = [\" \".join(label.split())[:120] for label in rows[start - 1]]\n    body = [r for r in rows[start:] if r and (len(r) > 1 or r[0].strip())]\n    return rows[:start], header, body, encoding\n\n\ndef keys(rows, at):\n    return [row[at].strip() if at < len(row) else \"\" for row in rows]\n\n\ndef left_out(files, seed):\n    \"\"\"Half of the IDs that link files, so that the same ones leave every file.\"\"\"\n    found = set()\n    for f in files:\n        if f.get(\"key\"):\n            _, header, body, _ = opened((Path(\"in\") / f[\"name\"]).read_bytes(), f[\"mark\"])\n            found.update(keys(body, header.index(f[\"key\"])))\n    return set(random.Random(seed).sample(sorted(found), len(found) // 2))\n\n\ndef changed(data, mark, kind, seed, together, key=None, without=(), samples=(), visits=()):\n    \"\"\"Return a table with half of its rows, or with each set of columns shuffled as one.\n\n    samples are the places of columns that swap their contents as a whole. The names stay in place,\n    so this also works for a program that finds its columns by position. visits are sets of columns\n    with one measurement at several times, which also change places within each row.\n    \"\"\"\n    head, header, body, encoding = opened(data, mark)\n    pick = random.Random(seed)\n    if kind == \"half\" and key:\n        known = keys(body, header.index(key))\n        body = [row for row, k in zip(body, known, strict=True) if k not in without]\n    elif kind == \"half\":\n        body = [body[i] for i in sorted(pick.sample(range(len(body)), (len(body) + 1) // 2))]\n    else:\n        body = [r + [\"\"] * (len(header) - len(r)) for r in body]\n        for columns in together:\n            places = [header.index(c) for c in columns]\n            moved = [[row[p] for p in places] for row in pick.sample(body, len(body))]\n            for row, cells in zip(body, moved, strict=True):\n                for p, cell in zip(places, cells, strict=True):\n                    row[p] = cell\n        for columns in visits:\n            places = [header.index(c) for c in columns]\n            for row in body:\n                # A blank keeps its place. Someone who left early has no later values.\n                kept = [p for p in places if row[p].strip().casefold() not in BLANK]\n                cells = pick.sample([row[p] for p in kept], len(kept))\n                for p, cell in zip(kept, cells, strict=True):\n                    row[p] = cell\n        if samples:\n            order = pick.sample(samples, len(samples))\n            for row in body:\n                cells = [row[p] for p in order]\n                for p, cell in zip(samples, cells, strict=True):\n                    row[p] = cell\n    out = io.StringIO(newline=\"\")\n    csv.writer(out, delimiter=mark, lineterminator=\"\\n\").writerows(head + body)\n    return out.getvalue().encode(encoding)\n\n\ndef numbers(path):\n    \"\"\"Read the estimates from one result.json, or nothing.\"\"\"\n    try:\n        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), \"rb\") as f:\n            data = json.loads(f.read(400_000), parse_constant=lambda _: None)\n        if data[\"status\"] != \"answered\":\n            return None\n        return [{k: e.get(k) for k in KEPT} for e in data[\"estimates\"][:80]]\n    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):\n        return None\n\n\ndef attempt(spec, kind, seed, end):\n    left = end - time.monotonic()\n    if left < 1:\n        return dict(kind=kind, seed=seed, state=\"skipped\", estimates=[])\n    name, command = COMMANDS[spec[\"language\"]]\n    folder = Path(f\"{kind}{seed}\")\n    (folder / \"in\").mkdir(parents=True)\n    (folder / \"out\").mkdir()\n    without = left_out(spec[\"files\"], seed) if kind == \"half\" else ()\n    for f in spec[\"files\"]:\n        data = (Path(\"in\") / f[\"name\"]).read_bytes()\n        samples = f.get(\"samples\", [])\n        if (kind == \"half\" and not f.get(\"whole\")) or (\n            kind == \"shuffle\" and (f[\"shuffle\"] or samples)\n        ):\n            sets = f[\"shuffle\"], f.get(\"key\"), without, samples, f.get(\"visits\", [])\n            data = changed(data, f[\"mark\"], kind, seed, *sets)\n        (folder / \"in\" / f[\"name\"]).write_bytes(data)\n    for name_kept in spec.get(\"beside\", []):\n        shutil.copy(Path(\"in\") / name_kept, folder / \"in\" / name_kept)\n    (folder / name).write_text(spec[\"program\"])\n    child = subprocess.Popen(\n        [*command, name],\n        cwd=folder,\n        env={**os.environ, **{k: \"1\" for k in os.environ if k.endswith(\"_NUM_THREADS\")}},\n        stdin=subprocess.DEVNULL,\n        stdout=subprocess.DEVNULL,\n        stderr=subprocess.DEVNULL,\n        start_new_session=True,\n    )\n    try:\n        state = \"ok\" if child.wait(min(left, spec[\"each\"])) == 0 else \"error\"\n    except subprocess.TimeoutExpired:\n        state = \"timeout\"\n    child.kill()\n    try:\n        # Stop anything the program left running.\n        os.killpg(child.pid, signal.SIGKILL)\n    except (ProcessLookupError, PermissionError):\n        # Nothing is left. macOS reports a group of finished processes as not permitted.\n        pass\n    child.wait()\n    estimates = numbers(folder / \"out\" / \"result.json\") if state == \"ok\" else None\n    shutil.rmtree(folder, ignore_errors=True)\n    if state == \"ok\" and estimates is None:\n        state = \"error\"\n    return dict(kind=kind, seed=seed, state=state, estimates=estimates or [])\n\n\ndef main():\n    spec = json.loads((Path(\"in\") / \"solvio_checks.json\").read_text())\n    end = time.monotonic() + spec[\"seconds\"]\n    slots = max(1, min(4, int(os.environ.get(\"OMP_NUM_THREADS\", \"1\")), spec.get(\"slots\", 4)))\n    if spec.get(\"alone\"):\n        slots = 1\n    plan = [(kind, seed) for kind, count in spec[\"runs\"].items() for seed in range(count)]\n    with ThreadPoolExecutor(slots) as pool:\n        runs = list(pool.map(lambda item: attempt(spec, *item, end), plan))\n    Path(\"out/checks.json\").write_text(json.dumps(dict(runs=runs)))\n    print({k: sum(r[\"state\"] == k for r in runs) for k in (\"ok\", \"error\", \"timeout\", \"skipped\")})\n\n\nif __name__ == \"__main__\":\n    main()\n",
+     "reply": null,
+     "figures": []
+    },
+    {
+     "id": "af1af6fd-4268-4972-b20c-14b69d1a1e1a",
+     "purpose": "second",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd, numpy as np, json, statsmodels.formula.api as smf\nfrom scipy import stats\nd=pd.read_csv('in/quit_smoking_trial.csv')\nprint(d.quit_month_6.value_counts(dropna=False).to_dict(), d.arm.value_counts().to_dict(), d.sex.value_counts().to_dict())\nread=len(d)\nn999=int((d.age==999).sum())\nd.loc[d.age==999,'age']=np.nan\nd['lost']=d.quit_month_6.isna()|d.weight_kg_month_6.isna()\nlost_by=d[d.lost].groupby('arm').size().to_dict()\nprint(lost_by,n999)\nc=d[~d.lost].copy()\nc['chg']=c.weight_kg_month_6-c.weight_kg\nlabs=sorted(c.quit_month_6.unique()); print(labs)\npos=[l for l in labs if str(l).strip().lower() in('yes','y','1','quit','quitter','true','quit_yes')]\nassert len(pos)==1,labs\nqlab=pos[0]; nlab=[l for l in labs if l!=qlab][0]\nc['quit']=(c.quit_month_6==qlab).astype(int)\nest=[];groups=[]\ndef mci(x):\n    m=x.mean();se=x.std(ddof=1)/np.sqrt(len(x));t=stats.t.ppf(.975,len(x)-1);return m,m-t*se,m+t*se\nfor lab,name in[(nlab,'non-quitters'),(qlab,'quitters')]:\n    x=c.chg[c.quit_month_6==lab];m,l,h=mci(x)\n    print(name,len(x),m,l,h)\n    est.append({\"name\":f\"Mean weight change, {name} (unadjusted)\",\"value\":m,\"low\":l,\"high\":h,\"level\":95,\"null\":0,\"unit\":\"kg\",\"how\":\"weight_kg_month_6 minus weight_kg, complete cases, t interval\"})\n    groups.append({\"label\":name,\"file\":\"quit_smoking_trial.csv\",\"where\":{\"quit_month_6\":lab},\"n\":int(len(x)),\"without_blanks_in\":[\"weight_kg_month_6\"]})\nnage=int(c.age.isna().sum())\nm=c.dropna(subset=['age'])\nfit=smf.ols('chg~quit+weight_kg+C(arm)+C(sex)+age',m).fit()\nci=fit.conf_int().loc['quit'];print(fit.params['quit'],ci.values,fit.pvalues['quit'],len(m),nage)\nprint('resid sd',fit.resid.std(), 'shapiro',stats.shapiro(fit.resid).pvalue)\nest.append({\"name\":\"Adjusted difference in weight change, quitters minus non-quitters\",\"value\":float(fit.params['quit']),\"low\":float(ci[0]),\"high\":float(ci[1]),\"level\":95,\"p\":float(fit.pvalues['quit']),\"null\":0,\"statistic\":{\"name\":\"t\",\"value\":float(fit.tvalues['quit'])},\"unit\":\"kg\",\"shuffle\":[\"weight_kg_month_6\",\"weight_kg\"]})\nest.append({\"name\":\"Rows lost (blank quit status or month-6 weight), leaflet arm\",\"value\":int(lost_by.get('leaflet',0))})\nest.append({\"name\":\"Rows lost (blank quit status or month-6 weight), coaching arm\",\"value\":int(lost_by.get('coaching',0))})\nest.append({\"name\":\"Age values of 999 read as blank (all rows)\",\"value\":n999})\nest.append({\"name\":\"Rows dropped from adjusted model for blank age\",\"value\":nage})\nres={\"status\":\"answered\",\"method\":\"Weight change = month-6 weight minus baseline. Age 999 read as blank. Complete cases for quit status and month-6 weight; group means with t intervals; OLS of change on quit status adjusted for baseline weight, arm, sex, age (age blanks dropped), conventional 95% CI. Association only, quit status not randomised.\",\n\"rows\":[{\"file\":\"quit_smoking_trial.csv\",\"read\":read,\"used\":int(len(m)),\"excluded\":[{\"reason\":\"blank quit_month_6 or weight_kg_month_6\",\"n\":int(d.lost.sum())},{\"reason\":\"blank age (999 read as blank) in otherwise complete rows\",\"n\":nage}]}],\n\"groups\":groups,\"estimates\":est,\n\"requirements\":[{\"asked\":\"weight change = weight_kg_month_6 minus weight_kg\",\"done\":True,\"how\":\"computed\"},\n{\"asked\":\"Read age values of 999 as blank\",\"done\":True,\"how\":f\"{n999} rows\"},\n{\"asked\":\"adjusted linear regression\",\"done\":True,\"how\":\"OLS with baseline weight, arm, sex, age\"},\n{\"asked\":\"rows lost in each arm\",\"done\":True,\"how\":str(lost_by)},\n{\"asked\":\"plot\",\"done\":False,\"how\":\"figures not requested in this check\"}],\n\"assumptions\":[\"linear additive effects\",\"independent rows\",\"roughly normal residuals with constant variance\",\"missingness differs by arm (27% leaflet vs 6% coaching); results assume complete cases are representative\"]}\njson.dump(res,open('out/result.json','w'),default=float)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 1.073,
+      "stdout": "{'no': 202, 'yes': 65, nan: 53} {'leaflet': 160, 'coaching': 160} {'female': 164, 'male': 156}\n{'coaching': 10, 'leaflet': 43} 4\n['no', 'yes']\nnon-quitters 202 0.6717821782178223 0.3353108808104594 1.008253475625185\nquitters 65 2.726153846153846 2.0928498391505492 3.359457853157143\n2.039065540022106 [1.32492899 2.75320209] 4.8773539432461e-08 264 3\nresid sd 2.4414097524075955 shapiro 0.16965731784587185\n",
+      "stderr": ""
+     },
+     "figures": []
+    }
+   ]
+  },
+  {
+   "id": "a536bbd4-44ee-4b33-8710-0e2a7b5f245f",
+   "question": "In quit_smoking_trial.csv, does the change in weight (weight_kg_month_6 minus weight_kg) differ between coaching and leaflet arms among all randomised participants? Read age values of 999 as blank. Use ANCOVA of weight at month 6 on arm adjusted for baseline weight_kg, as a complete-case analysis, and report the number of rows lost in each arm. As a second estimate, impute the missing month-6 weights with multiple imputation using arm, baseline weight_kg, sex, age and cigarettes_per_day, and pool the arm difference with its 95% interval. End with a plot of the individual weight changes by arm, with group means.",
+   "mode": "chat",
+   "provider": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "task": {
+     "root": "a5aae379-ab12-4c8c-ada9-84f835574aaa",
+     "step": "s3"
+    },
+    "generated": {
+     "version": 1,
+     "language": "auto",
+     "attempts": [
+      "abd30f80-8e36-427d-941d-bf12cd8638fb",
+      "ade897df-b1dd-422b-aede-5875642ea964",
+      "a08fcb7b-5a4f-4686-8904-5f6ed69184f7"
+     ],
+     "requirements": [],
+     "check": true,
+     "files": [
+      {
+       "input": "e0539fe6-4196-42e7-88fc-da1671a790b7",
+       "name": "quit_smoking_trial.csv",
+       "original": "quit_smoking_trial.csv",
+       "size": 17516,
+       "sha256": "421104964248fd5791d7d0a854ba40a52d1ab8b8c2bd4aae9eaa786835989a1a",
+       "rows": 320,
+       "columns": [
+        {
+         "name": "id",
+         "type": "text",
+         "blank": 0,
+         "distinct": 320
+        },
+        {
+         "name": "arm",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "age",
+         "type": "number",
+         "blank": 0,
+         "distinct": 53
+        },
+        {
+         "name": "sex",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "cigarettes_per_day",
+         "type": "number",
+         "blank": 0,
+         "distinct": 27
+        },
+        {
+         "name": "years_smoked",
+         "type": "number",
+         "blank": 0,
+         "distinct": 53
+        },
+        {
+         "name": "first_cigarette",
+         "type": "text",
+         "blank": 0,
+         "distinct": 4
+        },
+        {
+         "name": "weight_kg",
+         "type": "number",
+         "blank": 0,
+         "distinct": 242
+        },
+        {
+         "name": "quit_month_6",
+         "type": "text",
+         "blank": 53,
+         "distinct": 2
+        },
+        {
+         "name": "weight_kg_month_6",
+         "type": "number",
+         "blank": 53,
+         "distinct": 210
+        }
+       ],
+       "look": [
+        {
+         "kind": "values",
+         "columns": [
+          "age"
+         ],
+         "limits": [
+          999.0
+         ],
+         "text": "age has 999 in 4 rows, which is far from every other value. These are most likely slips or stand for a missing value, so they are best read as blank."
+        },
+        {
+         "kind": "gaps",
+         "columns": [
+          "arm",
+          "quit_month_6",
+          "weight_kg_month_6"
+         ],
+         "text": "quit_month_6, weight_kg_month_6 are blank for 43 of 160 rows (27%) where arm is leaflet, and for 10 of 160 (6%) where it is coaching. Leaving out these rows removes the two groups unequally, which can distort any link with arm."
+        }
+       ]
+      }
+     ],
+     "background": {
+      "goal": "Did text-message coaching help people quit smoking by month 6, and did quitters gain weight? People were assigned at random to coaching or a leaflet.",
+      "earlier": [],
+      "at_the_same_time": [
+       "In quit_smoking_trial.csv, does the proportion who quit smoking by month 6 (quit_month_6, coded as a yes/no outcome; let the program inspect the two labels) differ between coaching and leaflet arms (arm)? Read age values of 999 as blank and say how many there were. Estimate the risk difference and the odds ratio with 95% intervals, using logistic regression of quit_month_6 on arm, adjusted for baseline cigarettes_per_day only (age is not required). Report how many rows have blank quit_month_6 in each arm. Give a primary complete-case estimate, and a second estimate in which all participants with blank quit_month_6 are counted as still smoking (non-quitters). End with a bar chart of the quit proportion by arm with 95% intervals.",
+       "In quit_smoking_trial.csv, among participants with non-blank weight_kg_month_6 and quit_month_6, compute weight change = weight_kg_month_6 minus weight_kg. Read age values of 999 as blank and say how many there were. Compare the weight change between quitters and non-quitters using linear regression of weight change on quit status, adjusted for baseline weight_kg, arm, sex, and age (age blanks dropped from this model, with the count given). Report mean change with 95% interval in each group and the adjusted difference with 95% interval. Report how many rows are lost in each arm. Note that quit status is not randomised, so this is an association. End with a plot of the individual weight changes by quit status, with group means."
+      ]
+     },
+     "steps": [
+      {
+       "text": "Looked at the data",
+       "seconds": 0.649,
+       "problems": []
+      },
+      {
+       "text": "The program stopped with an error",
+       "seconds": 2.297,
+       "problems": []
+      },
+      {
+       "text": "Checks passed",
+       "seconds": 2.347,
+       "problems": []
+      }
+     ],
+     "passed": null,
+     "prose": "Coaching and leaflet participants did not clearly differ in weight change at month 6. The complete-case ANCOVA, on baseline-adjusted month-6 weight, put coaching 0.40 kg above leaflet (95% interval from 0.23 kg lower to 1.04 kg higher, p = 0.21). Multiple imputation gave a similar result: 0.45 kg higher with coaching (95% interval from 0.23 kg lower to 1.12 kg higher, p = 0.20). The data therefore allow anything from a small weight loss to a gain of about 1 kg with coaching relative to leaflet. The unadjusted mean weight change among complete cases was 1.34 kg in the coaching arm (150 participants) and 0.95 kg in the leaflet arm (117 participants). The complete-case analysis used 267 of 320 randomised participants; it lost 10 coaching and 43 leaflet participants because month-6 weight was blank. Because dropout was much higher in the leaflet arm, the complete-case result relies on missingness being unrelated to the outcome given arm and baseline weight, and the imputation assumes missing at random given arm, baseline weight, sex, age and cigarettes per day. The 4 age values of 999 were read as blank and imputed in the imputation model; age was not used in the ANCOVA itself. The plot shows individual changes by arm for complete cases, with group means as bars.",
+     "removed": 0,
+     "checks": [
+      {
+       "name": "Rows read match the file",
+       "problems": []
+      },
+      {
+       "name": "Rows used and excluded add up",
+       "problems": []
+      },
+      {
+       "name": "Group sizes match the file",
+       "problems": []
+      },
+      {
+       "name": "Intervals contain their estimates and p-values are valid",
+       "problems": []
+      },
+      {
+       "name": "Estimates, statistics and intervals agree in direction",
+       "problems": []
+      },
+      {
+       "name": "Each part of the question is accounted for",
+       "problems": []
+      },
+      {
+       "name": "Reported numbers and files exist",
+       "problems": []
+      },
+      {
+       "name": "Every number in the answer comes from the result",
+       "problems": []
+      },
+      {
+       "name": "Problems in the data",
+       "problems": [],
+       "warning": "quit_month_6, weight_kg_month_6 are blank for 43 of 160 rows (27%) where arm is leaflet, and for 10 of 160 (6%) where it is coaching. Leaving out these rows removes the two groups unequally, which can distort any link with arm."
+      },
+      {
+       "name": "The model looked at its figures",
+       "problems": [],
+       "note": "1 figure, before it answered."
+      }
+     ],
+     "result": {
+      "method": "Primary: complete-case ANCOVA (OLS), month-6 weight on arm and baseline weight_kg; the arm coefficient (coaching minus leaflet) is the adjusted difference in weight change; classical OLS 95% CI. Second: multiple imputation by chained equations (statsmodels MICE, predictive mean matching, 30 imputations) of missing month-6 weight (and the 4 blank ages) using arm, baseline weight, sex, age and cigarettes_per_day; same ANCOVA in each completed set, pooled by Rubin's rules with a t interval. Age 999 (4 rows) read as blank; age is not in the ANCOVA.",
+      "rows": [
+       {
+        "file": "quit_smoking_trial.csv",
+        "read": 320,
+        "used": 267,
+        "excluded": [
+         {
+          "reason": "missing weight_kg_month_6 (complete-case analysis)",
+          "n": 53
+         }
+        ]
+       }
+      ],
+      "groups": [
+       {
+        "label": "coaching, complete cases",
+        "file": "quit_smoking_trial.csv",
+        "where": {
+         "arm": "coaching"
+        },
+        "without_blanks_in": [
+         "weight_kg_month_6"
+        ],
+        "n": 150
+       },
+       {
+        "label": "leaflet, complete cases",
+        "file": "quit_smoking_trial.csv",
+        "where": {
+         "arm": "leaflet"
+        },
+        "without_blanks_in": [
+         "weight_kg_month_6"
+        ],
+        "n": 117
+       }
+      ],
+      "estimates": [
+       {
+        "name": "Adjusted difference in weight change, coaching minus leaflet, complete-case ANCOVA",
+        "value": 0.4025406207819655,
+        "low": -0.23128558097677787,
+        "high": 1.036366822540709,
+        "level": 95.0,
+        "p": 0.21222474745905417,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": 1.2504984091042204
+        },
+        "unit": "kg",
+        "shuffle": [
+         "weight_kg_month_6"
+        ],
+        "how": ""
+       },
+       {
+        "name": "Adjusted difference in weight change, coaching minus leaflet, multiple imputation (pooled)",
+        "value": 0.4458189586216987,
+        "low": -0.23147739597145484,
+        "high": 1.1231153132148521,
+        "level": 95.0,
+        "p": 0.1965797634244812,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": 1.292884236741451
+        },
+        "unit": "kg",
+        "shuffle": [
+         "weight_kg_month_6"
+        ],
+        "how": ""
+       },
+       {
+        "name": "Mean weight change, coaching (complete cases)",
+        "value": 1.3433333333333333,
+        "unit": "kg",
+        "shuffle": [],
+        "how": ""
+       },
+       {
+        "name": "Mean weight change, leaflet (complete cases)",
+        "value": 0.9521367521367529,
+        "unit": "kg",
+        "shuffle": [],
+        "how": ""
+       },
+       {
+        "name": "Rows lost, coaching (blank month-6 weight)",
+        "value": 10.0,
+        "shuffle": [],
+        "how": ""
+       },
+       {
+        "name": "Rows lost, leaflet (blank month-6 weight)",
+        "value": 43.0,
+        "shuffle": [],
+        "how": ""
+       }
+      ],
+      "requirements": [
+       {
+        "asked": "Read age values of 999 as blank",
+        "done": true,
+        "how": "4 rows with age 999 set to blank; ages imputed in the MI model"
+       },
+       {
+        "asked": "ANCOVA of weight at month 6 on arm adjusted for baseline weight_kg, as a complete-case analysis",
+        "done": true,
+        "how": "OLS on 267 rows with month-6 weight"
+       },
+       {
+        "asked": "report the number of rows lost in each arm",
+        "done": true,
+        "how": "coaching 10, leaflet 43"
+       },
+       {
+        "asked": "impute the missing month-6 weights with multiple imputation using arm, baseline weight_kg, sex, age and cigarettes_per_day, and pool the arm difference with its 95% interval",
+        "done": true,
+        "how": "MICE, 30 imputations, Rubin's rules"
+       },
+       {
+        "asked": "plot of the individual weight changes by arm, with group means",
+        "done": true,
+        "how": "strip plot of complete cases with mean bars"
+       }
+      ],
+      "assumptions": [
+       "linear relation of month-6 weight with baseline weight, same slope in both arms",
+       "approximately normal residuals with constant variance",
+       "complete case needs missingness unrelated to outcome given arm and baseline weight; dropout differs by arm (6% vs 27%)",
+       "MI assumes missing at random given the imputation variables"
+      ]
+     },
+     "outputs": [
+      {
+       "name": "weight_change_by_arm.png",
+       "size": 67589,
+       "caption": "Individual weight changes (month 6 minus baseline) by arm for complete cases; black bars are group means",
+       "kind": "figure",
+       "width": 900,
+       "height": 750
+      }
+     ],
+     "run": "a08fcb7b-5a4f-4686-8904-5f6ed69184f7",
+     "tested": [],
+     "image": "sha256:ed47524d57ef4f3187cb56778d0d173190e375b66fb493abb5c9ceb95a766658",
+     "runs": 3,
+     "seconds": 5.3,
+     "checking": {},
+     "label": "Generated code · checking"
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 7107,
+     "output": 250,
+     "usd": null
+    },
+    {
+     "stage": "code2",
+     "input": 7948,
+     "output": 3870,
+     "usd": null
+    },
+    {
+     "stage": "code3",
+     "input": 11387,
+     "output": 3392,
+     "usd": null
+    }
+   ],
+   "status": "running",
+   "stage": "Checking the answer · writing a second program",
+   "answer": "",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": [
+    {
+     "id": "abd30f80-8e36-427d-941d-bf12cd8638fb",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd\nd=pd.read_csv(\"in/quit_smoking_trial.csv\")\nprint(d.head(3).T)\nprint(d.arm.value_counts(), d.sex.value_counts())\nprint(d.describe().T)\nprint(d.quit_month_6.value_counts(dropna=False))\nprint(d.groupby('arm').weight_kg_month_6.apply(lambda s:s.isna().sum()))\nprint(d.id.duplicated().sum(), (d.age==999).sum())\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 0.649,
+      "stdout": "                               0             1             2\nid                          S213          S263          S298\narm                      leaflet       leaflet      coaching\nage                           40            32            28\nsex                         male          male        female\ncigarettes_per_day            26            22            17\nyears_smoked                  22            14             9\nfirst_cigarette     after 60 min  within 5 min  within 5 min\nweight_kg                   89.0          89.3          69.2\nquit_month_6                  no            no           NaN\nweight_kg_month_6           89.0          84.5           NaN\narm\nleaflet     160\ncoaching    160\nName: count, dtype: int64 sex\nfemale    164\nmale      156\nName: count, dtype: int64\n                    count       mean         std  ...    50%     75%    max\nage                 320.0  57.165625  106.716397  ...  45.00  54.000  999.0\ncigarettes_per_day  320.0  16.918750    5.913665  ...  17.00  21.000   31.0\nyears_smoked        320.0  27.671875   11.657676  ...  28.00  36.000   59.0\nweight_kg           320.0  77.153125   13.465399  ...  77.05  86.725  125.8\nweight_kg_month_6   267.0  77.892509   14.133135  ...  77.30  87.850  131.8\n\n[5 rows x 8 columns]\nquit_month_6\nno     202\nyes     65\nNaN     53\nName: count, dtype: int64\narm\ncoaching    10\nleaflet     43\nName: weight_kg_month_6, dtype: int64\n0 4\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "ade897df-b1dd-422b-aede-5875642ea964",
+     "purpose": "",
+     "state": "failed",
+     "note": "The program stopped with an error.",
+     "language": "python",
+     "program": "import pandas as pd, numpy as np, json, os\nimport statsmodels.formula.api as smf\nfrom scipy import stats\nfrom statsmodels.imputation.mice import MICEData\nimport matplotlib; matplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\n\nos.makedirs(\"out\", exist_ok=True)\nd = pd.read_csv(\"in/quit_smoking_trial.csv\")\nn_read = len(d)\nn999 = int((d.age == 999).sum())\nd.loc[d.age == 999, \"age\"] = np.nan\nd[\"w6\"] = d.weight_kg_month_6\nd[\"w0\"] = d.weight_kg\nd[\"coach\"] = (d.arm == \"coaching\").astype(int)\nd[\"male\"] = (d.sex == \"male\").astype(int)\nd[\"cpd\"] = d.cigarettes_per_day\nd[\"change\"] = d.w6 - d.w0\n\n# complete case\ncc = d[d.w6.notna()].copy()\nlost = d[d.w6.isna()].groupby(\"arm\").size().to_dict()\nprint(\"lost\", lost, \"age999\", n999)\nm = smf.ols(\"w6 ~ coach + w0\", cc).fit()\nb = m.params[\"coach\"]; ci = m.conf_int().loc[\"coach\"]\nprint(m.summary().tables[1])\nprint(\"resid sd\", m.resid.std(), \"shapiro\", stats.shapiro(m.resid).pvalue)\n# interaction check of slope\nprint(\"arm x baseline p\", smf.ols(\"w6 ~ coach*w0\", cc).fit().pvalues[\"coach:w0\"])\nmc = cc.groupby(\"arm\").change.agg([\"mean\", \"std\", \"count\"]); print(mc)\n\n# multiple imputation\nM = 30\nvars_ = [\"w6\", \"coach\", \"w0\", \"male\", \"age\", \"cpd\"]\nimp = MICEData(d[vars_].copy())\nimp.update_all(10)\nQ = []; U = []\nfor i in range(M):\n    imp.update_all(2)\n    f = smf.ols(\"w6 ~ coach + w0\", imp.data).fit()\n    Q.append(f.params[\"coach\"]); U.append(f.bse[\"coach\"] ** 2)\nQ = np.array(Q); U = np.array(U)\nqb = Q.mean(); ub = U.mean(); bv = Q.var(ddof=1)\nT = ub + (1 + 1 / M) * bv\ndfm = (M - 1) * (1 + ub / ((1 + 1 / M) * bv)) ** 2\nse = np.sqrt(T); tcrit = stats.t.ppf(.975, dfm)\ntm = qb / se; pm = 2 * stats.t.sf(abs(tm), dfm)\nprint(\"MI\", qb, qb - tcrit * se, qb + tcrit * se, pm, dfm)\n\n# plot\nfig, ax = plt.subplots(figsize=(6, 5))\ncols = {\"coaching\": \"#0072B2\", \"leaflet\": \"#E69F00\"}\nrng = np.random.default_rng(1)\nfor i, a in enumerate([\"coaching\", \"leaflet\"]):\n    v = cc.loc[cc.arm == a, \"change\"].values\n    ax.scatter(i + rng.uniform(-.2, .2, len(v)), v, s=14, alpha=.6, color=cols[a])\n    ax.hlines(v.mean(), i - .3, i + .3, color=\"k\", lw=3)\nax.axhline(0, color=\"grey\", lw=.8, ls=\"--\")\nax.set_xticks([0, 1]); ax.set_xticklabels([\"coaching\", \"leaflet\"])\nax.set_ylabel(\"Weight change, month 6 minus baseline (kg)\"); ax.set_xlabel(\"Arm\")\nax.set_title(\"Individual weight changes (complete cases); bars = group means\")\nfig.tight_layout(); fig.savefig(\"out/weight_change_by_arm.png\", dpi=150)\n\nnc = int((cc.arm == \"coaching\").sum()); nl = int((cc.arm == \"leaflet\").sum())\nres = {\n \"status\": \"answered\",\n \"method\": \"Primary: complete-case ANCOVA (OLS), month-6 weight on arm and baseline weight_kg; arm coefficient (coaching minus leaflet) equals the adjusted difference in weight change; classical OLS 95% CI. Second: multiple imputation by chained equations (statsmodels MICE, predictive mean matching, %d imputations) of month-6 weight (and the 4 blank ages) using arm, baseline weight, sex, age and cigarettes_per_day, same ANCOVA in each completed set, pooled by Rubin's rules with t interval. Age 999 (%d rows) read as blank; age not used in ANCOVA.\" % (M, n999),\n \"rows\": [{\"file\": \"quit_smoking_trial.csv\", \"read\": n_read, \"used\": len(cc), \"excluded\": [{\"reason\": \"missing weight_kg_month_6 (complete-case analysis)\", \"n\": int(d.w6.isna().sum())}]}],\n \"groups\": [\n  {\"label\": \"coaching, complete cases\", \"file\": \"quit_smoking_trial.csv\", \"where\": {\"arm\": \"coaching\"}, \"n\": nc, \"without_blanks_in\": [\"weight_kg_month_6\"]},\n  {\"label\": \"leaflet, complete cases\", \"file\": \"quit_smoking_trial.csv\", \"where\": {\"arm\": \"leaflet\"}, \"n\": nl, \"without_blanks_in\": [\"weight_kg_month_6\"]}],\n \"estimates\": [\n  {\"name\": \"Adjusted difference in month-6 weight (= weight change), coaching minus leaflet, complete case\", \"value\": float(b), \"low\": float(ci[0]), \"high\": float(ci[1]), \"level\": 95, \"p\": float(m.pvalues[\"coach\"]), \"null\": 0, \"statistic\": {\"name\": \"t\", \"value\": float(m.tvalues[\"coach\"])}, \"unit\": \"kg\", \"shuffle\": [\"weight_kg_month_6\"]},\n  {\"name\": \"Adjusted difference in weight change, coaching minus leaflet, multiple imputation (pooled)\", \"value\": float(qb), \"low\": float(qb - tcrit * se), \"high\": float(qb + tcrit * se), \"level\": 95, \"p\": float(pm), \"null\": 0, \"statistic\": {\"name\": \"t\", \"value\": float(tm)}, \"unit\": \"kg\", \"shuffle\": [\"weight_kg_month_6\"]},\n  {\"name\": \"Mean weight change, coaching (complete cases)\", \"value\": float(mc.loc[\"coaching\", \"mean\"]), \"unit\": \"kg\"},\n  {\"name\": \"Mean weight change, leaflet (complete cases)\", \"value\": float(mc.loc[\"leaflet\", \"mean\"]), \"unit\": \"kg\"},\n  {\"name\": \"Rows lost, coaching (missing month-6 weight)\", \"value\": float(lost.get(\"coaching\", 0))},\n  {\"name\": \"Rows lost, leaflet (missing month-6 weight)\", \"value\": float(lost.get(\"leaflet\", 0))}],\n \"requirements\": [\n  {\"asked\": \"age values of 999 as blank\", \"done\": True, \"how\": \"%d rows with age 999 set to blank; imputed in the MI model\" % n999},\n  {\"asked\": \"ANCOVA of weight at month 6 on arm adjusted for baseline weight_kg, complete-case\", \"done\": True, \"how\": \"OLS on %d rows with month-6 weight\" % len(cc)},\n  {\"asked\": \"report the number of rows lost in each arm\", \"done\": True, \"how\": \"coaching %d, leaflet %d\" % (lost.get(\"coaching\", 0), lost.get(\"leaflet\", 0))},\n  {\"asked\": \"multiple imputation pooled arm difference with 95% interval\", \"done\": True, \"how\": \"MICE with arm, weight_kg, sex, age, cigarettes_per_day, %d imputations, Rubin's rules\" % M},\n  {\"asked\": \"plot of individual weight changes by arm, with group means\", \"done\": True, \"how\": \"strip plot with mean lines\"}],\n \"assumptions\": [\"linear relation of month-6 weight with baseline weight, equal slopes in both arms\", \"approximately normal residuals with constant variance\", \"complete case needs data missing independent of outcome given arm and baseline weight; dropout differs by arm (6% vs 27%)\", \"MI assumes missing at random given the imputation variables\"],\n \"files\": [{\"path\": \"weight_change_by_arm.png\", \"caption\": \"Individual weight changes (month 6 minus baseline) by arm for complete cases; black bars are group means\"}]\n}\njson.dump(res, open(\"out/result.json\", \"w\"), indent=1)\n",
+     "reply": {
+      "exit": 1,
+      "reason": "error",
+      "seconds": 2.297,
+      "stdout": "lost {'coaching': 10, 'leaflet': 43} age999 4\n==============================================================================\n                 coef    std err          t      P>|t|      [0.025      0.975]\n------------------------------------------------------------------------------\nIntercept      0.2866      0.931      0.308      0.758      -1.547       2.120\ncoach          0.4025      0.322      1.250      0.212      -0.231       1.036\nw0             1.0086      0.012     86.869      0.000       0.986       1.031\n==============================================================================\nresid sd 2.5970336637614455 shapiro 0.1021421432742699\narm x baseline p 0.3408217613858702\n              mean       std  count\narm                                \ncoaching  1.343333  2.465042    150\nleaflet   0.952137  2.773632    117\nMI 0.40447987790321477 -0.25518025632570634 1.0641400121321358 0.2290818568685805 760.262778242994\n",
+      "stderr": "Traceback (most recent call last):\n  File \"/work/program.py\", line 67, in <module>\n    \"method\": \"Primary: complete-case ANCOVA (OLS), month-6 weight on arm and baseline weight_kg; arm coefficient (coaching minus leaflet) equals the adjusted difference in weight change; classical OLS 95% CI. Second: multiple imputation by chained equations (statsmodels MICE, predictive mean matching, %d imputations) of month-6 weight (and the 4 blank ages) using arm, baseline weight, sex, age and cigarettes_per_day, same ANCOVA in each completed set, pooled by Rubin's rules with t interval. Age 999 (%d rows) read as blank; age not used in ANCOVA.\" % (M, n999),\n              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~\nValueError: unsupported format character 'C' (0x43) at index 191\n"
+     },
+     "figures": []
+    },
+    {
+     "id": "a08fcb7b-5a4f-4686-8904-5f6ed69184f7",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd, numpy as np, json, os\nimport statsmodels.formula.api as smf\nfrom scipy import stats\nfrom statsmodels.imputation.mice import MICEData\nimport matplotlib; matplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\n\nnp.random.seed(1)\nos.makedirs(\"out\", exist_ok=True)\nd = pd.read_csv(\"in/quit_smoking_trial.csv\")\nn_read = len(d)\nn999 = int((d.age == 999).sum())\nd.loc[d.age == 999, \"age\"] = np.nan\nprint(\"sex values\", d.sex.unique(), \"arm values\", d.arm.unique())\nd[\"w6\"] = d.weight_kg_month_6\nd[\"w0\"] = d.weight_kg\nd[\"coach\"] = (d.arm == \"coaching\").astype(int)\nd[\"male\"] = pd.Categorical(d.sex).codes.astype(float)\nd[\"cpd\"] = d.cigarettes_per_day\nd[\"change\"] = d.w6 - d.w0\n\ncc = d[d.w6.notna()].copy()\nlost = d[d.w6.isna()].groupby(\"arm\").size().to_dict()\nprint(\"lost\", lost, \"age999\", n999)\nm = smf.ols(\"w6 ~ coach + w0\", cc).fit()\nb = m.params[\"coach\"]; ci = m.conf_int().loc[\"coach\"]\nprint(\"resid sd\", m.resid.std(), \"shapiro\", stats.shapiro(m.resid).pvalue)\nmc = cc.groupby(\"arm\").change.agg([\"mean\", \"std\", \"count\"]); print(mc)\n\nM = 30\nvars_ = [\"w6\", \"coach\", \"w0\", \"male\", \"age\", \"cpd\"]\nimp = MICEData(d[vars_].copy())\nimp.update_all(10)\nQ = []; U = []\nfor i in range(M):\n    imp.update_all(2)\n    f = smf.ols(\"w6 ~ coach + w0\", imp.data).fit()\n    Q.append(f.params[\"coach\"]); U.append(f.bse[\"coach\"] ** 2)\nQ = np.array(Q); U = np.array(U)\nqb = Q.mean(); ub = U.mean(); bv = Q.var(ddof=1)\nT = ub + (1 + 1 / M) * bv\ndfm = (M - 1) * (1 + ub / ((1 + 1 / M) * bv)) ** 2\nse = np.sqrt(T); tcrit = stats.t.ppf(.975, dfm)\ntm = qb / se; pm = 2 * stats.t.sf(abs(tm), dfm)\nprint(\"MI\", qb, qb - tcrit * se, qb + tcrit * se, pm, dfm)\n\nfig, ax = plt.subplots(figsize=(6, 5))\ncols = {\"coaching\": \"#0072B2\", \"leaflet\": \"#E69F00\"}\nrng = np.random.default_rng(1)\nfor i, a in enumerate([\"coaching\", \"leaflet\"]):\n    v = cc.loc[cc.arm == a, \"change\"].values\n    ax.scatter(i + rng.uniform(-.2, .2, len(v)), v, s=14, alpha=.6, color=cols[a])\n    ax.hlines(v.mean(), i - .3, i + .3, color=\"k\", lw=3)\nax.axhline(0, color=\"grey\", lw=.8, ls=\"--\")\nax.set_xticks([0, 1]); ax.set_xticklabels([\"coaching\", \"leaflet\"])\nax.set_ylabel(\"Weight change, month 6 minus baseline (kg)\"); ax.set_xlabel(\"Arm\")\nax.set_title(\"Individual weight changes (complete cases)\\nblack bars = group means\")\nfig.tight_layout(); fig.savefig(\"out/weight_change_by_arm.png\", dpi=150)\n\nnc = int((cc.arm == \"coaching\").sum()); nl = int((cc.arm == \"leaflet\").sum())\nlc = int(lost.get(\"coaching\", 0)); ll = int(lost.get(\"leaflet\", 0))\nmethod = (\"Primary: complete-case ANCOVA (OLS), month-6 weight on arm and baseline weight_kg; the arm coefficient (coaching minus leaflet) is the adjusted difference in weight change; classical OLS 95% CI. \"\n          \"Second: multiple imputation by chained equations (statsmodels MICE, predictive mean matching, \" + str(M) + \" imputations) of missing month-6 weight (and the \" + str(n999) +\n          \" blank ages) using arm, baseline weight, sex, age and cigarettes_per_day; same ANCOVA in each completed set, pooled by Rubin's rules with a t interval. \"\n          \"Age 999 (\" + str(n999) + \" rows) read as blank; age is not in the ANCOVA.\")\nres = {\n \"status\": \"answered\",\n \"method\": method,\n \"rows\": [{\"file\": \"quit_smoking_trial.csv\", \"read\": n_read, \"used\": len(cc), \"excluded\": [{\"reason\": \"missing weight_kg_month_6 (complete-case analysis)\", \"n\": int(d.w6.isna().sum())}]}],\n \"groups\": [\n  {\"label\": \"coaching, complete cases\", \"file\": \"quit_smoking_trial.csv\", \"where\": {\"arm\": \"coaching\"}, \"n\": nc, \"without_blanks_in\": [\"weight_kg_month_6\"]},\n  {\"label\": \"leaflet, complete cases\", \"file\": \"quit_smoking_trial.csv\", \"where\": {\"arm\": \"leaflet\"}, \"n\": nl, \"without_blanks_in\": [\"weight_kg_month_6\"]}],\n \"estimates\": [\n  {\"name\": \"Adjusted difference in weight change, coaching minus leaflet, complete-case ANCOVA\", \"value\": float(b), \"low\": float(ci[0]), \"high\": float(ci[1]), \"level\": 95, \"p\": float(m.pvalues[\"coach\"]), \"null\": 0, \"statistic\": {\"name\": \"t\", \"value\": float(m.tvalues[\"coach\"])}, \"unit\": \"kg\", \"shuffle\": [\"weight_kg_month_6\"]},\n  {\"name\": \"Adjusted difference in weight change, coaching minus leaflet, multiple imputation (pooled)\", \"value\": float(qb), \"low\": float(qb - tcrit * se), \"high\": float(qb + tcrit * se), \"level\": 95, \"p\": float(pm), \"null\": 0, \"statistic\": {\"name\": \"t\", \"value\": float(tm)}, \"unit\": \"kg\", \"shuffle\": [\"weight_kg_month_6\"]},\n  {\"name\": \"Mean weight change, coaching (complete cases)\", \"value\": float(mc.loc[\"coaching\", \"mean\"]), \"unit\": \"kg\"},\n  {\"name\": \"Mean weight change, leaflet (complete cases)\", \"value\": float(mc.loc[\"leaflet\", \"mean\"]), \"unit\": \"kg\"},\n  {\"name\": \"Rows lost, coaching (blank month-6 weight)\", \"value\": float(lc)},\n  {\"name\": \"Rows lost, leaflet (blank month-6 weight)\", \"value\": float(ll)}],\n \"requirements\": [\n  {\"asked\": \"Read age values of 999 as blank\", \"done\": True, \"how\": str(n999) + \" rows with age 999 set to blank; ages imputed in the MI model\"},\n  {\"asked\": \"ANCOVA of weight at month 6 on arm adjusted for baseline weight_kg, as a complete-case analysis\", \"done\": True, \"how\": \"OLS on \" + str(len(cc)) + \" rows with month-6 weight\"},\n  {\"asked\": \"report the number of rows lost in each arm\", \"done\": True, \"how\": \"coaching \" + str(lc) + \", leaflet \" + str(ll)},\n  {\"asked\": \"impute the missing month-6 weights with multiple imputation using arm, baseline weight_kg, sex, age and cigarettes_per_day, and pool the arm difference with its 95% interval\", \"done\": True, \"how\": \"MICE, \" + str(M) + \" imputations, Rubin's rules\"},\n  {\"asked\": \"plot of the individual weight changes by arm, with group means\", \"done\": True, \"how\": \"strip plot of complete cases with mean bars\"}],\n \"assumptions\": [\"linear relation of month-6 weight with baseline weight, same slope in both arms\", \"approximately normal residuals with constant variance\", \"complete case needs missingness unrelated to outcome given arm and baseline weight; dropout differs by arm (6% vs 27%)\", \"MI assumes missing at random given the imputation variables\"],\n \"files\": [{\"path\": \"weight_change_by_arm.png\", \"caption\": \"Individual weight changes (month 6 minus baseline) by arm for complete cases; black bars are group means\"}]\n}\njson.dump(res, open(\"out/result.json\", \"w\"), indent=1)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 2.347,
+      "stdout": "sex values ['male' 'female'] arm values ['leaflet' 'coaching']\nlost {'coaching': 10, 'leaflet': 43} age999 4\nresid sd 2.5970336637614455 shapiro 0.1021421432742699\n              mean       std  count\narm                                \ncoaching  1.343333  2.465042    150\nleaflet   0.952137  2.773632    117\nMI 0.4458189586216987 -0.23147739597145484 1.1231153132148521 0.1965797634244812 564.7400622289719\n",
+      "stderr": ""
+     },
+     "figures": [
+      "weight_change_by_arm.png"
+     ]
+    }
+   ]
+  }
+ ]
+}

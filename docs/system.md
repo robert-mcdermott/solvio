@@ -109,6 +109,13 @@ For your own public numeric column, [enable project measurements](hpc-testing.md
 
 ## Back up and upgrade
 
+**Upgrading from v0.13.0 to v0.14.0.** There is one new migration, 0051. There are no new settings or PostgreSQL scripts. Let research tasks finish or pause them, and stop the services. Then update the checkout, repeat the dependency, build and migration commands above, and restart. Existing chats, saved methods and research tasks stay as they are.
+
+- **Reports written before the upgrade.** They keep their text, without a certainty or a chart. You can download them as Word or PDF.
+- **More work at once.** A research task can use up to three job slots. If other people wait longer than before, [adjust the number of slots](architecture.md#workspace-scheduling) or add a [second agent](lab-compute.md#solvio-remote-workers).
+- **Local analysis runners.** If you use them, [rebuild the shared image](#build-with-rootless-podman) and any [Seaborn extension](analysis-environments.md) from the v0.14.0 checkout, then configure the new image IDs. Only the version number changed, but the runner checks the exact lockfile.
+- **Remote workers.** Keep the agent and both images. They haven’t changed since v0.8.0.
+
 **Upgrading from v0.12.0 to v0.13.0.** There are no new migrations, settings or PostgreSQL scripts. Update the checkout, repeat the dependency and build commands above, and restart the services. Existing chats, saved methods and research tasks stay as they are.
 
 - **Files attached before the upgrade.** Attach a file again to have it checked for [problems in the data](generated-analysis.md#problems-in-the-data).

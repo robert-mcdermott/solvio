@@ -13,11 +13,23 @@ import hashlib
 import json
 import os
 import sys
+from itertools import count
 from pathlib import Path
 
 FOLDER = Path(__file__).resolve().parent / "answers"
 # Oldest first. The last one tops the list of recent chats.
-ORDER = ("method", "cells", "genes", "trial", "counted", "noticed", "lookup", "task", "curves")
+ORDER = (
+    "method",
+    "cells",
+    "genes",
+    "trial",
+    "counted",
+    "noticed",
+    "together",
+    "lookup",
+    "task",
+    "curves",
+)
 # Files in the demo's library, from docs/examples.
 LIBRARY = {
     "synthetic-air-quality.csv": "Ozone in parts per billion and temperature in °C at 16 stations",
@@ -76,11 +88,17 @@ def seed(folder, name, owner, lab, project=None):
 
     chat = json.loads((folder / f"{name}.json").read_text())
     thread = Conversation.objects.create(owner=owner, title=chat["title"], project=project)
+    lanes = count()
     for saved in chat["turns"]:
         # Opening a chat selects the model that answered it, so the header has to match.
         route = next(k for k, r in routes().items() if r.model == saved["model"])
         turn = Turn.objects.create(
-            thread=thread, id=saved["id"], route=route, **{field: saved[field] for field in TURN}
+            thread=thread,
+            id=saved["id"],
+            route=route,
+            # Turns that run at the same time each need a lane of their own.
+            lane=next(lanes) if saved["status"] == "running" else 0,
+            **{field: saved[field] for field in TURN},
         )
         for run in saved["runs"]:
             files = []

@@ -79,6 +79,7 @@ from .code_contract import (
     columns_of,
     cut,
     json_blocks,
+    number,
     profile,
     rounded,
     sentences_of,
@@ -1791,7 +1792,8 @@ def settle(root, turn):
         step.update(
             state="failed" if declined else "done",
             outcome=plan.get("label") or found_papers(turn),
-            finding=headline(plan.get("declined") or plan.get("prose") or turn.answer),
+            finding=headline(plan.get("declined") or plan.get("prose") or main_numbers(plan))
+            or headline(turn.answer),
         )
         if not plan and not turn.sources:
             step.update(state="failed", finding=headline(turn.notice or turn.answer))
@@ -1813,6 +1815,17 @@ def settle(root, turn):
     if step:
         step.update(state="pending", past=[*step.get("past", []), step.pop("turn")])
     return turn.notice or "The task stopped."
+
+
+def main_numbers(plan):
+    """The first estimates of a step whose summary was withheld, because programs lead with those."""
+    said = []
+    for e in (plan.get("result") or {}).get("estimates", ())[:2]:
+        text = f"{e['name']}: {number(e['value'])}{' ' + e['unit'] if e.get('unit') else ''}"
+        if e.get("low") is not None and e.get("high") is not None:
+            text += f" ({number(e['low'])} to {number(e['high'])})"
+        said.append(text + ".")
+    return " ".join(said)
 
 
 def headline(text, limit=320):
