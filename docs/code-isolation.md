@@ -2,7 +2,7 @@
 
 A [generated analysis](generated-analysis.md) runs a program that a model wrote and nobody has read. It runs on a [worker](workers.md), in a container without a network. This page is for administrators. To set it up, [add a worker](workers.md#add-a-worker).
 
-**Public, non-sensitive data only.** This limit applies to all of Solvio’s analysis runners and doesn’t depend on the container runtime.
+**Your data stays on your servers here.** The files go from Solvio to the worker and nowhere else. The model receives what a program prints or draws, which can include values from the files. See [how to use internal data](system.md#use-internal-data).
 
 ## The container
 

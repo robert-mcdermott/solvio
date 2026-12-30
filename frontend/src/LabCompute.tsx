@@ -628,7 +628,7 @@ export function LabCompute({
                   {draft.plan.environment.backend === 'solvio'
                     ? 'Approved Solvio agents receive grouped counts or summary statistics. Small groups may identify individuals.'
                     : 'All stages run on the project coordinator.'}{' '}
-                  Project members can view results. Use public, non-sensitive data only.
+                  Project members can view results.
                 </>
               ) : (<>
               Stream {draft.plan.stream.roles[0]} by {draft.plan.stream.roles[1]}
@@ -675,7 +675,7 @@ export function LabCompute({
               )}
               {draft.plan.environment.backend === 'solvio' && (
                 <p>
-                  <strong>Solvio workers · Public data only</strong> ·{' '}
+                  <strong>Solvio workers</strong> ·{' '}
                   {draft.plan.execution === 'remote'
                     ? 'You requested remote verification.'
                     : draft.plan.steps[0].survival
@@ -694,9 +694,9 @@ export function LabCompute({
               )}
               {draft.plan.environment.backend === 'compufab' && (
                 <p>
-                  <strong>CompuFab · Public data only</strong> · {draft.plan.environment.server} ·
+                  <strong>CompuFab</strong> · {draft.plan.environment.server} ·
                   project {draft.plan.environment.project}. Each step sends numeric rows, including
-                  follow-up analyses. The pool can retain these values in its job records. File
+                  follow-up analyses. The pool can retain these values in its job records, so check that it may hold this data. File
                   names, column labels and chat messages are excluded from the job.
                   {draft.plan.environment.resources && (
                     <>
@@ -835,8 +835,7 @@ export function LabCompute({
                   : 'Each step uses its own complete rows.'}{' '}
                 {draft.plan.environment.backend
                   ? 'The pool waits if a worker disconnects.'
-                  : 'The worker can retry interrupted steps twice.'}{' '}
-                Use public, non-sensitive data only.
+                  : 'The worker can retry interrupted steps twice.'}
               </p>
             </>
           )}

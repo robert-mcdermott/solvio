@@ -160,3 +160,13 @@ test('dataset discovery, publication retrieval and follow-up tables are distinct
   assert.equal(ask('Now find published papers on this.', previous).mode, 'papers')
   assert.equal(route('Find GEO datasets on lung function').unavailable, 'GEO')
 })
+
+test('an ordinary use of private does not stop a literature search', () => {
+  for (const question of [
+    'What papers link private insurance to cancer survival?',
+    'What papers compare public and private hospitals?',
+  ])
+    assert.equal(route(question).mode, 'papers', question)
+  for (const question of ['What papers explain our private data?', 'Find papers for my confidential proposal'])
+    assert.equal(route(question).mode, 'chat', question)
+})

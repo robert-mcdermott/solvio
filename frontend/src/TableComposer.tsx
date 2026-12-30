@@ -129,7 +129,7 @@ export function TableComposer({
       {!source && (
         <div className="row">
           <strong>
-            {draft.steps ? 'Research a public table in several steps' : 'Attach a public table'}
+            {draft.steps ? 'Research a table in several steps' : 'Attach a table'}
           </strong>
           <button className="icon" type="button" title="Remove table request" disabled={working} onClick={close}>
             <X size={16} />

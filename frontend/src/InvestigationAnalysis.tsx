@@ -219,8 +219,7 @@ export function InvestigationAnalysis({ question, table, example, model, reasoni
               <strong>
                 {model.provider} · {model.model}
               </strong>{' '}
-              sends only the analysis question and selected column IDs, labels and types. Check for
-              sensitive text. Rows, filenames and chat history stay out of the request.
+              sends only the analysis question and selected column IDs, labels and types. Rows, filenames and chat history stay out of the request.
             </p>
           )}
           <div className="analysis-actions">

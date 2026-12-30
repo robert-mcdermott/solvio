@@ -474,7 +474,7 @@ export function useResearchFiles(
               {size(current.reduce((n, f) => n + f.versions.reduce((n, v) => n + v.size, 0), 0))} of{' '}
               {size(data.quota)} ·{' '}
               {data.write
-                ? 'Upload public, non-sensitive files up to ' + size(data.maxSize) + '.'
+                ? 'Upload files up to ' + size(data.maxSize) + '.'
                 : 'Read-only access.'}{' '}
               Type @ to reference a file. Browser models support tables up to 1 MiB.{' '}
               {scope.labInvestigations &&

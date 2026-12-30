@@ -156,7 +156,7 @@ export function NextCheck({
               <strong>
                 {model.provider} · {model.model}
               </strong>{' '}
-              · {reasoning} reasoning. Review the labels and counts for sensitive information. No
+              · {reasoning} reasoning. Review the labels and counts before sending. No
               row values, filename or chat history are included. Charges may apply.
             </p>
             <label>

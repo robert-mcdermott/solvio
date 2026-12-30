@@ -102,7 +102,7 @@ export function conversationRoute(
       q,
     )
   const personal =
-    /\b(?:private|confidential|patient id|(?:my|our) (?:[\w-]+ ){0,4}(?:patients?|data|datasets?|results|files?|cohort|tables?|samples?)|uploaded|attached|this file)\b/i.test(
+    /\b(?:private (?:data|datasets?|records?|results?|files?)|confidential|patient id|(?:my|our) (?:[\w-]+ ){0,4}(?:patients?|data|datasets?|results|files?|cohort|tables?|samples?)|uploaded|attached|this file)\b/i.test(
       q,
     )
   if (personal && (!namedDatabase || named.length)) return discussion

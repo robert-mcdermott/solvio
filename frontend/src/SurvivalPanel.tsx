@@ -837,7 +837,7 @@ export function Survival({ goal, table, back, exit, replay, project, saveOptions
                     </table>
                   </div>
                   <p>
-                    Use public or synthetic data. Exports include cohort labels and observed times.
+                    Exports include cohort labels and observed times.
                     Participant IDs are used only to check uniqueness. This workflow does not
                     support delayed entry, recurrent events or interval censoring.
                   </p>

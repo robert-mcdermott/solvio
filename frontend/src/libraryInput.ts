@@ -101,7 +101,7 @@ export const verifySurvival = (q: string) =>
     q,
   ) &&
   /\b(?:survival|kaplan[ –-]?meier)\b/i.test(q) &&
-  !/\b(?:private|without|avoid|skip|don['’]t|do not|no|never|only locally|from storage|on the server|slurm|nextflow|docker|podman)\b/i.test(
+  !/\b(?:without|avoid|skip|don['’]t|do not|no|never|only locally|from storage|on the server|slurm|nextflow|docker|podman)\b/i.test(
     q,
   )
 
@@ -153,7 +153,7 @@ function routeFiles(
   ...[text, inventory, project, fresh = false, storageRunner = false, preview]: FileRequest
 ) {
   if (
-    /\b(?:do not|don['’]t|never|without|no) (?:send|share|sav(?:e|ing)|stor(?:e|ing)|upload|run)|\b(?:sensitive|confidential|local only)\b/i.test(
+    /\b(?:do not|don['’]t|never|without|no) (?:send|share|sav(?:e|ing)|stor(?:e|ing)|upload|run)|\blocal(?:ly)? only\b/i.test(
       text,
     )
   )
@@ -334,7 +334,7 @@ function routeFiles(
         'Mention two dictionaries and optionally both cohort tables in matching order. Use distinct CSV or TSV files up to 1 MiB each in one workspace.',
       )
     if (
-      /\b(?:from storage|on the server|without downloading|no download|podman|container|docker|python|slurm|nextflow|private|do not|don['’]t|never|only locally)\b/i.test(
+      /\b(?:from storage|on the server|without downloading|no download|podman|container|docker|python|slurm|nextflow|do not|don['’]t|never|only locally)\b/i.test(
         goal,
       )
     )

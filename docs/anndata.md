@@ -1,6 +1,6 @@
 # Inspect an AnnData file
 
-Before comparing cohorts, check whether observations can be linked to donors, samples and visits. You can inspect a file in Data Chat or from the command line. Both use a local rootless Podman runner and accept **public or synthetic data only**. Inspection in Data Chat is optional, off by default and limited to personal workspaces on a single-user local installation. It is not available in labs or production. Build the analysis image from the checkout that you run.
+Before comparing cohorts, check whether observations can be linked to donors, samples and visits. You can inspect a file in Data Chat or from the command line. Both use a local rootless Podman runner. Inspection in Data Chat is optional, off by default and limited to personal workspaces on a single-user local installation. It is not available in labs or production. Build the analysis image from the checkout that you run.
 
 ## What is a donor?
 
@@ -17,7 +17,7 @@ If 20 participants each contribute 500 cells, the study has 10,000 cell measurem
 
 ## Inspect in Data Chat
 
-1. After [enabling the runner](#enable-data-chat), open a personal workspace. Drop a single public or synthetic `.h5ad` file onto chat or use **Tools → Data → Choose file**. The attachment button works too.
+1. After [enabling the runner](#enable-data-chat), open a personal workspace. Drop a single `.h5ad` file onto chat or use **Tools → Data → Choose file**. The attachment button works too.
 2. Review the destination and choose **Approve & inspect in Podman**. This sends the entire file to the loopback web service and its private runner. The browser keeps your filename and draft out of the upload. Inspection uses no model and saves no run to the database. The web server can temporarily buffer uploads on disk.
 3. Check counts, units and missingness. **Download inventory JSON** exports the same verified inventory as the command line. Keep the identifiers of the input and environment for reproducibility.
 4. [Plan from a question](#plan-from-a-question) or review the proposed donor, sample, condition and visit fields manually. Multiple matches and fields with no recorded values stay unmapped. Change any suggestion or leave it unmapped. Select **Confirm mapping** to include your choices in **Download review JSON**. Changing a field requires confirmation again. Confirmation alone makes no further request.
@@ -52,7 +52,7 @@ Try “Plot donor medians of fluorescence by cohort and visit.” Use the [synth
 1. Inspect the file and select **Try donor summaries** or plan your own question. You can also select **Summarize donor medians** in a grouped plan. Choose **Condition and visit** to keep visits separate. Selecting just one dimension pools observations across the other.
 2. Check the donor, condition and visit mappings. Under **Measurement**, select `fluorescence` (AU). Confirm that the field measures the same quantity on the same scale across groups. Never choose identifiers or category codes as measurements. Solvio offers recorded numeric observation columns, including nullable integers. The inspector excludes booleans, text and categoricals. Measurement magnitudes must be at most 10¹⁰⁰ and integers must fall within ±(2⁵³ − 1).
 3. Choose **Confirm mapping**, review the exclusions and select **Approve & run donor summary**. The local runner computes one median per recorded donor ID in each group, pooling all usable observations from that donor across samples. Donors receive equal weight in the group summary. Rows without a donor ID or finite measurement remain in coverage counts. They contribute no value to the distribution.
-4. Read the used and total donor and observation counts together. Missing measurement counts include missing measurements on rows without donor IDs. Groups with fewer than two contributing donors show counts alone. Small groups can still reveal individual measurements. Use public or synthetic data only.
+4. Read the used and total donor and observation counts together. Missing measurement counts include missing measurements on rows without donor IDs. Groups with fewer than two contributing donors show counts alone. Small groups can still reveal individual measurements.
 5. The **Donor medians** figure shows the median across donors as a dot and the middle 50% as a line. The table adds the mean and sample standard deviation of the donor medians. Quartiles use linear interpolation between sorted donor medians at zero-based rank (n − 1)p. **Summary JSON** retains full precision. Use **Figure SVG**, **Printable report** or a [reproducibility bundle](#export-and-verify-a-bundle) for sharing.
 
 For the example, Cohort A at week 4 has 10 recorded donors. Nine have usable measurements. The median of their medians is 126 AU, with quartiles of 118 and 134 AU. Cohort B has no observations at week 8. An empty group has no estimate.
@@ -80,7 +80,7 @@ The selected visit labels and direction are recorded in the report, saved review
 
 ## Resume a paired analysis
 
-If you need to check the visit schedule with a colleague, save your progress before choosing the two visits. Sign in to a personal workspace with [AnnData inspection](#enable-data-chat) enabled. Only use public or synthetic data.
+If you need to check the visit schedule with a colleague, save your progress before choosing the two visits. Sign in to a personal workspace with [AnnData inspection](#enable-data-chat) enabled.
 
 1. In [Compare two visits](#compare-two-visits), finish the donor summary. At **Choose two visits for paired change**, choose **Save checkpoint**, select or create a personal project and save the review. Wait for the saved confirmation before closing or refreshing the tab.
 2. In any chat, attach the unchanged `.h5ad` file and choose **Resume from project**. Select the project and review. An existing donor summary or paired result also works if the summary includes at least two recorded visits. The browser checks the original file fingerprint before uploading anything.
@@ -93,7 +93,7 @@ Resuming skips the separate inspection and donor summary requests. The paired ca
 
 ## Reuse a workflow
 
-To repeat a quality review on another public or synthetic file, start with a [plan from a question](#plan-from-a-question). Use **Try example** to practice on the [synthetic cohort](#try-a-synthetic-cohort).
+To repeat a quality review on another file, start with a [plan from a question](#plan-from-a-question). Use **Try example** to practice on the [synthetic cohort](#try-a-synthetic-cohort).
 
 1. Choose **Save workflow** after confirming a coverage mapping or running the browser annotation check. Keep the downloaded `solvio-anndata-workflow.json` with your analysis notes. Inventory, review and result files serve different purposes and cannot be loaded as workflows.
 2. Inspect the next file. Choose **Load workflow** in **Plan an analysis** and select the saved JSON. The browser checks the steps, required fields and runner versions locally. If the image, inspection script or dependency lock differs, make a new plan for this environment.
@@ -106,7 +106,7 @@ Workflow JSON (up to 16 KiB) contains the versioned steps, grouping, mapped fiel
 
 ## Save and compare reviews
 
-Sign in to a personal workspace before inspecting a public or synthetic dataset. After an annotation check or coverage run, choose **Save to project**. Choose or create a private project, name the review and confirm the save. Save within 24 hours of inspection. If verification expires, inspect the file and rerun the checks.
+Sign in to a personal workspace before inspecting a dataset. After an annotation check or coverage run, choose **Save to project**. Choose or create a private project, name the review and confirm the save. Save within 24 hours of inspection. If verification expires, inspect the file and rerun the checks.
 
 Solvio keeps the inventory, field names, units, aggregate results, group labels, mappings, analysis settings and file and runner fingerprints. Keep sensitive details out of names and labels. The original file, filename, individual donor and sample IDs, research question and chat stay out of the saved review. Guests and lab workspaces cannot save AnnData reviews.
 
@@ -120,7 +120,7 @@ The server verifies the stored report when you open it. To repeat the computatio
 
 Open a completed annotation or coverage review in Data Chat or reopen a saved review in **Artifacts**. If the plan includes a figure, select **Donors**, **Observations**, **Donor medians** or **Paired change** as available first. Choose **Reproducibility bundle**, read the quality flags, open **Preview methods draft** and select **Download ZIP**. The browser prepares the archive without another upload or model call.
 
-Check the field names, units, group labels and fingerprints before sharing. The ZIP excludes the original file, filename, individual donor and sample IDs, question and chat. Keep the original public or synthetic file separately for replay.
+Check the field names, units, group labels and fingerprints before sharing. The ZIP excludes the original file, filename, individual donor and sample IDs, question and chat. Keep the original file separately for replay.
 
 - Read `report.html` offline or print it. A figure plan also includes the selected view as `figure.svg`.
 - Check `methods.txt` against your study design before using it in a manuscript. The rules in the quality review flag issues such as empty groups and incomplete visits. Each entry in `review.json` points to the supporting aggregate in `summary.json`. These checks cannot establish that the groups are suitable for statistical comparison.

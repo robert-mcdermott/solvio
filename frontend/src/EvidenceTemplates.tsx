@@ -139,7 +139,7 @@ export function EvidenceTemplates({
             </label>
             <Questions fields={fields} />
             <p className="fine">
-              Only the name and questions above are saved. Exclude confidential details. Saving a
+              Only the name and questions above are saved. Saving a
               template makes no model call and leaves the evidence table unchanged.
             </p>
             <div className="study-toolbar">

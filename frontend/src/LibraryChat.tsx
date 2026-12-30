@@ -169,7 +169,7 @@ export function useLibraryChat(
           files: [],
           preview: { link, columns },
           message:
-            'Check for sensitive text before sharing. “Match headings with AI” sends the question and the fields below to ' +
+            'Review the fields before sharing them. “Match headings with AI” sends the question and the fields below to ' +
             route?.model +
             '. File names stay here. Solvio excludes the join key and data rows.',
         })

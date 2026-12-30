@@ -9,13 +9,13 @@ Updated December 30, 2026 · [GitHub releases](https://github.com/robert-mcdermo
 | **Next release** | Have a person outside the project write [open questions](accuracy.md#open-questions) on real studies and score the reports. [Release checks](#next-release) still apply. No tag or date is set. |
 | **Later** | More scientific domains and work on institutional clusters. See [remaining work](#remaining-work). |
 
-All current builds are research previews for public, non-sensitive data. Some features require optional services or analysis environments.
+All current builds are research previews. They are not for patient care. Some features require optional services or analysis environments.
 
 The [development record](#development-record) at the end lists finished work with its tests. To learn what Solvio does today, read the [researcher guide](research.md) instead.
 
 ## Next release
 
-v0.16.0 is a research preview for public, non-sensitive data. The next milestone is independent review of generated analyses, research reports and claims, along with validation on more deployments.
+v0.16.0 is a research preview. The next milestone is independent review of generated analyses, research reports and claims, along with validation on more deployments.
 
 **Beta readiness.** Before proposing a beta, demonstrate repeatable installation, upgrades and recovery on representative deployments. Compare research outputs with independent judgments on held-out studies and publish the observed limitations. The [question set for generated analyses](accuracy.md#question-set) has to give similar results on questions written by someone else.
 
@@ -239,7 +239,7 @@ The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) show
 
 ### Cohort analysis and reproducibility
 
-[Reusable project measurements](hpc-testing.md#reuse-a-project-measurement) are available in local development. Type `/workflow` in project chat to save a validated measurement from a public CSV or TSV. Review each input version and approve each run separately. The offline Nextflow runner returns the mean, bootstrap interval when available, missing counts, histogram and downloadable record to chat. General pipeline inputs remain planned.
+[Reusable project measurements](hpc-testing.md#reuse-a-project-measurement) are available in local development. Type `/workflow` in project chat to save a validated measurement from a CSV or TSV. Review each input version and approve each run separately. The offline Nextflow runner returns the mean, bootstrap interval when available, missing counts, histogram and downloadable record to chat. General pipeline inputs remain planned.
 
 [Plan a visit analysis](hpc-testing.md#plan-a-visit-analysis) in local project chat. An optional model call proposes paired or longitudinal columns using a reviewed question and column metadata. The researcher resolves ambiguous fields, confirms the mapping and separately approves any run.
 
@@ -318,7 +318,7 @@ The [runner dashboard](hpc-testing.md#monitor-runners-and-launch-decisions) show
 
 ## How progress is tracked
 
-Document each new researcher workflow in the linked user guide alongside the implementation. Include a question a researcher can try, the input format, what requires confirmation, how to check the result, what leaves the browser and how to save or reproduce the work. For calculations, include a public or synthetic example with expected values where practical. Update the [website examples](../website/README.md#refresh-screenshots) when the interface changes.
+Document each new researcher workflow in the linked user guide alongside the implementation. Include a question a researcher can try, the input format, what requires confirmation, how to check the result, what leaves the browser and how to save or reproduce the work. For calculations, include a synthetic example with expected values where practical. Update the [website examples](../website/README.md#refresh-screenshots) when the interface changes.
 
 Update this page with each feature wave. Plan a release when a researcher can complete a new workflow end to end and the release checks pass. Move completed work to **Done on main** with a link to the user guide. At publication, link the GitHub release, reset the checklist for the next candidate and update the comparison link. [Product design](product.md#capabilities-and-verification) holds the detailed scope and verification criteria.
 
@@ -435,7 +435,7 @@ Finished work with its tests, and the open checks for each area.
 - [x] **[Assess comparability before interpreting direction](chat-analysis.md#which-studies-support-our-result).** Compare populations, exposure definitions, scales and named adjustment factors. Trace provisional support, challenges and unresolved differences to cited passages in chat and replay. [Evaluation limits](investigation-evaluation.md#study-comparability-checks).
 - [x] **[Rerun saved regressions to investigate disagreements](chat-analysis.md#rerun-analyses-to-investigate-a-disagreement).** Test explicit population, covariate and measurement differences locally, compare adjustments on common rows and export a cited sensitivity supplement. [Browser and R checks](investigation-evaluation.md#disagreement-refits).
 - [x] **[Test disagreements across designs](chat-analysis.md#rerun-analyses-to-investigate-a-disagreement).** Refit supported Cox models, single linear mixed trajectories and two-cohort regressions. [Check published contrasts and independent R fits](investigation-evaluation.md#published-disagreements-and-time-models).
-- [x] **[Exercise complete investigations with live retrieval](investigation-evaluation.md#live-investigations-from-uploaded-files).** Use public files in chat, verify model fits against R, check PubMed retrieval, investigate conflicting hazard ratios and replay the reports. Preserve a study that motivates a local adjustment check and broaden a zero-hit method search within the existing budget.
+- [x] **[Exercise complete investigations with live retrieval](investigation-evaluation.md#live-investigations-from-uploaded-files).** Use files in chat, verify model fits against R, check PubMed retrieval, investigate conflicting hazard ratios and replay the reports. Preserve a study that motivates a local adjustment check and broaden a zero-hit method search within the existing budget.
 - [x] **[Compare trial interpretations with published reviews](investigation-evaluation.md#trial-comparisons-against-independent-reviews).** Pilot four fixed questions covering eight trial reports. Check numerical attribution separately from the overall conclusion and flag inferences based on interval overlap.
 - [x] **[Challenge interpretations across study designs](investigation-evaluation.md#challenging-conclusions-across-study-designs).** Test six additional reports. Flag misleading interval comparisons, unsupported headlines and confusion about post-test risk. Check named outcomes in compact lists and independently verify a proposed correction before replacing a draft.
 - [x] **[Separate reported results from statistical interpretation](investigation-evaluation.md#repairing-an-interpretation-while-keeping-the-results-fixed).** Challenge component outcomes and paired sensitivity estimates, recheck the original citations and replay approved deductions in chat and reports. Both selected drafts passed with frozen initial reviews. Fresh checks accepted one and withheld one.

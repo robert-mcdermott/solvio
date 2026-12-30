@@ -125,7 +125,7 @@ export function ExploratoryStudy({
           <p>
             Calculated in this browser. Saving shares the profile, labels, estimates, settings and
             fingerprints with this chat. Small groups, ranges and differences between fits can
-            reveal individual values. Use public data only.
+            reveal individual values.
           </p>
           <div className="task-actions">
             {save && (

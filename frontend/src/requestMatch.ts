@@ -11,6 +11,11 @@ const compile = (phrases: string) =>
   new RegExp('\\b(?:' + phrases.trim().split(/\s*\n\s*/).join('|') + ')\\b', 'gi')
 const list = (words: string) => words.trim().split(/\s+/).join('|')
 
+// How the data may be handled asks nothing of an analysis. These count only next to the data, since
+// “sensitive” can also name a group of cell lines.
+const handling =
+  '(?:confidential|sensitive|private|internal|unpublished|proprietary|identifiable|de-?identified)'
+
 const ordinary = compile(`
 ${list(`a an the this that these those it its they them their there here of in on at to from by for
 with as into via per and or but so if than whether how much is are was were be been being am do does
@@ -38,6 +43,8 @@ publication[- ](?:ready|quality)
 use (?:the )?ai
 independent (?:rows|observations|participants|samples|groups)
 two (?:groups?|arms?|variables|measurements|columns)
+${handling} (?:data|datasets?|tables?|files?|records?)
+(?<=\\b(?:data|datasets?|tables?|files?|this|these|it) (?:is|are) )${handling}
 `)
 
 const relation = `

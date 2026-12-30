@@ -270,7 +270,7 @@ export function ResearchSkills({
                 </p>
               )}
               <p>
-                Choose a public or synthetic {chosen === 'association' ? 'CSV or TSV' : 'CSV, TSV or Excel sheet'} up to{' '}
+                Choose a {chosen === 'association' ? 'CSV or TSV' : 'CSV, TSV or Excel sheet'} up to{' '}
                 {chosen === 'association'
                   ? '256 MiB (also .csv.gz or .tsv.gz, 256 MiB expanded, 2 million rows and 24 million cells)'
                   : chosen === 'differential_expression' || chosen === 'proteomics'
@@ -323,8 +323,7 @@ export function ResearchSkills({
               </label>
               <small>
                 One model call to {providerNames[model.provider] || model.provider} / {model.model}{' '}
-                · {reasoning || 'default'} reasoning. Only the question above is sent. Leave out
-                sensitive information.
+                · {reasoning || 'default'} reasoning. Only the question above is sent.
               </small>
               {question.trim().length > 2000 && <p>Shorten the question to 2,000 characters.</p>}
               <button

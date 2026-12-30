@@ -88,7 +88,7 @@ export function studyChoice(text: string): StudyIntent | undefined {
 export function studyIntent(q: string, local: string): StudyIntent | undefined {
   if (
     q.length > 500 ||
-    /\b(?:articles?|clinical trials?|literature|published|pubmed|online|public|external|sensitive|confidential|private|local only|never|avoid|web|guidelines?|do not|don['’]t|without|only|subgroups?|among|caus\w+|interactions?|survival|time to|hazard\w*|repeated|longitudinal|paired|weighted|filter\w*|exclud\w*|stratif\w*|except|restricted|forecast\w*|imput\w*|validate|forecast|within|instead|python|podman|nextflow|slurm)\b|[<>=@]/i.test(
+    /\b(?:articles?|clinical trials?|literature|published|pubmed|online|public|external|confidential|private (?:data|datasets?|records?|results?|files?)|local only|never|avoid|web|guidelines?|do not|don['’]t|without|only|subgroups?|among|caus\w+|interactions?|survival|time to|hazard\w*|repeated|longitudinal|paired|weighted|filter\w*|exclud\w*|stratif\w*|except|restricted|forecast\w*|imput\w*|validate|forecast|within|instead|python|podman|nextflow|slurm)\b|[<>=@]/i.test(
       q,
     )
   )

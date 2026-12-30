@@ -6,7 +6,7 @@ The example records are fictional. The calculations run in your browser without 
 
 ## Choose a starting point
 
-Use the same chat for the question, analysis and follow-up. These guides describe the inputs and any approvals needed for each task. Use only public, non-sensitive data.
+Use the same chat for the question, analysis and follow-up. These guides describe the inputs and any approvals needed for each task.
 
 | Research question | Start here |
 | --- | --- |
@@ -24,11 +24,11 @@ Use the same chat for the question, analysis and follow-up. These guides describ
 
 ## Plan a task in chat
 
-Type the question or drop a public, non-sensitive file into chat. Solvio chooses tools for each message. You can ask for papers, a figure or a comparison with published evidence in the same thread. **Search options** defaults to **Auto**. Use it to restrict sources, review searches or turn public lookup off. Auto can use [web search](search.md#general-web-search) for public information and broad discovery. Web snippets carry a separate unverified label.
+Type the question or drop a file into chat. Solvio chooses tools for each message. You can ask for papers, a figure or a comparison with published evidence in the same thread. **Search options** defaults to **Auto**. Use it to restrict sources, review searches or turn public lookup off. Auto can use [web search](search.md#general-web-search) for public information and broad discovery. Web snippets carry a separate unverified label.
 
 A suggestion appears as you type when Solvio recognizes a task. Typing makes no network request. For a specific method, check the requested input and choose a table. If you see **Plan an analysis**, Send asks the selected model to suggest a method using just the goal and the available tools. You can edit the goal first. Solvio waits for your review before running calculations or searching from a proposed plan.
 
-For other questions, choose **Tools → Plan a task** in the main composer. You can also enter `/plan` followed by a goal. This works in any chat mode. Clear attachments and selected project context first. Use public, non-sensitive text and describe the comparison you need.
+For other questions, choose **Tools → Plan a task** in the main composer. You can also enter `/plan` followed by a goal. This works in any chat mode. Clear attachments and selected project context first. Describe the comparison you need.
 
 | Try a goal | What to check before continuing |
 | --- | --- |
@@ -49,7 +49,7 @@ A proposed method is a draft. Edit the goal to clarify it or try another approac
 
 Drop a CSV, TSV or [Excel](chat-analysis.md#use-an-excel-workbook) table into chat, type a question using the column headers and press **Send**. For [supported calculations](chat-analysis.md#ask-and-calculate-in-chat), the result appears directly in the conversation. Your question, settings and chart are saved, including individual values displayed in a plot. Keep the original file for later replay.
 
-Choose **Review settings** to inspect the file locally before saving. Solvio checks column names, types, missing cells and repeated participant IDs in the browser. Use public, non-sensitive data. These checks can miss identifiers or misunderstand codes. Check the study design, units and missing-value rule before running anything. In particular, check whether “NA” is a category in your table.
+Choose **Review settings** to inspect the file locally before saving. Solvio checks column names, types, missing cells and repeated participant IDs in the browser. These checks can miss identifiers or misunderstand codes. Check the study design, units and missing-value rule before running anything. In particular, check whether “NA” is a category in your table.
 
 - Ask “What can we learn from this table?” or choose a suggestion to review the method. A table with follow-up time and event status can open survival review. Repeated participant IDs prompt a warning before group comparisons. Repeated visits may need a paired or longitudinal method.
 - For a table with several numeric measurements, choose one or two to focus on. For example, select temperature and ozone to see how many days have both readings. **Summarize and plot both measurements** proposes two separate summaries and a scatter plot with Pearson and Spearman correlations. The summaries can use different numbers of days. Check seasonal effects and whether observations are independent.
@@ -57,7 +57,7 @@ Choose **Review settings** to inspect the file locally before saving. Solvio che
 
 ### Adjust a group comparison in the same chat
 
-Attach a public CSV, TSV or Excel table and name the measurement and groups. With the [synthetic CRP table](examples/synthetic-crp.csv), ask “Does CRP differ by treatment arm?” Use independent observations. Check the group order on the saved chart. In the reviewed workflow, choose **Save chart and settings**.
+Attach a CSV, TSV or Excel table and name the measurement and groups. With the [synthetic CRP table](examples/synthetic-crp.csv), ask “Does CRP differ by treatment arm?” Use independent observations. Check the group order on the saved chart. In the reviewed workflow, choose **Save chart and settings**.
 
 1. Ask “Can you adjust for age and BMI and show me the adjusted difference?” Solvio checks the file fingerprint, reproduces the original comparison and fits an additive linear regression locally. The coefficient plot compares adjusted and unadjusted differences on the same complete rows. The original comparison can include more people.
 2. Check the outcome, primary predictor, adjustments and number of complete rows. Numeric adjustments enter linearly. Choose covariates based on the study design. Adjustment alone cannot establish causation. If a name is missing or ambiguous, edit the request using the column headers.
@@ -70,13 +70,13 @@ These previews run in your browser without a model call. The most recent file is
 
 ### Resolve an unclear analysis request
 
-Try “Do pulse and activity track together in our cohort?” in **Auto**. Choose **Check my table** and select a public CSV, TSV or Excel table. If you meant a literature question, choose **Look for published evidence instead** and check the public terms before approval. You can also choose **Check my table** after a planning error.
+Try “Do pulse and activity track together in our cohort?” in **Auto**. Choose **Check my table** and select a CSV, TSV or Excel table. If you meant a literature question, choose **Look for published evidence instead** and check the public terms before approval. You can also choose **Check my table** after a planning error.
 
 Submit the question with the table open. If two columns represent activity at different visits, choose the intended measurement. When a missing-value marker prevents calculation, Solvio can offer a change with an affected cell count. Confirm that the codes mean missing data and check the complete-pair count before running. Solvio leaves other nonnumeric entries for review. A scatter plot summarizes an association. It cannot estimate an adjusted effect or a change between visits.
 
 ### Compare an uploaded result with published evidence
 
-Try “Plot the correlation between exercise and sleep in my CSV, then compare with published studies.” Use a public, non-sensitive table with numeric measurements. You can start with the question or the file.
+Try “Plot the correlation between exercise and sleep in my CSV, then compare with published studies.” Use a table with numeric measurements. You can start with the question or the file.
 
 If the table is already open, ask “Plot exercise against sleep and treat NA as missing. Compare with published evidence.” When PubMed is enabled and Solvio recognizes both steps, the goal appears above the analysis. **Remove evidence step** keeps the analysis alone. Review the variables and missing-value rule, choose **Run analysis** and continue at step 3. A saved goal does not start a public search.
 
@@ -117,7 +117,7 @@ Open **Tools → Research skills** in the chat composer. You can choose a workfl
 
 **[Kaplan–Meier survival](#estimate-survival-over-time)** plots time to an event for one to four cohorts. Check numbers at risk, inspect survival at a chosen follow-up time or [compare cohorts](#compare-survival-across-cohorts).
 
-**Check paired outcomes** helps answer “What was the mean change in fatigue for the same people between baseline and week 8?” Choose **Try 16 synthetic oncology participants** or supply a public CSV, TSV or Excel table. Use one row per participant with an ID and two measurements in the same unit.
+**Check paired outcomes** helps answer “What was the mean change in fatigue for the same people between baseline and week 8?” Choose **Try 16 synthetic oncology participants** or supply a CSV, TSV or Excel table. Use one row per participant with an ID and two measurements in the same unit.
 
 1. Choose the ID, before and after columns. Solvio compares trimmed IDs as case-sensitive text across all rows, including incomplete pairs. Blanks, NA, N/A, NULL and repeated IDs stop review. Resolve these in your source table. A unique ID alone cannot establish independent sampling.
 2. Check the order of visits, missing-value rule, common unit and number of complete pairs. Confirm the assumptions and select **Review browser run**, then **Approve & run in browser**. The skill runs Python in your browser. In the example, 16 IDs yield 13 complete pairs.
@@ -131,7 +131,7 @@ In a new or existing chat, try “Create a volcano plot comparing basal-like and
 
 Type `/` at the start of the draft and use the arrow keys and Enter, or click an action. Escape closes the shortcut menu. Use `/gwas`, `/proteomics`, `/expression`, `/survival`, `/forest`, `/paired` or `/compare`. The last one opens the project publication picker. You can also open **Tools → Research skills** for an optional model suggestion.
 
-Ask for a specific analysis or attach a public table and describe the research goal. Use [`/pipelines`](hpc-testing.md#try-a-sample-in-chat) to check Nextflow availability or open a configured project workflow. The nf-core reference catalog lists releases. It cannot execute arbitrary pipelines on uploaded files.
+Ask for a specific analysis or attach a table and describe the research goal. Use [`/pipelines`](hpc-testing.md#try-a-sample-in-chat) to check Nextflow availability or open a configured project workflow. The nf-core reference catalog lists releases. It cannot execute arbitrary pipelines on uploaded files.
 
 Use [`/nfcore` to browse pipelines](hpc-testing.md#browse-nf-core-pipelines). Try `/nfcore differential expression` to find a published workflow for an abundance matrix. Search and comparison stay local. The catalog is read-only.
 
@@ -141,7 +141,7 @@ Type `@` on its own or after a space at the end of a question. Choose `@file` fo
 
 Try `/expression` with synthetic data. Review the groups, run the analysis and select a gene in the volcano plot. This is a local preview in the transcript. Closing it, leaving the conversation or reloading can discard unsaved work.
 
-1. Open **Review summary and settings**. Check the contrast direction, test count, correction, cutoffs and selected gene. Sensitive information can appear in labels and small counts. Use public or synthetic data only.
+1. Open **Review summary and settings**. Check the contrast direction, test count, correction, cutoffs and selected gene. Sensitive information can appear in labels and small counts.
 2. For a supported chart from your own table, choose **Save chart and settings** to revise the analysis later. This saves settings and fingerprints alongside the chart. **Save chart only** omits replay settings. The separate **Save settings for replay** checkbox inside the disclosure applies to both chart and summary saves and starts checked for synthetic examples. Keep your original file and download any full results you need.
 3. Choose **Save chart to chat** to keep the full interactive plot and summary, or **Save summary only** to keep a short summary with up to eight estimates. Read the data disclosure first. Scatter plots contain individual pairs and survival curves can reveal individual events. The original file stays in your browser. Saving stores the result on your Solvio server under chat access and retention rules and calls no model.
 4. Ask a follow-up in the same chat. The composer selects the summary for discussion. Clear the attachment to skip sending it. After reopening the conversation, use **Ask about this result** to select it again.
@@ -235,7 +235,7 @@ Type `/gwas` in chat, choose **Try synthetic data** and click **Plot association
 
 ### Prepare a summary table
 
-Use **Choose a table** with public, non-sensitive CSV or TSV summary statistics from one analysis. Choose **Full test set** for all tests of one trait. For a genomic interval or a collection of selected loci, choose **Regional extract**. A table filtered by significance will distort the Q–Q plot and change the multiple-testing threshold. Solvio visualizes existing tests. It does not fit a genetic association model or process individual genotypes.
+Use **Choose a table** with CSV or TSV summary statistics from one analysis. Choose **Full test set** for all tests of one trait. For a genomic interval or a collection of selected loci, choose **Regional extract**. A table filtered by significance will distort the Q–Q plot and change the multiple-testing threshold. Solvio visualizes existing tests. It does not fit a genetic association model or process individual genotypes.
 
 - Select GRCh37 or GRCh38 and map chromosome, one-based position and unadjusted p-value. Solvio checks positions on chromosomes 1–22, X and Y against UCSC [hg19](https://hgdownload.soe.ucsc.edu/goldenPath/hg19/bigZips/hg19.chrom.sizes) and [hg38](https://hgdownload.soe.ucsc.edu/goldenPath/hg38/bigZips/hg38.chrom.sizes) chromosome lengths. It checks recognized build columns for conflicts. Verify provenance yourself when the file omits build metadata. There is no coordinate conversion.
 - Use unique IDs or let Solvio label variants by locus. For an effect, map both allele columns and choose beta or odds ratio. Supply sample size when available. Solvio accepts short A/C/G/T allele labels up to 20 characters and rejects repeated loci with identical or reversed allele pairs. Confirm the effect allele using the source metadata. The tool recognizes a subset of [GWAS Catalog summary fields](https://www.ebi.ac.uk/gwas/docs/summary-statistics-format/).
@@ -291,7 +291,7 @@ Review the summary before saving. It can include up to five selected gene overla
 
 Type `/proteomics` in the chat composer and choose **Try synthetic data**. Select **Check samples and compare**. The example contains 80 synthetic protein groups across eight samples. Select B4 to inspect its lower coverage. Search for PG-021 or select a point on the MA plot. Choose **Save chart to chat** to explore it again after a reload. You can also type “Show PG-021 on the MA plot” to locate a saved protein. **Ask about selection** includes the selected protein and summary in your next question.
 
-For your own public, non-sensitive data, choose **Choose a table** after typing the command. You can also ask “Compare protein abundance between groups” in **Auto** and select a CSV, TSV or Excel table. Save CSV and TSV files as UTF-8. The limits are 16 MiB, 100 columns, 50,000 rows and one million data cells. Use one unique ID per protein or protein group. Prepare one normalized log₂ intensity column per independent biological sample. Assign reference samples to A, comparison samples to B and leave metadata on **Ignore**. Confirm the design and scale. This workflow assumes two independent groups. Raw spectra, peptides, counts, paired designs, technical replicates and batch adjustment require other methods.
+For your own data, choose **Choose a table** after typing the command. You can also ask “Compare protein abundance between groups” in **Auto** and select a CSV, TSV or Excel table. Save CSV and TSV files as UTF-8. The limits are 16 MiB, 100 columns, 50,000 rows and one million data cells. Use one unique ID per protein or protein group. Prepare one normalized log₂ intensity column per independent biological sample. Assign reference samples to A, comparison samples to B and leave metadata on **Ignore**. Confirm the design and scale. This workflow assumes two independent groups. Raw spectra, peptides, counts, paired designs, technical replicates and batch adjustment require other methods.
 
 Try “Compare protein abundance in Case vs Control” before choosing your table. Solvio proposes **Case minus Control** and shows the sample assignments for review. You can also write “Compare protein intensities, use Control as reference and Case as comparison”. A short name can match the last dot-separated part of a numbered prefix. If several sets match, or a matching column is empty or invalid, choose the samples yourself. The browser matches names locally and waits for confirmation.
 
@@ -312,7 +312,7 @@ Drop one public FASTA file into the chat or choose **+** or **Tools → Data →
 
 The inventory shows the number of records, repeated identifiers, total symbols and shortest, median and longest lengths. A repeated identifier is an occurrence after the first, using the first case-sensitive field after `>`. Records sharing an identifier still count separately. Lengths include `*`. This check cannot establish molecule type, sequence quality or biological validity.
 
-Choose **Close** to discard the preview or **Attach summary to chat** to prepare a model-only question. Only the aggregate counts and definitions are attached. The input filename, headers and sequences stay in the browser. Review your draft before sending. Use public or synthetic data only.
+Choose **Close** to discard the preview or **Attach summary to chat** to prepare a model-only question. Only the aggregate counts and definitions are attached. The input filename, headers and sequences stay in the browser. Review your draft before sending.
 
 ## Explore differential expression
 
@@ -337,7 +337,7 @@ Ask **Show KRT5 on the volcano plot** using an ID from your table. If the ID is 
 
 If you have a complete table of gene-level results with raw p-values, ask **Which pathways are enriched in my gene expression results and how do they compare with the literature?**
 
-For a matrix of normalized log₂ values, try **Make a volcano plot for Case vs Control in my TSV, run pathway enrichment and compare with published studies.** Use public, non-sensitive data with one row per human gene symbol. Solvio does not convert probe IDs, transcript IDs or synonyms to gene symbols.
+For a matrix of normalized log₂ values, try **Make a volcano plot for Case vs Control in my TSV, run pathway enrichment and compare with published studies.** Use data with one row per human gene symbol. Solvio does not convert probe IDs, transcript IDs or synonyms to gene symbols.
 
 1. Review the proposed analysis and choose your table. Check the comparison direction, sample assignments or imported columns and test family. Run the analysis. For an existing expression plot saved with settings, ask **Run pathway enrichment on this result** and verify the unchanged input. You can also choose **Run Reactome enrichment** under an open volcano plot.
 2. Check how many tested genes and cutoff hits matched the installed [Reactome](https://reactome.org/download/) library. Matching is exact and case-sensitive. The background contains every tested symbol present in at least one pathway. A hit has a nonzero effect and passes both applied cutoffs. Higher and lower expression are pooled. Both hits and non-hits must be represented. Check unmapped IDs and the original test family before interpreting the ranking.
@@ -410,7 +410,7 @@ Open **Selected observation** in the question to read the exact saved value. Cho
 
 ### Choose the right input
 
-Open the skill first to use a public or synthetic CSV, TSV or Excel table up to 16 MiB, 50,000 rows, 100 columns and one million data cells. Use one unique, nonempty feature ID per row. All calculations stay in this browser. For an already open Data Chat table, ask for a volcano plot.
+Open the skill first to use a CSV, TSV or Excel table up to 16 MiB, 50,000 rows, 100 columns and one million data cells. Use one unique, nonempty feature ID per row. All calculations stay in this browser. For an already open Data Chat table, ask for a volcano plot.
 
 - **Normalized log₂ matrix** — Assign at least three independent biological sample columns to each group. Leave annotation columns excluded. Missing measurements (blank, NA, N/A or NULL) and genes with no within-group variation are reported separately. The skill rejects all-nonnegative integer matrices. Confirm the input scale yourself. Raw counts, individual cells, paired observations, batch effects and covariate adjustment require a different model.
 - **Complete results table** — Map the feature ID, log₂ fold change and raw p-value from one contrast. Name the reference and comparison in the original direction. Include every tested gene before significance filtering. Missing raw p-values are excluded. Never supply adjusted values as raw p-values or only the top hits. The original analysis may have used different filtering or weighting, so compare its test family with the one shown here. Individual measurements are unavailable for imports.
@@ -431,12 +431,12 @@ Solvio [adjusts raw p-values](https://stat.ethz.ch/R-manual/R-devel/library/stat
 
 ## Estimate survival over time
 
-How many participants were still under observation at 12 months, and what was estimated overall survival then? Choose **Tools → Research skills → Kaplan–Meier survival → Try 36 synthetic participants**. The two fictional oncology cohorts each start with 18 participants. You can also open a public CSV, TSV or Excel table in Data Chat and ask “Plot Kaplan–Meier curves by cohort with numbers at risk.” Review and calculation run in this browser.
+How many participants were still under observation at 12 months, and what was estimated overall survival then? Choose **Tools → Research skills → Kaplan–Meier survival → Try 36 synthetic participants**. The two fictional oncology cohorts each start with 18 participants. You can also open a CSV, TSV or Excel table in Data Chat and ask “Plot Kaplan–Meier curves by cohort with numbers at risk.” Review and calculation run in this browser.
 
 1. Check the ID, elapsed time, status and optional cohort. Use a single row per participant, up to 10,000 data rows and 1 MiB. **Example CSV** gives the input format. Use nonnegative times in one unit, measured from a common origin. The skill stops on missing or repeated IDs, invalid times, incomplete mapped fields or more than two status codes. IDs are trimmed, case sensitive and checked across cohorts.
 2. Check the event definition and codebook. In the example, follow-up starts at enrollment. **1** means death from any cause and **0** means the participant was last observed alive. Choose the codes explicitly for your own table. Asking for a log-rank test preselects it when the detected cohort column has multiple groups. Check the comparison before running it. If there is only one code, assign it to the correct status and leave the other as **None observed**. Check the counts before selecting **Estimate survival**.
 3. Click the plot, move the slider or type a time between observations. At month 12, nine participants in A and twelve in B were at risk immediately before the events and censorings at that time. Estimated survival just after month 12 was 52.4% and 76.3% respectively. At month 12.5 the risk counts are eight and eleven. The survival estimates are unchanged. The median is the first time survival reaches 50% or less, 14 and 22 months in this example. If the curve stays exactly at 50% before dropping below it, the panel and SVG description also give the midpoint of that interval. This explains why some software can return a different median for the same curve. **Not reached** means the curve stayed above 50% during observation.
-4. Select **Show 95% intervals** to shade the plot. A plus marks censoring. Multiple censorings can share one mark. **Event table CSV** gives the counts at each distinct observed time per cohort. **Export SVG** saves the curves and risk table with the chosen shading. **Run JSON** saves the settings, estimates and file fingerprint. Reopen the same table and choose **Reopen JSON** to recalculate and review the settings again. Replay checks counts and times exactly and allows relative differences up to 10⁻¹² in computed probabilities across browsers. Fingerprinting requires HTTPS or localhost. Exports omit the ID field but can reveal exact follow-up times, labels and small groups. Use only public or synthetic inputs.
+4. Select **Show 95% intervals** to shade the plot. A plus marks censoring. Multiple censorings can share one mark. **Event table CSV** gives the counts at each distinct observed time per cohort. **Export SVG** saves the curves and risk table with the chosen shading. **Run JSON** saves the settings, estimates and file fingerprint. Reopen the same table and choose **Reopen JSON** to recalculate and review the settings again. Replay checks counts and times exactly and allows relative differences up to 10⁻¹² in computed probabilities across browsers. Fingerprinting requires HTTPS or localhost. Exports omit the ID field but can reveal exact follow-up times, labels and small groups.
 
 ### How to interpret the curves
 
@@ -487,7 +487,7 @@ Upload a first-event table in chat and ask “Plot cumulative incidence of relap
 
 For a single event, upload a table and ask “Fit a Cox model by arm adjusting for age and check proportional hazards.” Solvio suggests the model and matches available numeric baseline predictors. Review the selected terms, reference group, event and censoring codes. Check any unmatched request before fitting. For a descriptive curve ask for survival over time. For an unadjusted global comparison request a log-rank test.
 
-Do the two synthetic oncology cohorts differ in overall survival? How does the estimated association change after adjusting for baseline age? Open **Tools → Research skills → Kaplan–Meier survival → Try 36 synthetic participants**. From the curve view, select **Review settings**. For your own public table, a Data Chat prompt such as “Compare these cohorts with a log-rank test and fit a Cox proportional hazards model adjusting for age” opens the same review. You choose the tests, reference and predictors explicitly.
+Do the two synthetic oncology cohorts differ in overall survival? How does the estimated association change after adjusting for baseline age? Open **Tools → Research skills → Kaplan–Meier survival → Try 36 synthetic participants**. From the curve view, select **Review settings**. For your own table, a Data Chat prompt such as “Compare these cohorts with a log-rank test and fit a Cox proportional hazards model adjusting for age” opens the same review. You choose the tests, reference and predictors explicitly.
 
 1. Check the event coding and cohort counts. Under **Compare survival**, select **Global log-rank test** and **Cox proportional hazards**. Choose **Cohort A** as the reference. Leave the age field unchecked for a cohort-only model. Confirm the review and choose **Estimate survival**.
 2. Inspect **Comparisons**. The [global log-rank test](https://stat.ethz.ch/R-manual/R-devel/library/survival/html/survdiff.html) compares two to four unadjusted curves. The example gives χ²(1) = 2.082 and p = 0.1491. Cohort A had 12 events versus 8.825 expected under the null. The test uses the full risk set before each event time, including tied censorings, with a finite-population correction for tied events. Crossing curves or sparse expected counts warrant particular care.
@@ -503,7 +503,7 @@ The example illustrates associations only. This Cox model does not support time-
 
 ## Compare reported estimates
 
-How do the reported risk ratios for moderate or severe fatigue at week 12 vary across studies of an exercise program versus usual care? Choose **Tools → Research skills → Forest plot → Try seven synthetic studies**. You can also open a public CSV, TSV or Excel table in Data Chat and ask for a forest plot. The review and figure run in your browser without a model call.
+How do the reported risk ratios for moderate or severe fatigue at week 12 vary across studies of an exercise program versus usual care? Choose **Tools → Research skills → Forest plot → Try seven synthetic studies**. You can also open a CSV, TSV or Excel table in Data Chat and ask for a forest plot. The review and figure run in your browser without a model call.
 
 1. Check the study label, point estimate, lower bound and upper bound columns. Use one row per study, up to 100 rows and 1 MiB. **Example CSV** downloads the template. Include a source locator such as a publication identifier and table number, sample size, measure and confidence level when available.
 2. Confirm the outcome, time point and comparison direction. Use one measure and one confidence level (90%, 95% or 99%). Report ratios on their original scale. Risk ratios (RR), odds ratios (OR) and hazard ratios (HR) use a logarithmic axis with a reference line at 1. Mean differences (MD) and standardized mean differences (SMD) use a linear axis with a reference line at 0. Specify the common unit for MD. See the [Cochrane Handbook on effect measures](https://www.cochrane.org/authors/handbooks-and-manuals/handbook/current/chapter-06).

@@ -263,7 +263,7 @@ export function WorkflowReview({
     <div className="data-analysis workflow-review">
       {close && <h3>Reuse this workflow</h3>}
       <p>
-        Choose a public CSV, TSV or Excel table. The file stays in this tab. Solvio matches exact headers and
+        Choose a CSV, TSV or Excel table. The file stays in this tab. Solvio matches exact headers and
         asks you to check the mapping before running anything.
       </p>
       {item.version < items[0].version && (

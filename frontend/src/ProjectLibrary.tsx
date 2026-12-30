@@ -45,7 +45,7 @@ export function PaperList({
         <b>Your project library is empty</b>
         <p>
           {remove
-            ? 'Import a Zotero collection, add a public file or choose a saved source.'
+            ? 'Import a Zotero collection, add a file or choose a saved source.'
             : 'Add papers from the Library tab in your project.'}
         </p>
       </div>

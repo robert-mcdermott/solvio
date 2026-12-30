@@ -74,7 +74,7 @@ export function adjustedTrialGoal(text: string) {
 }
 
 const restricted =
-  /\b(?:without|never|don['’]t|avoid|do not|not yet|only|offline|private|sensitive|no|how to)\b/i
+  /\b(?:without|never|don['’]t|avoid|do not|not yet|only|offline|no|how to)\b/i
 function goalBefore(text: string, suffix: RegExp) {
   if (text.length > 2000 || restricted.test(text) || /\bexplain\b/i.test(text)) return
   const question = text.trim().replace(/\s+/g, ' ')

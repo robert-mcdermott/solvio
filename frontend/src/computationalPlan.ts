@@ -41,7 +41,7 @@ export function planningGoal(text: string) {
       q,
     ) ||
     /^(?:what is (?:an? )?|explain )(?:linear |logistic )?regression\b/i.test(q) ||
-    /[<>=@]|\b(?:only|not|no|never|except|without|don['’]t|avoid|private|sensitive|confidential|local|offline|filter\w*|subset\w*|exclud\w*|among|where|restrict\w*|aged|older|younger|over \d+|under \d+|before|after treatment|paired|cluster\w*|longitudinal|repeated|matched|time[- ]to|survival|cox|hazard\w*|caus\w*|predict\w*|imput\w*|bootstrap|median|rank|weighted|stratif\w*|ANOVA|log[- ]transform\w*|literature|evidence|pubmed|papers?|python|rscript|slurm|docker|podman|pipeline|server|storage|code|scripts?|genom\w*|proteom\w*|validation|external|search|subgroup\w*)\b/i.test(
+    /[<>=@]|\b(?:only|not|no|never|except|without|don['’]t|avoid|local(?:ly)? only|offline|filter\w*|subset\w*|exclud\w*|among|where|restrict\w*|aged|older|younger|over \d+|under \d+|before|after treatment|paired|cluster\w*|longitudinal|repeated|matched|time[- ]to|survival|cox|hazard\w*|caus\w*|predict\w*|imput\w*|bootstrap|median|rank|weighted|stratif\w*|ANOVA|log[- ]transform\w*|literature|evidence|pubmed|papers?|python|rscript|slurm|docker|podman|pipeline|server|storage|code|scripts?|genom\w*|proteom\w*|validation|external|search|subgroup\w*)\b/i.test(
       q,
     )
   )

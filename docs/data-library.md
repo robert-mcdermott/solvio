@@ -1,6 +1,6 @@
 # Research files in chat
 
-**Use public, non-sensitive files only.** Sign in and choose **Files** beside the message box. A regular attachment stays separate from the library. Use **Upload files** to save one or more reusable copies on the server.
+**Use files that your organization allows here.** Sign in and choose **Files** beside the message box. A regular attachment stays separate from the library. Use **Upload files** to save one or more reusable copies on the server.
 
 ## Find and manage datasets in chat
 
@@ -86,11 +86,11 @@ The linked chat test splits the public `MASS::birthwt` data into two tables, rev
 
 1. In a personal workspace, save to **Personal files** or choose a private project. In a lab, check the shared project name before uploading. Everyone authorized to read that project can download its files, including prior versions.
 2. Choose **Use in chat** or **Reference in chat**, or type `@` and select a file. Use the suggested spelling. Names with spaces use `%20`. Projects with conflicting names have a unique suffix. A new chat starts in the referenced project. An existing chat can use its own project's files and, in a personal workspace, your personal files.
-3. Send the question. Try “Plot CRP by arm in @project2/markers.csv”, “Inspect @me/matrix.h5”, or “How many records are in @me/panel.vcf?” The answer appears in the conversation. The public file itself goes to the storage service at upload. For browser calculations Solvio delivers the file to the browser. For storage analyses, the server sends a verified copy to the runner. Only the result comes back to the browser. The initial inspection or calculation makes no model call. The workspace still needs an enabled chat model route to save results.
+3. Send the question. Try “Plot CRP by arm in @project2/markers.csv”, “Inspect @me/matrix.h5”, or “How many records are in @me/panel.vcf?” The answer appears in the conversation. The file itself goes to the storage service at upload. For browser calculations Solvio delivers the file to the browser. For storage analyses, the server sends a verified copy to the runner. Only the result comes back to the browser. The initial inspection or calculation makes no model call. The workspace still needs an enabled chat model route to save results.
 
 To find a file without remembering its folder, type `@` followed by part of the filename, such as `@markers`. Choose the entry with the correct folder and version. If two projects have a file with the same name, check the full reference. Typing `@markers.csv` alone does not authorize a choice between them.
 
-For a public CSV or TSV up to 1 MiB, try “In @me/air.csv, choose an appropriate analysis to see whether ozone tracks temperature, adjusting for sunlight.” [Review what the planner receives](chat-analysis.md#ask-solvio-to-choose-a-statistical-method) in chat. The browser checks the file version again before planning and saves the version with the result.
+For a CSV or TSV up to 1 MiB, try “In @me/air.csv, choose an appropriate analysis to see whether ozone tracks temperature, adjusting for sunlight.” [Review what the planner receives](chat-analysis.md#ask-solvio-to-choose-a-statistical-method) in chat. The browser checks the file version again before planning and saves the version with the result.
 
 ### Bring several files into one question
 
@@ -116,7 +116,7 @@ An unmatched file reference stops the request. A reference is a library lookup, 
 
 ### Explore a measurement
 
-Upload a public, non-sensitive CSV or TSV up to 1 MiB to **Files**. Use one row per independent observation. In a personal chat or shared project, name the measurement and file.
+Upload a CSV or TSV up to 1 MiB to **Files**. Use one row per independent observation. In a personal chat or shared project, name the measurement and file.
 
 > What stands out about body mass in @me/birds.csv?
 
@@ -181,7 +181,7 @@ Use exact column names and keep two to four steps. Step numbers follow the curre
 
 Each revision reopens the original file version, checks that the earlier result reproduces and saves a linked result with its own report and scripts. A newer upload never replaces that input. Solvio recalculates shared rows when the steps change. If the previous result included a saved Python check, each revision must pass a fresh check. Use **Previous result** to return to the earlier analysis.
 
-To apply the same steps to another public, non-sensitive file, follow immediately with
+To apply the same steps to another file, follow immediately with
 
 > Repeat this workflow on @project2/second.csv.
 
@@ -255,7 +255,7 @@ You can also type the follow-up directly.
 
 This uses the exact version you previewed, even if a collaborator has since uploaded a newer one. If that version is unavailable, the run stops before opening either table. After other messages, refer to the template explicitly.
 
-In a new chat, open **Files**, select the template and one or two public, non-sensitive tables in the same folder, then choose **Draft workflow request**. Review the versions and send the message. You can also type a request directly.
+In a new chat, open **Files**, select the template and one or two tables in the same folder, then choose **Draft workflow request**. Review the versions and send the message. You can also type a request directly.
 
 > Run @project2/markers.workflow.json#v1 on @project2/second.csv.
 
@@ -334,7 +334,7 @@ When no built-in analysis fits a question about saved CSV, TSV or Excel tables, 
 
 > Check these mappings against @me/training.csv and @me/external.csv.
 
-You can also mention all four files in one question. The first dictionary sets the reference (A). The second describes the source (B). Mention the cohort tables in the same order. Solvio recognizes dictionaries by their column headers. The immediate follow-up uses the original dictionary versions. Use separate, public, non-sensitive CSV or TSV files in the same workspace, up to 1 MiB each. Each dictionary can describe up to 100 fields in single-line entries. For long definitions, review a subset of variables at a time.
+You can also mention all four files in one question. The first dictionary sets the reference (A). The second describes the source (B). Mention the cohort tables in the same order. Solvio recognizes dictionaries by their column headers. The immediate follow-up uses the original dictionary versions. Use separate CSV or TSV files in the same workspace, up to 1 MiB each. Each dictionary can describe up to 100 fields in single-line entries. For long definitions, review a subset of variables at a time.
 
 **Prepare one row per field.** Use `variable`, `field` or `column` for the exact name in the data. Include a shared `concept_id` from the same coding system or a precise `definition`. A short `label` can suggest a match. Provide `type` (numeric, categorical or binary), `unit`, `visit`, `method` and, when relevant, `specimen` and `transform`. Put categorical values in `coding` as `0=no|1=yes`. Blanks count as missing. List other exact markers in `missing`, for example `NA|-999`. Keep missing codes distinct from valid categories.
 
@@ -456,7 +456,7 @@ Choose **Integrated research report** for HTML, Markdown or Replay JSON. The rep
 
 > What predicts score in @me/study.csv? Compare competing explanations and tell me what holds up.
 
-Use a public CSV or TSV with one independent observation per row. Name the outcome using its column header. Solvio inspects the table in the browser and uses all eligible predictors when there are two to seven. To specify the set, ask “What predicts score in @me/study.csv using age, dose and activity?”
+Use a CSV or TSV with one independent observation per row. Name the outcome using its column header. Solvio inspects the table in the browser and uses all eligible predictors when there are two to seven. To specify the set, ask “What predicts score in @me/study.csv using age, dose and activity?”
 
 **Read the chart.** Each bar shows how held-out mean squared error changed when Solvio removed one factor and refit the others. A positive bar means predictions got worse without the factor. Percentages use the error of the training-mean model as the denominator. Select a bar to see the crude and adjusted estimates. Expand **Competing explanations, model checks and methods** for missing counts, coding and sensitivity checks. When adjustment reverses an estimate, Solvio tests whether removing another variable restores its original direction.
 
@@ -545,7 +545,7 @@ The web service verifies the complete object against its recorded length and SHA
 
 Ask “Does dose predict score after adjusting for age and baseline across @project2/first.csv and @project2/second.csv?” The [streaming investigation](lab-compute.md#stream-large-cohorts-in-project-chat) reads one or two independent project CSV or TSV files in batches. Each can contain up to two million rows within 256 MiB. After the run, save A or B as a project CSV. This creates a separate file of complete rows with only the selected numeric columns. Use the versioned `@` reference shown in chat for your next analysis. The original files stay unchanged. The new file uses project storage and has project visibility.
 
-For [binary outcomes, survival and repeated visits](lab-compute.md#stream-binary-outcomes-survival-and-repeated-visits), name the clinical endpoint and roles explicitly. For example, ask “Compare survival by arm using days and event in @project2/followup.csv.” The replay includes grouped measurements. Saving complete rows separately includes all selected columns, which can include participant IDs. Use public, non-sensitive files.
+For [binary outcomes, survival and repeated visits](lab-compute.md#stream-binary-outcomes-survival-and-repeated-visits), name the clinical endpoint and roles explicitly. For example, ask “Compare survival by arm using days and event in @project2/followup.csv.” The replay includes grouped measurements. Saving complete rows separately includes all selected columns, which can include participant IDs.
 
 For [a unified endpoint report](lab-compute.md#investigate-multiple-endpoints-in-chat), keep participant outcomes and repeated visits in separate project files. Use one row per participant for response and survival, and one row per visit for longitudinal scores. Include the same binary group and requested baseline adjustments in both files. Each model uses its own complete records. The optional saved CSV uses rows complete across all selected columns in that file.
 
@@ -553,7 +553,7 @@ For [random slopes and cross-cohort validation](lab-compute.md#compare-trajector
 
 ### Investigate one project regression
 
-Ask “Does dose predict score after adjusting for age and baseline in @project2/panel.csv? Check robustness.” The [multivariable project workflow](lab-compute.md#investigate-one-adjusted-model) selects follow-ups from verified results. With an enabled project runner, larger files go directly from storage to a row coverage summary in chat. For a smaller table, include “directly from storage” in the question to use the same path. This supports one public CSV or TSV up to 200,000 rows, 100 columns, 64 MiB and five million data cells. Each numeric input must fit 12 MB. File uploads and S3 reads are separate from the [resumable transfer to a remote worker](lab-compute.md#scheduling-recovery-and-limits). Check the selected columns and destination before approving the investigation. To use the numeric inputs in another investigation, expand **Steps and numeric inputs**, save the desired step as a project CSV and use the versioned `@` reference shown in chat. Keep the labels and category codes from the run record.
+Ask “Does dose predict score after adjusting for age and baseline in @project2/panel.csv? Check robustness.” The [multivariable project workflow](lab-compute.md#investigate-one-adjusted-model) selects follow-ups from verified results. With an enabled project runner, larger files go directly from storage to a row coverage summary in chat. For a smaller table, include “directly from storage” in the question to use the same path. This supports one CSV or TSV up to 200,000 rows, 100 columns, 64 MiB and five million data cells. Each numeric input must fit 12 MB. File uploads and S3 reads are separate from the [resumable transfer to a remote worker](lab-compute.md#scheduling-recovery-and-limits). Check the selected columns and destination before approving the investigation. To use the numeric inputs in another investigation, expand **Steps and numeric inputs**, save the desired step as a project CSV and use the versioned `@` reference shown in chat. Keep the labels and category codes from the run record.
 
 ### Fit an adaptive curve from storage
 
@@ -572,7 +572,7 @@ Use the [managed R-enabled local runner](bootstrap-pilot.md#managed-local-startu
 3. Python measures the absolute correlation between the residuals and the part of the squared predictor unexplained by a line. At 0.05 or higher, R fits a quadratic and Python repeats the checks. Solvio keeps the quadratic only if leave-one-out root mean squared error falls by at least 5%. These exploratory thresholds are heuristics. A low score can miss other nonlinear patterns.
 4. Read the selected curve and predicted difference between the 75th and 25th percentiles. A turning point inside the observed range can make that difference misleading. The approximate 95% interval uses an HC3 standard error and a normal approximation. It omits model selection uncertainty. The same dataset informed model choice and error estimates. Validate on fresh observations before relying on predictions.
 
-Use one public, non-sensitive file with at most 500,000 rows and 256 MiB, including gzip CSV or TSV. For HDF5, use equal-length numeric vectors with matching row order. Supply independent observations, two continuous variables with at least five distinct values each, at least 30 complete pairs and distinct predictor quartiles. The [reader limits](#run-from-storage) still apply. Solvio stops rather than sampling oversized inputs. Check row alignment, exclusions, confounding and possible selection bias before interpreting these unadjusted associations.
+Use one file with at most 500,000 rows and 256 MiB, including gzip CSV or TSV. For HDF5, use equal-length numeric vectors with matching row order. Supply independent observations, two continuous variables with at least five distinct values each, at least 30 complete pairs and distinct predictor quartiles. The [reader limits](#run-from-storage) still apply. Solvio stops rather than sampling oversized inputs. Check row alignment, exclusions, confounding and possible selection bias before interpreting these unadjusted associations.
 
 Inspect a point by pointer or keyboard for its group size and means. The plot starts with 32 equal-width intervals and merges sparse neighbors to include at least five observations per point. The model uses every complete pair. Download the SVG, illustrated HTML report or **R and Python replay** ZIP. The ZIP includes both programs, the plan, expected results and replay instructions. Run it with the exact original file. A changed file, program, decision or numerical discrepancy outside tolerance stops replay. Intermediate tables stay in temporary container storage and disappear after execution. Treat the report and small-group summaries as research data.
 
@@ -618,7 +618,7 @@ Reference saved files directly in the chat message. The **Run from storage** car
 
 ### Start with a research objective
 
-In a personal chat with the [storage runner](#run-from-storage) enabled, type `@` to reference one saved CSV, TSV, Parquet file or single-sheet Excel workbook. Use public, non-sensitive data. You can start with the question before specifying a model.
+In a personal chat with the [storage runner](#run-from-storage) enabled, type `@` to reference one saved CSV, TSV, Parquet file or single-sheet Excel workbook. You can start with the question before specifying a model.
 
 > What factors are associated with readmission in @me/cohort.csv?
 
@@ -1076,7 +1076,7 @@ The reader rechecks primary and follow-up exposure estimates and interval limits
 
 ### Compare institutions in chat
 
-Use the [personal Podman storage runner](#run-from-storage) with public, non-sensitive data. Include a site column in the table. Use consistent measurement units, outcome definitions, exposure coding and follow-up rules across institutions.
+Use the [personal Podman storage runner](#run-from-storage). Include a site column in the table. Use consistent measurement units, outcome definitions, exposure coding and follow-up rules across institutions.
 
 - Ask “Does dose predict score after adjusting for age in @me/cohort.csv? Compare across hospitals.”
 - For a time-to-event table, ask “Does treatment predict time to relapse after adjusting for age in @me/followup.csv? Compare across sites.” Use one record per participant, a duration such as `follow_up_days` and a separate event field such as `relapse`.

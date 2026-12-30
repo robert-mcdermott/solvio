@@ -1131,7 +1131,7 @@ export function Exchange({
                 </p>
               ) : (
                 <p>
-                  Check the query for sensitive information. Each follow-up keeps the topic{' '}
+                  Check the query for anything that shouldn’t leave your organization. Each follow-up keeps the topic{' '}
                   <strong>
                     {turn.plan.findingRef?.clinical || ['statistic', 'pathway'].includes(turn.plan.findingRef?.kind ?? '')
                       ? turn.plan.steps?.[0].terms.join(' AND ')
@@ -1195,7 +1195,7 @@ export function Exchange({
                 query can run once. Approval covers only the options below.
               </p>
               <p>
-                Check each query for sensitive details. The model reads retrieved records, compares
+                Check each query for anything that shouldn’t leave your organization. The model reads retrieved records, compares
                 findings and checks citations. Up to{' '}
                 {investigationCalls}{' '}
                 model calls including planning. No general web search.
@@ -1256,12 +1256,12 @@ export function Exchange({
           ) : turn.plan.reviewTools?.length ? (
             <p>
               Review required for <strong>{turn.plan.reviewTools.join(', ')}</strong>. Approval
-              covers all searches below. Check each query for sensitive details.
+              covers all searches below. Check each query for anything that shouldn’t leave your organization.
             </p>
           ) : (
             <p>
-              The model proposed these queries. Check for sensitive details before sending them to
-              public services.
+              The model proposed these queries. Check them for anything that shouldn’t leave your organization
+              before sending them to public services.
             </p>
           )}
           {discovery &&

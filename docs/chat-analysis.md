@@ -2,17 +2,17 @@
 
 Use [Files and @ references](data-library.md) to work from a saved dataset, share files within a lab project and reproduce a calculation with the original file version.
 
-Attach a public CSV, TSV or Excel table and ask. Built-in methods calculate in your browser. They cover five descriptive methods, [guided comparisons and reports](#compare-measurements-in-chat), [multivariable investigations](#compare-adjusted-models-in-chat), [interactions and curvature](#check-interactions-and-curvature), [held-out model comparisons](#refine-a-model-in-chat), [adjusted linear regression](#adjust-for-multiple-variables), [binary logistic regression](#model-a-binary-outcome), [Python line fits](#fit-a-line-in-the-browser) and [bootstrap intervals](#browser-bootstrap). Once the table opens, you can also [choose columns manually or replay a saved analysis](analysis.md), [export Python](#python-drafts) or [save the analysis to a project](#save-to-a-project).
+Attach a CSV, TSV or Excel table and ask. Built-in methods calculate in your browser. They cover five descriptive methods, [guided comparisons and reports](#compare-measurements-in-chat), [multivariable investigations](#compare-adjusted-models-in-chat), [interactions and curvature](#check-interactions-and-curvature), [held-out model comparisons](#refine-a-model-in-chat), [adjusted linear regression](#adjust-for-multiple-variables), [binary logistic regression](#model-a-binary-outcome), [Python line fits](#fit-a-line-in-the-browser) and [bootstrap intervals](#browser-bootstrap). Once the table opens, you can also [choose columns manually or replay a saved analysis](analysis.md), [export Python](#python-drafts) or [save the analysis to a project](#save-to-a-project).
 
 For questions that the built-in methods don’t cover, Solvio can [write and run a program](#write-code-for-a-question) or [work in several steps](#research-a-question-in-several-steps). Both need a worker that your administrator sets up.
 
 A local, single-user installation can also run a few fixed analyses in containers: [bootstrap intervals and regression checks](bootstrap-pilot.md), [repeated visits](visit-pilot.md) and a [3D scatter plot of synthetic data](scatter-pilot.md). These are off by default. See [where analyses run](#where-analyses-run).
 
-For a public or synthetic `.h5ad` file, [inspect AnnData in Data Chat](anndata.md#inspect-in-data-chat). This optional feature is off by default and needs a local installation. It sends the entire file to local Podman after approval. [Plan quality checks from a question](anndata.md#plan-from-a-question) in your browser or explicitly send the question alone to a model. Review the fields and approve a separate run to [compare donor coverage across conditions and visits](anndata.md#check-donor-coverage), [summarize donor medians](anndata.md#summarize-donor-medians) or [compare measurements within the same participants at two visits](anndata.md#compare-two-visits). Download a figure or printable report. You can [save the workflow](anndata.md#reuse-a-workflow) and review it against another inspected file.
+For an `.h5ad` file, [inspect AnnData in Data Chat](anndata.md#inspect-in-data-chat). This optional feature is off by default and needs a local installation. It sends the entire file to local Podman after approval. [Plan quality checks from a question](anndata.md#plan-from-a-question) in your browser or explicitly send the question alone to a model. Review the fields and approve a separate run to [compare donor coverage across conditions and visits](anndata.md#check-donor-coverage), [summarize donor medians](anndata.md#summarize-donor-medians) or [compare measurements within the same participants at two visits](anndata.md#compare-two-visits). Download a figure or printable report. You can [save the workflow](anndata.md#reuse-a-workflow) and review it against another inspected file.
 
-In local development, open a project chat and type `/workflow` to [reuse a project measurement](hpc-testing.md#reuse-a-project-measurement). Choose one numeric column from a public CSV or TSV, confirm missing values and units and save the input for the project. With the optional Nextflow runner, approve each calculation in chat and download the verified histogram and run record there.
+In local development, open a project chat and type `/workflow` to [reuse a project measurement](hpc-testing.md#reuse-a-project-measurement). Choose one numeric column from a CSV or TSV, confirm missing values and units and save the input for the project. With the optional Nextflow runner, approve each calculation in chat and download the verified histogram and run record there.
 
-For optional help mapping a public table, [plan a visit analysis](hpc-testing.md#plan-a-visit-analysis) in a local project chat. Try “Estimate paired change in FEV1 in liters from baseline to month 3.” Choose **Lung function** and review exactly which labels the model would see. You can edit or omit labels before sending. Only the reviewed question, column IDs, labels and types go to the planner.
+For optional help mapping a table, [plan a visit analysis](hpc-testing.md#plan-a-visit-analysis) in a local project chat. Try “Estimate paired change in FEV1 in liters from baseline to month 3.” Choose **Lung function** and review exactly which labels the model would see. You can edit or omit labels before sending. Only the reviewed question, column IDs, labels and types go to the planner.
 
 Explore [three synthetic studies](hpc-testing.md#try-three-synthetic-studies) in imaging, spirometry and hematology. In a saved review, [export the methods and replay the estimate](hpc-testing.md#replay-a-project-measurement) with the matching input from project Artifacts.
 
@@ -30,7 +30,7 @@ Use **Compare cohorts** on a verified measurement to [compare results across pro
 
 ## Ask and calculate in chat
 
-Use a public, non-sensitive CSV, TSV or [Excel workbook](#use-an-excel-workbook). Attach it with **+** or drop it in the conversation, ask a question using the header names and press **Send**. For a recognized question sent first, choose **Choose CSV, TSV or Excel and analyze**. The result appears below the original question. No model call or separate save step is needed for a matched calculation.
+Use a CSV, TSV or [Excel workbook](#use-an-excel-workbook). Attach it with **+** or drop it in the conversation, ask a question using the header names and press **Send**. For a recognized question sent first, choose **Choose CSV, TSV or Excel and analyze**. The result appears below the original question. No model call or separate save step is needed for a matched calculation.
 
 - Ask “Does CRP differ by treatment arm?” for a group comparison, or “Plot CRP versus age” for a scatter plot. For correlations, ask “Is CRP associated with age?” Check the missing observations and sampling unit. These analyses assume independent rows.
 - Ask “Regress CRP on treatment arm, adjusting for age and BMI.” Specify the adjustment variables. Solvio uses a continuous outcome or a binary outcome with recognizable event labels. Inspect the direction, reference level and number of observations before interpreting the figure.
@@ -90,7 +90,7 @@ The check compares words, not meaning. It can stop on harmless phrasing it doesn
 
 ## Write code for a question
 
-When no built-in method covers a question, Solvio can have the model write a Python or R program, run it on a worker server and bring the answer back to the chat. It is available wherever your administrator has [set up a worker](workers.md#add-a-worker). To turn it off or on for yourself, use **Tools → Write and run code**. Use public data only.
+When no built-in method covers a question, Solvio can have the model write a Python or R program, run it on a worker server and bring the answer back to the chat. It is available wherever your administrator has [set up a worker](workers.md#add-a-worker). To turn it off or on for yourself, use **Tools → Write and run code**.
 
 > Fit a four-parameter logistic curve of viability on dose for each compound and report the IC50 with a 95% confidence interval. Show the fitted curves with the data.
 
@@ -159,7 +159,7 @@ To skip these tests, clear **Check the answer** on the card. The label is then *
 
 ## Research a question in several steps
 
-Some questions need more than one analysis. Ask an open question about a table, and Solvio plans the work, runs steps that don’t need each other at the same time, adapts to what it finds and ends with a report. It needs the same [worker](workers.md#add-a-worker) as generated code. Use public data only.
+Some questions need more than one analysis. Ask an open question about a table, and Solvio plans the work, runs steps that don’t need each other at the same time, adapts to what it finds and ends with a report. It needs the same [worker](workers.md#add-a-worker) as generated code.
 
 > Look into whether the combination shrank tumors by week 12, and in whom.
 
@@ -270,11 +270,11 @@ Each run repeats the [checks that need no model](#what-the-checks-tell-you). Sol
 
 ## Ask Solvio to choose a statistical method
 
-Attach a public CSV or TSV, or reference one version of a [library table](data-library.md). Ask a question with one response and one main predictor. Name any adjustment variables explicitly.
+Attach a CSV or TSV, or reference one version of a [library table](data-library.md). Ask a question with one response and one main predictor. Name any adjustment variables explicitly.
 
 > In @me/air.csv, choose an appropriate analysis to see whether ozone tracks temperature, adjusting for sunlight.
 
-For a table with `ozone`, `Temp` and `sunlight`, the planner can match “temperature” to `Temp`. Check the column names and types in the chat, then choose **Plan and analyze in chat**. The selected model sees the displayed question and eligible column IDs, names and types. Solvio replaces the library reference in the planning question. Keep identifiers and sensitive details out of both the question and headers.
+For a table with `ozone`, `Temp` and `sunlight`, the planner can match “temperature” to `Temp`. Check the column names and types in the chat, then choose **Plan and analyze in chat**. The selected model sees the displayed question and eligible column IDs, names and types. Solvio replaces the library reference in the planning question. Keep identifiers out of both the question and headers.
 
 | Data and objective | Browser calculation |
 | --- | --- |
@@ -293,7 +293,7 @@ The planning calls receive no rows, fitted coefficients or plot data. Chat store
 
 ## Compare two independent cohorts in chat
 
-Reference two different public CSV or TSV files from one library folder, up to 1 MiB each. For example, ask
+Reference two different CSV or TSV files from one library folder, up to 1 MiB each. For example, ask
 
 > Investigate whether walking distance differs by group across @me/site-a.csv and @me/site-b.csv. Write one report.
 
@@ -448,7 +448,7 @@ No model, public search or compute runner is needed for this comparison. The bro
 
 ## How Solvio chooses where to calculate
 
-Describe the result you need in chat. For a public CSV or TSV, you can attach the file first or ask first. Check the columns, units and exclusions. Use **Review settings** to change them before running. The following requests use rules in the browser to match the goal to a supported calculation.
+Describe the result you need in chat. For a CSV or TSV, you can attach the file first or ask first. Check the columns, units and exclusions. Use **Review settings** to change them before running. The following requests use rules in the browser to match the goal to a supported calculation.
 
 | Research request | What to expect |
 | --- | --- |
@@ -483,7 +483,7 @@ Choose **Study report HTML** to keep a standalone report with a static figure. *
 
 ## Compare measurements in chat
 
-Ask “Does CRP differ by arm in my CSV? Include a plot and a reproducible report.” Choose the table when prompted. You can also drop a public CSV or TSV into the conversation first and ask the question below the table. For an association, try “Is CRP associated with age?” Use the column names in your file.
+Ask “Does CRP differ by arm in my CSV? Include a plot and a reproducible report.” Choose the table when prompted. You can also drop a CSV or TSV into the conversation first and ask the question below the table. For an association, try “Is CRP associated with age?” Use the column names in your file.
 
 Solvio matches the question to column names and types in your browser. Check the columns, contrast direction and included row count. The button instructions below apply when you choose **Review settings**. If a name is ambiguous, choose the column you intended. The calculation uses all complete rows for the selected pair. Blanks, NA, N/A and NULL are missing. Confirm that these markers fit your dataset.
 
@@ -499,7 +499,7 @@ In the reviewed workflow, choose **Save chart and settings** to keep the interac
 
 ## Explore a new table
 
-Attach a public, non-sensitive CSV or TSV in chat. You can also ask first and attach it at the prompt. Use the column headers and put the outcome first. Solvio checks your question and column types locally. You do not need to select a model for the statistical calculation.
+Attach a CSV or TSV in chat. You can also ask first and attach it at the prompt. Use the column headers and put the outcome first. Solvio checks your question and column types locally. You do not need to select a model for the statistical calculation.
 
 | Ask in chat | How to read the result |
 | --- | --- |
@@ -519,13 +519,13 @@ Use **Diagnostic SVG** for the figure and **Study report HTML** for the methods,
 
 ## Investigate a table in chat
 
-Ask “Investigate whether CRP differs by arm in my CSV. Check sensitivity and prepare a report.” Attach a public CSV or TSV when prompted. You can also attach it first and ask “Is Ozone associated with Temp? Run sensitivity checks and prepare a report.” Substitute your column headers. The investigation runs locally, without a model or container.
+Ask “Investigate whether CRP differs by arm in my CSV. Check sensitivity and prepare a report.” Attach a CSV or TSV when prompted. You can also attach it first and ask “Is Ozone associated with Temp? Run sensitivity checks and prepare a report.” Substitute your column headers. The investigation runs locally, without a model or container.
 
 1. **Check the question.** Confirm the outcome and predictor shown in chat. For a relationship between two numeric measurements, name the outcome first. With an ambiguous request such as “Investigate unusual findings in my dataset,” name the columns or choose **Review settings** to assign the two roles. It does not search across pairs for the smallest p-value.
 2. **Inspect the primary result.** All complete pairs contribute, including flagged observations. Review the [design and coverage limits](#explore-a-new-table) above. For groups, inspect the mean differences, individual confidence intervals and Holm-adjusted p-values. For a continuous predictor, inspect the linear slope with its HC3 robust interval and compare leave-one-out prediction errors. The slope summarizes a straight line and may miss curvature.
 3. **Check what changed.** Expand **Data quality** for distributions across the entire table. The sensitivity check uses complete rows. It checks the outcome separately within each group, or checks both measurements for a continuous predictor. A value below Q1 − 1.5 IQR or above Q3 + 1.5 IQR flags its row. A value can stand out within a group and look ordinary in the pooled profile.
 4. **Review the sensitivity refit.** Solvio omits all flagged rows in a separate calculation. If none cross those limits, it omits the single row with the greatest absolute influence on a group mean or the highest Cook’s distance in the quadratic fit. File order breaks ties. Review changes in direction, adjusted comparisons or model ranking. If a group would lose necessary variation or too few observations remain, the report explains why the refit was withheld. The original result stays visible.
-5. **Keep the analysis.** Download **Study report HTML** for the results, methods, figures, settings and fingerprints. **Reproduce in R** recalculates the two fits with base R. Run `Rscript study.R original.csv` with the original CSV or TSV. In the reviewed workflow, choose **Save investigation to chat** to retain the interactive primary plot, profile, sensitivity check and replay settings. A saved profile includes labels, ranges and aggregates. Small groups and differences between fits can expose individual values. Use only non-sensitive data.
+5. **Keep the analysis.** Download **Study report HTML** for the results, methods, figures, settings and fingerprints. **Reproduce in R** recalculates the two fits with base R. Run `Rscript study.R original.csv` with the original CSV or TSV. In the reviewed workflow, choose **Save investigation to chat** to retain the interactive primary plot, profile, sensitivity check and replay settings. A saved profile includes labels, ranges and aggregates. Small groups and differences between fits can expose individual values. Check a profile before you share it.
 
 After saving, ask “Change the predictor to Wind” or “Change the outcome to CRP.” Solvio checks the previous result and previews a new investigation using the same file in the tab. Review and save the revision to keep both results. After reloading, use **Reproduce analysis** with the unchanged original file. The browser checks the file, recalculated result and saved chart.
 
@@ -615,7 +615,7 @@ The archive receives linked public article IDs. The additional model call uses p
 
 ## Check a regression in a container
 
-In a personal chat, attach a public CSV or TSV and ask “Is log(Ozone) associated with Temp after adjusting for Wind and Solar.R?” You can also ask first, for example “Use Podman to regress log(Ozone) on Temp, adjusting for Wind and Solar.R. Show a sensitivity plot.” Substitute your column names. A request for Python, a container or a supported transformation selects this workflow. No model call is required.
+In a personal chat, attach a CSV or TSV and ask “Is log(Ozone) associated with Temp after adjusting for Wind and Solar.R?” You can also ask first, for example “Use Podman to regress log(Ozone) on Temp, adjusting for Wind and Solar.R. Show a sensitivity plot.” Substitute your column names. A request for Python, a container or a supported transformation selects this workflow. No model call is required.
 
 1. Check the model and missing rows. The first predictor is the exposure of interest. Solvio treats every predictor as numeric. Use a continuous outcome and one to five predictors measured on independent observations. Repeated measurements, interactions, automatic coding of categories, filters and weights are outside this workflow.
 2. Select **Review the Python program** to inspect the program. Solvio builds it from the selected columns, transformations and adjustment set. The server reviews column positions, transformations, counts and fingerprints. The program uses positional names such as `v0` for the outcome. Headers and question text never become executable code. You can download the program and **Numeric input** before running. Protect the numeric file like the original data.
@@ -673,7 +673,7 @@ The browser checks the coefficients, errors, ranges and diagnostic bins against 
 
 ## Compare adjusted models in chat
 
-Ask “Does CRP differ by treatment arm in my CSV? Check for confounding and compare adjusted models.” Attach the [synthetic CRP table](examples/synthetic-crp.csv) or use your own public, non-sensitive CSV or TSV and substitute its headers. You can attach the table first. To specify the adjustments, ask “Investigate whether CRP differs by treatment arm, adjusting for Age and BMI.”
+Ask “Does CRP differ by treatment arm in my CSV? Check for confounding and compare adjusted models.” Attach the [synthetic CRP table](examples/synthetic-crp.csv) or use your own CSV or TSV and substitute its headers. You can attach the table first. To specify the adjustments, ask “Investigate whether CRP differs by treatment arm, adjusting for Age and BMI.”
 
 1. **Review the design.** Check the outcome, primary predictor, event and reference levels. When no adjustments are named, Solvio suggests recognizable baseline measurements and possible factors such as age, smoking or study site using headers and column types. If there are more than four candidates, choose a subset yourself. Suggestions can miss relevant fields. Confirm timing and a plausible shared cause using your study design. Avoid adjusting for effects of exposure or common consequences of other variables.
 2. **Choose Confirm design and compare models.** The browser fits linear regression for a continuous outcome or logistic regression for a two-level outcome. Check independent observations and additive, linear predictor terms. Numeric codes with more than two levels enter as continuous measurements. Use one to four numeric or two-level adjustments. The [linear](#adjust-for-multiple-variables) and [binary](#model-a-binary-outcome) model limits apply.
@@ -813,7 +813,7 @@ Use a long-format CSV or TSV with one continuous outcome, a stable participant I
 
 **Read the curves.** Solvio fits a natural cubic spline with two interior knots at one third and two thirds of the pooled training time range. It allows the rate of change to vary smoothly, with linear tails. Open **Participant trajectories · local only** before saving to compare a participant’s measurements with their fitted curve. Their slope deviation is a partially pooled estimate relative to the group trend, in outcome units per time unit. For a curved trend, the group rate also varies with time. The report gives rates at the start and end of the comparison window.
 
-**Verify and save to chat** sends aggregate equations, fit summaries, group and column labels, settings and fingerprints. Participant IDs and individual curves stay in the browser. Use public or synthetic inputs and avoid identifying labels. The server checks the equations, variance summaries, AIC, selection and change interval. Use **Compare fitted curves** to preview alternatives without changing the saved selection. Ask “Which model fit best and why?” to review the checked comparison.
+**Verify and save to chat** sends aggregate equations, fit summaries, group and column labels, settings and fingerprints. Participant IDs and individual curves stay in the browser. Use inputs and avoid identifying labels. The server checks the equations, variance summaries, AIC, selection and change interval. Use **Compare fitted curves** to preview alternatives without changing the saved selection. Ask “Which model fit best and why?” to review the checked comparison.
 
 ### Check prediction and missing visits
 
@@ -888,7 +888,7 @@ For the [sensitivity analysis](https://pmc.ncbi.nlm.nih.gov/articles/PMC6021473/
 
 Before saving, the server reconstructs fixed effects, variance and covariance from within- and between-participant sums and checks the restricted likelihood around the fitted variance ratio and on a wider grid. It also checks visit totals, coverage and the reported change. These checks cannot validate the original measurements. The [independent R implementation](https://stat.ethz.ch/R-manual/R-devel/library/nlme/html/lme.html) uses the original file. See [validation results](../benchmarks/first-use.md#repeated-measurements-and-dropout).
 
-Participant IDs and individual records stay in the browser. Saving shares labels, group summaries, counts and cross-products grouped by measurement count, settings and fingerprints. Small cells can disclose individual measurements. Use public data and review labels before sharing.
+Participant IDs and individual records stay in the browser. Saving shares labels, group summaries, counts and cross-products grouped by measurement count, settings and fingerprints. Small cells can disclose individual measurements. Review labels before sharing.
 
 ## Verify survival and visit results in chat
 
@@ -962,7 +962,7 @@ In the [synthetic CRP example](examples/synthetic-crp.csv), age is in years and 
 
 Select **Omit Age** in the plot. This sensitivity check keeps all 21 complete rows. After saving the chart and settings, ask “Refit without age” in chat. The new fit uses 22 rows because the participant missing age can now contribute. Check the sample size whenever you compare models.
 
-Ask “Regress birth weight on smoking in my CSV, adjusting for age and weight. Write the methods and results.” Use column names from your table. You can also drop a public CSV or TSV into chat first and type the question below it.
+Ask “Regress birth weight on smoking in my CSV, adjusting for age and weight. Write the methods and results.” Use column names from your table. You can also drop a CSV or TSV into chat first and type the question below it.
 
 1. Check the proposed continuous outcome, primary predictor and one to four adjustment variables. Use your study design to decide what belongs in the model. Solvio matches column names locally and flags unmatched terms in a named adjustment list. Check every selection, especially for ambiguous names and numeric categories.
 2. Review the complete row count and contrast direction. Numeric predictors with more than two values enter linearly. A two-level predictor uses the first observed label as the reference, even when the labels are numbers. Choose **Confirm independent rows and fit model** only if the rows represent independent observations. Some repeated identifiers and singular models are detected automatically.
@@ -978,7 +978,7 @@ This analysis fits an additive linear model with an intercept. It requires at le
 
 ## Model a binary outcome
 
-Drop a public, non-sensitive CSV or TSV into chat. Ask “Does smoking predict low birth weight adjusting for age and weight?” Use the column names in your table. Solvio matches the variables in the browser and proposes a model based on the observed outcome. It suggests logistic regression for two levels and linear regression for a numeric outcome with more than two values. Verify that a numeric outcome really is continuous. Solvio leaves the choice of adjustment variables to you.
+Drop a CSV or TSV into chat. Ask “Does smoking predict low birth weight adjusting for age and weight?” Use the column names in your table. Solvio matches the variables in the browser and proposes a model based on the observed outcome. It suggests logistic regression for two levels and linear regression for a numeric outcome with more than two values. Verify that a numeric outcome really is continuous. Solvio leaves the choice of adjustment variables to you.
 
 1. Check **Binary outcome**, **Event level** and **Primary predictor**. Solvio recognizes 1, yes, true and case when paired with 0, no, false and control respectively. For other labels, choose the event. Each binary predictor uses its first observed level in the file as the reference, before complete rows are selected.
 2. Choose up to four adjustments. Review the number of complete observations and events. Select **Confirm independent rows and fit model** only for independent observations. The fit excludes rows with blanks, NA, N/A or NULL in any selected field.
@@ -990,7 +990,7 @@ The model uses an intercept and additive effects, with numeric predictors linear
 
 ## Ask about a table
 
-Use public, non-sensitive data only. In any new or existing chat, choose **Tools → Data** in chat or type `@data`, then select **Example datasets → Try sample data**. You can also drop one UTF-8 CSV or TSV, or an [Excel workbook](#use-an-excel-workbook), into the chat. The plus button and file drops start [direct calculation](#ask-and-calculate-in-chat). Choose **Review settings** for the controls below. The file needs a header and at most 1 MiB, 10,000 data rows, 100 columns and 100,000 cells. See [file rules and methods](analysis.md).
+In any new or existing chat, choose **Tools → Data** in chat or type `@data`, then select **Example datasets → Try sample data**. You can also drop one UTF-8 CSV or TSV, or an [Excel workbook](#use-an-excel-workbook), into the chat. The plus button and file drops start [direct calculation](#ask-and-calculate-in-chat). Choose **Review settings** for the controls below. The file needs a header and at most 1 MiB, 10,000 data rows, 100 columns and 100,000 cells. See [file rules and methods](analysis.md).
 
 1. Choose **Plot Week 8 fatigue versus Baseline fatigue. Treat NA as missing.** or type a question. Submit it to review a browser suggestion. Solvio matches simple phrases and column names locally. You can choose a numeric summary, category counts, group comparison, [baseline comparison by follow-up status](#compare-baseline-values-by-follow-up-status) or scatter plot with correlation. Unrecognized questions may need manual choices. For a fitted line, use the separate [reviewed regression workflow](#fit-a-line-in-the-browser).
 2. Check the operation, axes or group, units and missing-value rule. Each row contributes at most once. Repeated visits can give one participant more weight. Verify the unit of analysis before continuing. On this example the review shows 13 complete pairs out of 16 participants.
@@ -1000,7 +1000,7 @@ Use public, non-sensitive data only. In any new or existing chat, choose **Tools
 
 ### Plan a table workflow
 
-Try this in the main chat with a public or synthetic table containing numeric `cholesterol` and `age` columns and a categorical `arm` column.
+Try this in the main chat with a table containing numeric `cholesterol` and `age` columns and a categorical `arm` column.
 
 > Summarize cholesterol, compare cholesterol by arm, then plot cholesterol versus age in my CSV.
 
@@ -1008,7 +1008,7 @@ Choose the table. Solvio can match two to four explicit instructions in the brow
 
 Choose **Save workflow to project** to keep the settings and aggregate results for [reuse](#reuse-a-workflow-across-tables). Keep the original file separately. Choose **Save chart and settings** to include the selected chart and all three summaries in the conversation. Review the chart for sensitive values before saving.
 
-Use **Tools → Data → Example datasets → Try sample data → Build workflow** to examine a synthetic oncology cohort without calling a model. With your own public CSV or TSV, **Build workflow** starts a blank plan. You can combine two to four numeric summaries, category counts, group comparisons, baseline comparisons by follow-up status or scatter plots. Each step reads the same original table independently. A [follow-up check](#review-next-checks) can use earlier results to choose the next calculation. Each calculation still starts with the full table.
+Use **Tools → Data → Example datasets → Try sample data → Build workflow** to examine a synthetic oncology cohort without calling a model. With your own CSV or TSV, **Build workflow** starts a blank plan. You can combine two to four numeric summaries, category counts, group comparisons, baseline comparisons by follow-up status or scatter plots. Each step reads the same original table independently. A [follow-up check](#review-next-checks) can use earlier results to choose the next calculation. Each calculation still starts with the full table.
 
 For optional model assistance, select the sample question or type your own in Data Chat.
 
@@ -1048,7 +1048,7 @@ In **Tools → Data → Example datasets → Try sample data**, ask “Compare B
 
 In this synthetic example, 2 of 16 participants (12.5%) lack a week 8 score. Their mean baseline fatigue is 11.9615 points higher than the mean among those with a week 8 score. Only two participants contribute to the first mean. This descriptive difference cannot establish dropout, explain the missing scores or measure change over time.
 
-Select **Save chart to chat** to keep the box plot. The chart stores the column labels, missing-value rule, counts, quartiles and extremes alongside the summary. Small groups and extremes may identify individuals. Use public, non-sensitive data only. In the saved chart, select **Follow-up missing → Ask about selection** to discuss that distribution. The model receives the summary and the selected group's details. The original table stays in the browser.
+Select **Save chart to chat** to keep the box plot. The chart stores the column labels, missing-value rule, counts, quartiles and extremes alongside the summary. Small groups and extremes may identify individuals. In the saved chart, select **Follow-up missing → Ask about selection** to discuss that distribution. The model receives the summary and the selected group's details. The original table stays in the browser.
 
 ### Compare baseline characteristics and visit coverage
 
@@ -1067,7 +1067,7 @@ Select **Baseline fatigue**. The group with a week 12 score has 12 participants,
 
 #### Use your own table
 
-1. Drop a public, non-sensitive CSV or TSV into chat. Choose **Table 1 & visit coverage** or ask “Compare baseline characteristics and missing scores across visits.” Review the mapping in your browser. No model is required.
+1. Drop a CSV or TSV into chat. Choose **Table 1 & visit coverage** or ask “Compare baseline characteristics and missing scores across visits.” Review the mapping in your browser. No model is required.
 2. Use one row per participant. Choose a complete, unique participant ID and check the missing markers. Identifiers are compared as text. A repeated ID blocks the calculation. Zero counts as recorded.
 3. Choose up to eight baseline variables. Specify numeric or categorical for each, including numeric codes that represent categories. Each categorical variable supports up to eight observed levels. Leave unrelated fields unused.
 4. Compare two complete group labels in order of first appearance or compare participants with a recorded versus missing numeric follow-up score. The first group is the reference. The grouping column can also be one of the visits when grouping by availability.
@@ -1102,7 +1102,7 @@ To reproduce the first case in chat, run `Rscript --vanilla benchmarks/cohort.R 
 
 ### Reuse a workflow across tables
 
-Ask **“Apply my saved workflow Lipid review to another table”** or **“Show saved table workflows”** in chat. Outside a project, choose a project to start a new chat there. The previous transcript stays separate. Solvio checks only that project's table workflows. An exact, unique title opens the latest version for review. Otherwise choose from the list. The lookup uses no model and starts no job. Select your public file, check mappings and approve the steps again. To inspect an older version, open project Artifacts.
+Ask **“Apply my saved workflow Lipid review to another table”** or **“Show saved table workflows”** in chat. Outside a project, choose a project to start a new chat there. The previous transcript stays separate. Solvio checks only that project's table workflows. An exact, unique title opens the latest version for review. Otherwise choose from the list. The lookup uses no model and starts no job. Select your file, check mappings and approve the steps again. To inspect an older version, open project Artifacts.
 
 Ask **“Show the steps for my saved workflow Lipid review”** to check required columns, units and observed counts before choosing a file. Expand **Inspect saved results and compare versions** for the saved estimates and fingerprints. **“Compare the last two versions of my saved workflow Lipid review”** opens the comparison directly. You can choose a different version of the same workflow under **Compare with**. This reads saved browser estimates without a new calculation, upload or model request. Verify the figures by replaying with the source files before relying on them.
 
@@ -1112,7 +1112,7 @@ Choose **Comparison CSV** for a spreadsheet or **Comparison JSON** for a structu
 
 Suppose a second site sends a table with a different column order and calls the week 8 measurement “Follow-up score”. Check that the visit, instrument, scale and unit of observation agree before comparing the two runs.
 
-1. Sign in and run a [table workflow](#plan-a-table-workflow). Choose **Save workflow to project**, select or create a project and name the workflow. Review the selected headers, units, settings, fingerprints, counts, category labels and estimates. Even an aggregate can reveal an individual in a small group. Only save public, non-sensitive information.
+1. Sign in and run a [table workflow](#plan-a-table-workflow). Choose **Save workflow to project**, select or create a project and name the workflow. Review the selected headers, units, settings, fingerprints, counts, category labels and estimates. Even an aggregate can reveal an individual in a small group.
 2. Immediately after saving, expand **Apply saved workflow to another table** in chat. Reviewing the next plan replaces the current preview. To keep the first chart in the transcript, save the chart instead and reopen the workflow through **Projects → your project → Artifacts**. You can inspect the estimates without a file. They came from a browser calculation. To verify them, select the original CSV or TSV under **Original or new table**, or **Use built-in example** for the sample. Solvio locks the original mapping and checks the recalculated results against the saved version.
 3. To reuse the plan, choose the second table instead. Solvio matches exact header names even if columns moved. Map **Week 8 fatigue** to **Follow-up score** only after confirming what the new field measures. Each saved field needs a distinct column. Choose **Review mapped steps**, check the observed counts and approve the run. The methods, units and missing-value rule stay fixed across versions.
 4. Expand **Compare with v1** after running, or choose **Save version** and use **Compare with** when you reopen the workflow. Groups align by label. **Absent** means a label is missing from that run. **Unavailable** means a statistic could not be calculated. Neither means zero. Check denominators and cohort differences before interpreting the results. This comparison does not test for a difference between cohorts.
@@ -1126,7 +1126,7 @@ Keep the source files. Workflow saves omit table rows, plotted pairs, unused hea
 
 ### Verify or reuse a workflow file
 
-For a colleague who has their own copy of a table, you can share a small JSON file called a **run manifest**. No project membership or model call is needed. Use public, non-sensitive data and review the file before sharing it.
+For a colleague who has their own copy of a table, you can share a small JSON file called a **run manifest**. No project membership or model call is needed. Review the file before sharing it.
 
 1. In chat, choose **Tools → Data → Example datasets → Try sample data → Build workflow**. Check the three steps, approve them and choose **Run 3 steps**.
 2. Expand **Reuse this workflow · Run manifest** below the summaries. Review the counts and choose **Download workflow manifest**. Keep the original CSV or TSV separately.
@@ -1152,7 +1152,7 @@ Open the workflow in **Artifacts**. Select the original table to verify a result
 
 For AnnData, [save and compare aggregate reviews](anndata.md#save-and-compare-reviews) in a personal project. The instructions below cover individual CSV and TSV analyses. For multi-step plans, see [Reuse a workflow across tables](#reuse-a-workflow-across-tables).
 
-Sign in, run a numeric summary, category count, group comparison or scatter plot and choose **Save to project**. Select a project or create one, name the analysis and review the destination. Use public, non-sensitive data only. Saving uploads **the entire CSV or TSV**, including unused columns, along with the analysis name, settings and results. It omits your original filename, question and chat. Saving makes no model request.
+Sign in, run a numeric summary, category count, group comparison or scatter plot and choose **Save to project**. Select a project or create one, name the analysis and review the destination. Saving uploads **the entire CSV or TSV**, including unused columns, along with the analysis name, settings and results. It omits your original filename, question and chat. Saving makes no model request.
 
 1. Open the project in the sidebar and select **Artifacts**. Select a version. The server verifies the stored table and report hashes. Your browser checks the file fingerprint, recalculates the result and compares it with the saved report. If the numbers differ, inspect the warning. Only recalculated values appear in plots and exports.
 2. Ask a follow-up such as **Compare by Group** or change the print settings on a chart. Choose **Save version** to add a revision using the original table. The session history and saved version numbers are independent.
@@ -1172,7 +1172,7 @@ Projects hold up to 50 saved versions in total. Use localhost or HTTPS for finge
 - When enabled, [public dataset imports](public-datasets.md) request a specific file through the web service. Only the registered file request goes to the source. The optional [catalog planner](public-datasets.md#ask-for-a-table-in-chat) sends the question, listed dataset IDs, titles and column descriptions to the selected model for one suggestion. Fetching the table requires a separate action. [Public analysis replay](public-datasets.md#replay-a-public-analysis) uses the saved CSV in the browser.
 - Dropping a file, using the default question button, reviewing, calculating and exploring results send no table or question to a model or the Solvio server.
 - **Ask model to choose** sends the reviewed question, total rows, missing-value rule and selected checks with their step numbers, observed counts, diagnostic flags and column labels. Even these counts can reveal sensitive information. The request excludes category values, individual measurements, file details, previous questions and chat history.
-- **Ask model to plan** shows a separate review with the provider, model, reasoning choice, question and each column's ID, editable label and inferred type. Clear a label to omit the column. Check the question too, since a suggested question can include original column names. **Send for planning** sends the reviewed question and remaining column metadata. Rows, example values, filename, chat history and project context are excluded. Never paste sensitive data into the request.
+- **Ask model to plan** shows a separate review with the provider, model, reasoning choice, question and each column's ID, editable label and inferred type. Clear a label to omit the column. Check the question too, since a suggested question can include original column names. **Send for planning** sends the reviewed question and remaining column metadata. Rows, example values, filename, chat history and project context are excluded.
 - The model can propose one operation, column IDs and a missing-value rule. For Python drafts it can also request a histogram. For a line fit it can select a scale for each axis. Both the server and browser check the response. Review the result before running it. A rejected proposal or provider failure leaves local analysis available. Lab policy, usage accounting and [daily limits](search.md#lab-limits) apply. A cancellation cannot recall information already sent to a provider.
 - **This browser** downloads a fixed Python runtime from the Solvio site after approval. No table values, labels, settings, hashes or results are uploaded by the calculation. An optional model planning request has its own disclosure.
 - In the [bootstrap pilot](bootstrap-pilot.md), **Review local run** sends the selected environment ID, settings, unit, counts and fingerprints to the local web server. **Approve & run in Podman** (or **in Docker**) sends only the projected numeric data with the approval. Excluded rows are all nulls.
@@ -1207,7 +1207,7 @@ For a simulation without a file, the [imaging example](scatter-pilot.md#try-it) 
 
 ### Paired measurements
 
-Ask “Estimate the mean paired change from baseline to week 8 with a 95% bootstrap CI.” Choose a public or synthetic CSV or TSV. Solvio matches the two headers, including spaces in place of underscores. Confirm **Before** and **After** even when the table lists visits in reverse order. Change means **After minus Before**.
+Ask “Estimate the mean paired change from baseline to week 8 with a 95% bootstrap CI.” Choose a CSV or TSV. Solvio matches the two headers, including spaces in place of underscores. Confirm **Before** and **After** even when the table lists visits in reverse order. Change means **After minus Before**.
 
 Select a distinct **Participant ID** column. Solvio checks for missing and repeated IDs locally before dropping incomplete pairs. A unique ID alone cannot establish independence. Check the visit order, independence and shared unit, then review and approve the calculation. The interval uses 2,000 bootstrap resamples of the complete differences. It describes participants with both measurements. Missing visits can affect how well that group represents the whole cohort.
 
@@ -1223,7 +1223,7 @@ For your own table choose **Bootstrap → Mean paired change**. Each row must re
 
 ### Browser bootstrap
 
-Ask “Estimate the median cholesterol with a 95% bootstrap confidence interval.” Choose a public CSV or TSV with one independent observation per row. Solvio suggests an exact matching numeric column or asks you to choose one. Review the measurement, missing markers, unit and seed. Choose **Review browser run** and **Approve & run in browser** to calculate the result locally with Pyodide. The same path supports the mean. It uses 2,000 resamples of the complete values and requires 2 to 2,000 usable rows. Repeated measures, clustering and weighting require a different design.
+Ask “Estimate the median cholesterol with a 95% bootstrap confidence interval.” Choose a CSV or TSV with one independent observation per row. Solvio suggests an exact matching numeric column or asks you to choose one. Review the measurement, missing markers, unit and seed. Choose **Review browser run** and **Approve & run in browser** to calculate the result locally with Pyodide. The same path supports the mean. It uses 2,000 resamples of the complete values and requires 2 to 2,000 usable rows. Repeated measures, clustering and weighting require a different design.
 
 **Save chart to chat** keeps an aggregate interval plot. Select **Estimate and interval** or **Sample and method** to ask a follow-up. Use **Figure SVG** for an 85 or 175 mm export or ask for a report with figures. **Save summary only** keeps a text summary and the estimate. Neither option saves the plotted observation array. Small samples and interval endpoints can still reveal individual values. Download the original observation plot and Run JSON separately before leaving the analysis.
 
@@ -1241,7 +1241,7 @@ The [browser worker](execution-portability.md#browser-execution) takes a fixed m
 
 With a completed server result open, choose **Verify in browser**. Solvio checks the run against the table in this tab and shows both environments. Review the settings and choose **Approve & replay in browser**. This uses the original seed without submitting another server job. Compare the unrounded values before interpreting any difference. Use **Back to result** to leave the review.
 
-Keep the original CSV or TSV and the **Run JSON** download from a completed bootstrap analysis. You can check a browser or container run after its session ends, even without a container runner or a model. Use public, non-sensitive data.
+Keep the original CSV or TSV and the **Run JSON** download from a completed bootstrap analysis. You can check a browser or container run after its session ends, even without a container runner or a model.
 
 1. Reopen the original table in Data Chat. For the example above, choose **Tools → Data → Example datasets → Try sample data** again. Select **Replay a bootstrap run** on the welcome screen or under **Artifacts → Python runs**.
 2. Choose the matching **Run JSON** file, up to 256 KiB. Solvio checks the exact table bytes, projected numeric values, row counts and Python against the installed template. A different delimiter, edited cell or changed line ending can break the match. If a check fails, use the original files or start a new analysis. The separate numeric input, draft review and public analysis downloads serve different purposes.
@@ -1318,4 +1318,4 @@ Solvio never moves an analysis from your browser to a server without your approv
 
 **Can I send this workflow to Slurm?** No. Data Chat workflow files replay supported table steps in the browser. The [Nextflow and Slurm developer test](hpc-testing.md) runs a separate, fixed synthetic example.
 
-Use public, non-sensitive data with all of these. Generated code, model access and remote execution each require separate deployment policy. No runner grants approval to handle sensitive or clinical data.
+Generated code, model access and remote execution each require separate deployment policy. Your organization decides [which data each of them may handle](system.md#use-internal-data).

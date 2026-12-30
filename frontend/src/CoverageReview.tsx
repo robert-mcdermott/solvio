@@ -183,7 +183,7 @@ export function CoverageReview({ report, mapping, file, proposal, checkpoint }: 
               {report.inventory.fields[mapping.measurement].units ?? 'units unspecified'}) using the
               median of recorded values per donor within each group. Omit rows missing a donor ID or
               measurement from these statistics. Donors receive equal weight. Summary values for
-              small groups can be identifying. Use public or synthetic measurements only.
+              small groups can be identifying.
             </p>
           )}
           <p>

@@ -116,7 +116,7 @@ class CompuFab:
             or selection.table not in self.config.public_sources
         ):
             raise PolicyError(
-                "This CompuFab pool accepts only approved public files for numerical checks."
+                "This CompuFab pool accepts only approved files for numerical checks."
             )
         if len(data) > LIMIT:
             raise PolicyError("The CompuFab pilot accepts numeric projections up to 240,000 bytes.")

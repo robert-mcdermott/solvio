@@ -200,7 +200,7 @@ class Pool:
 
     def projection(self, spec, data):
         if not self.config.permits(spec.table) or not spec.verify_r:
-            raise PolicyError("Only approved public file versions can run on this worker pool.")
+            raise PolicyError("Only approved file versions can run on this worker pool.")
         rows = spec.rows(data)
         if len(rows) < 6:
             raise PolicyError("Project workers require at least six rows.")

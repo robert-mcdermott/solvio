@@ -390,7 +390,7 @@ export function FindingInvestigation({
       <p>
         {terms.every(Boolean) && issue
           ? issue
-          : 'Public data only · PubMed via ' +
+          : 'PubMed via ' +
             action.service +
             '. Review the query and automatic follow-up scope before anything is sent externally.'}
       </p>

@@ -163,9 +163,7 @@ def check_input(summary, source, replay=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", type=Path)
-    parser.add_argument(
-        "--input", type=Path, help="Check a separate public or synthetic .h5ad file"
-    )
+    parser.add_argument("--input", type=Path, help="Check a separate .h5ad file")
     parser.add_argument(
         "--replay",
         action="store_true",

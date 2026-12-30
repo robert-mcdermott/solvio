@@ -41,7 +41,7 @@ Omit `--vectors` to test only browser algorithms. The optional comparison uses a
 
 ## Score a lab reading list
 
-Use public, non-sensitive articles and freeze the corpus before scoring. Have researchers judge relevance independently and adjudicate disagreements. Keep test topics separate from training topics. Save a UTF-8 JSON file such as `.solvio/reading-list.json` with this structure.
+Choose articles that you may store, and freeze the corpus before scoring. Have researchers judge relevance independently and adjudicate disagreements. Keep test topics separate from training topics. Save a UTF-8 JSON file such as `.solvio/reading-list.json` with this structure.
 
 ```json
 {

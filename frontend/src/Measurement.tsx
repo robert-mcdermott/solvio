@@ -435,7 +435,7 @@ export function MeasurementPicker({
             <label>
               {base
                 ? 'New table for this workflow (optional)'
-                : 'Drop or choose a public CSV or TSV'}
+                : 'Drop or choose a CSV or TSV'}
               <input
                 type="file"
                 accept=".csv,.tsv"
@@ -691,8 +691,7 @@ export function MeasurementPicker({
                   : paired
                     ? 'Participant IDs stay in this browser. Save complete score pairs in row order, missing visit flags, visit labels, units and workflow name to '
                     : 'Save only the selected values, missing positions, header, units and workflow name to '}
-                {lab ? 'this project for everyone with access' : 'your personal project'}. Public,
-                non-sensitive data only. Other columns stay in your browser.
+                {lab ? 'this project for everyone with access' : 'your personal project'}. Other columns stay in your browser.
               </p>
             )}
             <small>Saving opens a separate run approval. Saving does not call a model.</small>

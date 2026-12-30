@@ -111,7 +111,7 @@ export function AnnDataChat({
               <div className="ad-notice">
                 <strong>
                   <ShieldCheck size={17} />
-                  Public or synthetic data only
+                  What happens to your file
                 </strong>
                 <p>
                   Approval sends the complete file to this Solvio server and its local Podman runner

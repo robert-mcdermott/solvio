@@ -6,7 +6,7 @@ Ask a question about your files. When no [built-in method](chat-analysis.md#try-
 - **To see how often it is right,** see [How accurate it is](accuracy.md).
 - **To set it up,** an administrator [adds a worker](workers.md#add-a-worker) on the Workers page. [How generated code is contained](code-isolation.md) describes the containers.
 
-Use public, non-sensitive data only. The original files go to the Solvio server and to a worker. The model receives the column names and what the program prints, which can include values from your files.
+The original files go to the Solvio server and to a worker. The model receives the column names and what the program prints, which can include values from your files.
 
 ## What the researcher sees
 
@@ -380,7 +380,7 @@ A difference doesn’t show which table is right. It often means that the questi
 ## What it can’t do
 
 - **Replace your judgment.** An answer can pass every check and still use a method that doesn’t suit the study. Read the method and the exclusions before you use a result.
-- **Run on private or patient data.** Generated analyses accept public, non-sensitive data only.
+- **Guide patient care.** Results are for research only.
 - **Use GPUs, a cluster or the internet.** Programs run on a worker’s processors without a network.
 - **Take files of any size.** A question can have five CSV or TSV tables, or [Excel sheets](chat-analysis.md#use-an-excel-workbook), up to 50 MB together and about 10 MB once compressed.
 - **Show you the code before it runs.** The code appears with the result.
