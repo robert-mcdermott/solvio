@@ -12,6 +12,20 @@ export type StudyEntry = {
   label?: string
   // The reason, if the person set this answer aside. It can be empty.
   aside?: string
+  // Clear results that can be repeated on other data, the main ones first.
+  findings?: StudyFinding[]
+  // How its findings fared on other data.
+  repeats?: { entry: string; thread: string; verdict: Verdict; label: string; name: string; files: string[] }[]
+}
+export type StudyFinding = { step: number; estimate: string; shown: string; main: boolean }
+export type Verdict = 'repeated' | 'weak' | 'smaller' | 'opposite' | 'unclear' | 'none'
+// An answer whose finding is to be repeated.
+export type RepeatRequest = {
+  project: string
+  entry: string
+  asked: string
+  files: string[]
+  findings: StudyFinding[]
 }
 export type StudyQuestion = {
   text: string

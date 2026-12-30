@@ -203,7 +203,33 @@ The record comes from your own chats in the project that ran a program. In a lab
 
 **What is sent.** The model you choose receives the project’s instructions and up to 10 earlier questions with their answers, even if another model wrote them. Clear **Build on this project** on the approval card to leave them out. The tests are counted either way.
 
-**What to check.** A finding that came up in your data can’t be confirmed with the same data. Use other people or a new study for that. [How tests are counted](generated-analysis.md#counting-across-a-project).
+**What to check.** A finding that came up in your data can’t be confirmed with the same data. [Repeat it on other data](#repeat-a-finding-on-new-data) instead. [How tests are counted](generated-analysis.md#counting-across-a-project).
+
+### Repeat a finding on new data
+
+A finding is more convincing if it shows up again in other people, samples or experiments. Solvio can test that with a plan that is fixed before the new result is known.
+
+1. Open the project, select **Study record** and find the answer. Select **Repeat on new data**. The button appears if the answer has a clear result with a 95% interval.
+2. Choose the finding and attach the new files. The columns can have other names.
+3. Select **Plan the repeat**. The model you choose adapts the first analysis to the new files. It learns the direction of the first result, but not its size.
+4. Check the plan. It shows which columns and labels stand for which, what can’t be the same as before, and what will count as repeated. You can still edit the analysis.
+5. Select **Fix the plan and run it**. From then on, neither you nor the model can change it.
+
+The report starts with the verdict and shows both results side by side.
+
+| Verdict | What it means |
+| --- | --- |
+| **Repeated** | The new data clearly show an effect in the same direction |
+| **Not certain** | They do, but not once other questions tested on the same new data are counted |
+| **Not repeated** | The new data show the opposite, or that any effect is too small for the first data to have shown it reliably |
+| **Unclear** | The new data fit both no effect and one that matters. There may be too few of them. |
+| **Not tested** | The analysis didn’t report the planned estimate, so there is nothing to compare |
+
+Solvio reaches the verdict [by a fixed rule](generated-analysis.md#repeating-a-finding), not a model. The study record shows it below the first answer.
+
+**What is sent.** The files go to the server and the worker. The model receives the first question, method and program, the column names and types of both sets of files, the labels in new columns that hold up to eight different ones, and whatever the program prints or reports.
+
+**What to check.** Read the matched columns and labels before you fix the plan, because swapped groups turn the result around. Make sure that the new data really are other people or samples. Solvio refuses a file that is mostly the same, but it can’t compare tables whose columns have other names.
 
 ### Look up genes, drugs, trials and datasets
 

@@ -38,6 +38,7 @@ from . import (
     directions,
     interval_ends,
     lab_methods,
+    repeats,
     report_files,
     research_report,
     several_tests,
@@ -399,7 +400,13 @@ If an earlier answer is more certain and
 says something else, name that in "unsettled" too. Leave "earlier" empty if nothing there bears on this answer.
 Let "next" lead with what would help this project most, and leave out what an entry already answers.
 "across_the_project" says what counting the tests of earlier chats does to these results. If one doesn't hold up
-there, say so in "unsettled", and don't call it settled in the answer. {DATA}"""
+there, say so in "unsettled", and don't call it settled in the answer.
+14. "repeat" is only for a task that repeats an earlier finding on other data. Solvio compared the two results
+by a rule that was fixed beforehand, and the reader sees its verdict above your answer. Your answer says the
+same as "verdict" and "meaning" in plain words, with the new estimate and its interval. Never soften or
+strengthen it. Unclear doesn't mean that the finding failed or held. Say in "unsettled" what differs from the
+first analysis if it could explain the result. "certainty" is about whether the finding holds in the new data.
+{DATA}"""
 
 
 PROMPTS = dict(task=PLAN, next=DECIDE, report=REPORT)
@@ -527,7 +534,11 @@ def read(raw, model):
             continue
         if not isinstance(data, dict):
             continue
-        if model in (Plan, Decision) and isinstance(data.get("ask"), str) and data["ask"].strip():
+        if (
+            model in (Plan, Decision, repeats.RepeatPlan)
+            and isinstance(data.get("ask"), str)
+            and data["ask"].strip()
+        ):
             return " ".join(data["ask"].split())[:500]
         try:
             return model.model_validate(data)
@@ -1048,7 +1059,62 @@ async def advance(turn, call):
     return await {"task": plan_task, "next": decide, "report": write_report}[kind](turn, call)
 
 
+async def plan_repeat(turn, call):
+    """Write the one analysis that repeats an earlier finding. The researcher then fixes it."""
+    task, files = turn.plan["task"], turn.plan["generated"]["files"]
+    repeat = task["repeat"]
+    rules = task.get("study", {}).get("instructions", "")
+    payload = await sync_to_async(repeats.payload)(repeat, files, rules)
+    seen = len(task["notes"])
+    if notes := [n["text"] for n in task["notes"]]:
+        payload["guidance_from_the_researcher"] = notes
+        if task.get("asked"):
+            payload["you_asked"] = task["asked"]
+
+    def parse(raw, last):
+        found = read(raw, repeats.RepeatPlan)
+        if isinstance(found, str):
+            return found
+        if gone := repeats.missing(found, files):
+            raise BadReply(
+                "The new files have no column named " + ", ".join(f"“{n}”" for n in gone[:6]) + "."
+            )
+        return found
+
+    messages = [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
+    asking = partial(call, system=repeats.PLAN)
+    found = await converse(turn, asking, messages, "Planning the repeat", parse)
+    if isinstance(found, str):
+        task.update(state="paused", asked=found)
+        return Outcome(
+            fields=dict(status="complete", stage="Waiting for you", plan=turn.plan, answer=found)
+        )
+    task.pop("asked", None)
+    for note in task["notes"][:seen]:
+        note["used"] = True
+    repeat.update(
+        columns=[p.model_dump() for p in found.columns],
+        differs=found.differs,
+        notes=repeats.data_text(repeat),
+        rule=repeats.rule_text(repeat["first"]),
+        chance=repeats.chance_text(
+            repeats.power(repeat["first"], max(f["rows"] for f in files))
+            if len(files) == 1
+            else None
+        ),
+    )
+    step = Step(title=found.title, question=found.question, why="Repeats the first analysis")
+    task.update(approach=found.approach, steps=[as_step(step, task)], state="ready")
+    return Outcome(
+        fields=dict(
+            status="complete", stage="Plan ready", plan=turn.plan, answer=plan_text(task), notice=""
+        )
+    )
+
+
 async def plan_task(turn, call):
+    if turn.plan["task"].get("repeat"):
+        return await plan_repeat(turn, call)
     task, files = turn.plan["task"], turn.plan["generated"]["files"]
     task["methods"] = await usable_methods(turn)
     root, _ = await view(turn)
@@ -1479,8 +1545,17 @@ def step_fields(root, step):
                 step["from"] = [dict(name=f["name"], step=f["made"]["step"]) for f in made]
         if step.get("saves"):
             plan["saves"] = step["saves"]
+        rules = task.get("study", {}).get("instructions")
+        if repeat := task.get("repeat"):
+            keys = ("turn", "name", "unit", "null")
+            plan["repeats"] = dict(first={k: v for k, v in repeat["first"].items() if k in keys})
+            if rules:
+                plan["instructions"] = rules
+            common["reviewer"] = root.reviewer
+            link_to = link(root, step["id"])
+            return dict(common, mode="chat", plan={"task": link_to, "generated": plan})
         plan["background"] = background(root, turns, step)
-        if rules := task.get("study", {}).get("instructions"):
+        if rules:
             plan["background"]["rules_of_the_researcher_for_this_project"] = rules
         if before := earlier_result(root):
             plan["background"]["before_this_task"] = {
@@ -1613,13 +1688,14 @@ def fitted_in(report, known):
     return kept[:3], problems
 
 
-def check_report(report, root, turns, last, allowance=None, known=(), change=None):
+def check_report(report, root, turns, last, allowance=None, known=(), change=None, again=None):
     """Compare every number with the steps it is said to come from."""
     steps = numbered(root.plan["task"])
     sources = {n: turns[s["turn"]] for n, s in steps.items() if s["state"] == "done"}
     problems, kept, removed = [], [], 0
     # The writer has seen the corrected p-values, so it may quote them.
     told = several_tests.quoted(allowance) if allowance else ""
+    told += repeats.quoted(again) if again else ""
     for finding in report.findings:
         cited = [sources[n] for n in finding.steps if n in sources]
         if len(cited) != len(finding.steps):
@@ -1657,6 +1733,8 @@ def check_report(report, root, turns, last, allowance=None, known=(), change=Non
             "Say in “unsettled” that this doesn't hold up once the questions of earlier chats are "
             f"counted: {change['lost'][0]}"
         )
+    if again and not repeats.said(again, answer):
+        problems.append(f"The answer must say what the comparison found: {again['text']}")
     earlier, unclear = fitted_in(report, known)
     problems += unclear[:2]
     said = " ".join([answer, *(f.text for f in kept), *unsettled])
@@ -1803,6 +1881,13 @@ async def write_report(turn, call):
         payload["project_instructions"] = rules
     if change:
         payload["across_the_project"] = studies.effect_text(change)
+    again = None
+    if repeat := task.get("repeat"):
+        [(n, made_by)] = [(n, turns[s["turn"]]) for n, s in steps.items() if s["state"] == "done"]
+        # A side estimate that doesn't hold up says nothing about the finding itself.
+        alone = len((entry or {}).get("questions", ())) == 1 and change.get("lost")
+        again = repeats.outcome(repeat, n, made_by, bool(change.get("lost_main") or alone))
+        payload["repeat"] = repeats.for_writer(again)
     if known:
         same_data = next(
             {e["id"] for e in group}
@@ -1822,7 +1907,8 @@ async def write_report(turn, call):
         ]
 
     def parse(raw, last):
-        return check_report(read(raw, Report), root, turns, last, allowance, known, change), raw
+        found = read(raw, Report)
+        return check_report(found, root, turns, last, allowance, known, change, again), raw
 
     messages = [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
     report, raw = await converse(turn, call, messages, "Writing the report", parse)
@@ -1865,6 +1951,12 @@ async def write_report(turn, call):
         if s["state"] == "done" and turns[s["turn"]].plan.get("generated")
     }
     said = report.pop("certainty")
+    if again:
+        report["repeat"] = again
+        # The comparison is the figure that matters here, and Solvio draws it.
+        report.pop("chart", None)
+        if drawn := repeats.chart(again):
+            report["chart"] = drawn
     if entry and (same or change or report["earlier"]):
         report["study"] = dict(
             same=same,
@@ -1923,7 +2015,8 @@ async def across_project(turn, call, entry, entries):
     if not entry["questions"] or not entries:
         return {}, {}
     fresh, earlier, same = studies.to_match(entry, entries)
-    if fresh and earlier:
+    # It is known what a repeat repeats, and the data are others.
+    if fresh and earlier and "repeats_files" not in entry:
         payload = studies.match_payload(fresh, earlier)
         messages = [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
 
@@ -2141,6 +2234,13 @@ def named(step):
     return step["kind"] != "lookup" or bool(step["names"])
 
 
+NOT_REPEATED = (
+    "The analysis gave no result, so the finding couldn’t be tested on these data. You can run the same "
+    "plan again, or start another repeat with other files."
+)
+FIXED = "The plan of this repeat is fixed, so nothing can change it now."
+
+
 def begin(root, lab):
     """Open the next turn. Return the reason if that isn't possible."""
     task = root.plan["task"]
@@ -2152,7 +2252,12 @@ def begin(root, lab):
     if why := refusal(root, lab):
         return why
     fresh = any(not n.get("used") for n in task["notes"])
-    if finishing:
+    if task.get("repeat"):
+        # One fixed analysis and its report. No result may lead to another step.
+        if not pending and not answered:
+            return NOT_REPEATED
+        fields = start_step(root, pending[0]) if pending else report_fields(root)
+    elif finishing:
         for note in task["notes"]:
             if not note.get("used"):
                 note.update(used=True, reply=LIMIT if len(done) >= MAX_STEPS else "")
@@ -2242,12 +2347,39 @@ def sweep():
 
 
 class StartTask(Start):
+    # A finding of the project to repeat on these files.
+    repeat: repeats.Chosen | None = None
     # Search PubMed when a step calls for published evidence.
     literature: bool = True
     # Read other public databases, such as UniProt, under names that results can supply.
     databases: bool = False
     # Show the plan before anything runs.
     review: bool = False
+
+
+def finding(user, lab, project, chosen, plan):
+    """The question and the record of a finding that is to be repeated on the files of this plan."""
+    entries = studies.gather(user, lab, project.pk)
+    entry = next((e for e in entries if e["id"] == str(chosen.entry)), None)
+    found = entry and next(
+        (
+            f
+            for f in repeats.offers([entry])[entry["id"]]
+            if f["step"] == chosen.step and f["estimate"]["name"] == chosen.estimate
+        ),
+        None,
+    )
+    if not found:
+        raise Refused(error("This finding is no longer in the project.", 404))
+    refused, about = repeats.newness(user, entry, entries, plan["files"])
+    if refused:
+        raise Refused(error(refused, 409))
+    first = repeats.record(entry, found)
+    if plan["language"] == "auto":
+        # The same language makes the two programs easier to compare.
+        program, _ = repeats.programs_of(first)
+        plan["language"] = program["language"] if program else "auto"
+    return repeats.question(first), dict(first=first, **about)
 
 
 @require_POST
@@ -2262,6 +2394,8 @@ def start(request):
     question = data.question.strip()
     if not question or bool(data.parent) and not data.thread:
         return error("Enter a question.")
+    if data.repeat and (data.parent or data.thread or not data.project):
+        return error("Start the repeat of a finding from its project.")
     try:
         target, other = model_for(data), second_model(data)
         with transaction.atomic():
@@ -2272,20 +2406,30 @@ def start(request):
             plan = dict(version=1, kind="task", language=data.language, attempts=[])
             plan.update(check=data.check, requirements=[])
             gather_files(request, lab, thread, data, plan)
+            repeat = {}
+            if data.repeat:
+                question, repeat = finding(request.user, lab, project, data.repeat, plan)
             turn = queue(request, lab, target, data, question, plan, project, thread, other=other)
-            services = enabled_services(lab)
+            # A repeat has one analysis and searches nothing.
+            services = enabled_services(lab) if not repeat else ()
             literature = data.literature and PUBMED in services
             databases = [d for d in DATABASES if data.databases and d in services]
+            rules = project.instructions.strip() if repeat and data.remember else ""
             turn.plan["task"] = dict(
                 state="planning",
-                review=data.review,
+                review=data.review or bool(repeat),
                 literature=literature,
                 databases=databases,
                 approach="",
                 steps=[],
                 notes=[],
                 methods=[],
-                **({"study": {}} if project and data.remember else {}),
+                **({"repeat": repeat} if repeat else {}),
+                **(
+                    {"study": {"instructions": rules} if rules else {}}
+                    if project and data.remember
+                    else {}
+                ),
             )
             turn.save(update_fields=["plan"])
             record(
@@ -2350,6 +2494,12 @@ def change(request, pk, data):
     )
     if task["state"] not in allowed and not (data.action == "continue" and stopped):
         return error("The task has moved on. Reload the chat.", 409)
+    repeat = task.get("repeat")
+    fixed = bool(repeat and repeat.get("fixed"))
+    if fixed and (text or data.steps):
+        return error(FIXED, 409)
+    if repeat and data.steps and [s.id for s in data.steps] != [task["steps"][0]["id"]]:
+        return error("A repeat has one analysis. Change its question instead.")
     if data.action == "note" and reporting(root):
         return error("The report is being written. Send this as a question when it’s ready.", 409)
     if text and len(task["notes"]) < 30:
@@ -2363,6 +2513,8 @@ def change(request, pk, data):
     if data.action == "start":
         if data.steps:
             task["steps"] = edited(task, data.steps)
+        if repeat:
+            repeat["fixed"] = timezone.now().isoformat()
         task["state"] = "running"
     elif data.action == "report":
         task.update(state="running", finish=True, turn=None)
@@ -2380,6 +2532,11 @@ def change(request, pk, data):
                 plan=root.plan, status="running", started=None, notice="", stage="Waiting to start"
             )
             return done(root)
+        if fixed:
+            # Nothing was found yet, so the same plan may run again.
+            for step in task["steps"]:
+                if step["state"] == "failed":
+                    step.update(state="pending", past=[*step.get("past", []), step.pop("turn")])
         task.update(state="running", turn=None)
         task.pop("notice", None)
     save(root)

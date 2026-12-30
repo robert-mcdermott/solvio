@@ -16,7 +16,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 from pydantic import BaseModel, Field, ValidationError
 
-from . import code_runs, several_tests
+from . import code_runs, repeats, several_tests
 from .access import (
     body,
     error,
@@ -92,6 +92,7 @@ def questions_of(key, asked, allowance, results, kind):
                 main=r["main"],
                 p=r["p"],
                 result=r["result"],
+                steps=r["steps"],
                 **{k: r[k] for k in ("other", "tested", "many") if k in r},
             )
             for r in allowance["rows"]
@@ -121,6 +122,11 @@ def files_of(root):
     ]
 
 
+def repeat_of(root):
+    """What a task repeats, or nothing."""
+    return root.plan.get("task", {}).get("repeat")
+
+
 def entry_of(root, turn, allowance, results, *, kind, seen, steps=()):
     asked = " ".join(root.question.split())
     questions, left = questions_of(turn.pk, asked[:400], allowance, results, kind)
@@ -136,6 +142,7 @@ def entry_of(root, turn, allowance, results, *, kind, seen, steps=()):
         steps=[str(s) for s in steps],
         # A chat that was moved here can't be continued with the files of an earlier project.
         moved=turn.project_origin != root.thread.project_id,
+        **({"repeats_files": repeat["first"]["files"]} if (repeat := repeat_of(root)) else {}),
         questions=questions,
         # Tests that belong to no question. They are mentioned and not corrected for.
         left=left,
@@ -164,13 +171,12 @@ def gather(user, lab, project_id):
         for t in done.exclude(plan__has_key="task").exclude(plan__generated__has_key="kind")
         if t.plan["generated"].get("result")
     ]
-    steps = {
-        str(t.pk): [
-            s["turn"] for s in roots[t.plan["task"]["root"]].plan["task"]["steps"] if s.get("turn")
-        ]
+    tasks = {
+        str(t.pk): roots[t.plan["task"]["root"]].plan["task"]
         for t in reports
         if t.plan["task"]["root"] in roots
     }
+    steps = {pk: [s["turn"] for s in task["steps"] if s.get("turn")] for pk, task in tasks.items()}
     # Only a report without sorted tests needs the results of its steps.
     needed = [
         s
@@ -211,6 +217,12 @@ def gather(user, lab, project_id):
                 ),
                 same=report.get("study", {}).get("same", {}),
                 private=root.plan["task"].get("study", {}).get("private", []),
+                numbers={
+                    n: s["turn"]
+                    for n, s in numbered(tasks[str(turn.pk)]).items()
+                    if s["state"] == "done"
+                },
+                **({"repeat": report["repeat"]} if report.get("repeat") else {}),
             )
         )
     for turn in singles:
@@ -234,6 +246,7 @@ def gather(user, lab, project_id):
                 method=made["result"].get("method", ""),
                 same={},
                 private=[],
+                numbers={1: str(turn.pk)},
             )
         )
     return sorted(entries, key=lambda e: e["started"])
@@ -250,6 +263,9 @@ def by_data(entries):
     groups = []
     for e in entries:
         marks = {("name", f["name"].casefold()) for f in e["files"]}
+        if first := e.get("repeats_files"):
+            # Solvio compared these with the first data, so the same name doesn't mean the same data.
+            marks -= {("name", name.casefold()) for name in first}
         marks |= {("file", f["sha256"]) for f in e["files"]}
         marks |= {("step", f["made"]) for f in e["files"] if f.get("made")}
         marks |= {("step", s) for s in e["steps"]}
@@ -388,6 +404,24 @@ def fails(lost):
 # What a task takes from the study and gives back
 
 
+def repeated(entries):
+    """How each finding fared when it was repeated on other data, by the answer that it came from."""
+    found = defaultdict(list)
+    for e in entries:
+        if repeat := e.get("repeat"):
+            found[repeat["entry"]].append(
+                dict(
+                    entry=e["id"],
+                    thread=e["thread"],
+                    verdict=repeat["verdict"],
+                    label=repeat["label"],
+                    name=repeat["name"],
+                    files=[f["name"] for f in e["files"]],
+                )
+            )
+    return found
+
+
 def aside_of(user, project_id):
     record = StudyRecord.objects.filter(owner=user, project=project_id).first()
     return record.aside if record else {}
@@ -408,6 +442,7 @@ def memory(root):
     current = {f["sha256"] for f in root.plan["generated"]["files"]}
     names = {f.get("original", f["name"]).casefold() for f in root.plan["generated"]["files"]}
     kept = [e for e in entries if e["id"] not in aside and e["answer"]][-MOST_READ:][::-1]
+    again = repeated(entries)
     told = [
         dict(
             question=e["asked"][:600],
@@ -418,6 +453,11 @@ def memory(root):
             files=[f["name"] for f in e["files"]],
             same_files_as_now=any(
                 f["sha256"] in current or f["name"].casefold() in names for f in e["files"]
+            ),
+            **(
+                {"tried_on_other_data": [f"{r['label']}: {r['name']}" for r in again[e["id"]]]}
+                if e["id"] in again
+                else {}
             ),
             asked_on=f"{e['started']:%Y-%m-%d}",
         )
@@ -568,6 +608,7 @@ def open_questions(entries, record):
 def shown(user, project, entries):
     record = StudyRecord.objects.filter(owner=user, project=project).first() or StudyRecord()
     groups = ledger(entries)
+    offers, again = repeats.offers(entries), repeated(entries)
     keep = (
         "id",
         "kind",
@@ -584,6 +625,8 @@ def shown(user, project, entries):
         entries=[
             {k: e[k] for k in keep if e.get(k) is not None}
             | ({"aside": record.aside[e["id"]]} if e["id"] in record.aside else {})
+            | ({"findings": repeats.listed(offers[e["id"]])} if offers[e["id"]] else {})
+            | ({"repeats": again[e["id"]]} if e["id"] in again else {})
             for e in reversed(entries)
         ],
         tests=[

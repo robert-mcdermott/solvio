@@ -1225,3 +1225,44 @@ form.task-plan textarea {
   text-align: left;
   white-space: normal;
 }
+.repeat-findings {
+  max-height: 340px;
+  overflow-y: auto;
+}
+.repeat-plan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.repeat-plan :is(p, .data-notes) {
+  margin: 0;
+}
+.repeat-plan .research-plan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.repeat-plan .link {
+  height: auto;
+}
+.repeat-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 14px;
+  margin-bottom: 14px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.repeat-result p {
+  margin: 0;
+  line-height: 1.6;
+}
+.repeat-result:is([data-verdict='smaller'], [data-verdict='opposite'], [data-verdict='weak']) > p {
+  color: var(--warning);
+}
+:is(.repeat-plan, .repeat-result) :is(th, td) {
+  white-space: normal;
+}

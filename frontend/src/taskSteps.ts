@@ -1,4 +1,5 @@
 import type { Turn } from './api'
+import type { Verdict } from './projectStudy'
 
 export type StepState = 'pending' | 'running' | 'done' | 'failed' | 'skipped'
 export type ResearchStep = {
@@ -43,7 +44,22 @@ export type ResearchTask = DataNotes & {
   report?: string
   // Earlier answers in the project that the plan could use.
   study?: { read?: { id: string; thread: string; asked: string }[] }
+  // The finding that this task repeats on other data, and the plan for it.
+  repeat?: RepeatedFinding
 }
+export type RepeatedFinding = {
+  first: { entry: string; thread: string; asked: string; name: string; files: string[]; rows: number }
+  columns?: ColumnPair[]
+  // What can't be the same as in the first analysis.
+  differs?: string[]
+  // How the verdict is reached, how likely the data show the effect, and how new the data are.
+  rule?: string
+  chance?: string
+  notes?: string[]
+  // When the researcher fixed the plan. Nothing can change it after that.
+  fixed?: string
+}
+export type ColumnPair = { first: string; now: string; note: string }
 // What Solvio noticed in the files, and what they don't hold. Older tasks and reports have neither.
 export type DataNotes = {
   look?: { file: string; text: string }[]
@@ -76,6 +92,23 @@ export type ResearchReport = DataNotes & {
   // How this fits earlier answers in the project, and what counting all its tests changes.
   earlier?: { id: string; thread: string; asked: string; fit: 'agrees' | 'differs' | 'adds'; text: string }[]
   study?: { text?: string }
+  // The first result beside the new one, with the verdict that Solvio reached by the fixed rule.
+  repeat?: {
+    verdict: Verdict
+    label: string
+    text: string
+    name: string
+    rows: { source: string; shown: string }[]
+    used: number[]
+    files: string[][]
+    entry: string
+    thread: string
+    columns: ColumnPair[]
+    differs: string[]
+    notes: string[]
+    rule: string
+    fixed: string
+  }
   // Sentences that a second reading still finds to give a result the wrong way round.
   doubts?: { text: string; why: string }[]
   tests: number

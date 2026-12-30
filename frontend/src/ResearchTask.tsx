@@ -28,6 +28,7 @@ import {
   type TaskAction,
   type TaskPart,
 } from './taskSteps'
+import { RepeatPlan, RepeatResult } from './RepeatFinding'
 
 const marks = {
   pending: <Circle size={16} />,
@@ -254,7 +255,7 @@ export function ResearchTaskCard({
       ) : (
         <section className="research-task" aria-label="Research task" data-state={task.state}>
           <header>
-            <strong>Research task</strong>
+            <strong>{task.repeat ? 'Repeat of a finding' : 'Research task'}</strong>
             {task.steps.length > 0 && <small>Planned by {turn.model}</small>}
             {task.steps.length > 0 && <small>{progressOf(task)}</small>}
           </header>
@@ -283,7 +284,22 @@ export function ResearchTaskCard({
             </details>
           )}
           {!task.report && <DataNotice look={task.look} absent={task.absent} />}
-          {task.state === 'ready' && act ? (
+          {task.repeat && task.steps.length > 0 && (
+            <RepeatPlan
+              key={task.repeat.fixed}
+              repeat={task.repeat}
+              step={task.steps[0]}
+              busy={busy}
+              fix={
+                task.state === 'ready' && act
+                  ? (question) =>
+                      void send({ action: 'start', steps: [{ id: task.steps[0].id, question }] })
+                  : undefined
+              }
+              openChat={openChat}
+            />
+          )}
+          {task.repeat && task.state === 'ready' ? null : task.state === 'ready' && act ? (
             <>
               <p>
                 Change the questions, remove steps or add your own. Nothing has run yet. Solvio
@@ -396,7 +412,7 @@ export function ResearchTaskCard({
               >
                 <Pause size={15} /> Pause task
               </button>
-              <small>Send a message below to guide the next step.</small>
+              {!task.repeat && <small>Send a message below to guide the next step.</small>}
             </div>
           )}
           {act && answerBelow && (
@@ -414,7 +430,19 @@ export function ResearchTaskCard({
               )}
             </div>
           )}
-          {act && !answerBelow && (task.state === 'paused' || (planning && turn.status !== 'running')) && (
+          {act && task.repeat?.fixed && task.state === 'paused' && (
+            <div className="task-actions">
+              <button
+                type="button"
+                className="subtle"
+                disabled={busy}
+                onClick={() => void send({ action: 'continue' })}
+              >
+                {task.steps.some((s) => s.state === 'failed') ? 'Run the same plan again' : 'Continue'}
+              </button>
+            </div>
+          )}
+          {act && !answerBelow && !task.repeat?.fixed && (task.state === 'paused' || (planning && turn.status !== 'running')) && (
             <Guidance
               label={task.asked ? 'Your answer' : 'Guidance for the next step'}
               placeholder={task.asked ? 'Your answer' : 'Guidance for the next step (optional)'}
@@ -561,6 +589,7 @@ export function ReportView({
         {planner && planner !== turn.model && turn.model + ' '}wrote this summary. No person has
         reviewed it.
       </p>
+      {report.repeat && <RepeatResult found={report.repeat} openChat={openChat} />}
       {report.answer ? (
         <p className="code-answer">{report.answer}</p>
       ) : (
