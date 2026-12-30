@@ -131,7 +131,7 @@ The code in the command works once. This one is an example. The page follows the
 </tbody>
 </table>
 <p><strong>Over SSH.</strong> You need to be able to sign in to the worker with an SSH key, without typing a password. Try <code>ssh name@server</code> first. Keep the command running while you use Solvio. From then on, start Solvio and connect all of its workers together with</p>
-<pre><code class="language-sh">uv run -m solvio.local --workers
+<pre><code class="language-sh">uv run solvio --workers
 </code></pre>
 <p>If Solvio is already running, use <code>uv run manage.py connect_worker</code> instead.</p>
 <p><strong>Directly.</strong> The worker calls Solvio. Solvio never signs in to the worker, and the worker needs no open port. If other machines trust a certificate from your own organization, the worker has to trust it too. If a proxy stands in front of Solvio, let it pass requests of up to 17 MB to <code>/api/worker</code> and keep the <code>Authorization</code> header and those that start with <code>X-Solvio-</code>.</p>

@@ -109,7 +109,7 @@ env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run 
 </code></pre>
 <p>The runner checks the image against the script and uv lockfile, then listens on a private Unix socket under <code>.solvio</code>. Use the existing <a href="https://github.com/robert-mcdermott/solvio/blob/main/README.md">local setup</a> first to install the app dependencies. In a separate terminal rebuild the UI and start the web process. Keep the existing worker configuration for regular chat.</p>
 <pre><code class="language-sh">npm run build --prefix frontend
-SOLVIO_CLOUD_ONLY=1 SOLVIO_VISIT_PILOT=1 SOLVIO_INLINE_WORKER=0 uv run uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-proxy-headers --no-access-log
+SOLVIO_CLOUD_ONLY=1 SOLVIO_VISIT_PILOT=1 SOLVIO_INLINE_WORKER=0 uv run solvio
 </code></pre>
 <p>Open <a href="http://127.0.0.1:8430">Solvio</a> in a personal workspace. Refresh after starting the runner. To disable, stop the runner with Ctrl+C and restart the web service without <code>SOLVIO_VISIT_PILOT</code>. The image stays in the rootless Podman store. Rebuild and restart after changing the script or image. After an abrupt shutdown, start the runner again. It removes a leftover socket itself and refuses to start if another runner is active.</p>
 <h2 id="execution-and-limits">Execution and limits</h2>

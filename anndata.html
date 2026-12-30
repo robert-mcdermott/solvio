@@ -213,7 +213,7 @@ uv run --locked -m solvio.verify_anndata review.zip --input cohort-visits.h5ad
 <pre><code class="language-sh">env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m solvio.inspect_anndata --connection podman-machine --image &quot;$image_id&quot; --serve
 </code></pre>
 <p>In a second terminal at the repository root, restart the web service with AnnData inspection enabled. Retain any other web flags you already use.</p>
-<pre><code class="language-sh">SOLVIO_CLOUD_ONLY=1 SOLVIO_ANNDATA_PILOT=1 uv run --locked uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-access-log --no-proxy-headers
+<pre><code class="language-sh">SOLVIO_CLOUD_ONLY=1 SOLVIO_ANNDATA_PILOT=1 uv run solvio
 </code></pre>
 <p>Refresh <a href="http://127.0.0.1:8430">Solvio</a> and inspect a known synthetic file. Check the SHA-256 and counts against the command-line inventory below. One inspection runs at a time. The runner uses a private Unix socket and has no queue. Keep the installation on loopback without proxies or tunnels. Local guests have access if guest access is enabled. AnnData inspection is unavailable in production and lab workspaces. To disable it, stop the runner and restart the web service without the flag.</p>
 <h2 id="run-the-inspection">Run the inspection</h2>

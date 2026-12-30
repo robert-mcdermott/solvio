@@ -55,6 +55,8 @@
 <div class="eyebrow">System guide</div>
 <h1 id="models-and-reasoning">Models and reasoning</h1>
 <p>The toolbar selects the provider and model for the next answer. A researcher can choose a reasoning level when the server advertises one. The worker checks that the route, endpoint, model and setting still match the queued request. Secrets stay in the server environment. Only completed turns from the same route and endpoint are reused. Changing the model starts a separate context inside the chat.</p>
+<h2 id="choose-the-first-model">Choose the first model</h2>
+<p>Solvio works with Anthropic, OpenAI, AWS Bedrock, Ollama and OpenAI-compatible services. You need only one of them, and Ollama is optional. <a href="system.html#choose-a-model">Choose a model</a> has the lines to copy for each.</p>
 <h2 id="context-windows">Context windows</h2>
 <p>Set <code>SOLVIO_CONTEXT_WINDOW</code> for the default route or <code>context_window</code> in each additional <code>[[models]]</code> entry. Use the token capacity of the deployed endpoint, between 4,096 and 10,000,000. Restart the web service and worker together. Leaving it unset shows an unknown limit. This setting controls Solvio's budget and cannot increase a deployment's capacity.</p>
 <p>Solvio estimates one token per three UTF-8 bytes plus message overhead. It reserves 4,096 tokens for an ordinary reply or 16,384 with reasoning enabled or left at the default on a reasoning route. Planning reserves 512 or 2,048 tokens. Extracting passages, checking a whole answer and screening reserve between 2,048 and 16,384. Writing a program reserves 16,384 or 32,768, and each figure it sends counts as 4,800. Each reserve is capped at half the configured window. These estimates do not guarantee a provider token count or generation length. Evidence and system instructions also consume space. The worker removes oldest whole dialogue pairs first. If required input plus the reserve still exceeds the estimate, the call stops before inference. Try a smaller request or another approved deployment. See <a href="research.html#what-the-model-sees">reviewed compaction</a>.</p>
@@ -138,7 +140,7 @@ levels = []
 </code></pre>
 <p>The <a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/product.md#server-model-evaluation">server evaluation plan</a> lists what to measure before you offer a local model. Keep models and credentials out of source control.</p>
 <h2 id="configure-multiple-providers">Configure multiple providers</h2>
-<p>The server reads <code>.env</code> at the repository root. Values already set in the process environment take precedence. <code>SOLVIO_PROVIDER</code> and <code>SOLVIO_MODEL</code> select the default. The picker lists that default plus routes enabled by the operator, subject to cloud and lab policy.</p><figure id="shot-models" >
+<p>The server reads <code>.env</code> at the repository root. Values already set in the process environment take precedence. <code>SOLVIO_PROVIDER</code> and <code>SOLVIO_MODEL</code> select the default, which takes its key from <code>SOLVIO_API_KEY</code>. The picker lists that default plus routes enabled by the operator, subject to cloud and lab policy.</p><figure id="shot-models" >
 <a class="expand" aria-label="Enlarge screenshot. The model selector lists models from Ollama, OpenAI and Anthropic and shows answer reasoning options." href="assets/models-desktop.png">
 <img loading="lazy" alt="The model selector lists models from Ollama, OpenAI and Anthropic and shows answer reasoning options." width="1340" height="990" src="assets/models-desktop.png">
 <span aria-hidden="true">⤢</span>
@@ -242,7 +244,7 @@ SOLVIO_OPENAI_MODELS=gpt-6.2-sol
 <div class="source"><a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/models.md">View Markdown on GitHub ↗</a></div>
 </article>
 <aside class="toc"><nav aria-label="On this page"><h2>On this page</h2>
-<a href="#context-windows">Context windows</a><a href="#models-that-can-see-figures">Models that can see figures</a><a href="#production-model-routes">Production model routes</a><a href="#choose-a-citation-reviewer">Choose a citation reviewer</a><a href="#recheck-citations">Recheck citations</a><a href="#machine-policy">Machine policy</a><a href="#configure-multiple-providers">Configure multiple providers</a><a href="#usage-and-cost-estimates">Usage and cost estimates</a><a href="#daily-model-budgets">Daily model budgets</a><a href="#evidence-and-review">Evidence and review</a>
+<a href="#choose-the-first-model">Choose the first model</a><a href="#context-windows">Context windows</a><a href="#models-that-can-see-figures">Models that can see figures</a><a href="#production-model-routes">Production model routes</a><a href="#choose-a-citation-reviewer">Choose a citation reviewer</a><a href="#recheck-citations">Recheck citations</a><a href="#machine-policy">Machine policy</a><a href="#configure-multiple-providers">Configure multiple providers</a><a href="#usage-and-cost-estimates">Usage and cost estimates</a><a href="#daily-model-budgets">Daily model budgets</a><a href="#evidence-and-review">Evidence and review</a>
 
 </nav></aside>
 </div>

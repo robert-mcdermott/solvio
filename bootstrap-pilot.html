@@ -60,9 +60,9 @@
 <h2 id="managed-local-startup">Managed local startup</h2>
 <p><a href="lab-compute.html">Shared project pipelines</a> use a separate coordinator and an explicit list of labs. They do not enable the personal bootstrap API for lab accounts.</p>
 <p>After <a href="system.html#run-locally">local setup</a>, start a rootless Podman machine and check its name with <code>podman system connection list</code>. Replace the final startup command with</p>
-<pre><code class="language-sh">uv run -m solvio.local --runner --connection podman-machine
+<pre><code class="language-sh">uv run solvio --runner --connection podman-machine
 </code></pre>
-<p>On Linux with a rootless default engine, omit the connection option. For repeat launches, set <code>SOLVIO_LOCAL_RUNNER=1</code> and, for a named connection, <code>SOLVIO_PODMAN_CONNECTION=podman-machine</code> in <code>.env</code>. Start with <code>uv run -m solvio.local</code>. Use <code>--no-runner</code> to disable both managed capabilities for one session. Launching Uvicorn directly skips supervision.</p>
+<p>On Linux with a rootless default engine, omit the connection option. For repeat launches, set <code>SOLVIO_LOCAL_RUNNER=1</code> and, for a named connection, <code>SOLVIO_PODMAN_CONNECTION=podman-machine</code> in <code>.env</code>. Start with <code>uv run solvio</code>. Use <code>--no-runner</code> to disable both managed capabilities for one session. Launching Uvicorn directly skips supervision.</p>
 <p>The launcher checks rootless execution, seccomp and cgroups v2 before building. The first build needs network access. Subsequent starts can reuse cached layers. The web process starts after both services open their private sockets and the launcher checks the image ID and R and Python generators. Stop all three processes with Ctrl+C. Startup leaves existing services alone. If a service stops later, refresh the workspace and restart the launcher to restore it.</p>
 <p>Use this on loopback on a single-user machine with public, non-sensitive data. Local guests can run approved analyses when guest access is enabled. The library reader can receive whole authorized files for storage analyses. Generated regressions and comparisons send only their approved numeric projection. Lab workspaces and production deployments cannot use these personal services. Nextflow and Slurm have separate execution policies.</p>
 <p>To verify startup on a development machine after building the frontend, run <code>SOLVIO_TEST_PODMAN_CONNECTION=podman-machine uv run pytest benchmarks/local_preview.py</code>. Omit the connection variable for a rootless default. The test uses a temporary database and web port, checks the private sockets and runner capabilities, then checks that the sockets close. Podman keeps the built image.</p>
@@ -94,7 +94,7 @@ env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run 
 </code></pre>
 <p>In a separate terminal start the web process in place of the regular development command.</p>
 <pre><code class="language-sh">npm run build --prefix frontend
-SOLVIO_CLOUD_ONLY=1 SOLVIO_BOOTSTRAP_PILOT=1 uv run uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-access-log --no-proxy-headers
+SOLVIO_CLOUD_ONLY=1 SOLVIO_BOOTSTRAP_PILOT=1 uv run solvio
 </code></pre>
 <p>Refresh <a href="http://127.0.0.1:8430">Solvio</a>. Keep this single-user installation on loopback without forwarding, proxies or tunnels. Local guests can submit jobs when guest access is enabled. To turn the feature off, stop this runner and restart the web process without the flag. Rebuild the image, UI and runner after template changes.</p>
 <h2 id="recovery-and-retention">Recovery and retention</h2>

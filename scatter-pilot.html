@@ -83,7 +83,7 @@ env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run 
 </code></pre>
 <p>Keep that process running. In another terminal, replace the standard development web command with the following. This example uses the default inline chat worker. If running an external worker, restart it with the current checkout and set <code>SOLVIO_INLINE_WORKER=0</code> on the web process.</p>
 <pre><code class="language-sh">npm run build --prefix frontend
-SOLVIO_CLOUD_ONLY=1 SOLVIO_SCATTER_PILOT=1 uv run uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-proxy-headers --no-access-log
+SOLVIO_CLOUD_ONLY=1 SOLVIO_SCATTER_PILOT=1 uv run solvio
 </code></pre>
 <p>Refresh <a href="http://127.0.0.1:8430">Solvio</a> after startup. The <a href="visit-pilot.html">repeated visits runner</a> has a separate flag, socket and queue. To disable synthetic runs, restart the web service without <code>SOLVIO_SCATTER_PILOT</code> and stop the scatter runner. Rebuild the image and restart the runner after changing the execution bundle.</p>
 <h2 id="scope-and-recovery">Scope and recovery</h2>
