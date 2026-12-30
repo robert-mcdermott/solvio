@@ -23,7 +23,7 @@
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=981c3f6764a3">
+<link rel="stylesheet" href="assets/style.css?v=3efe462018cd">
 <script src="assets/site.js" defer></script>
 
 </head>
@@ -45,9 +45,9 @@
 <section class="wrap showcase">
 <div class="eyebrow">Inside Solvio</div>
 <h1>Screenshot gallery</h1>
-<p class="lead">Explore 75 desktop views from a demonstration workspace. Select a screenshot to enlarge it, or follow its title to the method and instructions. The examples use synthetic data and fictional records.</p>
+<p class="lead">Explore 78 desktop views from a demonstration workspace. Select a screenshot to enlarge it, or follow its title to the method and instructions. The examples use synthetic data and fictional records.</p>
 <div class="filters" role="group" aria-label="Filter screenshots" hidden>
-<button data-filter="" aria-pressed="true">All 75</button>
+<button data-filter="" aria-pressed="true">All 78</button>
 
 <button data-filter="Generated analyses" aria-pressed="false">Generated analyses</button>
 
@@ -191,6 +191,39 @@ The program from the first experiment runs unchanged on a second file. No model 
 <figcaption>
 <a href="chat-analysis.html#see-which-workers-are-connected">See which workers are connected <span aria-hidden="true">→</span></a>
 See whether a server can run your question before you ask. The list updates while it is open.
+</figcaption>
+</figure>
+
+<figure id="shot-fleet" data-category="Workspace">
+<a class="expand" aria-label="Enlarge screenshot. The Workers page lists three workers. One is ready, one is being set up and one is not connected." href="assets/fleet-desktop.png">
+<img loading="lazy" alt="The Workers page lists three workers. One is ready, one is being set up and one is not connected." width="728" height="799" src="assets/fleet-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="workers.html#step-1-open-the-workers-page">Manage your workers <span aria-hidden="true">→</span></a>
+Administrators see every worker here, and add one with the button at the bottom. These workers are examples.
+</figcaption>
+</figure>
+
+<figure id="shot-addworker" data-category="Workspace">
+<a class="expand" aria-label="Enlarge screenshot. The form for a new worker asks for its name, how it reaches Solvio, its SSH login and what it runs." href="assets/addworker-desktop.png">
+<img loading="lazy" alt="The form for a new worker asks for its name, how it reaches Solvio, its SSH login and what it runs." width="728" height="781" src="assets/addworker-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="workers.html#step-2-fill-in-the-form">Add a worker <span aria-hidden="true">→</span></a>
+This worker connects over SSH, for a Solvio that runs on your own computer. The name and login are examples.
+</figcaption>
+</figure>
+
+<figure id="shot-workercommand" data-category="Workspace">
+<a class="expand" aria-label="Enlarge screenshot. Three steps to set up the new worker, with one command to copy and a line that says Solvio is waiting for it." href="assets/workercommand-desktop.png">
+<img loading="lazy" alt="Three steps to set up the new worker, with one command to copy and a line that says Solvio is waiting for it." width="728" height="488" src="assets/workercommand-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="workers.html#step-3-run-the-command">Set it up with one command <span aria-hidden="true">→</span></a>
+The code in the command works once. This one is an example. The page follows the setup until the worker is ready.
 </figcaption>
 </figure>
 
@@ -891,7 +924,7 @@ The reviewer receives cited claims and source excerpts. Check the destination be
 </section>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.15.0">Release notes for v0.15.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.16.0">Release notes for v0.16.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

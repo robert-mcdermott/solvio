@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<title>Workers · Solvio</title>
+<meta name="description" content="Add your own Linux servers to Solvio with one command. See what each worker runs and how to update, pause or remove it.">
+<link rel="canonical" href="https://robert-mcdermott.github.io/solvio/workers.html">
+<meta property="og:site_name" content="Solvio">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://robert-mcdermott.github.io/solvio/workers.html">
+<meta property="og:title" content="Workers · Solvio">
+<meta property="og:description" content="Add your own Linux servers to Solvio with one command. See what each worker runs and how to update, pause or remove it.">
+<meta property="og:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Workers · Solvio">
+<meta name="twitter:description" content="Add your own Linux servers to Solvio with one command. See what each worker runs and how to update, pause or remove it.">
+<meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
+<meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
+<link rel="icon" href="assets/mark.svg">
+<link rel="stylesheet" href="assets/style.css?v=3efe462018cd">
+<script src="assets/site.js" defer></script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><div class="wrap bar">
+<a class="brand" href="index.html"><img alt="" src="assets/mark.svg" width="36" height="36">Solvio</a>
+<nav id="main-nav" aria-label="Main">
+<a href="index.html" >Overview</a>
+<a href="gallery.html" >Gallery</a>
+<a href="research.html" >Researcher guide</a><a href="system.html" aria-current="true">System guide</a>
+</nav>
+<button id="search" aria-label="Search the guides" aria-haspopup="dialog"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span>Search</span><kbd>/</kbd></button>
+<a class="repository" href="https://github.com/robert-mcdermott/solvio" aria-label="Solvio on GitHub">GitHub <span aria-hidden="true">↗</span></a>
+<button id="menu" aria-expanded="false" aria-controls="main-nav" aria-label="Menu"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h20M2 12h20M2 18h20"/></svg></button>
+</div></header>
+<main id="main">
+
+<div class="wrap docs">
+<aside class="chapters"><details open><summary>Browse guides</summary><nav aria-label="Documentation">
+
+<h2>Researcher guide</h2>
+<a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="data-library.html" >Research files</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a><a href="generated-analysis.html" >How generated analyses work</a><a href="accuracy.html" >How accurate it is</a>
+
+<h2>System guide</h2>
+<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="workers.html" aria-current="page">Workers</a><a href="lab-compute.html" >Shared pipelines</a><a href="code-isolation.html" >How generated code is contained</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
+</nav></details></aside>
+<article>
+<div class="eyebrow">System guide</div>
+<h1 id="workers">Workers</h1>
+<p>A worker is a Linux server that runs analyses for Solvio. Your workers do the computing, so the machine that runs Solvio doesn’t have to. Researchers never pick one. Each job goes to a worker that is free.</p>
+<p>One worker is enough to start. Add more when people have to wait.</p>
+<p>This page is for administrators. (Solvio’s own background process is also called a worker in some logs. It starts with Solvio and needs no setup.)</p>
+<h2 id="add-a-worker">Add a worker</h2>
+<p>You need to be a Solvio administrator. That is an account made with <code>uv run manage.py createsuperuser</code>, or one with <strong>Superuser status</strong> under <strong>Administration</strong>.</p>
+<h3 id="step-1-open-the-workers-page">Step 1. Open the Workers page</h3>
+<p>In Solvio, open <strong>Tools → Workers</strong>, or choose <strong>Workers</strong> in the account menu. Then choose <strong>Add a worker</strong>.</p><figure id="shot-fleet" >
+<a class="expand" aria-label="Enlarge screenshot. The Workers page lists three workers. One is ready, one is being set up and one is not connected." href="assets/fleet-desktop.png">
+<img loading="lazy" alt="The Workers page lists three workers. One is ready, one is being set up and one is not connected." width="728" height="799" src="assets/fleet-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Administrators see every worker here, and add one with the button at the bottom. These workers are examples.
+</figcaption>
+</figure>
+<h3 id="step-2-fill-in-the-form">Step 2. Fill in the form</h3>
+<p>Give the worker a name and say how it reaches Solvio. The other choices suit most people as they are. Then choose <strong>Get the setup command</strong>.</p><figure id="shot-addworker" >
+<a class="expand" aria-label="Enlarge screenshot. The form for a new worker asks for its name, how it reaches Solvio, its SSH login and what it runs." href="assets/addworker-desktop.png">
+<img loading="lazy" alt="The form for a new worker asks for its name, how it reaches Solvio, its SSH login and what it runs." width="728" height="781" src="assets/addworker-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+This worker connects over SSH, for a Solvio that runs on your own computer. The name and login are examples.
+</figcaption>
+</figure>
+<ul>
+<li><strong>Name.</strong> Anyone who is offered generated programs can see it, so choose one that is fine to show.</li>
+<li><strong>How it reaches this Solvio.</strong> Choose <strong>Over SSH from this computer</strong> if Solvio runs on your own computer, and enter the login that you use with <code>ssh</code>. Choose <strong>Directly, at Solvio’s web address</strong> if Solvio has an address that starts with <code>https://</code>. See <a href="#where-to-run-the-command">which one to choose</a>.</li>
+<li><strong>What it runs.</strong> Leave <strong>Generated programs</strong> selected. Add <strong>Built-in lab analyses</strong> only if a lab needs them. See <a href="#what-a-worker-runs">the difference</a>.</li>
+<li><strong>Limits for each generated program.</strong> Open this to change how much of the server one program may use. The standard limits are 4 CPUs, 8 GB of memory and 10 minutes.</li>
+</ul>
+<h3 id="step-3-run-the-command">Step 3. Run the command</h3>
+<p>The page now shows one command. Copy it and run it where the page says. When the page shows <strong>Ready</strong>, the worker is in use.</p><figure id="shot-workercommand" >
+<a class="expand" aria-label="Enlarge screenshot. Three steps to set up the new worker, with one command to copy and a line that says Solvio is waiting for it." href="assets/workercommand-desktop.png">
+<img loading="lazy" alt="Three steps to set up the new worker, with one command to copy and a line that says Solvio is waiting for it." width="728" height="488" src="assets/workercommand-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+The code in the command works once. This one is an example. The page follows the setup until the worker is ready.
+</figcaption>
+</figure>
+<p>The command checks the server, builds what the worker needs, tests it and starts it. The first time takes about 10 to 20 minutes, mostly downloads. The page shows each step as it happens. If something is missing, the command says what to fix. Run the same command again and it continues.</p>
+<h3 id="what-the-server-needs">What the server needs</h3>
+<ul>
+<li>Linux, on an Intel, AMD or ARM processor</li>
+<li>Docker or Podman, usable by the account that runs the command</li>
+<li>Python 3.9 or later. Bash, curl, flock and gzip are normally there already.</li>
+<li>About 12 GB of free disk space, and internet access while it is being set up</li>
+</ul>
+<p>Use an ordinary account. The command never asks for administrator rights and puts everything in one folder, <code>~/.solvio-worker</code>. Anyone who can use Docker or Podman on that server may be able to read the data of a running job, so choose a server where that is acceptable.</p>
+<h3 id="where-to-run-the-command">Where to run the command</h3>
+<p>This depends on how the worker reaches Solvio, and the page picks the likely one for you.</p>
+<table>
+<thead>
+<tr>
+<th>Your Solvio</th>
+<th>Choose</th>
+<th>Run the command</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Runs on your own computer, at <code>127.0.0.1</code></td>
+<td><strong>Over SSH from this computer</strong></td>
+<td>On your own computer, in the Solvio folder</td>
+</tr>
+<tr>
+<td>Has a web address that starts with <code>https://</code></td>
+<td><strong>Directly, at Solvio’s web address</strong></td>
+<td>On the worker</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Over SSH.</strong> You need to be able to sign in to the worker with an SSH key, without typing a password. Try <code>ssh name@server</code> first. Keep the command running while you use Solvio. From then on, start Solvio and connect all of its workers together with</p>
+<pre><code class="language-sh">uv run -m solvio.local --workers
+</code></pre>
+<p>If Solvio is already running, use <code>uv run manage.py connect_worker</code> instead.</p>
+<p><strong>Directly.</strong> The worker calls Solvio. Solvio never signs in to the worker, and the worker needs no open port. If other machines trust a certificate from your own organization, the worker has to trust it too. If a proxy stands in front of Solvio, let it pass requests of up to 17 MB to <code>/api/worker</code> and keep the <code>Authorization</code> header and those that start with <code>X-Solvio-</code>.</p>
+<h2 id="what-a-worker-runs">What a worker runs</h2>
+<p>A worker can run two kinds of work. Each has its own <em>container image</em>, which is a sealed package with Python, R and the libraries for that work. The setup command builds the ones you choose.</p>
+<table>
+<thead>
+<tr>
+<th>Choice on the page</th>
+<th>Image</th>
+<th>What it is for</th>
+<th>Do you need it?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Generated programs</strong></td>
+<td><code>code</code></td>
+<td>Runs the Python or R that a model writes when someone asks a question in chat</td>
+<td>Yes, for most people. It is chosen for you.</td>
+</tr>
+<tr>
+<td><strong>Built-in lab analyses</strong></td>
+<td><code>builtin</code></td>
+<td>Runs Solvio’s own analyses, such as survival curves and adjusted models, and checks them in both R and Python</td>
+<td>Only for a lab that uses <a href="lab-compute.html">shared pipelines</a> in its projects</td>
+</tr>
+</tbody>
+</table>
+<p>They are separate because a program that a model wrote should never share an environment with Solvio’s own methods.</p>
+<ul>
+<li><strong>Generated programs</strong> are offered to every signed-in person as soon as one worker is ready. There is nothing else to turn on. See <a href="#who-can-use-generated-programs">who can use them</a>.</li>
+<li><strong>Built-in lab analyses</strong> serve the projects of one lab. The page asks which. All workers serve the same lab.</li>
+</ul>
+<h2 id="look-after-your-workers">Look after your workers</h2>
+<p>The Workers page shows the state of each one.</p>
+<table>
+<thead>
+<tr>
+<th>State</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Ready</strong></td>
+<td>Connected and free</td>
+</tr>
+<tr>
+<td><strong>Running a job</strong></td>
+<td>Connected and busy. A worker runs one job at a time.</td>
+</tr>
+<tr>
+<td><strong>Paused</strong></td>
+<td>Connected, and takes no new jobs until you choose <strong>Resume</strong></td>
+</tr>
+<tr>
+<td><strong>Not connected</strong></td>
+<td>Not heard from for a minute. Jobs go to other workers.</td>
+</tr>
+<tr>
+<td><strong>Waiting for the setup command</strong></td>
+<td>The command has not been run yet. Its code lasts 24 hours.</td>
+</tr>
+<tr>
+<td><strong>Setting up</strong></td>
+<td>The command is running. The current step is shown.</td>
+</tr>
+<tr>
+<td><strong>Setup stopped</strong> or <strong>Setup failed</strong></td>
+<td>Run the same command again to continue</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>
+<p><strong>Pause</strong> a worker before maintenance. It finishes the job it has.</p>
+</li>
+<li>
+<p><strong>Settings</strong> changes what a worker runs, and how much of the server one program may use. The page then shows a command that applies the change.</p>
+</li>
+<li>
+<p><strong>Update.</strong> After you install a new version of Solvio, the page may say that a worker is out of date and show a command. It builds the new version beside the old one, waits for the current job to finish, then switches over. If the new version fails its tests, the old one stays in use.</p>
+</li>
+<li>
+<p><strong>Set up again</strong> gives you a new command for the same worker, for example after you replace the machine.</p>
+</li>
+<li>
+<p><strong>Remove</strong> stops Solvio from accepting the worker. To delete its files as well, run this on the worker:</p>
+<pre><code class="language-sh">python3 ~/.solvio-worker/setup.py --remove
+</code></pre>
+</li>
+</ul>
+<p>Adding, updating or removing a worker needs no restart of Solvio and doesn’t disturb jobs on other workers. Changes appear in the lab’s activity log.</p>
+<h2 id="if-something-goes-wrong">If something goes wrong</h2>
+<table>
+<thead>
+<tr>
+<th>What you see</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>“This account can’t use it” about Docker</td>
+<td>Ask an administrator of the server to run <code>sudo usermod -aG docker YOUR-ACCOUNT</code>. Sign out, sign in and run the command again.</td>
+</tr>
+<tr>
+<td>“This setup code was used before or has expired”</td>
+<td>Choose <strong>Set up again</strong> or <strong>Get a new setup command</strong> on the page</td>
+</tr>
+<tr>
+<td><code>curl</code> can’t connect</td>
+<td>The worker can’t reach that address. Open the address on the worker, or choose <strong>Over SSH</strong> if Solvio runs on your own computer.</td>
+</tr>
+<tr>
+<td>The worker stops when you sign out</td>
+<td>Ask an administrator of the server to run <code>sudo loginctl enable-linger YOUR-ACCOUNT</code></td>
+</tr>
+<tr>
+<td>Installed but not connected</td>
+<td>On the worker, run <code>journalctl --user -u solvio-worker -n 20</code> to see why</td>
+</tr>
+<tr>
+<td>“No systemd service manager”</td>
+<td>The command prints the line that starts the worker. Keep it running with the tool you normally use.</td>
+</tr>
+<tr>
+<td>“This machine is already a worker” for another Solvio</td>
+<td>Remove that one first, or put <code>SOLVIO_WORKER_DIR=~/.solvio-worker-2</code> before <code>SOLVIO_CODE</code> to have both</td>
+</tr>
+</tbody>
+</table>
+<h2 id="who-can-use-generated-programs">Who can use generated programs</h2>
+<p>Every signed-in person can use them in their own workspace, and lab owners and editors in their labs with a model that the lab has approved. Readers and guests can’t. If no worker has connected for a day, the option disappears until one does.</p>
+<ul>
+<li><strong>Personal switch.</strong> Anyone can turn the option off or on for themselves under <strong>Tools → Write and run code</strong>.</li>
+<li><strong>Names are visible.</strong> Everyone who is offered generated programs sees the names of the workers and <a href="chat-analysis.html#see-which-workers-are-connected">whether each is connected</a>. Choose names that are fine to show.</li>
+<li><strong>Approval.</strong> Researchers approve each question and confirm that the data is public. Use public, non-sensitive data.</li>
+<li><strong>What leaves the browser.</strong> The files go to Solvio and the worker. The configured model receives the question, column names and types, and whatever the program prints, reports or <a href="generated-analysis.html#figures">draws</a>.</li>
+<li><strong>Limits.</strong> A question can use five files, up to 50 MB in total (10 MB after compression), and four runs of ten minutes. Checking an answer adds up to four more runs. Each person can have three questions in progress at once, across all their chats. When one finishes they can ask another, with no limit on the total. A question that finds no free worker within 30 minutes stops.</li>
+<li><strong>Research tasks and saved methods.</strong> The same switch and workers cover <a href="chat-analysis.html#research-a-question-in-several-steps">research in several steps</a> and <a href="chat-analysis.html#save-a-method-and-use-it-again">saved methods</a>. A task runs up to eight steps, at most three of them at the same time, and counts as one question in progress. The limits above apply to each step. Unless the researcher clears <strong>Search public databases when it helps</strong>, public services also receive search terms that the model writes, which can include gene or drug names from the results. They are PubMed, ClinicalTrials.gov, GEO, UniProt, NCBI Gene, Ensembl, Reactome, Open Targets and ChEMBL. They never receive the file.</li>
+</ul>
+<p>To offer generated programs only in some workspaces, use a <a href="#limit-who-can-use-generated-programs">policy file</a>.</p>
+<h2 id="how-it-stays-safe">How it stays safe</h2>
+<ul>
+<li><strong>One-time code.</strong> The command holds a code that works once and expires after 24 hours. The worker exchanges it for a credential of its own, kept in a file that only its account can read. Solvio stores only a hash.</li>
+<li><strong>The worker sets its limits.</strong> Its own file names the images and the limits. Solvio sends the job. It can’t choose another image, a folder, a command or higher limits.</li>
+<li><strong>Containers.</strong> Every program runs in its own container with no network, a read-only system and an unprivileged user. The setup tests this with hostile programs before the worker takes jobs. See <a href="code-isolation.html">how generated code is contained</a>.</li>
+<li><strong>Stronger isolation.</strong> <a href="code-isolation.html#gvisor-strongly-recommended">gVisor</a> is strongly recommended and not required. After installing it, add <code>&quot;runtime&quot;: &quot;runsc&quot;</code> to the <code>code</code> section of <code>~/.solvio-worker/agent.json</code> and restart the worker with <code>systemctl --user restart solvio-worker</code>. Do this again after an update.</li>
+<li><strong>SSH connections</strong> end at a private socket in the worker’s folder, so other people on that server can’t use them. They carry worker requests only.</li>
+</ul>
+<p>A program that outlives its limit is stopped by the container, and by the worker if the container fails to. If a worker loses a run, Solvio reports it and never starts the program again. A run returns up to 20 files and 12 MB from the top level of <code>out/</code>. Links, folders and unusual names are listed and left behind. The last 20,000 characters of output and errors are kept.</p>
+<h2 id="set-up-a-worker-by-hand">Set up a worker by hand</h2>
+<p>You need this only if the setup command doesn’t suit you: to approve every image by its ID, to limit who can use generated programs, to use a GPU for survival curves, or to run several workers on one server over SSH. Workers set up by hand appear on the Workers page, where you can pause or remove them. They change only on the worker itself.</p>
+<p>Both kinds can be used together. The policy file then decides the lab, the version of R and which stored files the built-in analyses may use.</p>
+<h3 id="1-build-the-images">1. Build the images</h3>
+<p>On the worker, from a checkout of the same Solvio release:</p>
+<pre><code class="language-sh">python3 deploy/build_images.py code builtin
+install -d -m 700 &quot;$HOME/.config/solvio&quot; &quot;$HOME/.local/bin&quot;
+python3 deploy/build_images.py agent --agent &quot;$HOME/.local/bin/solvio-agent&quot;
+</code></pre>
+<p>To build the images on several workers from another computer, name each one. This connects with SSH keys, sends the files that Git tracks, builds there and removes the copy.</p>
+<pre><code class="language-sh">uv run deploy/build_images.py code builtin --host USER@NODE --host USER@OTHER
+</code></pre>
+<p>The script prints the full ID of each image, and the version of R. An ID belongs to one build, so expect a different one on each worker. The version of R has to be the same on all of them.</p>
+<ul>
+<li><strong>Checks.</strong> <code>code</code> is installed only after the containment check and the method tests pass, and <code>builtin</code> only after a survival analysis gives the known answer. To repeat the containment check on its own, run <code>python3 deploy/code/check_containment.py --image 'sha256:&lt;64 hex digits&gt;'</code>.</li>
+<li><strong>Podman.</strong> Add <code>--engine podman</code>.</li>
+<li><strong>Security updates.</strong> Builds reuse earlier downloads. Add <code>--fresh</code> to fetch the operating system packages again. Python packages stay at the versions in the lockfiles.</li>
+<li><strong>Earlier images.</strong> The new image becomes <code>:local</code> and the one it replaces becomes <code>:previous</code>. If a check fails, <code>:local</code> doesn’t change and the failed image is tagged <code>:new</code>.</li>
+</ul>
+<p>Every worker set up by hand needs the <code>builtin</code> image to start.</p>
+<h3 id="2-write-the-policy-file">2. Write the policy file</h3>
+<p>On the Solvio server, save this as a private file with mode 0600, such as <code>/etc/solvio/workers.json</code>. Copy the lab’s ID from the end of its address in the browser, after <code>?lab=</code>.</p>
+<pre><code class="language-json">{
+  &quot;lab&quot;: &quot;&lt;lab ID&gt;&quot;,
+  &quot;public_sources&quot;: [&quot;&lt;SHA-256 of an approved data file&gt;&quot;],
+  &quot;images&quot;: [&quot;sha256:&lt;ID of the builtin image&gt;&quot;],
+  &quot;code_images&quot;: [&quot;sha256:&lt;ID of the code image&gt;&quot;],
+  &quot;r_version&quot;: &quot;4.2.2&quot;
+}
+</code></pre>
+<p>Set <code>SOLVIO_WORKER_CONFIG=/etc/solvio/workers.json</code> and <code>SOLVIO_COMPUTE_LABS=&lt;lab ID&gt;</code> for the web service, the coordinator and management commands, then restart them. Leave out <code>code_images</code> to run built-in analyses only. <code>public_sources</code> lists the exact files that built-in analyses may use.</p>
+<h4 id="limit-who-can-use-generated-programs">Limit who can use generated programs</h4>
+<p>Add a list of workspaces to the policy file. Solvio rereads the file, so no restart is needed. An empty list turns generated programs off for everyone.</p>
+<pre><code class="language-json">&quot;code_workspaces&quot;: [&quot;users&quot;, &quot;lab:&lt;lab ID&gt;&quot;]
+</code></pre>
+<p><code>users</code> covers every signed-in person’s own workspace, <code>user:&lt;name&gt;</code> covers one person and <code>lab:&lt;lab ID&gt;</code> covers one lab.</p>
+<h3 id="3-register-each-worker">3. Register each worker</h3>
+<p>On the Solvio server, register each worker under its own name:</p>
+<pre><code class="language-sh">uv run manage.py compute_agent register --name worker-a \
+  --server https://solvio.example.org --engine docker \
+  --image 'sha256:&lt;ID of the builtin image&gt;' \
+  --code-image 'sha256:&lt;ID of the code image&gt;' \
+  --output /private/path/worker-a.json
+</code></pre>
+<p>Move the file to <code>~/.config/solvio/agent.json</code> on the worker, with mode 0600, and delete the copy. Never use one file on two workers. Then start the worker:</p>
+<pre><code class="language-sh">&quot;$HOME/.local/bin/solvio-agent&quot; -config &quot;$HOME/.config/solvio/agent.json&quot; \
+  -state &quot;$HOME/.local/state/solvio-agent&quot;
+</code></pre>
+<p>To keep it running, install <a href="https://github.com/robert-mcdermott/solvio/blob/main/deploy/worker/solvio-agent.service">solvio-agent.service</a> in <code>~/.config/systemd/user/</code> and run <code>systemctl --user enable --now solvio-agent</code>.</p>
+<ul>
+<li><strong>Limits</strong> are in the <code>code</code> section of the worker’s file: <code>&quot;cpus&quot;: 4, &quot;memoryMB&quot;: 8192, &quot;seconds&quot;: 600</code>.</li>
+<li><strong>GPU.</strong> Add <code>--gpu 0</code> when registering and <code>&quot;gpu_min_rows&quot;: 12000</code> to the policy. See <a href="lab-compute.html#scheduling-recovery-and-limits">scheduling</a> for what it is used for.</li>
+<li><strong>Several workers on one server.</strong> Give each its own private file and state folder.</li>
+<li><strong>Listing and revoking.</strong> Use <code>uv run manage.py compute_agent list</code> and <code>uv run manage.py compute_agent revoke --name worker-a</code>.</li>
+</ul>
+<h3 id="replace-an-image">Replace an image</h3>
+<p>Workers run an image by its ID, never by its tag, so a rebuild changes nothing until you update the settings. The script prints the lines to use.</p>
+<ol>
+<li>Add the new IDs to the policy file and leave the old ones in place. If the policy also has <code>stream_images</code>, <code>model_images</code> or <code>trajectory_images</code>, add the new <code>builtin</code> ID there too.</li>
+<li>Wait until the worker is idle. For <code>code</code>, put the new ID in the worker’s private file and restart it. For <code>builtin</code>, revoke the worker and register it again, because a registration is tied to one image.</li>
+<li>When every worker has moved, remove the old IDs.</li>
+</ol>
+<h3 id="run-a-program-from-the-command-line">Run a program from the command line</h3>
+<p>Lab owners and editors can submit a program without chat. Its input files must be listed in <code>public_sources</code>, if there is a policy file. Read inputs from <code>in/</code> and write results to <code>out/</code>.</p>
+<pre><code class="language-sh">uv run manage.py code_run submit --user analyst --program fit.py --input dose.csv
+uv run manage.py code_run show RUN_ID --output results
+uv run manage.py code_run cancel RUN_ID
+</code></pre>
+
+<div class="source"><a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/workers.md">View Markdown on GitHub ↗</a></div>
+</article>
+<aside class="toc"><nav aria-label="On this page"><h2>On this page</h2>
+<a href="#add-a-worker">Add a worker</a><a href="#what-a-worker-runs">What a worker runs</a><a href="#look-after-your-workers">Look after your workers</a><a href="#if-something-goes-wrong">If something goes wrong</a><a href="#who-can-use-generated-programs">Who can use generated programs</a><a href="#how-it-stays-safe">How it stays safe</a><a href="#set-up-a-worker-by-hand">Set up a worker by hand</a>
+
+</nav></aside>
+</div>
+
+</main>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.16.0">Release notes for v0.16.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
+<dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
+</body>
+</html>

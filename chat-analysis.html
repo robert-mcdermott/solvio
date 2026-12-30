@@ -23,7 +23,7 @@
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=981c3f6764a3">
+<link rel="stylesheet" href="assets/style.css?v=3efe462018cd">
 <script src="assets/site.js" defer></script>
 
 </head>
@@ -49,7 +49,7 @@
 <a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" aria-current="page">Data Chat</a><a href="data-library.html" >Research files</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a><a href="generated-analysis.html" >How generated analyses work</a><a href="accuracy.html" >How accurate it is</a>
 
 <h2>System guide</h2>
-<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="lab-compute.html" >Workers and pipelines</a><a href="code-isolation.html" >How generated code is contained</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
+<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="workers.html" >Workers</a><a href="lab-compute.html" >Shared pipelines</a><a href="code-isolation.html" >How generated code is contained</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
 </nav></details></aside>
 <article>
 <div class="eyebrow">Researcher guide</div>
@@ -182,7 +182,7 @@ Claude Sonnet 5.5 joined two sheets that write patient numbers differently and l
 <p>An accepted result keeps a notice under its title, in downloaded reports and in the text sent with follow-up questions. <strong>Reproduce analysis</strong> checks the notice along with the numbers. A result without a notice covered every word Solvio could check. It does not establish that the method suits the study design.</p>
 <p>The check compares words, not meaning. It can stop on harmless phrasing it doesn’t recognize, and running the named analysis is then safe. If a column is described by an unrelated term, such as “blood sugar” for <code>glucose</code>, use the column name.</p>
 <h2 id="write-code-for-a-question">Write code for a question</h2>
-<p>When no built-in method covers a question, Solvio can have the model write a Python or R program, run it on a worker server and bring the answer back to the chat. It is available wherever your administrator has <a href="lab-compute.html#allow-generated-code-on-a-worker">set up a worker</a>. To turn it off or on for yourself, use <strong>Tools → Write and run code</strong>. Use public data only.</p><figure id="shot-curves" >
+<p>When no built-in method covers a question, Solvio can have the model write a Python or R program, run it on a worker server and bring the answer back to the chat. It is available wherever your administrator has <a href="workers.html#add-a-worker">set up a worker</a>. To turn it off or on for yourself, use <strong>Tools → Write and run code</strong>. Use public data only.</p><figure id="shot-curves" >
 <a class="expand" aria-label="Enlarge screenshot. Three dose–response curves with the fitted IC50 of each compound, under a label that says the checks passed." href="assets/curves-desktop.png">
 <img loading="lazy" alt="Three dose–response curves with the fitted IC50 of each compound, under a label that says the checks passed." width="1340" height="990" src="assets/curves-desktop.png">
 <span aria-hidden="true">⤢</span>
@@ -218,7 +218,7 @@ Nothing runs until you approve it. Choose one analysis or several steps, and pic
 <p>Select <strong>Reproduce</strong> below an answer to run its program again on the same files. No model is used. Solvio compares the estimates, rows, group sizes and saved tables, and says what is the same and what isn’t. Uploads are removed after a day. If yours is gone, Solvio asks you to attach it again and accepts it only if the contents are the same.</p>
 <p>To repeat or extend the analysis outside Solvio, select <strong>Download code and results</strong>, open <code>analysis.ipynb</code> in Jupyter and put your files in a folder named <code>in</code>. The notebook already shows the saved output and figures. The README in the ZIP has the package versions and, for Python, a command that installs them. <a href="generated-analysis.html#reproducing-a-result">What counts as reproduced</a>.</p>
 <h3 id="see-which-workers-are-connected">See which workers are connected</h3>
-<p>Open <strong>Tools</strong>. Under <strong>Write and run code</strong>, Solvio lists each worker and whether it is ready, running a job or not connected. The card you approve shows the same list. It updates every ten seconds while it is open, and a worker that drops out shows as not connected after about a minute. A question waits for up to 30 minutes if every worker is busy or none is connected. Solvio picks the worker, and the checks on one answer can run on several.</p><figure id="shot-workers" >
+<p>Open <strong>Tools</strong>. Under <strong>Write and run code</strong>, Solvio lists each worker and whether it is ready, running a job, paused or not connected. Administrators can <a href="workers.html">add and manage workers</a> there. The card you approve shows the same list. It updates every ten seconds while it is open, and a worker that drops out shows as not connected after about a minute. A question waits for up to 30 minutes if every worker is busy or none is connected. Solvio picks the worker, and the checks on one answer can run on several.</p><figure id="shot-workers" >
 <a class="expand" aria-label="Enlarge screenshot. The Tools menu lists two workers. One is ready and the other is not connected." href="assets/workers-desktop.png">
 <img loading="lazy" alt="The Tools menu lists two workers. One is ready and the other is not connected." width="1340" height="990" src="assets/workers-desktop.png">
 <span aria-hidden="true">⤢</span>
@@ -300,7 +300,7 @@ The model looked at its figure. Solvio then ran the program again, removed half 
 <p><a href="accuracy.html#how-well-the-checks-work">How often the checks catch faults and raise false alarms</a>.</p>
 <p>To skip these tests, clear <strong>Check the answer</strong> on the card. The label is then <strong>partly checked</strong>.</p>
 <h2 id="research-a-question-in-several-steps">Research a question in several steps</h2>
-<p>Some questions need more than one analysis. Ask an open question about a table, and Solvio plans the work, runs steps that don’t need each other at the same time, adapts to what it finds and ends with a report. It needs the same <a href="lab-compute.html#allow-generated-code-on-a-worker">worker</a> as generated code. Use public data only.</p><figure id="shot-task" >
+<p>Some questions need more than one analysis. Ask an open question about a table, and Solvio plans the work, runs steps that don’t need each other at the same time, adapts to what it finds and ends with a report. It needs the same <a href="workers.html#add-a-worker">worker</a> as generated code. Use public data only.</p><figure id="shot-task" >
 <a class="expand" aria-label="Enlarge screenshot. A research task on a synthetic trial with a finding for each of its three steps. The last is marked checks failed." href="assets/task-desktop.png">
 <img loading="lazy" alt="A research task on a synthetic trial with a finding for each of its three steps. The last is marked checks failed." width="1340" height="990" src="assets/task-desktop.png">
 <span aria-hidden="true">⤢</span>
@@ -1781,7 +1781,7 @@ The browser resamples 14 observed week 8 scores 2,000 times. Download the notebo
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.15.0">Release notes for v0.15.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.16.0">Release notes for v0.16.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

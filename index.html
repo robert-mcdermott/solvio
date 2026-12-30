@@ -23,7 +23,7 @@
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=981c3f6764a3">
+<link rel="stylesheet" href="assets/style.css?v=3efe462018cd">
 <script src="assets/site.js" defer></script>
 <script src="assets/helix.js" defer></script>
 </head>
@@ -51,7 +51,7 @@
 <div class="wrap">
 <canvas id="helix" width="1700" height="1260" aria-hidden="true"></canvas>
 <div class="intro">
-<div class="eyebrow"><i></i> Open source · Self-hosted · v0.15.0</div>
+<div class="eyebrow"><i></i> Open source · Self-hosted · v0.16.0</div>
 <h1>An AI assistant for <em>biomedical research</em></h1>
 <p>Ask a question about your data. Solvio runs a built-in method or writes a program, checks the answer and shows how it got there. In the same chat, search papers, trials and grants and read the passages behind each citation.</p>
 <div class="actions"><a class="primary" href="#generated">See what it can do <span>↓</span></a><a href="system.html">Install Solvio <span>→</span></a></div>
@@ -72,7 +72,7 @@ Claude Sonnet 5.5 wrote this answer. The data are made up.
 </section>
 <nav class="topics wrap" aria-label="On this page">
 <a href="#generated">Your questions</a><a href="#accuracy">Accuracy</a><a href="#analysis">Statistics</a><a href="#evidence">Evidence</a><a href="#example">Guided example</a><a href="#workflows">Workflows</a><a href="#hpc">Computing</a><a href="#labs">Labs</a>
-<a href="gallery.html">All 75 screenshots →</a>
+<a href="gallery.html">All 78 screenshots →</a>
 </nav>
 
 
@@ -84,7 +84,7 @@ Claude Sonnet 5.5 wrote this answer. The data are made up.
 <h2>Ask your own question of your own table</h2>
 <p>Attach a public CSV, TSV or Excel workbook and say what you want to know. When no built-in method fits, a model <a href="chat-analysis.html#write-code-for-a-question">writes a Python or R program</a> and a worker server runs it in a container with no network. For an open question, let Solvio <a href="chat-analysis.html#research-a-question-in-several-steps">plan several steps</a>, <a href="chat-analysis.html#look-up-genes-drugs-trials-and-datasets">look up genes, drugs, trials and datasets</a> in public databases and write a report that you can share as Word or PDF. The report says <a href="generated-analysis.html#how-certain-the-answer-is">how certain the answer is</a> and <a href="generated-analysis.html#allowing-for-the-number-of-tests">allows for the number of tests</a>. You get the figures, estimates and code, and can <a href="chat-analysis.html#reproduce-a-result">reproduce any result</a> later or take it away as a Jupyter notebook.</p>
 </div>
-<p class="sample-note">Claude models wrote these answers for made-up data, and they are shown as they came. Generated programs need a <a href="lab-compute.html#allow-generated-code-on-a-worker">worker server</a>.</p>
+<p class="sample-note">Claude models wrote these answers for made-up data, and they are shown as they came. Generated programs need a <a href="workers.html#add-a-worker">worker server</a>.</p>
 <div class="tiles">
 
 <figure id="shot-workbook" data-category="Generated analyses">
@@ -1128,8 +1128,14 @@ Choose a skill directly or review the question before asking for a suggestion. T
 <div class="eyebrow">Lab workspaces</div>
 <div class="section-head">
 <h2>Share a project with your lab</h2>
-<p>Host Solvio on your own infrastructure. Keep project records, review notes and saved analyses together. Administrators manage lab access and choose which models to offer. <a href="lab-compute.html#solvio-remote-workers">Worker servers</a> connect out to Solvio, so they need no SSH login. External models and search services can receive submitted content. <a href="search.html#general-web-search">General web search</a> can help find public announcements. Solvio labels web snippets separately from research records.</p>
+<p>Host Solvio on your own infrastructure. Keep project records, review notes and saved analyses together. Administrators manage lab access and choose which models to offer. They add <a href="workers.html#add-a-worker">worker servers</a> with one command. External models and search services can receive submitted content. <a href="search.html#general-web-search">General web search</a> can help find public announcements. Solvio labels web snippets separately from research records.</p>
 </div>
+
+
+
+
+
+
 
 
 
@@ -1155,6 +1161,45 @@ Choose a skill directly or review the question before asking for a suggestion. T
 See whether a server is ready, busy or not connected before you ask.
 </figcaption>
 </figure>
+
+<figure id="shot-fleet" data-category="Workspace">
+<a class="expand" aria-label="Enlarge screenshot. The Workers page lists three workers. One is ready, one is being set up and one is not connected." href="assets/fleet-desktop.png">
+<img loading="lazy" alt="The Workers page lists three workers. One is ready, one is being set up and one is not connected." width="728" height="799" src="assets/fleet-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="workers.html#step-1-open-the-workers-page">Manage your workers <span aria-hidden="true">→</span></a>
+Administrators see every worker here, and add one with the button at the bottom. These workers are examples.
+</figcaption>
+</figure>
+
+<figure id="shot-addworker" data-category="Workspace">
+<a class="expand" aria-label="Enlarge screenshot. The form for a new worker asks for its name, how it reaches Solvio, its SSH login and what it runs." href="assets/addworker-desktop.png">
+<img loading="lazy" alt="The form for a new worker asks for its name, how it reaches Solvio, its SSH login and what it runs." width="728" height="781" src="assets/addworker-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="workers.html#step-2-fill-in-the-form">Add a worker <span aria-hidden="true">→</span></a>
+This worker connects over SSH, for a Solvio that runs on your own computer. The name and login are examples.
+</figcaption>
+</figure>
+
+<figure id="shot-workercommand" data-category="Workspace">
+<a class="expand" aria-label="Enlarge screenshot. Three steps to set up the new worker, with one command to copy and a line that says Solvio is waiting for it." href="assets/workercommand-desktop.png">
+<img loading="lazy" alt="Three steps to set up the new worker, with one command to copy and a line that says Solvio is waiting for it." width="728" height="488" src="assets/workercommand-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="workers.html#step-3-run-the-command">Set it up with one command <span aria-hidden="true">→</span></a>
+The code in the command works once. This one is an example. The page follows the setup until the worker is ready.
+</figcaption>
+</figure>
+
+</div>
+
+<details class="more">
+<summary><span>More workspace examples (4)</span><span>Fewer workspace examples</span></summary>
+<div class="tiles">
 
 <figure id="shot-library" data-category="Workspace">
 <a class="expand" aria-label="Enlarge screenshot. A project library with two teaching records selected for a question." href="assets/library-desktop.png">
@@ -1189,12 +1234,6 @@ Set the organization name, logo and colors. Researchers can choose light, dark o
 </figcaption>
 </figure>
 
-</div>
-
-<details class="more">
-<summary><span>More workspace examples (1)</span><span>Fewer workspace examples</span></summary>
-<div class="tiles">
-
 <figure id="shot-appearance" data-category="Workspace">
 <a class="expand" aria-label="Enlarge screenshot. The workspace in dark mode with the Violet palette selected." href="assets/appearance-desktop.png">
 <img loading="lazy" alt="The workspace in dark mode with the Violet palette selected." width="1340" height="990" src="assets/appearance-desktop.png">
@@ -1215,11 +1254,11 @@ Use the display settings on this browser or follow the operating system as the l
 
 <section class="paths"><div class="wrap">
 <div><div class="eyebrow">For researchers</div><h2>Try a synthetic cohort</h2><p>Run the paired fatigue example in your browser on a local installation. The calculation requires no model or account.</p><a href="research.html#measure-within-person-change">Follow the researcher guide →</a></div>
-<div><div class="eyebrow">For administrators</div><h2>Set up a workspace</h2><p>Start with SQLite and local accounts. Add a <a href="lab-compute.html#allow-generated-code-on-a-worker">worker server</a> to run generated programs, and PostgreSQL or OpenID Connect sign-in if you need them.</p><a href="system.html">Read the system guide →</a></div>
+<div><div class="eyebrow">For administrators</div><h2>Set up a workspace</h2><p>Start with SQLite and local accounts. Add a <a href="workers.html#add-a-worker">worker server</a> to run generated programs, and PostgreSQL or OpenID Connect sign-in if you need them.</p><a href="system.html">Read the system guide →</a></div>
 </div></section>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.15.0">Release notes for v0.15.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.16.0">Release notes for v0.16.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

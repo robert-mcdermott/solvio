@@ -23,7 +23,7 @@
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=981c3f6764a3">
+<link rel="stylesheet" href="assets/style.css?v=3efe462018cd">
 <script src="assets/site.js" defer></script>
 
 </head>
@@ -49,7 +49,7 @@
 <a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="data-library.html" >Research files</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a><a href="generated-analysis.html" >How generated analyses work</a><a href="accuracy.html" >How accurate it is</a>
 
 <h2>System guide</h2>
-<a href="system.html" aria-current="page">Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="lab-compute.html" >Workers and pipelines</a><a href="code-isolation.html" >How generated code is contained</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
+<a href="system.html" aria-current="page">Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="workers.html" >Workers</a><a href="lab-compute.html" >Shared pipelines</a><a href="code-isolation.html" >How generated code is contained</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
 </nav></details></aside>
 <article>
 <div class="eyebrow">System guide</div>
@@ -183,10 +183,10 @@ env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run 
 <h3 id="after-every-upgrade">After every upgrade</h3>
 <ul>
 <li><strong>Local analysis runners.</strong> If you use them, <a href="#build-with-rootless-podman">rebuild the shared image</a> and any <a href="analysis-environments.html">Seaborn extension</a> from the new checkout, configure the new image IDs and restart the runners. The runner checks the exact lockfile, which changes with every release. Browser-only analysis needs no image.</li>
-<li><strong>Remote workers.</strong> Keep the agent and both images if they were built from v0.8.0 or later. If they are older, <a href="lab-compute.html#build-the-worker-images">rebuild them</a> and update the image IDs in the worker policy.</li>
+<li><strong>Workers.</strong> Open the Workers page. If a worker needs an update, the page <a href="workers.html#look-after-your-workers">shows the command</a>. Workers that were set up by hand keep working if their images were built from v0.8.0 or later. If they are older, <a href="workers.html#replace-an-image">replace the images</a>.</li>
 </ul>
 <h3 id="from-v080-or-later">From v0.8.0 or later</h3>
-<p>Migrations 0051 and 0052 are the only database changes. None of these releases needs a new setting. Apply the notes for every release newer than yours.</p>
+<p>Migrations 0051 to 0053 are the only database changes. None of these releases needs a new setting. Apply the notes for every release newer than yours.</p>
 <table>
 <thead>
 <tr>
@@ -196,12 +196,16 @@ env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run 
 </thead>
 <tbody>
 <tr>
+<td>v0.16.0</td>
+<td>Run migration 0053. Your workers keep working and appear on the new <a href="workers.html">Workers page</a>. The build script now calls the <code>worker</code> image <code>builtin</code>. The old name still works.</td>
+</tr>
+<tr>
 <td>v0.15.0</td>
 <td>Run migration 0052. With the <a href="postgres.html#upgrade-an-older-profile">restricted PostgreSQL profile</a>, also apply <code>study_records.sql</code>. In a project, the approval card now offers to <a href="chat-analysis.html#continue-a-study-over-several-chats">use earlier answers</a>. Chats that are already in a project count from the start.</td>
 </tr>
 <tr>
 <td>v0.14.0</td>
-<td>Run migration 0051. A research task can use up to three job slots. If people wait too long, <a href="architecture.html#workspace-scheduling">adjust the number of slots</a> or add a <a href="lab-compute.html#solvio-remote-workers">second agent</a>. Reports written before the upgrade have no certainty rating or chart. You can download them as Word or PDF.</td>
+<td>Run migration 0051. A research task can use up to three job slots. If people wait too long, <a href="architecture.html#workspace-scheduling">adjust the number of slots</a> or <a href="workers.html#add-a-worker">add a worker</a>. Reports written before the upgrade have no certainty rating or chart. You can download them as Word or PDF.</td>
 </tr>
 <tr>
 <td>v0.13.0</td>
@@ -225,7 +229,7 @@ env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run 
 <p>Run all migrations. On restricted PostgreSQL, also apply every <a href="postgres.html#upgrade-an-older-profile">policy script</a> that your profile lacks. Without the scripts for v0.8.0, deleting a chat or signing in from a guest session fails.</p>
 <ul>
 <li><strong>Data library.</strong> Files are stored under <code>.solvio/</code> unless you <a href="data-library.html#configure-storage">configure private or S3-compatible storage</a>. Add that storage to your backups.</li>
-<li><strong>Generated code.</strong> It needs a <a href="lab-compute.html#allow-generated-code-on-a-worker">worker with its own image</a>. It stays off until you set one up, and then appears for everyone who is signed in.</li>
+<li><strong>Generated code.</strong> It needs a <a href="workers.html#add-a-worker">worker</a>. It stays off until you add one, and then appears for everyone who is signed in.</li>
 <li><strong>Pipelines.</strong> Every lab starts with no approved pipeline configurations. Review the <a href="postgres.html#optional-features">additional grants</a> for any project pilot that you enable.</li>
 </ul>
 <h2 id="troubleshoot">Troubleshoot</h2>
@@ -245,7 +249,7 @@ env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run 
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.15.0">Release notes for v0.15.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.16.0">Release notes for v0.16.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

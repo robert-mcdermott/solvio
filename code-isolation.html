@@ -23,7 +23,7 @@
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=981c3f6764a3">
+<link rel="stylesheet" href="assets/style.css?v=3efe462018cd">
 <script src="assets/site.js" defer></script>
 
 </head>
@@ -49,12 +49,12 @@
 <a href="research.html" >Your first analysis</a><a href="search.html" >Search and citations</a><a href="chat-analysis.html" >Data Chat</a><a href="data-library.html" >Research files</a><a href="analysis.html" >Tables and figures</a><a href="public-datasets.html" >Public datasets</a><a href="scatter-pilot.html" >Synthetic 3D plots</a><a href="bootstrap-pilot.html" >Bootstrap in containers</a><a href="visit-pilot.html" >Repeated visits</a><a href="anndata.html" >Inspect AnnData</a><a href="generated-analysis.html" >How generated analyses work</a><a href="accuracy.html" >How accurate it is</a>
 
 <h2>System guide</h2>
-<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="lab-compute.html" >Workers and pipelines</a><a href="code-isolation.html" aria-current="page">How generated code is contained</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
+<a href="system.html" >Install Solvio</a><a href="models.html" >Models and reasoning</a><a href="workers.html" >Workers</a><a href="lab-compute.html" >Shared pipelines</a><a href="code-isolation.html" aria-current="page">How generated code is contained</a><a href="architecture.html" >Services and labs</a><a href="oidc.html" >OpenID Connect</a><a href="entra.html" >Microsoft Entra ID</a><a href="postgres.html" >PostgreSQL policies</a><a href="activity.html" >Lab activity</a><a href="retention.html" >Retention</a><a href="analysis-environments.html" >Figure environments</a><a href="execution-portability.html" >Execution options</a><a href="hpc-testing.html" >Research computing &amp; HPC</a>
 </nav></details></aside>
 <article>
 <div class="eyebrow">System guide</div>
 <h1 id="how-generated-code-is-contained">How generated code is contained</h1>
-<p>A <a href="generated-analysis.html">generated analysis</a> runs a program that a model wrote and nobody has read. It runs on a <a href="lab-compute.html#solvio-remote-workers">Solvio remote worker</a>, in a container without a network. This page is for administrators. To set it up, follow <a href="lab-compute.html#allow-generated-code-on-a-worker">Allow generated code on a worker</a>.</p>
+<p>A <a href="generated-analysis.html">generated analysis</a> runs a program that a model wrote and nobody has read. It runs on a <a href="workers.html">worker</a>, in a container without a network. This page is for administrators. To set it up, <a href="workers.html#add-a-worker">add a worker</a>.</p>
 <p><strong>Public, non-sensitive data only.</strong> This limit applies to all of Solvio’s analysis runners and doesn’t depend on the container runtime.</p>
 <h2 id="the-container">The container</h2>
 <p>Every program runs in its own container on standard Docker or Podman, with:</p>
@@ -77,7 +77,7 @@
 <ul>
 <li>An administrator installs it once with root access and restarts Docker. The restart stops running containers unless live restore is on.</li>
 <li>Name the runtime in the worker’s private file. If it is missing, the worker refuses the job and never falls back to the standard one. Nothing else in Solvio changes.</li>
-<li>After installing it, repeat the <a href="lab-compute.html#allow-generated-code-on-a-worker">containment checks</a>, and see that process and memory limits still hold.</li>
+<li>After installing it, repeat the <a href="workers.html#1-build-the-images">containment checks</a>, and see that process and memory limits still hold.</li>
 </ul>
 <h2 id="files-and-retention">Files and retention</h2>
 <ul>
@@ -120,7 +120,7 @@
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.15.0">Release notes for v0.15.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.16.0">Release notes for v0.16.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>
