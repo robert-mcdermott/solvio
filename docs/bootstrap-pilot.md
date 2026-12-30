@@ -13,10 +13,10 @@ For an additional distribution plot, the [optional Seaborn environment](analysis
 After [local setup](../README.md#run-locally), start a rootless Podman machine and check its name with `podman system connection list`. Replace the final startup command with
 
 ```sh
-uv run -m solvio.local --runner --connection podman-machine
+uv run solvio --runner --connection podman-machine
 ```
 
-On Linux with a rootless default engine, omit the connection option. For repeat launches, set `SOLVIO_LOCAL_RUNNER=1` and, for a named connection, `SOLVIO_PODMAN_CONNECTION=podman-machine` in `.env`. Start with `uv run -m solvio.local`. Use `--no-runner` to disable both managed capabilities for one session. Launching Uvicorn directly skips supervision.
+On Linux with a rootless default engine, omit the connection option. For repeat launches, set `SOLVIO_LOCAL_RUNNER=1` and, for a named connection, `SOLVIO_PODMAN_CONNECTION=podman-machine` in `.env`. Start with `uv run solvio`. Use `--no-runner` to disable both managed capabilities for one session. Launching Uvicorn directly skips supervision.
 
 The launcher checks rootless execution, seccomp and cgroups v2 before building. The first build needs network access. Subsequent starts can reuse cached layers. The web process starts after both services open their private sockets and the launcher checks the image ID and R and Python generators. Stop all three processes with Ctrl+C. Startup leaves existing services alone. If a service stops later, refresh the workspace and restart the launcher to restore it.
 
@@ -68,7 +68,7 @@ In a separate terminal start the web process in place of the regular development
 
 ```sh
 npm run build --prefix frontend
-SOLVIO_CLOUD_ONLY=1 SOLVIO_BOOTSTRAP_PILOT=1 uv run uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-access-log --no-proxy-headers
+SOLVIO_CLOUD_ONLY=1 SOLVIO_BOOTSTRAP_PILOT=1 uv run solvio
 ```
 
 Refresh [Solvio](http://127.0.0.1:8430). Keep this single-user installation on loopback without forwarding, proxies or tunnels. Local guests can submit jobs when guest access is enabled. To turn the feature off, stop this runner and restart the web process without the flag. Rebuild the image, UI and runner after template changes.

@@ -56,6 +56,8 @@ The [repeated visits pilot](visit-pilot.md) adds a loopback-only bridge for deve
 
 ## Running separate processes
 
+On your own computer, [`uv run solvio`](system.md#run-locally) starts everything together. On a shared server, run each part as its own service, so that you can restart and monitor them separately.
+
 Set `SOLVIO_INLINE_WORKER=0` in the environment and run these in separate terminals against the same database with matching model settings. The [PostgreSQL profile](postgres.md) uses separate service logins.
 
 ```sh

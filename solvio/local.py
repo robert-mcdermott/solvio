@@ -1,4 +1,4 @@
-"""Launch the loopback preview, optionally supervising isolated analysis services."""
+"""Start Solvio on this computer, with the services that it needs."""
 
 import argparse
 import json
@@ -189,7 +189,7 @@ def main():
         help="Build and start the personal Podman runner and library reader",
     )
     parser.add_argument("--connection", help="Rootless Podman connection for --runner")
-    parser.add_argument("--port", type=int, default=8430)
+    parser.add_argument("--port", type=int, default=8430, help="Port on this computer (8430)")
     parser.add_argument(
         "--workers",
         action="store_true",

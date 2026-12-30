@@ -48,7 +48,7 @@ The runner checks the image against the script and uv lockfile, then listens on 
 
 ```sh
 npm run build --prefix frontend
-SOLVIO_CLOUD_ONLY=1 SOLVIO_VISIT_PILOT=1 SOLVIO_INLINE_WORKER=0 uv run uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-proxy-headers --no-access-log
+SOLVIO_CLOUD_ONLY=1 SOLVIO_VISIT_PILOT=1 SOLVIO_INLINE_WORKER=0 uv run solvio
 ```
 
 Open [Solvio](http://127.0.0.1:8430) in a personal workspace. Refresh after starting the runner. To disable, stop the runner with Ctrl+C and restart the web service without `SOLVIO_VISIT_PILOT`. The image stays in the rootless Podman store. Rebuild and restart after changing the script or image. After an abrupt shutdown, start the runner again. It removes a leftover socket itself and refuses to start if another runner is active.

@@ -391,7 +391,7 @@ The default backend uses a private numerical runner. No remote agent is needed. 
 For the [managed preview](bootstrap-pilot.md#managed-local-startup), set the allowlist in `.env` and start the launcher with a rootless Podman connection. On a machine with a rootless default, omit the connection argument.
 
 ```sh
-uv run -m solvio.local --runner --connection podman-machine
+uv run solvio --runner --connection podman-machine
 ```
 
 The launcher starts a lab coordinator when the allowlist is present. The personal and shared APIs have separate permission checks. Keep the preview on loopback.
@@ -519,7 +519,7 @@ podman run --rm --network=none --entrypoint Rscript localhost/solvio-compufab:pi
 }
 ```
 
-4. Set `SOLVIO_COMPUFAB_CONFIG` to the file's absolute path in the web and `uv run manage.py lab_compute` services. Restart both. For a managed preview with both environment settings, `uv run -m solvio.local` starts the coordinator without needing local Podman. Leave `SOLVIO_LOCAL_RUNNER` unset for a pool-only preview. An explicit `--no-runner` also suppresses managed coordinator startup. A private numerical runner is optional for this lab's delegated checks. Other labs still use the default backend. Personal analyses and whole-file library jobs keep their existing execution paths.
+4. Set `SOLVIO_COMPUFAB_CONFIG` to the file's absolute path in the web and `uv run manage.py lab_compute` services. Restart both. For a managed preview with both environment settings, `uv run solvio` starts the coordinator without needing local Podman. Leave `SOLVIO_LOCAL_RUNNER` unset for a pool-only preview. An explicit `--no-runner` also suppresses managed coordinator startup. A private numerical runner is optional for this lab's delegated checks. Other labs still use the default backend. Personal analyses and whole-file library jobs keep their existing execution paths.
 
 Each job uses a fixed entry point that reconstructs and checks the approved program hash. The request contains numeric rows, coded categories, method settings and job metadata. Missing adjustment values can be null. Solvio omits column names, file names, chat text, browser regression estimates and credentials. Use CSV or TSV files up to 1 MiB, 10,000 rows and 100,000 data cells each. Each step needs at least six rows and may have stricter requirements. The saved numeric projection is limited to 240,000 bytes. Solvio splits the encoded request, including metadata, into environment values of up to 48,000 bytes each with a 256,000-byte total limit. Wide rows and long decimals reduce capacity. It requests one CPU, 512 MiB memory, 128 MiB disk and two minutes per step. A changed pool, project, CA, image or public file list blocks existing runs until the reviewed settings are restored.
 

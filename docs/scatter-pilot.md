@@ -46,7 +46,7 @@ Keep that process running. In another terminal, replace the standard development
 
 ```sh
 npm run build --prefix frontend
-SOLVIO_CLOUD_ONLY=1 SOLVIO_SCATTER_PILOT=1 uv run uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-proxy-headers --no-access-log
+SOLVIO_CLOUD_ONLY=1 SOLVIO_SCATTER_PILOT=1 uv run solvio
 ```
 
 Refresh [Solvio](http://127.0.0.1:8430) after startup. The [repeated visits runner](visit-pilot.md) has a separate flag, socket and queue. To disable synthetic runs, restart the web service without `SOLVIO_SCATTER_PILOT` and stop the scatter runner. Rebuild the image and restart the runner after changing the execution bundle.
