@@ -295,11 +295,12 @@ export function GeneratedAnalysis({
       )}
       {!result && (
         <>
-          <p>
-            {!profile && 'Check that each row is independent and the outcome is continuous. '}
-            {!plan.method && 'I’ll treat every predictor as numeric and fit an intercept. '}Only use
-            public, non-sensitive data.
-          </p>
+          {(!profile || !plan.method) && (
+            <p>
+              {!profile && 'Check that each row is independent and the outcome is continuous. '}
+              {!plan.method && 'I’ll treat every predictor as numeric and fit an intercept.'}
+            </p>
+          )}
           <details open={!profile}>
             <summary>{labels.length} selected columns</summary>
             <ol>

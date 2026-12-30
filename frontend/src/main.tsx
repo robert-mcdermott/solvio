@@ -1036,7 +1036,7 @@ function App() {
         }
       : offerTool && canSuggest && asksPlanner(text) && /\b(?:my|our|this|the|a) (?:csv|tsv|data(?:set)?|table|spreadsheet)\b/i.test(text)
       ? {
-          label: 'Choose a method with a public table',
+          label: 'Choose a method with a table',
           table: true,
           search: false,
           action: 'Attach table',
@@ -4424,7 +4424,7 @@ function App() {
         <summary>{computeOffer.fields.length} eligible columns · Review names and types</summary>
         <ul>{computeOffer.fields.map(c => <li key={c.id}>{c.label} · {c.kind}</li>)}</ul>
       </details>
-      <p>Use public data only. Calculations run here. The model receives no rows. Chat saves the question, settings, figures and results.</p>
+      <p>Calculations run here. The model receives no rows. Chat saves the question, settings, figures and results.</p>
       {calculating ? <p role="status">{computeStatus}</p> : <div className="task-actions">
         {computeCode && computeOffer.uncovered.length > 0 && <button className="primary" disabled={busy || !!pending} onClick={computeCode}>Write code for the full question</button>}
         <button className={computeCode && computeOffer.uncovered.length ? 'subtle' : 'primary'} disabled={busy || !!pending} onClick={() => runComputation()}>{computeOffer.uncovered.length ? 'Plan the closest analysis' : 'Plan and analyze in chat'}</button>
@@ -5111,8 +5111,8 @@ function App() {
         {dragging && (
           <div className="dataset-drop">
             {ws.anndataPilot
-              ? 'Drop a public CSV, TSV, Excel, FASTA or AnnData file to review'
-              : 'Drop a public CSV, TSV, Excel or FASTA file to review in this tab'}
+              ? 'Drop a CSV, TSV, Excel, FASTA or AnnData file to review'
+              : 'Drop a CSV, TSV, Excel or FASTA file to review in this tab'}
           </div>
         )}
         <header className="toolbar">
@@ -6110,7 +6110,7 @@ function App() {
                         </div>
                         <p>{choosingData.question}</p>
                         <p>
-                          Choose a public, non-sensitive table. Review the analysis question and
+                          Choose a table. Review the analysis question and
                           columns before sending anything to a model. Calculations run in this
                           browser.
                         </p>
@@ -6161,7 +6161,7 @@ function App() {
                         </div>
                         <div className="data-analysis">
                           <p>
-                            Drop a public, non-sensitive table here and ask a question. CSV, TSV and
+                            Drop a table here and ask a question. CSV, TSV and
                             Excel files open in your browser. Save a chart or summary to keep it in this
                             chat and ask follow-up questions.
                           </p>
@@ -6371,7 +6371,7 @@ function App() {
             </button>
           )}
           {ws.cloudOnly ? 'Cloud only · ' : target?.cloud ? 'Remote inference · ' : ''}
-          Research only. Verify findings and exclude sensitive data.
+          Research only, not for patient care. Verify findings.
         </footer>
       </main>
       {note && (

@@ -224,7 +224,7 @@ export function evidenceSynthesis(text: string) {
     /^(?:please )?(?:rewrite|edit|translate|draft|explain how|what is a|how (?:do|can|should) I)\b/i.test(
       q,
     ) ||
-    /\b(?:do not|don't|don’t|no search|offline|without searching|private|my data|our data|uploaded|attached|this paper|my results|csv|tsv|pipeline|how many|count all|these (?:papers|studies|results|articles)|above|past (?:\d+ )?(?:year|month)s?|last (?:\d+ )?(?:year|month)s?|since \d{4})\b/i.test(
+    /\b(?:do not|don't|don’t|no search|offline|without searching|private (?:data|datasets?|records?|results?|files?)|my data|our data|uploaded|attached|this paper|my results|csv|tsv|pipeline|how many|count all|these (?:papers|studies|results|articles)|above|past (?:\d+ )?(?:year|month)s?|last (?:\d+ )?(?:year|month)s?|since \d{4})\b/i.test(
       q,
     )
   )
@@ -235,16 +235,16 @@ export function evidenceSynthesis(text: string) {
       /\b(?:find|found|report|reported|show|showed|compare|contrast|differ|sensitivity|specificity|relative risk|odds ratio|confidence intervals?|how consistent)\b/i.test(
         q,
       ) &&
-      !/\b(?:my|our|private|without searching|how to|teach|define|design|protocol|conduct a|perform a|run a|this review|this meta-analysis)\b/i.test(
+      !/\b(?:my|our|private (?:data|datasets?|records?|results?|files?)|without searching|how to|teach|define|design|protocol|conduct a|perform a|run a|this review|this meta-analysis)\b/i.test(
         q,
       )) ||
     (/\b(?:randomi[sz]ed (?:controlled |clinical )?trial|RCT)\b/i.test(q) &&
       /\b(?:overall difference|non[- ]?inferiority margin|primary outcome|effect estimate)\b/i.test(q) &&
       /\b(?:what (?:was|did|were)|was the|did the)\b/i.test(q) &&
-      !/\b(?:my|our|private|without searching|teach|design|protocol|this trial)\b/i.test(q)) ||
+      !/\b(?:my|our|private (?:data|datasets?|records?|results?|files?)|without searching|teach|design|protocol|this trial)\b/i.test(q)) ||
     (/^(?:please )?(?:(?:compare|contrast|reconcile) (?:that trial|the (?:previous|earlier) review)|how does that trial compare) (?:with|to|against)\b/i.test(q) &&
       /\b(?:follow[- ]?up|updated?|replication)\b/i.test(q) &&
-      !/\b(?:my|our|private|without searching|protocol)\b/i.test(q)) ||
+      !/\b(?:my|our|private (?:data|datasets?|records?|results?|files?)|without searching|protocol)\b/i.test(q)) ||
     (/\b(?:compare|contrast|reconcile|differ|disagree)\b/i.test(q) &&
       /\b(?:hazard ratios?|risk ratios?|relative risks?|odds ratios?|confidence intervals?|effect estimates?)\b/i.test(
         q,
@@ -252,7 +252,7 @@ export function evidenceSynthesis(text: string) {
       /\b(?:trials|studies|cohorts|replication|(?:trial|study|cohort) (?:and|with|versus|vs\.?))\b/i.test(
         q,
       ) &&
-      !/\b(?:our|my|these|this study|private|without searching)\b/i.test(q)) ||
+      !/\b(?:our|my|these|this study|private (?:data|datasets?|records?|results?|files?)|without searching)\b/i.test(q)) ||
     /\b(?:synthesi[sz]e|weigh|review|reconcile|compare|contrast|assess|evaluate)\b.{0,64}\b(?:published (?:research|findings)|studies|evidence|literature|papers|publications|trial results)\b/i.test(
       q,
     ) ||

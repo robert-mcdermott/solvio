@@ -159,8 +159,7 @@ export function CohortLiterature({
           method, visit window when available, numbered group summaries, intervals, differences and
           retrieved abstract passages. A second call to the same model checks proposed claims
           against those passages and aggregates. Solvio omits cohort names, individual rows and chat
-          history. Keep those details out of your question and search terms. Use public,
-          non-sensitive information only.
+          history. Keep those details out of your question and search terms.
         </small>
         <button
           className="primary"

@@ -293,3 +293,18 @@ test('documented two-cohort wording is recognized', () => {
     )
   }
 })
+
+test('how the data may be handled is not an unmet part of the question', () => {
+  const crp = example('crp')
+  const scope = { label: '', words: 'differs?', columns: [], groups: [] }
+  const left = (q) => uncovered(q, crp, scope)
+  for (const q of [
+    'Does it differ in our confidential data?',
+    'Does it differ in this unpublished dataset?',
+    'This is confidential. Does it differ?',
+    'Our data is de-identified. Does it differ?',
+  ])
+    assert.deepEqual(left(q), [], q)
+  // Here the word is part of the science, so it still has to be covered.
+  assert.deepEqual(left('Does it differ in sensitive lines?'), ['sensitive lines'])
+})

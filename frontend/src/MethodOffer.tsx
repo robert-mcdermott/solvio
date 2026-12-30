@@ -278,7 +278,7 @@ export function MethodOffer({
       {total > MAX_BYTES && <p role="alert">Use files of up to 50 MB in total.</p>}
       {error && <p role="alert">{error}</p>}
       <p>
-        <strong>Public data only.</strong> The {inputs.length > 1 ? 'files go' : 'file goes'} to the
+        <strong>Where your data goes.</strong> The {inputs.length > 1 ? 'files go' : 'file goes'} to the
         server and a worker, which runs the saved program in a container with no network. No model
         receives anything.
       </p>

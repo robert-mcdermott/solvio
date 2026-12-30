@@ -165,7 +165,7 @@ export function ChatPlanner({
         <div className="task-step">
           <strong>Are you working from a table?</strong>
           <p>
-            Start with a public CSV, TSV or Excel file. Solvio checks the columns and missing values in your
+            Start with a CSV, TSV or Excel file. Solvio checks the columns and missing values in your
             browser. You can review the method before running it.
           </p>
           <input

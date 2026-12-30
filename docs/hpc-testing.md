@@ -1,6 +1,6 @@
 # Research computing and HPC with Nextflow and Slurm
 
-**Can I submit an analysis to my cluster from chat?** No. Solvio does not connect chat to an institutional high-performance computing (HPC) cluster. Researchers can run supported analyses in the browser. A [local project workflow](#reuse-a-project-measurement) can estimate a cohort mean from your own public table. Two other local pilots run fixed synthetic workflows. Project chat can launch an approved differential expression comparison in rootless Podman. A separate personal example runs on a disposable Slurm node. Neither requires a cluster account.
+**Can I submit an analysis to my cluster from chat?** No. Solvio does not connect chat to an institutional high-performance computing (HPC) cluster. Researchers can run supported analyses in the browser. A [local project workflow](#reuse-a-project-measurement) can estimate a cohort mean from your own table. Two other local pilots run fixed synthetic workflows. Project chat can launch an approved differential expression comparison in rootless Podman. A separate personal example runs on a disposable Slurm node. Neither requires a cluster account.
 
 | Where it runs | Status | What you can do |
 | --- | --- | --- |
@@ -11,7 +11,7 @@
 | [Execute a confirmed proposal](#run-a-confirmed-proposal) | Local development pilot | Authorize one run, follow the task count and inspect a verified volcano plot in the same chat. |
 | [Verified differential expression result](#open-a-verified-result-in-chat) | Available | Save a completed synthetic comparison, explore its volcano plot and download its run record. |
 | [Synthetic differential expression workflow](#run-the-complete-expression-example) | Developer test | Follow a fixed log₂ matrix through validation, limma, plots and reporting in Podman. |
-| [Data Chat in the browser](chat-analysis.md#browser-bootstrap) | Available | Estimate a mean and its bootstrap interval from a public table. Review the inputs and download the results. |
+| [Data Chat in the browser](chat-analysis.md#browser-bootstrap) | Available | Estimate a mean and its bootstrap interval from a table. Review the inputs and download the results. |
 | [Local Podman runner](bootstrap-pilot.md#try-the-sample) | Optional single-user pilot | Run a reviewed calculation in the background. With the Seaborn image, [retry a failed histogram](bootstrap-pilot.md#resume-a-histogram) using the saved estimate. |
 | [Project measurements](#reuse-a-project-measurement) | Local development pilot | Estimate a cohort mean or [paired change](#analyze-paired-visits), or [explore longitudinal visits](#explore-longitudinal-visits). |
 | [Cohort research reports](#save-and-replay-a-cohort-report) | Local development pilot | Save a printable figure, aggregate tables, methods and a numerical replay record from a comparison in chat. |
@@ -24,7 +24,7 @@
 
 ## Try a sample in chat
 
-Use `/pipelines` or `/pipeline` to see the runner status. In an editable project with measurement access, **Choose project data** opens the local workflow for a mean, paired change or repeated visits. For browser calculations, describe the analysis in chat and attach a public CSV or TSV. Browser calculations work without a Nextflow installation. Review the settings before calculating. [Save the chart and settings](research.md#bring-a-result-to-chat) to revise it later.
+Use `/pipelines` or `/pipeline` to see the runner status. In an editable project with measurement access, **Choose project data** opens the local workflow for a mean, paired change or repeated visits. For browser calculations, describe the analysis in chat and attach a CSV or TSV. Browser calculations work without a Nextflow installation. Review the settings before calculating. [Save the chart and settings](research.md#bring-a-result-to-chat) to revise it later.
 
 | Goal | Entry point | What happens |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ Use `/pipelines` or `/pipeline` to see the runner status. In an editable project
 | Test a personal developer runner | `/pipeline` → **Review developer test** | Only offered outside a project with an [available personal runner](#launch-the-synthetic-workflow-from-chat). Review the fixed input before approving and authorizing the test separately. |
 | Test a lab project runner | `/nfcore differentialabundance` → **Propose test run in chat** | Requires an editable lab project, the approved synthetic configuration and an available local runner. [Check readiness and authorize the run](#run-a-confirmed-proposal). |
 
-In **Auto**, try “Run a Nextflow demo with sample data” or “Run nf-core/differentialabundance”. These open options in the chat. No search or model call is required. Use **Refresh availability** after the operator enables a runner. The initial status check reserves nothing. The dedicated developer tests use fixed synthetic inputs. For project measurements on your own public table, see [project measurements](#reuse-a-project-measurement).
+In **Auto**, try “Run a Nextflow demo with sample data” or “Run nf-core/differentialabundance”. These open options in the chat. No search or model call is required. Use **Refresh availability** after the operator enables a runner. The initial status check reserves nothing. The dedicated developer tests use fixed synthetic inputs. For project measurements on your own table, see [project measurements](#reuse-a-project-measurement).
 
 ## Browse nf-core pipelines
 
@@ -248,7 +248,7 @@ The inputs, configuration, comparison statistics and full table digests must mat
 **Local development.** For example, estimate the mean fatigue score at week 8 in two independent cohorts. Use one score per participant in each table. **Cohort mean** assumes independent rows. For two measurements from the same participant, use [Paired change](#analyze-paired-visits). Neither approach adjusts for related participants or selection bias from missing assessments.
 
 1. Sign in, open a **project** and type `/workflow` in its chat, or choose **Tools → Data → Project workflow**. You can also ask “Run my project workflow with a CSV” in **Auto**. Clear any other attachments or selected context first.
-2. Choose **New workflow**. Drop a public, non-sensitive UTF-8 CSV or TSV into the workflow card. Select a measurement column, name the workflow (for example, “Week 8 fatigue”) and specify units such as “points”. Check the observed and missing counts.
+2. Choose **New workflow**. Drop a UTF-8 CSV or TSV into the workflow card. Select a measurement column, name the workflow (for example, “Week 8 fatigue”) and specify units such as “points”. Check the observed and missing counts.
 3. Choose **Save to project and review**. This saves the name, column header, units, ordered numeric values and missing positions in the project. Anyone with project access can download this input from **Artifacts**. Other columns stay in your browser. The lab owner creates the first version. Editors can add versions. In personal projects you control the series.
 4. Check the input version, units, missing count and runner details. **Review only** means you can inspect the plan but cannot launch it. After [runner setup](#enable-the-measurement-runner), choose **Refresh review** or reopen the saved version. **Approve and run** authorizes one attempt. The review must be the latest turn and expires after 30 minutes. A change to the execution policy, project revision, method, input or runner can invalidate it.
 5. Follow progress in the same chat. On success, inspect the mean, 95% percentile bootstrap interval and histogram. Download **Save PNG** and **Run JSON** separately. The record includes checksums, counts and unrounded estimates. **Draft follow-up** puts a text summary and question into the composer for you to edit. Saving, running and drafting make no model call. Sending the draft shares its text with the selected model.
@@ -296,7 +296,7 @@ In a personal project or as the lab owner, start a new workflow from a question 
 
 > Track absolute lymphocyte count on days 0, 14, 28, 56 (±2 days). Compare day 56 with baseline.
 
-1. Choose **Lymphocyte counts** or drop a public CSV or TSV into the card. If you already opened a table in project chat, choose **Project visits** before starting another analysis. You can also type `/workflow` followed by your question.
+1. Choose **Lymphocyte counts** or drop a CSV or TSV into the card. If you already opened a table in project chat, choose **Project visits** before starting another analysis. You can also type `/workflow` followed by your question.
 2. Review the question, model and labels. Rename a label for planning or clear it to omit that column. **Send for planning** sends one request containing the question and the displayed nonempty column IDs, labels and inferred types. Solvio excludes the filename, data rows and chat history. Keep sensitive details out of the question and labels. **Map manually** skips the model.
 3. Check the proposed roles against the original headers. **Apply mapping** fills the editable fields. Supply missing or ambiguous roles yourself. The browser can read an explicit schedule like the one above from the question. Otherwise, enter the scheduled days, window and follow-up from your study protocol. A model can mistake an identifier for a score or reverse the visit order.
 4. Review the units, exclusions and complete pairs. Enter a name and units for your own table. Confirm the mapping and choose **Save to project and review**. The synthetic example has 7 complete pairs at day 56. You can review trajectories without a runner. Each Nextflow run requires its own **Approve and run** decision.
@@ -354,10 +354,10 @@ With three Ollama cloud models, all 12 eligible proposals matched R. Without the
 
 ### Analyze paired visits
 
-To try it without a runner, open a personal project chat and enter `/workflow`. Choose **Try paired example**. This loads synthetic fatigue scores from 16 participants. You can also ask “Run a paired change workflow” and supply your own public table.
+To try it without a runner, open a personal project chat and enter `/workflow`. Choose **Try paired example**. This loads synthetic fatigue scores from 16 participants. You can also ask “Run a paired change workflow” and supply your own table.
 
 1. Choose **Paired change** for a new workflow. Use one row per participant. Select **Participant ID**, **Baseline column** and **Follow-up column**. The browser checks all IDs before excluding incomplete rows. IDs are case-sensitive after trimming spaces. Blank, NA, N/A, null and repeated IDs block saving. The server receives no ID column and relies on your confirmation of the pairing.
-2. Check that both columns measure the same endpoint on the same scale. Confirm the visit order and missing counts. At least two pairs must be complete. Choose **Save to project and review**. Everyone with project access can download the saved input. It contains the complete pairs in row order, missing visit flags, column names, units and confirmation. The other score in an incomplete pair is discarded. Use only public, non-sensitive data.
+2. Check that both columns measure the same endpoint on the same scale. Confirm the visit order and missing counts. At least two pairs must be complete. Choose **Save to project and review**. Everyone with project access can download the saved input. It contains the complete pairs in row order, missing visit flags, column names, units and confirmation. The other score in an incomplete pair is discarded.
 3. Choose **Calculate in browser** on the review card for a temporary Pyodide preview. The project input stays saved. With the [measurement runner](#enable-the-measurement-runner) available, **Approve and run** sends one difference per participant and missing positions to Nextflow. The verified result persists in chat and qualifies for cohort comparisons. These actions make no model calls.
 4. Hover over a line or ranked bar, or focus the figure and use the arrow keys. **Missing visits by data row** lists the incomplete rows. The first row after the header is row 1. **Save trajectories SVG** includes individual measurements and row numbers. Removing the project input prevents the plot from loading again. Verified summaries and histograms stay in the private chat.
 
@@ -369,7 +369,7 @@ Solvio computes follow-up minus baseline for each complete pair. It resamples pa
 
 In a local project chat, enter `/workflow` and choose **Try longitudinal example**. The synthetic table tracks fatigue over 12 weeks. Check the schedule, tick the confirmation and choose **Save to project and review**. The trajectories and coverage table appear in chat even without a runner.
 
-For your own public CSV or TSV, ask “Run a longitudinal analysis” or select **Longitudinal visits** under **Analysis**. Use a separate row for each participant visit. For example, these are the first two participants from the synthetic table.
+For your own CSV or TSV, ask “Run a longitudinal analysis” or select **Longitudinal visits** under **Analysis**. Use a separate row for each participant visit. For example, these are the first two participants from the synthetic table.
 
 ```csv
 Participant,Study day,Fatigue
@@ -393,7 +393,7 @@ P02,84,39
 
 An internal gap falls between observed scores. Missing assessments at the end can occur in the same participant. Neither establishes withdrawal. There is no imputation, repeated-measures model or inference about a treatment effect. Changing sample composition can shift visit means.
 
-**Project access.** IDs stay in the browser. Anyone with access to the project can download grouped in-window scores, relative days, missing positions, schedule, endpoint, units, confirmation and the excluded record count. These data can still be identifying. Use only public, non-sensitive inputs. Removing the input prevents future trajectory loads. Aggregate summaries remain in the private chat. New versions and verified comparisons must use the same endpoint, units, schedule, windows and selected follow-up.
+**Project access.** IDs stay in the browser. Anyone with access to the project can download grouped in-window scores, relative days, missing positions, schedule, endpoint, units, confirmation and the excluded record count. These data can still be identifying. Removing the input prevents future trajectory loads. Aggregate summaries remain in the private chat. New versions and verified comparisons must use the same endpoint, units, schedule, windows and selected follow-up.
 
 ### Compare longitudinal cohorts
 
@@ -537,7 +537,7 @@ The [example pipeline](../deploy/nextflow/main.nf) asks for the mean week 8 fati
 | Estimate the mean | 44.571 points with a 95% bootstrap interval of 37.214 to 52.216 | Reuse the estimate and interval |
 | Draw the histogram | Stop deliberately before writing the plot | Run only this task again and verify the PNG |
 
-The commands below accept only the bundled example. They take no prompts, uploaded tables or user-supplied pipelines. For a comparable calculation with your own public data, [try the bootstrap example in chat](bootstrap-pilot.md#try-the-sample).
+The commands below accept only the bundled example. They take no prompts, uploaded tables or user-supplied pipelines. For a comparable calculation with your own data, [try the bootstrap example in chat](bootstrap-pilot.md#try-the-sample).
 
 ## Start with a reproducible comparison
 

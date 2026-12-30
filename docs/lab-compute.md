@@ -1,6 +1,6 @@
 # Shared R and Python pipelines
 
-A lab can opt into background computation for its projects. Use public, non-sensitive tables. For repeated observations, use the [longitudinal workflows](#compare-trajectories-across-project-files) with one to three visit files. Other comparisons assume independent observations. The current service fits group comparisons and linear versus quadratic models from a saved [descriptive workflow](data-library.md#run-several-steps-in-one-message). It also verifies adjusted cohort comparisons, including interactions, quadratic terms and multiple imputation. Labs with [Solvio remote workers](#solvio-remote-workers) can also verify Kaplan–Meier curves. The service uses reviewed program generators. It cannot install packages on demand or submit jobs to Slurm. For questions these methods don’t cover, a remote worker can also run [programs that a model writes](workers.md#add-a-worker), each in a container with no network.
+A lab can opt into background computation for its projects. For repeated observations, use the [longitudinal workflows](#compare-trajectories-across-project-files) with one to three visit files. Other comparisons assume independent observations. The current service fits group comparisons and linear versus quadratic models from a saved [descriptive workflow](data-library.md#run-several-steps-in-one-message). It also verifies adjusted cohort comparisons, including interactions, quadratic terms and multiple imputation. Labs with [Solvio remote workers](#solvio-remote-workers) can also verify Kaplan–Meier curves. The service uses reviewed program generators. It cannot install packages on demand or submit jobs to Slurm. For questions these methods don’t cover, a remote worker can also run [programs that a model writes](workers.md#add-a-worker), each in a container with no network.
 
 For adjusted regression, survival or repeated measurements on stored files, see [library investigations](#enable-library-investigations). These run while the chat is open and can use repeated records.
 
@@ -21,7 +21,7 @@ The browser downloads the pinned version, checks the column names and calculates
 
 - **Browser.** Ordinary descriptive steps finish in chat. For an eligible project workflow above 1 MiB or 10,000 rows, Solvio also proposes verification. End with “in the browser only” to skip that proposal. Browser results are saved in chat.
 - **Local container.** With both services enabled, small inputs normally use the project server’s R and Python runner. Files outside the remote allowlist stay local. To require the local service, end with “Verify in R and Python in a local container.”
-- **Remote agent.** Solvio prefers a free, recently connected worker for approved public inputs totaling over 1 MiB. It can also propose the pool for an approved file when local verification is unavailable. To request it explicitly, end with “Verify in R and Python on a remote agent.” Project survival checks require a compatible external worker.
+- **Remote agent.** Solvio prefers a free, recently connected worker for approved inputs totaling over 1 MiB. It can also propose the pool for an approved file when local verification is unavailable. To request it explicitly, end with “Verify in R and Python on a remote agent.” Project survival checks require a compatible external worker.
 
 Review the proposed destination before approving. A request for a specific runner never authorizes a different one. If all eligible agents become busy or disconnect, an approved remote job waits for a worker. An unavailable runner leaves the descriptive analysis in chat. To change destinations, start a fresh workflow.
 
@@ -133,7 +133,7 @@ Check both file names and versions, group codes, column roles and complete-pair 
 
 > Does dose predict score after adjusting for age and baseline across @project2/first.csv and @project2/second.csv?
 
-Use one or two public, non-sensitive project files with independent observations. Check that outcome, exposure and adjustment columns have the same meaning and units in both files. Solvio matches headings case-insensitively and allows different column orders. It cannot establish whether the same people occur in both cohorts or whether measurements are comparable.
+Use one or two project files with independent observations. Check that outcome, exposure and adjustment columns have the same meaning and units in both files. Solvio matches headings case-insensitively and allows different column orders. It cannot establish whether the same people occur in both cohorts or whether measurements are comparable.
 
 1. Ask the question with your column names. For two files, Solvio proposes streaming for supported comparisons when either exceeds 1 MiB. It also recognizes a single large correlation or simple linear model. For a single adjusted model, the usual Python and R workflow takes priority within its file and row limits. Add “in batches” to request streaming explicitly on smaller files.
 2. Review the pinned files, selected variables and destination in chat. Approve once. The lab must be [enabled](#enable-a-lab) with the coordinator running via `uv run manage.py lab_compute`. This path runs fixed Python routines on the coordinator. It needs temporary disk space for a verified copy of one source at a time. It uses no model calls, remote workers or R runtime.
@@ -152,7 +152,7 @@ With two or more adjustments, Solvio omits each adjustment in turn if adjustment
 
 ### Stream binary outcomes, survival and repeated visits
 
-Use an [enabled lab project](#enable-a-lab) and public, non-sensitive data. Type the column names and one or two project references in chat. For smaller tables up to 1 MiB, add “in batches” to request streaming explicitly. Each file follows the [streaming limits](#stream-large-cohorts-in-project-chat) for bytes, rows, encoding and record width. The clinical methods have their own observation requirements below. Review the outcome, codes and destination before approving. You can leave chat while the job runs.
+Use an [enabled lab project](#enable-a-lab). Type the column names and one or two project references in chat. For smaller tables up to 1 MiB, add “in batches” to request streaming explicitly. Each file follows the [streaming limits](#stream-large-cohorts-in-project-chat) for bytes, rows, encoding and record width. The clinical methods have their own observation requirements below. Review the outcome, codes and destination before approving. You can leave chat while the job runs.
 
 **Binary outcomes**
 
@@ -190,7 +190,7 @@ Stages run sequentially. After each checkpoint the scheduler can select a differ
 
 > Investigate all outcomes by arm adjusting for age across @project2/outcomes.csv and @project2/visits.csv and write a unified report.
 
-Use one or two public, non-sensitive CSV or TSV files in the same [enabled project](#enable-a-lab). The [streaming limits](#stream-large-cohorts-in-project-chat) apply. These requests work with small files too. Solvio reads the pinned headers and shows the proposed models, columns and execution destination in chat. Check that the coding and assumptions match your question, then choose **Approve and run in project**. Closing the page leaves the computation running.
+Use one or two CSV or TSV files in the same [enabled project](#enable-a-lab). The [streaming limits](#stream-large-cohorts-in-project-chat) apply. These requests work with small files too. Solvio reads the pinned headers and shows the proposed models, columns and execution destination in chat. Check that the coding and assumptions match your question, then choose **Approve and run in project**. Closing the page leaves the computation running.
 
 | File layout | Recognized columns | Analysis |
 | --- | --- | --- |
@@ -238,7 +238,7 @@ Solvio runs the same checks for a short trajectory question. You can omit the me
 
 > Model score over week by participant id by arm with random slopes adjusting for age in @project2/visits.csv.
 
-Use public, non-sensitive CSV or TSV visit files in an [enabled project](#enable-a-lab). Name the outcome and, for a group comparison, the 0/1 group column. For “over time” or “trajectories”, Solvio looks for one time column such as `week`, `month`, `visit_day` or `time` and one participant column such as `id`, `subject` or `participant_id`. Name the columns explicitly if several match. The chat proposal shows the roles and file order before **Approve and run in project**. An explicit random-intercept request still uses the simpler [mixed model](#investigate-multiple-endpoints-in-chat).
+Use CSV or TSV visit files in an [enabled project](#enable-a-lab). Name the outcome and, for a group comparison, the 0/1 group column. For “over time” or “trajectories”, Solvio looks for one time column such as `week`, `month`, `visit_day` or `time` and one participant column such as `id`, `subject` or `participant_id`. Name the columns explicitly if several match. The chat proposal shows the roles and file order before **Approve and run in project**. An explicit random-intercept request still uses the simpler [mixed model](#investigate-multiple-endpoints-in-chat).
 
 **Check the design.** Sort by numeric integer ID and strictly increasing numeric time. Keep group and up to two optional numeric adjustments fixed per person. Adjustments require a group in this workflow. Keep the same column names and coding across cohorts. The analyst must verify participant independence, measurement units and time origin. Different file checksums cannot establish independence.
 
@@ -258,7 +258,7 @@ Use public, non-sensitive CSV or TSV visit files in an [enabled project](#enable
 
 **Limits and execution.** Each fit requires 30 people with at least three complete visits and, for a group comparison, at least ten such people per group. A singular or unstable model can be withheld separately. The [streaming limits](#stream-large-cohorts-in-project-chat) apply with additional bounds of 24 complete visits per person and 96 distinct combinations of observed visit times and recorded missingness per file. A spline requires at least four distinct observed times. The coordinator limits the additional fold summaries to 480 combinations of fold, observed times and eligible gaps and 100,000 matrix cells. Exceeding these limits withholds cross-validation and imputation while preserving the observed fits. Imputation also requires at most 24 combined visits per contributing person and 96 completed schedules. Solvio preserves exact times. Sorting, coding or schedule errors stop the scan.
 
-The coordinator checkpoints the unfinished participant and aggregates cross-products by schedule. These summaries can reveal rare records. Treat exports as research data. The coordinator works without external agents. The spline, participant folds and imputation run on the coordinator. To distribute the linear, quadratic and retained stages per cohort, add the digest of a current worker image, which contains `trajectory.py`, to both `images` and `trajectory_images`, and list both public file hashes in `public_sources`. Use **Reproduce from batch statistics** in chat to download the report and replay files. Run `uv run --no-project --python 3.13 replay.py` in the extracted directory.
+The coordinator checkpoints the unfinished participant and aggregates cross-products by schedule. These summaries can reveal rare records. Treat exports as research data. The coordinator works without external agents. The spline, participant folds and imputation run on the coordinator. To distribute the linear, quadratic and retained stages per cohort, add the digest of a current worker image, which contains `trajectory.py`, to both `images` and `trajectory_images`, and list both file hashes in `public_sources`. Use **Reproduce from batch statistics** in chat to download the report and replay files. Run `uv run --no-project --python 3.13 replay.py` in the extracted directory.
 
 **Validation.** On two synthetic files of 100,000 visits each, running all 12 stages on the coordinator and sharing six of them between two Go agents on one local Podman VM gave identical statistical reports, and the exports replayed offline. Independent checks against R’s nlme and splines packages cover the spline contrast, standard error, random slope variability and all five held-out errors on synthetic visits. The public Milk dataset supplied 1,337 visits from 79 subjects for a separate check of endpoint change against R. An analytic test also checks the joint distribution of two imputed measurements in a random-intercept model. A separate test recalculates prediction errors directly from individual visits. These checks concern statistical implementation and workflow behavior. They do not establish clinical validity.
 
@@ -270,7 +270,7 @@ Or start with two files and follow up in the same chat after the report appears.
 
 > Test the correction on @project2/third.csv
 
-Use three public, non-sensitive visit files in one [enabled project](#enable-a-lab). Follow the [trajectory requirements](#compare-trajectories-across-project-files) above. Verify that the participants are independent and that the outcome, units, group codes and time origin agree. Reserve the third file before exploring the data. Solvio rejects duplicate files and checks the third file and its content hash against retained project computation history. This cannot detect overlapping participants or prior analysis elsewhere.
+Use three visit files in one [enabled project](#enable-a-lab). Follow the [trajectory requirements](#compare-trajectories-across-project-files) above. Verify that the participants are independent and that the outcome, units, group codes and time origin agree. Reserve the third file before exploring the data. Solvio rejects duplicate files and checks the third file and its content hash against retained project computation history. This cannot detect overlapping participants or prior analysis elsewhere.
 
 Check the file order in chat before choosing **Approve and run in project**.
 
@@ -285,7 +285,7 @@ The shared coordinator handles the independent test without remote workers. **Re
 
 ### Investigate one adjusted model
 
-In a lab project, reference a public CSV or TSV and name the outcome, exposure and one to four baseline adjustments.
+In a lab project, reference a CSV or TSV and name the outcome, exposure and one to four baseline adjustments.
 
 > Does dose predict score after adjusting for age and baseline in @project2/panel.csv?
 
@@ -309,7 +309,7 @@ The report keeps the primary estimate and separates it from these exploratory ch
 
 The conversation shows verified findings as they arrive, followed by an interactive comparison, methods, an illustrated report and a replay ZIP. For a storage investigation, Solvio saves each verified result before preparing the next input. A signed checkpoint binds the rules, numeric inputs and verified results. If the coordinator stops while deciding what to do next, it can repeat the Python calculation without repeating a verified R job. A local interruption can retry the unfinished step up to twice. After remote delivery, Solvio looks up the same job. If its status is unknown, execution stops to avoid a duplicate. To inspect or reuse the data, expand **Steps and numeric inputs**.
 
-Use independent observations and numeric or two-level predictors. The storage workflow accepts one public UTF-8 project CSV or TSV up to 64 MiB, 200,000 rows, 100 columns and five million data cells. Each numeric step must fit 12,000,000 bytes after compact JSON encoding. A wide or high-precision projection can reach that limit earlier. The coordinator still needs enough memory for the selected data and each fit. The database retains the numeric inputs for replay.
+Use independent observations and numeric or two-level predictors. The storage workflow accepts one UTF-8 project CSV or TSV up to 64 MiB, 200,000 rows, 100 columns and five million data cells. Each numeric step must fit 12,000,000 bytes after compact JSON encoding. A wide or high-precision projection can reach that limit earlier. The coordinator still needs enough memory for the selected data and each fit. The database retains the numeric inputs for replay.
 
 Blank cells, NA, N/A and null count as missing. With a binary outcome, 1, yes, true or case is the event in the corresponding two-level coding. The primary fit needs at least 20 complete rows and five per fitted parameter. Binary models also require at least ten observations of each outcome per predictor. Check event direction, independence and the timing of adjustments before interpretation. The replay ZIP includes the Python reference implementation for storage runs. For larger single-predictor questions, see [curves from storage](data-library.md#fit-an-adaptive-curve-from-storage).
 
@@ -386,7 +386,7 @@ Supply two explicit, non-sensitive public terms, exposure first. This compares t
 
 Apply migrations with `uv run manage.py migrate` and build the UI with `npm run build --prefix frontend`. Copy the lab UUID following `?lab=` in a lab workspace URL. Set `SOLVIO_COMPUTE_LABS` on the web process and coordinator to that UUID or a comma-separated list of lab UUIDs. The default is empty. Use the same allowlist on all processes.
 
-The default backend uses a private numerical runner. No remote agent is needed. To offer both the local service and Solvio agents for the same lab, run the R-enabled service, configure the worker pool and set `SOLVIO_BOOTSTRAP_PILOT=1` on both web and coordinator processes. This also enables the personal bootstrap pilot. The managed launcher sets it with `--runner`. With the pool configured and that flag off, the lab uses remote verification only. To distribute approved public data across machines, [enroll Solvio remote workers](#solvio-remote-workers). A separate [optional adapter](#compufab-pilot) is available for existing external pools.
+The default backend uses a private numerical runner. No remote agent is needed. To offer both the local service and Solvio agents for the same lab, run the R-enabled service, configure the worker pool and set `SOLVIO_BOOTSTRAP_PILOT=1` on both web and coordinator processes. This also enables the personal bootstrap pilot. The managed launcher sets it with `--runner`. With the pool configured and that flag off, the lab uses remote verification only. To distribute approved data across machines, [enroll Solvio remote workers](#solvio-remote-workers). A separate [optional adapter](#compufab-pilot) is available for existing external pools.
 
 For the [managed preview](bootstrap-pilot.md#managed-local-startup), set the allowlist in `.env` and start the launcher with a rootless Podman connection. On a machine with a rootless default, omit the connection argument.
 
@@ -398,7 +398,7 @@ The launcher starts a lab coordinator when the allowlist is present. The persona
 
 ### Enable library investigations
 
-A lab owner or editor can investigate public, non-sensitive project tables in chat. This grants a different kind of access from the background pipeline. The private library reader receives complete files, including unused fields. It returns column profiles and aggregate estimates. The chat retains the result, selected field names, file versions and checksums. A project file stays subject to existing permissions. Starting an analysis does not publish the conversation to other members.
+A lab owner or editor can investigate project tables in chat. This grants a different kind of access from the background pipeline. The private library reader receives complete files, including unused fields. It returns column profiles and aggregate estimates. The chat retains the result, selected field names, file versions and checksums. A project file stays subject to existing permissions. Starting an analysis does not publish the conversation to other members.
 
 1. Rebuild the standard image and frontend. Configure the lab UUID in both `SOLVIO_COMPUTE_LABS` and `SOLVIO_LIBRARY_COMPUTE_LABS` on the web service. Both lists default to empty. The second list enables schema discovery, association investigations and adaptive curves. Readers, personal files and other projects' inputs cannot be added to a shared investigation.
 2. Restart the managed launcher with `--runner` as above. For a supervised installation, start the [private file reader](anndata.md#enable-data-chat) with the matching immutable image and `--serve`. The personal AnnData flag alone gives no lab access.
@@ -444,7 +444,7 @@ The two-file tests supply a fixed planner response by default. The generated ana
 
 ### Check survival in project chat
 
-Upload a public CSV or TSV to the shared project and ask “Verify Kaplan–Meier survival at 60 days by group in @project/followup.csv with R and Python.” Use the file reference shown in **Files**. The browser computes the initial result. Review the definitions and destination in chat before choosing **Approve and run in project**. The project retains the numeric inputs and the verified result even if you close the chat.
+Upload a CSV or TSV to the shared project and ask “Verify Kaplan–Meier survival at 60 days by group in @project/followup.csv with R and Python.” Use the file reference shown in **Files**. The browser computes the initial result. Review the definitions and destination in chat before choosing **Approve and run in project**. The project retains the numeric inputs and the verified result even if you close the chat.
 
 Use one row per participant with a unique ID, elapsed time from a common baseline in a column named Hours, Days, Weeks, Months or Years, and Event or Death coded 1 for an event and 0 for censoring. Both codes must occur. The time requested must use the same units. For separate curves use a Group column with up to four levels and ask for results by group. Omit the grouping request for an overall curve. Resolve missing values and duplicate participants first.
 
@@ -452,7 +452,7 @@ The job receives elapsed time, event indicator and a numeric group code. Partici
 
 ## Solvio remote workers
 
-Use a dedicated lab with **public, non-sensitive files**. Solvio includes the scheduler, agent, container recipe and verification programs. One Linux node is enough. A second node can take another project job or the next step of an investigation. Each agent connects outward to Solvio. The server needs no SSH login or access to a remote container socket.
+Use a dedicated lab. Solvio includes the scheduler, agent, container recipe and verification programs. One Linux node is enough. A second node can take another project job or the next step of an investigation. Each agent connects outward to Solvio. The server needs no SSH login or access to a remote container socket.
 
 Researchers use [project chat](#in-project-chat). For example, ask “Verify survival at 60 days by group on the remote worker using @project2/followup.csv.” Review the data, endpoint and program in chat. **Approve and run in project** shares the calculation with the project. See [required columns](#check-survival-in-project-chat). The same workers handle group comparisons, curves and adjusted linear and logistic models. No worker name or device flag is needed.
 
@@ -487,7 +487,7 @@ Single-file adjusted investigations of 12,050 synthetic rows, one with a continu
 
 A dedicated lab can delegate group comparisons, linear versus quadratic fits, [adjusted linear or logistic regression](#verify-adjusted-models-in-r) across two cohorts, and Kaplan–Meier survival curves to a trusted CompuFab pool. Researchers use the [same project conversation](#in-project-chat). Before approval they see the server, project, resource request and disclosure about numeric inputs. The project run shows the external ID. The illustrated report includes the IDs of verified steps under **Reproduction details**.
 
-**Public data only.** The pool receives the values in the job environment. Administrators, the execution host and anyone with access to the job specification may see them, including after Solvio deletes a run. The pool has its own retention policy. The pilot image runs as a non-root user, but the pool can provide network access and a writable filesystem. Keep private data on an appropriately governed service.
+**Check that the pool may hold your data.** It receives the values in the job environment. Administrators, the execution host and anyone with access to the job specification may see them, including after Solvio deletes a run. The pool has its own retention policy. The pilot image runs as a non-root user, but the pool can provide network access and a writable filesystem. Keep private data on an appropriately governed service.
 
 ### Configure a dedicated lab
 
@@ -503,7 +503,7 @@ podman run --rm --network=none --entrypoint Rscript localhost/solvio-compufab:pi
   --vanilla -e 'cat(as.character(getRversion()))'
 ```
 
-3. Create a private JSON file outside the checkout with mode `0600`. Replace every placeholder. Use the SHA-256 of the original public CSV or TSV bytes, including the header and line endings. Verify the dataset is public before adding it. A hash alone cannot establish that.
+3. Create a private JSON file outside the checkout with mode `0600`. Replace every placeholder. In `public_sources`, list the SHA-256 of each CSV or TSV that this pool may receive, taken from the original bytes with the header and line endings. Check that the pool may hold the data before you add it.
 
 ```json
 {
@@ -521,7 +521,7 @@ podman run --rm --network=none --entrypoint Rscript localhost/solvio-compufab:pi
 
 4. Set `SOLVIO_COMPUFAB_CONFIG` to the file's absolute path in the web and `uv run manage.py lab_compute` services. Restart both. For a managed preview with both environment settings, `uv run solvio` starts the coordinator without needing local Podman. Leave `SOLVIO_LOCAL_RUNNER` unset for a pool-only preview. An explicit `--no-runner` also suppresses managed coordinator startup. A private numerical runner is optional for this lab's delegated checks. Other labs still use the default backend. Personal analyses and whole-file library jobs keep their existing execution paths.
 
-Each job uses a fixed entry point that reconstructs and checks the approved program hash. The request contains numeric rows, coded categories, method settings and job metadata. Missing adjustment values can be null. Solvio omits column names, file names, chat text, browser regression estimates and credentials. Use CSV or TSV files up to 1 MiB, 10,000 rows and 100,000 data cells each. Each step needs at least six rows and may have stricter requirements. The saved numeric projection is limited to 240,000 bytes. Solvio splits the encoded request, including metadata, into environment values of up to 48,000 bytes each with a 256,000-byte total limit. Wide rows and long decimals reduce capacity. It requests one CPU, 512 MiB memory, 128 MiB disk and two minutes per step. A changed pool, project, CA, image or public file list blocks existing runs until the reviewed settings are restored.
+Each job uses a fixed entry point that reconstructs and checks the approved program hash. The request contains numeric rows, coded categories, method settings and job metadata. Missing adjustment values can be null. Solvio omits column names, file names, chat text, browser regression estimates and credentials. Use CSV or TSV files up to 1 MiB, 10,000 rows and 100,000 data cells each. Each step needs at least six rows and may have stricter requirements. The saved numeric projection is limited to 240,000 bytes. Solvio splits the encoded request, including metadata, into environment values of up to 48,000 bytes each with a 256,000-byte total limit. Wide rows and long decimals reduce capacity. It requests one CPU, 512 MiB memory, 128 MiB disk and two minutes per step. A changed pool, project, CA, image or file list blocks existing runs until the reviewed settings are restored.
 
 A lost acknowledgement can be retried with the same idempotency key for five minutes. Keep pool records available throughout that window. After acknowledgement Solvio polls the saved run ID. Missing jobs stop for review. The pool waits on node loss. Pausing the pipeline prevents new steps and leaves accepted work on the pool. A successful exit still requires matching ownership, specification, attempt, request hash and R version, followed by the standard numerical checks. Treat the pool as trusted infrastructure. These checks cannot attest to a worker's integrity.
 

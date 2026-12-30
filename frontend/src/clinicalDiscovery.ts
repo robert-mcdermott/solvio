@@ -41,7 +41,7 @@ export function clinicalQuestion(q: string, local: string): ClinicalGoal | undef
   if (
     q === local ||
     q.length > 500 ||
-    /[<>=@]|\b(?:published|articles?|online|external|web|literature|pubmed|public|among|filter\w*|except|restricted|instead|browser|python|docker|podman|slurm|nextflow|sensitive|confidential|private|local only|avoid|not|without|never|only|exclu\w*|caus\w*|stratif\w*|subgroups?|interactions?|paired|weighted|independent|cohorts|validate|do not|don['’]t|no (?:model|runner|upload|storage|save))\b/i.test(
+    /[<>=@]|\b(?:published|articles?|online|external|web|literature|pubmed|public|among|filter\w*|except|restricted|instead|browser|python|docker|podman|slurm|nextflow|confidential|private (?:data|datasets?|records?|results?|files?)|local only|avoid|not|without|never|only|exclu\w*|caus\w*|stratif\w*|subgroups?|interactions?|paired|weighted|independent|cohorts|validate|do not|don['’]t|no (?:model|runner|upload|storage|save))\b/i.test(
       q,
     )
   )

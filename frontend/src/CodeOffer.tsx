@@ -164,7 +164,7 @@ export function CodeOffer({
         {Math.round(worker.seconds / 60)} minutes each.
       </p>
       <p>
-        <strong>Public data only.</strong> {offer.files.map((f) => f.name + ' (' + fileSize(f.size) + ')').join(', ')}{' '}
+        <strong>Where your data goes.</strong> {offer.files.map((f) => f.name + ' (' + fileSize(f.size) + ')').join(', ')}{' '}
         {one ? 'goes' : 'go'} to the server and the worker. {second ? 'Both models receive' : 'The model receives'}{' '}
         your question, the column names and types, and whatever the program prints, reports or draws, which can include
         values from {one ? 'the file' : 'the files'}.

@@ -107,7 +107,7 @@ export function RepeatFinding({
         plan after that. Solvio compares the two results by a rule that the plan states.
       </p>
       <p>
-        <strong>Public data only.</strong> The new files go to the server and the worker. The model
+        <strong>Where your data goes.</strong> The new files go to the server and the worker. The model
         receives the first question, method and program, the column names and types of both sets of
         files, the labels in columns that hold only a few, the typical values and range of numeric
         columns, and later whatever the program prints or reports.

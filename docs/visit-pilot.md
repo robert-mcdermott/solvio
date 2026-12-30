@@ -1,6 +1,6 @@
 # Compare repeated visits in Data Chat
 
-This optional feature runs one [reviewable Python script](../deploy/analysis/visits.py) in rootless Podman on a single-user machine. Use public or synthetic data only. It is off by default and not available in labs or production. When guest access is enabled, any local browser that can open Solvio can submit a bounded request. Keep the server on loopback, without a reverse proxy, forwarding or tunnels.
+This optional feature runs one [reviewable Python script](../deploy/analysis/visits.py) in rootless Podman on a single-user machine. It is off by default and not available in labs or production. When guest access is enabled, any local browser that can open Solvio can submit a bounded request. Keep the server on loopback, without a reverse proxy, forwarding or tunnels.
 
 ## Try the example
 

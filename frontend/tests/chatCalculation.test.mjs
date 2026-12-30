@@ -100,3 +100,17 @@ test('direct plots preserve axis order, missing values and exact input identity'
   assert.equal(chart.run.input, crp.sha256)
   await replayCalculation(crp, chart)
 })
+
+test('saying that the data is confidential does not change the calculation', async () => {
+  const plain = await calculateForChat(crp, 'Does CRP differ by treatment arm?')
+  assert.ok(plain)
+  for (const q of [
+    'Does CRP differ by treatment arm in our confidential data?',
+    'Does CRP differ by treatment arm in this sensitive dataset?',
+    'Does CRP differ by treatment arm in our private data?',
+  ]) {
+    const item = await calculateForChat(crp, q)
+    assert.ok(item, q)
+    assert.deepEqual(item.run.settings, plain.run.settings, q)
+  }
+})

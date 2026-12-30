@@ -199,7 +199,7 @@ export function ReproduceOffer({
       {!left.length && <p role="status">{wanted.length > 1 ? 'These are the same files.' : 'This is the same file.'}</p>}
       {error && <p role="alert">{error}</p>}
       <p>
-        <strong>Public data only.</strong> The {wanted.length > 1 ? 'files go' : 'file goes'} to the
+        <strong>Where your data goes.</strong> The {wanted.length > 1 ? 'files go' : 'file goes'} to the
         server and a worker, which runs the saved program in a container with no network. No model
         receives anything.
       </p>

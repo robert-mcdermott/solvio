@@ -1,6 +1,6 @@
 # Install Solvio
 
-Start with a single machine, SQLite and local accounts. Use Solvio for public, non-sensitive material. Keep the development service on loopback. Review outbound data flows and institutional requirements before considering a shared installation.
+Start with a single machine, SQLite and local accounts. Keep the development service on loopback. Solvio is for research, not patient care. Before you use internal data or share an installation, [check where data goes](#use-internal-data).
 
 For personal and project files, [configure private filesystem or S3-compatible storage](data-library.md#configure-storage). Include both metadata and stored files in backups.
 
@@ -117,6 +117,29 @@ To add Ollama models or OpenAI-compatible services, or to set reasoning levels, 
 
 [Models and reasoning](models.md) explains the settings of each provider. Use the toolbar to select a configured model and supported reasoning level. Restart both web and worker processes after configuration changes. [Configure retrieval](search.md#configure-retrieval) separately to control public database requests.
 
+## Use internal data
+
+Solvio runs on your own computers, so you can use it for private pilots and research with data that isn’t public. **It is for research only, not for patient care.** Your organization decides which data may be used, and Solvio doesn’t check this.
+
+These are the ways that information can leave your servers, and how to control each one.
+
+| Where it goes | What is sent | How to control it |
+| --- | --- | --- |
+| The model | Questions, recent chat, attached text, column names, and whatever a [generated program](generated-analysis.md) prints or draws, which can include values from your files | Use a provider account that your organization manages, or a model on your own hardware. The default, `ergo:cloud`, runs in Ollama’s cloud. |
+| Public databases and web search | Search words that the model writes from a question or a result, including names such as genes or drugs. Your files are never sent. | Set `SOLVIO_SEARCH_SERVICES=` with nothing after it to turn all of them off, or [allow only some](search.md#allowed-services). Most searches run without asking. To see and approve the words first, turn on [**Review searches**](search.md#review-a-search-plan) for a question, or [require it for a lab](search.md#review-first). |
+| Workers | The files for each analysis | Use [workers](workers.md) that your organization runs. The copy on the worker is deleted when a run ends. One that loses its connection may keep it until someone clears it. |
+
+In [research tasks](chat-analysis.md#research-a-question-in-several-steps), Solvio also holds back file names, column names and codes that it finds only in your files, unless you typed them in your question. It compares names, so it can’t judge whether a topic itself is confidential.
+
+To keep a file off the server, say so in the question, for example “do not upload” or “in my browser”. Solvio then won’t offer to write code, which needs the file on the server and a worker. Calling the data confidential or private doesn’t limit what Solvio offers.
+
+Before others use the installation:
+
+- **Limit who can sign in.** Set `SOLVIO_GUESTS=0` and `SOLVIO_SIGNUPS=0`, or run in production mode, where both are off. Use HTTPS on a shared server.
+- **Protect the storage.** Solvio doesn’t encrypt its database or files. Put them, and their backups, on encrypted disks.
+- **Tell people what is allowed.** Say which data they may use, and with which models.
+- **Ask first about regulated data.** Solvio isn’t certified for rules such as HIPAA. If records can identify people, get approval from your privacy or security office. Use de-identified data where you can.
+
 ## Accounts and labs
 
 Local sign-in works without an identity provider. Development enables guests and self-registration by default. Use `uv run manage.py createsuperuser` for the first administrator, then open [the local admin](http://127.0.0.1:8430/admin/). Production defaults to administrator-created accounts. [OpenID Connect](oidc.md) and [Entra ID](entra.md) are optional. They have been tested with simulated providers only, so check yours on a staging server first.
@@ -152,7 +175,7 @@ The web process runs a worker by default in development. For [separate processes
 
 Browser calculations work without a container. For optional Python pilots, an administrator builds **one shared analysis image** from the repository's [Containerfile](../deploy/analysis/Containerfile). This is the Dockerfile for both engines. It uses a pinned base and installs the [analysis dependencies](../deploy/analysis/pyproject.toml) from a frozen uv lockfile. The model and web service cannot build images or install packages.
 
-Use a trusted checkout, public or synthetic data and a single-user loopback installation. Leave these pilots disabled on shared servers. The build may use the network. Each analysis runs offline in a fresh container. The runner uses an immutable image ID. Keep engine access in the runner process and out of the web service and containers.
+Use a trusted checkout and a single-user loopback installation. Leave these pilots disabled on shared servers. The build may use the network. Each analysis runs offline in a fresh container. The runner uses an immutable image ID. Keep engine access in the runner process and out of the web service and containers.
 
 ### Build with rootless Podman
 
@@ -164,7 +187,7 @@ image_id=$(podman --connection podman-machine image inspect --format '{{.Id}}' l
 env -i HOME="$HOME" PATH="$PATH" SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m benchmarks.containers --connection podman-machine --image "$image_id"
 ```
 
-Look for three `"verified": true` results for visits, scatter and bootstrap. To [check regressions and comparisons in R](bootstrap-pilot.md#add-base-r), add `--build-arg WITH_R=1` to the build. [AnnData inspection](anndata.md#enable-data-chat) has a separate check using a public or synthetic file.
+Look for three `"verified": true` results for visits, scatter and bootstrap. To [check regressions and comparisons in R](bootstrap-pilot.md#add-base-r), add `--build-arg WITH_R=1` to the build. [AnnData inspection](anndata.md#enable-data-chat) has a separate check using a file.
 
 ### Build with rootless Docker on Linux
 
@@ -195,7 +218,7 @@ For the [optional histogram environment](analysis-environments.md#build-once), r
 
 Solvio requires no cluster account. To evaluate pipeline recovery, follow the [Nextflow and Slurm developer guide](hpc-testing.md). It uses the optional Seaborn image and a disposable single-node scheduler in Podman. The command-line tests use synthetic data. An [optional chat pilot](hpc-testing.md#launch-the-synthetic-workflow-from-chat) supports one synthetic launch per runner startup by default. A local superuser and the runner operator can [allow repeat runs](hpc-testing.md#configure-repeat-runs). It requires the separate `deploy.nextflow.runner` process. Set `SOLVIO_NEXTFLOW_PILOT_USER_ID` to the designated local account’s numeric ID on the web service and worker. Leave it unset on shared systems. No institutional scheduler is connected.
 
-For your own public numeric column, [enable project measurements](hpc-testing.md#enable-the-measurement-runner) with a separate offline Nextflow service. Set `SOLVIO_MEASUREMENT_USER_ID` on web and worker. An optional `SOLVIO_MEASUREMENT_LAB_ID` restricts the account to that lab instead of personal projects. The default is review only. Project members can download saved inputs, so include them in backup and retention planning.
+For your own numeric column, [enable project measurements](hpc-testing.md#enable-the-measurement-runner) with a separate offline Nextflow service. Set `SOLVIO_MEASUREMENT_USER_ID` on web and worker. An optional `SOLVIO_MEASUREMENT_LAB_ID` restricts the account to that lab instead of personal projects. The default is review only. Project members can download saved inputs, so include them in backup and retention planning.
 
 ## Back up and upgrade
 

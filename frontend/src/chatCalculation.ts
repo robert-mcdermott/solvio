@@ -67,7 +67,7 @@ export function chatCalculationGoal(q: string) {
     !q.trim() ||
     q.length > 2000 ||
     q.trim().startsWith('/') ||
-    /[<>=]|\b(?:private|sensitive|confidential|local(?:ly)? only|offline|don['’]t|do not|no saving|without|never|only|avoid|filter\w*|subset\w*|exclud\w*|among|where|above|below|older|younger|restrict\w*|instead|then|literature|published|papers?|search|evidence|pubmed|nextflow|slurm|docker|podman|python|container|bootstrap|paired|matched|stratif\w*|weighted|spearman|anova|genomics|expression|proteomics|gwas|pipeline)\b/i.test(
+    /[<>=]|\b(?:local(?:ly)? only|offline|don['’]t|do not|no saving|without|never|only|avoid|filter\w*|subset\w*|exclud\w*|among|where|above|below|older|younger|restrict\w*|instead|then|literature|published|papers?|search|evidence|pubmed|nextflow|slurm|docker|podman|python|container|bootstrap|paired|matched|stratif\w*|weighted|spearman|anova|genomics|expression|proteomics|gwas|pipeline)\b/i.test(
       q,
     )
   )

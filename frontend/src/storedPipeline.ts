@@ -32,7 +32,7 @@ export function pipelineRequest(name: string, size: number, goal: string): Stora
     !format ||
     format === 'xlsx' ||
     goal.length > 1500 ||
-    /\b(?:skip|except|exclude|not|never|avoid|no sharing|don['’]t|browser|remote|slurm|docker|weighted|paired|repeated|longitudinal|survival|logistic|adjust\w*|stratify|control for|among|where|if|filter|subset|only|sensitive|private|confidential|without (?!downloading))\b/i.test(
+    /\b(?:skip|except|exclude|not|never|avoid|no sharing|don['’]t|browser|remote|slurm|docker|weighted|paired|repeated|longitudinal|survival|logistic|adjust\w*|stratify|control for|among|where|if|filter|subset|only|without (?!downloading))\b/i.test(
       goal,
     )
   )

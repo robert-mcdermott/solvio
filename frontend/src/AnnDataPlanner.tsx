@@ -324,8 +324,8 @@ export function AnnDataPlanner({
               · {reasoning} reasoning
             </p>
             <p>
-              Only this question goes to the model. Remove sensitive details, including any field
-              names you typed. Solvio adds no file, annotation labels, counts or chat history.
+              Only this question goes to the model. Remove anything it shouldn’t receive, including field names
+              you typed. Solvio adds no file, annotation labels, counts or chat history.
             </p>
             <blockquote>{question.trim()}</blockquote>
             <p>

@@ -97,7 +97,7 @@ export function librarySteps(request: string) {
   )
     return
   if (
-    /\b(?:podman|docker|container|python|slurm|nextflow|storage|server|no download|without downloading|review|local only|offline|never|do not|don['’]t|without|sensitive|private|confidential|no saving|avoid)\b/i.test(
+    /\b(?:podman|docker|container|python|slurm|nextflow|storage|server|no download|without downloading|review|local only|offline|never|do not|don['’]t|without|no saving|avoid)\b/i.test(
       goal,
     )
   )
@@ -112,7 +112,7 @@ export type Execution = 'auto' | 'local' | 'remote'
 export function projectWorkflow(request: string) {
   if (
     request.length > 2000 ||
-    /\b(?:without|except|never|avoid|not|don['’]t|sensitive|confidential|private|no download|from storage|offline)\b/i.test(
+    /\b(?:without|except|never|avoid|not|don['’]t|no download|from storage|offline)\b/i.test(
       request,
     )
   )
@@ -415,7 +415,7 @@ export function workflowEdit(text: string): WorkflowEdit | undefined {
     return
   if (
     !clause ||
-    /[<>=;]|\b(?:do not|don['’]t|never|avoid|without|no|only|where|excluding|filter|(?:in|using|with) (?:base )?r|private|sensitive|confidential|podman|docker|container|slurm|nextflow|python|server|storage|offline)\b/i.test(
+    /[<>=;]|\b(?:do not|don['’]t|never|avoid|without|no|only|where|excluding|filter|(?:in|using|with) (?:base )?r|podman|docker|container|slurm|nextflow|python|server|storage|offline)\b/i.test(
       q,
     )
   )

@@ -1147,7 +1147,7 @@ function Conversation({
                 {(visitPilot || bootstrapPilot) &&
                   'Container runs are saved locally for 24 hours. '}
                 Save a chart or summary to this chat for follow-up questions, or download the
-                results. Use public, non-sensitive data only.
+                results.
               </small>
               {attachText && (
                 <details>
@@ -1907,7 +1907,7 @@ function ModelReview({
       </p>
       <p>
         Only the question below and listed column IDs, labels and types go to the model. No rows,
-        filename or chat history. This uses one model request. Check for sensitive text.
+        filename or chat history. This uses one model request.
       </p>
       <div className="analysis-mode">
         <button
@@ -1966,8 +1966,7 @@ function ModelReview({
         <p role="alert">Shorten the question to 2,000 characters for model planning.</p>
       )}
       <p>
-        Rename a label or clear it to omit that column. Likely identifiers start blank. Check the
-        question and labels for sensitive information.
+        Rename a label or clear it to omit that column. Likely identifiers start blank. Check the question and labels before sending.
       </p>
       <div className="field-projection">
         {columns.map((f, i) => (

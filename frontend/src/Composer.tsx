@@ -542,7 +542,7 @@ export function Composer({
           {suggestion.note ? (
             <small>{suggestion.note}</small>
           ) : suggestion.localTable ? (
-            <small>Send to choose a public table and calculate in this browser. No model call.</small>
+            <small>Send to choose a table and calculate in this browser. No model call.</small>
           ) : suggestion.submit && (
             <small>
               Send asks the model to choose a method using only this goal. No files or database
@@ -564,8 +564,8 @@ export function Composer({
             {skill === 'compare_studies'
               ? 'Choose project publications to review.'
               : skill === 'association'
-                ? 'Public or synthetic CSV or TSV, optionally gzip compressed. Up to 2 million rows, 24 million cells and 256 MiB expanded. Reviewed in this browser.'
-                : 'Choose or drop a public or synthetic CSV, TSV or Excel table. Review in this browser before running.'}{' '}
+                ? 'CSV or TSV, optionally gzip compressed. Up to 2 million rows, 24 million cells and 256 MiB expanded. Reviewed in this browser.'
+                : 'Choose or drop a CSV, TSV or Excel table. Review in this browser before running.'}{' '}
             No model call.
           </small>
           <button type="button" className="subtle" disabled={parsing} onClick={submit}>

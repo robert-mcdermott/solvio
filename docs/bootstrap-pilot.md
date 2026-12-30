@@ -2,7 +2,7 @@
 
 For browser-only calculations, use [Browser bootstrap](chat-analysis.md#browser-bootstrap). The following instructions cover the optional server runner.
 
-Estimate a mean, median or mean paired change from selected numeric columns. Solvio generates a standalone Python script from a reviewed template. A separate local Podman runner executes the same analysis function with the approved settings. This optional feature accepts public, non-sensitive tables only. It is for a single-user local installation, is off by default and is not available in labs or production.
+Estimate a mean, median or mean paired change from selected numeric columns. Solvio generates a standalone Python script from a reviewed template. A separate local Podman runner executes the same analysis function with the approved settings. This optional feature is for a single-user local installation, is off by default and is not available in labs or production.
 
 For an additional distribution plot, the [optional Seaborn environment](analysis-environments.md) adds a 300 dpi PNG, the plotting script and package provenance. It uses the same approved numeric input. [Ask for a histogram](analysis-environments.md#ask-for-a-histogram) or switch environments before reviewing a run.
 
@@ -20,7 +20,7 @@ On Linux with a rootless default engine, omit the connection option. For repeat 
 
 The launcher checks rootless execution, seccomp and cgroups v2 before building. The first build needs network access. Subsequent starts can reuse cached layers. The web process starts after both services open their private sockets and the launcher checks the image ID and R and Python generators. Stop all three processes with Ctrl+C. Startup leaves existing services alone. If a service stops later, refresh the workspace and restart the launcher to restore it.
 
-Use this on loopback on a single-user machine with public, non-sensitive data. Local guests can run approved analyses when guest access is enabled. The library reader can receive whole authorized files for storage analyses. Generated regressions and comparisons send only their approved numeric projection. Lab workspaces and production deployments cannot use these personal services. Nextflow and Slurm have separate execution policies.
+Use this on loopback on a single-user machine. Local guests can run approved analyses when guest access is enabled. The library reader can receive whole authorized files for storage analyses. Generated regressions and comparisons send only their approved numeric projection. Lab workspaces and production deployments cannot use these personal services. Nextflow and Slurm have separate execution policies.
 
 To verify startup on a development machine after building the frontend, run `SOLVIO_TEST_PODMAN_CONNECTION=podman-machine uv run pytest benchmarks/local_preview.py`. Omit the connection variable for a rootless default. The test uses a temporary database and web port, checks the private sockets and runner capabilities, then checks that the sockets close. Podman keeps the built image.
 

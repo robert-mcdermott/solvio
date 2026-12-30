@@ -443,7 +443,7 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
           {ws.tools.some((t) => t.toolId === 'search_web') &&
             'Ask for current announcements or request a web search in chat. Verify snippets on the original sites. '}
           Ask directly for papers, trials or grants. Search options lets you limit sources,
-          review queries or choose No search. Use the plus button to attach a public, text-based PDF.
+          review queries or choose No search. Use the plus button to attach a text-based PDF.
         </p>
         <h3>Explore a table</h3>
         <p>
@@ -462,8 +462,8 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
           message. Download a chat to keep a Markdown copy with its records.
         </p>
         <p>
-          Solvio can make mistakes. This is exploratory research, never medical advice or a
-          systematic review.
+          Solvio can make mistakes. It is for research only, not for patient care or medical advice.
+          Its answers are exploratory and don’t replace a systematic review.
         </p>
       </>
     )
@@ -473,8 +473,8 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
       <p>
         {ws.provider === 'ollama' && ws.cloud ? 'This Ollama route uses a remote model. ' : ''}
         The model receives questions, recent context from this model route, attached text (including
-        PDF extracts), retrieved records, and the output and figures of the programs it writes. Keep patient data, confidential material and
-        unpublished results out of Solvio.
+        PDF extracts), retrieved records, and the output and figures of the programs it writes. Use data that your organization allows in this Solvio and with this model. If you’re not
+        sure, ask the person who runs it.
       </p>
       <p>
         In Deep research and Investigation, a separate citation reviewer can receive cited claims
@@ -487,7 +487,7 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         authorized members can download every version. Deleting a chat leaves these files intact.
         An @ reference retrieves a file for browser inspection or calculation. The question,
         version, summary and any saved chart remain in chat. Asking a model about a result can
-        share the summary. Use public, non-sensitive files only.
+        share the summary.
       </p>
       <h3>Analyze data</h3>
       <p>
@@ -525,7 +525,8 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
       <p>
         Library searches run in your browser. If you choose Related terms and confirm, only your
         search text goes to the selected model. Research modes send generated terms and public
-        record IDs to selected databases. {automatic}{' '}
+        record IDs to selected databases, which are outside your organization. Keep names and
+        details that shouldn’t leave it out of those questions. {automatic}{' '}
         {fullText && 'PubMed Central excerpts come from Europe PMC.'}{' '}
         {trials &&
           'ClinicalTrials.gov provides study descriptions, recruitment status and planned outcomes.'}{' '}

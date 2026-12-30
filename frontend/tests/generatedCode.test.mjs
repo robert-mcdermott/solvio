@@ -40,8 +40,9 @@ test('recognizes a request for code and its language', () => {
 
 test('never offers an upload when the question asks to keep data here', () => {
   for (const text of [
-    'This is confidential. Compare arms',
     'Compare arms, keep it local only',
+    'Compare arms and run this locally',
+    'Keep my data local. Compare arms',
     'Compare arms in my browser',
     'Fit a curve but do not upload the file',
     'Compare arms without sending data anywhere',
@@ -49,6 +50,19 @@ test('never offers an upload when the question asks to keep data here', () => {
     assert.equal(keepsDataLocal(text), true, text)
   assert.equal(keepsDataLocal('Does IL6 differ by arm? Use Mann-Whitney'), false)
   assert.equal(keepsDataLocal('Fit a local regression curve'), false)
+})
+
+test('words that describe the data or the science are not a request to keep it here', () => {
+  for (const text of [
+    'This is confidential. Compare arms',
+    'Fit a dose-response curve to our sensitive assay data',
+    'Do drug-sensitive and resistant cell lines differ in IC50?',
+    'Does private insurance predict survival?',
+    'Compute the phi coefficient for smoking and relapse',
+    'Does radiation reduce local recurrence?',
+    'Do the locally advanced cases differ in age?',
+  ])
+    assert.equal(keepsDataLocal(text), false, text)
 })
 
 test('formats numbers without hiding size or precision', () => {

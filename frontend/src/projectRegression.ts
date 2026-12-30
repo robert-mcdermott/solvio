@@ -28,7 +28,7 @@ function parseRegression(goal: string, bytes: number, allowPair: boolean) {
   const storage = /\b(?:directly )?from storage\b/i.test(goal)
   if (storage) goal = goal.replace(/ (?:directly )?from storage\b/i, '')
   if (
-    /\b(?:only|private|not|never|without|don't|don’t|avoid|exclude|filter|browser|local only|paired|repeated|survival|subgroup|within|among|where|weighted|except|offline|slurm|from storage)\b/i.test(
+    /\b(?:only|not|never|without|don't|don’t|avoid|exclude|filter|browser|local only|paired|repeated|survival|subgroup|within|among|where|weighted|except|offline|slurm|from storage)\b/i.test(
       goal,
     )
   )

@@ -8,7 +8,7 @@ import type { WorkflowPlan, WorkflowResults } from './tableWorkflow.ts'
 export function outcomeRequest(text: string) {
   if (
     text.length > 600 ||
-    /\b(?:only|without|among|where|filter|excluding|adjust\w*|predict\w*|model|caus\w*|private|sensitive|server|storage|podman|container|python|versus|vs|by|and|with|for|between|not|never|avoid)\b/i.test(
+    /\b(?:only|without|among|where|filter|excluding|adjust\w*|predict\w*|model|caus\w*|server|storage|podman|container|python|versus|vs|by|and|with|for|between|not|never|avoid)\b/i.test(
       text,
     )
   )

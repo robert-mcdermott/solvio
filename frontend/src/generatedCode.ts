@@ -141,9 +141,11 @@ export const namesRunner = (text: string) =>
     text,
   )
 
-// A question that asks to keep data here must never lead to an upload.
+// A question that asks to keep data here must never lead to an upload. Only an instruction counts.
+// Words that describe the data or the science don't, such as confidential, drug-sensitive, private
+// insurance or local recurrence. The approval card says where the files go.
 export function keepsDataLocal(text: string) {
-  return /\b(?:private|sensitive|confidential|identifiable|phi|offline|locally|local(?! (?:regression|polynomial|smooth\w*|linear|minim\w*|maxim\w*))|(?:in|inside) (?:my|the|this) browser|(?:do not|don['’]t|never|without) (?:upload|send|shar)\w*)\b/i.test(
+  return /\b(?:offline|local(?:ly)? only|only locally|(?:keep|leave)(?: (?:it|this|that|these|them|everything|all|the|my|our|files?|data|tables?|analysis)){0,4} local(?:ly)?|(?:run|process|compute|calculate|analy[sz]e|handle|do)(?: (?:it|this|that|these|them|everything|all|the|my|our|files?|data|tables?|analysis)){1,4} locally(?! (?:advanced|recurr\w*|invasive|metasta\w*))|(?:in|inside) (?:my|the|this) browser|(?:do not|don['’]t|never|without) (?:upload|send|shar)\w*)\b/i.test(
     text,
   )
 }

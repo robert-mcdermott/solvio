@@ -60,7 +60,7 @@ export function requestModel(
     )
   if (
     !applyIntent(goal) ||
-    /\b(?:without|except|exclude|exclude[d]?|omit|only|not|don['’]t|private|no|instead|drop|skip|send|share|publish|upload|impute|subgroup|interaction|cox|survival|stratify)\b/i.test(
+    /\b(?:without|except|exclude|exclude[d]?|omit|only|not|don['’]t|no|instead|drop|skip|send|share|publish|upload|impute|subgroup|interaction|cox|survival|stratify)\b/i.test(
       goal,
     )
   )

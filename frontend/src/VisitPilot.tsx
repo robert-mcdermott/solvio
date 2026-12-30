@@ -126,7 +126,7 @@ export function VisitReview({
       <div className="data-analysis visit-review">
         <p>
           Compare all complete visits with one mean point per participant. Check that each ID refers
-          to one person across visits. Use only public or synthetic data.
+          to one person across visits.
         </p>
         <label>
           Participant ID

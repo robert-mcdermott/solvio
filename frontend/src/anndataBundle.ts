@@ -289,7 +289,7 @@ export async function reviewBundle(
       'From a trusted Solvio checkout, verify the ZIP with the following command.',
       'uv run --locked -m solvio.verify_anndata review.zip',
       'Use the actual ZIP path. Append --input original.h5ad to verify the separately supplied input.',
-      'For public or synthetic files only, also append --replay to repeat the approved checks through the local AnnData runner.',
+      'Also append --replay to repeat the approved checks through the local AnnData runner.',
       'Alternatively, inspect the source file in Data Chat, check its SHA-256 and load workflow.json for review.',
       'Checksums detect changes. Confirm the source of this archive separately.',
       '',

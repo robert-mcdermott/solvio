@@ -90,7 +90,7 @@ export function ChartRecall({
             </p>
             {anndataPilot ? (
               <label>
-                Choose a public or synthetic AnnData file
+                Choose an AnnData file
                 <input
                   type="file"
                   accept=".h5ad"

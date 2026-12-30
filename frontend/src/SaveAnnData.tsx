@@ -128,7 +128,7 @@ function SaveDialog({
           />
         </label>
         <div className="save-disclosure">
-          <strong>Private to your account · Public or synthetic data only</strong>
+          <strong>Private to your account</strong>
           <p>
             Store the analysis settings, inventory, field names, units, aggregate results
             {snapshot.coverage ? ', group labels and mapping' : ''}, and file and runner

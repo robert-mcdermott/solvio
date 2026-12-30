@@ -198,8 +198,7 @@ export function SaveAnalysis(props: SaveProps) {
                   ? 'Everyone with access to this restricted project can read this analysis.'
                   : 'Everyone with project access in ' +
                     ws.lab.name +
-                    ' can read this analysis.'}{' '}
-            Only save public, non-sensitive data.
+                    ' can read this analysis.'}
           </p>
           <p>The filename and chat stay out of the save. Nothing goes to a model.</p>
         </div>
