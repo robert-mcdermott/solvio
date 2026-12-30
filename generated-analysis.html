@@ -412,11 +412,15 @@ The program used Solvio’s tested method for sequencing counts, with edgeR and 
 <td>The model. Solvio checks the numbers.</td>
 </tr>
 <tr>
+<td>How it compares with earlier answers in the project</td>
+<td>The model, without numbers</td>
+</tr>
+<tr>
 <td>Who was analysed, and how</td>
 <td>The saved runs: rows used and left out, group sizes, methods, assumptions and package versions</td>
 </tr>
 <tr>
-<td>Correction for the number of tests, and everything that was run</td>
+<td>Correction for the number of tests, <a href="#counting-across-a-project">the count across the project</a>, and everything that was run</td>
 <td>Solvio</td>
 </tr>
 </tbody>
@@ -438,7 +442,7 @@ The program used Solvio’s tested method for sequencing counts, with edgeR and 
 </tr>
 <tr>
 <td><strong>Moderate</strong></td>
-<td>The files don’t hold something that could change the answer, such as age, a step behind the answer has a warning, or only some of the main effects hold up</td>
+<td>The files don’t hold something that could change the answer, such as age, a step behind the answer has a warning, only some of the main effects hold up, or the main result doesn’t hold up after <a href="#counting-across-a-project">counting the whole project</a></td>
 </tr>
 </tbody>
 </table>
@@ -509,7 +513,85 @@ The drug does nothing in these made-up data. One region looked promising by chan
 <p><strong>The main question has to be planned.</strong> A test counts as the main one only if its step was planned before any test had a result. Otherwise it is a further question, and the report says so.</p>
 <p><strong>An interval counts too.</strong> For an estimate with a 95% interval and no p-value, Solvio works the p-value back from the interval.</p>
 <p><strong>Only like is compared with like.</strong> How well a model predicts, such as a C-index, is another question than whether a factor is linked to the outcome. A factor can do the second and add little to the first, so Solvio doesn’t call that a disagreement.</p>
-<p><strong>What it can’t do.</strong> The model can sort a test wrongly, so read the questions in the table. If it treats the results before and after adjustment as two questions, the first can say <strong>Holds up</strong> although the second shows no clear effect. Tests outside the task aren’t counted, nor are tests that a program ran and didn’t report. If the model can’t sort the tests, the report gives the number of p-values and says that they aren’t corrected.</p>
+<p><strong>What it can’t do.</strong> The model can sort a test wrongly, so read the questions in the table. If it treats the results before and after adjustment as two questions, the first can say <strong>Holds up</strong> although the second shows no clear effect. Tests that a program ran and didn’t report aren’t counted. If the model can’t sort the tests, the report gives the number of p-values and says that they aren’t corrected.</p>
+<h3 id="counting-across-a-project">Counting across a project</h3>
+<p>Three chats with one test each carry the same risk as one chat with three. In a project, Solvio therefore counts the tests of all your chats, separately for each set of data.</p>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>How it counts</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Main question</strong>, asked before you had any result from these data</td>
+<td>Stands on its own. If there are several, they are corrected for one another.</td>
+</tr>
+<tr>
+<td><strong>Any later question</strong>, including the main question of a later chat</td>
+<td>Corrected for all other later questions</td>
+</tr>
+<tr>
+<td><strong>A question you asked before</strong></td>
+<td>Counts once, with its first p-value. A smaller one from a later try never replaces it. If the two clearly differ, the record says <strong>The analyses disagree</strong>.</td>
+</tr>
+<tr>
+<td><strong>The same question on other data</strong></td>
+<td>A test of its own</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>The same data</strong> means the same file, a file with the same name, or a table that a step made from it. Two different files with the same name are therefore counted together. This corrects for too many tests and not for too few.</li>
+<li><strong>Repeats</strong> are found by the model that writes the report. It sees the questions and no results. If it fails, each question counts as a new one.</li>
+<li><strong>A single analysis</strong> counts as one question, with the first p-value that it reports. The record says how many others it had.</li>
+<li><strong>Certainty</strong> is at most moderate if the main result doesn’t hold up across the project.</li>
+</ul>
+<p><strong>What it can’t do.</strong> It doesn’t know what you tested outside Solvio or in chats that you deleted. It can miss a repeat, or take two questions for one, so read the list. A result that holds up can still be wrong for other reasons.</p>
+<h3 id="repeating-a-finding">Repeating a finding</h3>
+<p>A <a href="chat-analysis.html#repeat-a-finding-on-new-data">repeat on new data</a> runs one analysis by a plan that can’t change once it is fixed. The report gives the time when that happened.</p>
+<p><strong>The rule.</strong> Solvio applies it to the 95% interval of the new estimate. The value for no effect is 0 for a difference and 1 for a ratio.</p>
+<table>
+<thead>
+<tr>
+<th>New interval</th>
+<th>Verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Leaves out no effect, on the same side as at first</td>
+<td>Repeated</td>
+</tr>
+<tr>
+<td>The same, but not after correcting for other questions tested on these data</td>
+<td>Not certain</td>
+</tr>
+<tr>
+<td>Leaves out no effect, on the other side</td>
+<td>Not repeated</td>
+</tr>
+<tr>
+<td>Includes no effect and doesn’t reach the limit</td>
+<td>Not repeated</td>
+</tr>
+<tr>
+<td>Includes no effect and reaches the limit</td>
+<td>Unclear</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>The limit</strong> is the smallest effect that the first data had a one in three chance to show. The plan states it as a number, such as “below 1.58” for an odds ratio. Solvio doesn’t use the first estimate itself, because first results are often too large and a real but smaller effect would then count as not repeated.</li>
+<li><strong>Size.</strong> The report also says if the new effect is clearly larger or smaller than the first one. If the two results have different units, it says that their sizes can’t be compared.</li>
+<li><strong>Before you fix the plan</strong>, Solvio estimates how likely the new data are to show an effect as large as the first one. It assumes that the same share of rows can be used as at first and says how many that is. The chance is lower if the plan leaves out more rows or if the first result was too large, which is common.</li>
+<li><strong>The same kind of people.</strong> If the new file holds many people whom the first study didn’t include, such as patients at another stage, the model is asked to leave them out. If its plan still keeps them, the plan shows a warning. Solvio notices this only in columns that the analysis uses, when at least 10% of the values lie outside the first range. It never judges this by the outcome.</li>
+<li><strong>The same data.</strong> Solvio refuses a file that the finding came from, and a table if at least half of its rows are in the first data. It compares rows if at least three columns have the same names, and says so if it can’t.</li>
+<li><strong>Data you used before.</strong> The plan says if you already tested a question on the new files in this project, or already repeated this finding on them. The first repeat is the one that counts.</li>
+<li><strong>Running it again.</strong> You can run the same plan again only if it gave no result.</li>
+</ul>
+<p><strong>What it can’t do.</strong> It knows only about work in this project. If you or someone else looked at the new data elsewhere, the plan wasn’t really made beforehand. One repeat isn’t proof either, and both studies can share the same weakness.</p>
 <h3 id="joined-tables">Joined tables</h3>
 <p>A wrong join often has the right number of rows, so counts can’t show it. A second program therefore builds the same table, and Solvio compares the two row by row. The second program gets the question, the column names and what one row is. It never sees the first table or its counts.</p>
 <ul>
@@ -538,7 +620,7 @@ The drug does nothing in these made-up data. One region looked promising by chan
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.14.0">Release notes for v0.14.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.15.0">Release notes for v0.15.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

@@ -186,7 +186,7 @@ env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run 
 <li><strong>Remote workers.</strong> Keep the agent and both images if they were built from v0.8.0 or later. If they are older, <a href="lab-compute.html#build-the-worker-images">rebuild them</a> and update the image IDs in the worker policy.</li>
 </ul>
 <h3 id="from-v080-or-later">From v0.8.0 or later</h3>
-<p>Migration 0051 in v0.14.0 is the only database change. None of these releases needs a PostgreSQL script or a new setting. Apply the notes for every release newer than yours.</p>
+<p>Migrations 0051 and 0052 are the only database changes. None of these releases needs a new setting. Apply the notes for every release newer than yours.</p>
 <table>
 <thead>
 <tr>
@@ -195,6 +195,10 @@ env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run 
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>v0.15.0</td>
+<td>Run migration 0052. With the <a href="postgres.html#upgrade-an-older-profile">restricted PostgreSQL profile</a>, also apply <code>study_records.sql</code>. In a project, the approval card now offers to <a href="chat-analysis.html#continue-a-study-over-several-chats">use earlier answers</a>. Chats that are already in a project count from the start.</td>
+</tr>
 <tr>
 <td>v0.14.0</td>
 <td>Run migration 0051. A research task can use up to three job slots. If people wait too long, <a href="architecture.html#workspace-scheduling">adjust the number of slots</a> or add a <a href="lab-compute.html#solvio-remote-workers">second agent</a>. Reports written before the upgrade have no certainty rating or chart. You can download them as Word or PDF.</td>
@@ -241,7 +245,7 @@ env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run 
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.14.0">Release notes for v0.14.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.15.0">Release notes for v0.15.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

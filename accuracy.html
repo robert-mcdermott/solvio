@@ -85,6 +85,11 @@
 <td>34 of 36 conclusions right, 2 partly right</td>
 </tr>
 <tr>
+<td><a href="#repeated-findings">Repeated findings</a></td>
+<td>Whether a finding from one study shows up in another</td>
+<td>All 8 verdicts as expected, with two models on four findings</td>
+</tr>
+<tr>
 <td><a href="#how-well-the-checks-work">The checks</a></td>
 <td>Whether the checks notice a fault</td>
 <td>13 of 15 planted faults caught, 3 of 23 correct answers flagged by mistake</td>
@@ -347,6 +352,58 @@
 </tbody>
 </table>
 <p><strong>What this can’t show.</strong> The goals, the data and the verdicts all come from Solvio’s own development. Real studies have several problems at once, and nobody knows the truth. Don’t expect these rates on your own data.</p>
+<h2 id="repeated-findings">Repeated findings</h2>
+<p>Solvio can <a href="chat-analysis.html#repeat-a-finding-on-new-data">repeat a finding on new data</a>. This test used public data from pairs of studies that measured the same things in different people. In each case the model first analysed one study and then planned the repeat for the other, whose columns, codes or units could differ. The expected verdict was worked out separately and written down before Solvio saw either file.</p>
+<table>
+<thead>
+<tr>
+<th>Finding</th>
+<th>First study</th>
+<th>New study</th>
+<th>Separate calculation</th>
+<th>Claude Haiku 5.5</th>
+<th>Claude Sonnet 5.5</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Babies weigh less if the mother smoked in pregnancy</td>
+<td>−269 g (−478 to −61), 189 births</td>
+<td>1,236 births, in ounces</td>
+<td>−246 g, Repeated</td>
+<td>−246 g, Repeated</td>
+<td>−246 g, Repeated</td>
+</tr>
+<tr>
+<td>Hormone therapy lowers the risk of recurrence or death in node-positive breast cancer</td>
+<td>Hazard ratio 0.72 (0.56 to 0.93), 686 women in a trial</td>
+<td>1,546 women in a tumour bank that also holds node-negative women</td>
+<td>0.74, Repeated</td>
+<td>0.73, Repeated</td>
+<td>0.73, Repeated</td>
+</tr>
+<tr>
+<td>Adults with kidney disease who smoke have more symptoms of depression</td>
+<td>3.2 points (1.1 to 5.2) in the 2015–2016 survey</td>
+<td>The 2017–2018 survey</td>
+<td>2.6, Repeated</td>
+<td>2.6, Repeated</td>
+<td>2.6, Repeated</td>
+</tr>
+<tr>
+<td>The same adults have more haemoglobin if they smoke</td>
+<td>0.75 g/dL (0.12 to 1.37)</td>
+<td>The 2017–2018 survey</td>
+<td>0.28, Unclear</td>
+<td>0.28, Unclear</td>
+<td>0.28, Unclear</td>
+</tr>
+</tbody>
+</table>
+<p>Each pair had a trap. The birth weights had another unit, former smokers had codes of their own, and the tumour bank held patients whom the trial had left out. The plans dealt with all of them, and named the entries that could belong to either group.</p>
+<p>On made-up data, where the effect was missing from the second study or much smaller, no run reported it as repeated.</p>
+<p><strong>What this can’t show.</strong> The developers chose these well-known datasets, and a model may have seen them. Solvio was improved with their help, so expect less on your own data. The table shows the latest run of each case, and models can plan the same repeat differently. In one run, Claude Haiku 5.5 counted women who had just stopped smoking as smokers, which gave −202 g. Read the plan before you fix it. No real finding in this test was expected to fail.</p>
+<p>The data come from the Baystate and Child Health and Development studies, the German Breast Cancer Study Group trial, the Rotterdam tumour bank and the US survey NHANES.</p>
 <h2 id="how-well-the-checks-work">How well the checks work</h2>
 <p>Measured on small synthetic files with known answers. Treat the rates as a first estimate, because real files are messier.</p><figure id="shot-cells" >
 <a class="expand" aria-label="Enlarge screenshot. A warning above an answer about blood cells says that one program found seven groups and a second found four." href="assets/cells-desktop.png">
@@ -592,13 +649,13 @@ uv run benchmarks/research_tasks.py score output/tasks output/tasks-haiku
 <div class="source"><a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/accuracy.md">View Markdown on GitHub ↗</a></div>
 </article>
 <aside class="toc"><nav aria-label="On this page"><h2>On this page</h2>
-<a href="#published-studies">Published studies</a><a href="#question-set">Question set</a><a href="#open-questions">Open questions</a><a href="#how-well-the-checks-work">How well the checks work</a><a href="#tested-methods">Tested methods</a><a href="#run-the-tests-yourself">Run the tests yourself</a>
+<a href="#published-studies">Published studies</a><a href="#question-set">Question set</a><a href="#open-questions">Open questions</a><a href="#repeated-findings">Repeated findings</a><a href="#how-well-the-checks-work">How well the checks work</a><a href="#tested-methods">Tested methods</a><a href="#run-the-tests-yourself">Run the tests yourself</a>
 
 </nav></aside>
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.14.0">Release notes for v0.14.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.15.0">Release notes for v0.15.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

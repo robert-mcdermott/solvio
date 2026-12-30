@@ -114,7 +114,8 @@
   notifications queue investigations analysis adaptive followup datasets artifacts evidence \
   study_review screening branding templates watches watch_digests reviewer screening_rounds \
   project_collaboration screening_batches cohort_assessments screening_conflicts multi_step \
-  trial_assessments execution_policy runner_events library study_releases generated_code
+  trial_assessments execution_policy runner_events library study_releases generated_code \
+  study_records
 do
   PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f &quot;deploy/postgres/$name.sql&quot; || break
 done
@@ -130,7 +131,7 @@ uv run manage.py check_db_role worker &amp;&amp; uv run manage.py worker
 </code></pre>
 <p>The checks inspect the login, selected privileges, policy names, target role, active forced row security, queue permissions and lifecycle triggers. They do not verify SQL expression equivalence. Review the policy definitions and test the deployment with separate accounts. Follow the <a href="architecture.html">HTTPS deployment guidance</a> and keep the profile limited to public data.</p>
 <h2 id="upgrade-an-older-profile">Upgrade an older profile</h2>
-<p>Keep the application code, the worker and the database profile on the same release. A profile installed with v0.8.0 or later already has every script. Follow the <a href="system.html#back-up-and-upgrade">general upgrade steps</a>, run the Django migrations as the migration owner and repeat both role checks.</p>
+<p>Keep the application code, the worker and the database profile on the same release. A profile installed with v0.8.0 to v0.14.0 needs only <code>study_records</code>. Follow the <a href="system.html#back-up-and-upgrade">general upgrade steps</a>, run the Django migrations as the migration owner and repeat both role checks.</p>
 <p>For an older profile, do the following.</p>
 <ol>
 <li>Pause submissions and scheduled tasks, drain the queue, stop both services and back up the database and stored files.</li>
@@ -249,6 +250,10 @@ uv run manage.py check_db_role worker &amp;&amp; uv run manage.py worker
 <td><a href="https://github.com/robert-mcdermott/solvio/blob/main/deploy/postgres/generated_code.sql">generated_code</a></td>
 <td>Hides every row of generated programs, files and results from both roles. Django looks for these records when it deletes a chat or an account, so the script is required even though the feature is unavailable</td>
 </tr>
+<tr>
+<td><a href="https://github.com/robert-mcdermott/solvio/blob/main/deploy/postgres/study_records.sql">study_records</a></td>
+<td>Hides every row of project study records from both roles. Django looks for them when it deletes a project or an account</td>
+</tr>
 </tbody>
 </table>
 <h3 id="queue-approvals-and-recovery">Queue, approvals and recovery</h3>
@@ -296,7 +301,7 @@ uv run manage.py check_db_role worker &amp;&amp; uv run manage.py worker
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.14.0">Release notes for v0.14.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.15.0">Release notes for v0.15.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

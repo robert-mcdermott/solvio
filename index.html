@@ -51,7 +51,7 @@
 <div class="wrap">
 <canvas id="helix" width="1700" height="1260" aria-hidden="true"></canvas>
 <div class="intro">
-<div class="eyebrow"><i></i> Open source · Self-hosted · v0.14.0</div>
+<div class="eyebrow"><i></i> Open source · Self-hosted · v0.15.0</div>
 <h1>An AI assistant for <em>biomedical research</em></h1>
 <p>Ask a question about your data. Solvio runs a built-in method or writes a program, checks the answer and shows how it got there. In the same chat, search papers, trials and grants and read the passages behind each citation.</p>
 <div class="actions"><a class="primary" href="#generated">See what it can do <span>↓</span></a><a href="system.html">Install Solvio <span>→</span></a></div>
@@ -72,7 +72,7 @@ Claude Sonnet 5.5 wrote this answer. The data are made up.
 </section>
 <nav class="topics wrap" aria-label="On this page">
 <a href="#generated">Your questions</a><a href="#accuracy">Accuracy</a><a href="#analysis">Statistics</a><a href="#evidence">Evidence</a><a href="#example">Guided example</a><a href="#workflows">Workflows</a><a href="#hpc">Computing</a><a href="#labs">Labs</a>
-<a href="gallery.html">All 73 screenshots →</a>
+<a href="gallery.html">All 75 screenshots →</a>
 </nav>
 
 
@@ -150,6 +150,28 @@ Up to three steps run at the same time. You see what each one found as soon as i
 <figcaption>
 <a href="chat-analysis.html#research-a-question-in-several-steps">Share a report that says how certain it is <span aria-hidden="true">→</span></a>
 The report starts with a plain answer, how certain it is and a chart. Every finding links to its step. Download it as Word or PDF.
+</figcaption>
+</figure>
+
+<figure id="shot-record" data-category="Generated analyses">
+<a class="expand" aria-label="Enlarge screenshot. The study record of a project lists three answers about support for quitting smoking, one of which was repeated on new data." href="assets/record-desktop.png">
+<img loading="lazy" alt="The study record of a project lists three answers about support for quitting smoking, one of which was repeated on new data." width="1340" height="990" src="assets/record-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#continue-a-study-over-several-chats">Build on what you already found <span aria-hidden="true">→</span></a>
+Keep a study together in a project. New research builds on earlier answers, and tests from all your chats on the same data are counted together.
+</figcaption>
+</figure>
+
+<figure id="shot-repeated" data-category="Generated analyses">
+<a class="expand" aria-label="Enlarge screenshot. A report says that behavioural support also helped people quit smoking in a second synthetic study, with both results side by side." href="assets/repeated-desktop.png">
+<img loading="lazy" alt="A report says that behavioural support also helped people quit smoking in a second synthetic study, with both results side by side." width="1340" height="990" src="assets/repeated-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#repeat-a-finding-on-new-data">Repeat a finding on new data <span aria-hidden="true">→</span></a>
+Test a finding on a second study. You fix the plan before anyone knows the result, and a set rule decides whether the finding repeated.
 </figcaption>
 </figure>
 
@@ -288,6 +310,7 @@ These simulated cells come from six types. One program found seven groups and a 
 </div>
 <p class="sample-note"><strong>Don’t expect these rates on your own data.</strong> The sealed questions were reviewed after the run, and the scores are the ones from before. No one outside the project has written or scored questions yet. The files are small, and a model may have seen the public ones before. One wrong answer passed every check. <a href="accuracy.html#sealed-questions">Read about the misses</a>.</p>
 <p class="sample-note"><strong>Published studies.</strong> The six studies are about heart failure, breast and bowel cancer, liver transplantation, smoking and pain after lung surgery. The expected answers were written before any run, and the developers judged the reports. Solvio was improved with the help of these studies. On the first try, 14 of the 18 reports were right and 4 partly right, which is the better guide for new data. <a href="accuracy.html#published-studies">See each study and result</a>.</p>
+<p class="sample-note"><strong>Repeated findings.</strong> Two Claude models repeated four findings from real public studies on birth weight, breast cancer, and depression and haemoglobin in kidney disease. All eight verdicts were the ones worked out beforehand. The developers chose the studies, and Solvio was improved with their help. <a href="accuracy.html#repeated-findings">Compare the numbers</a>.</p>
 <p class="sample-note"><strong>Open questions.</strong> A research task gets a goal and chooses its own steps. On 18 goals with a hidden problem in the data, Claude Sonnet 5.5 reached the right conclusion 18 times and Claude Haiku 5.5 16 times, with 2 partly right. This set was made and judged during Solvio’s own development, and nobody else has checked it. <a href="accuracy.html#open-questions">See the goals and how they were scored</a>.</p>
 </div>
 </section>
@@ -1196,7 +1219,7 @@ Use the display settings on this browser or follow the operating system as the l
 </div></section>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.14.0">Release notes for v0.14.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.15.0">Release notes for v0.15.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

@@ -344,7 +344,106 @@ The report opens with a plain answer and says how certain it is. Solvio draws th
 <p>You can leave the page while it works. <strong>Pause task</strong> stops every running step and keeps finished ones. <strong>Continue</strong> resumes with the steps that were interrupted. If a step can’t go on, for example because the model isn’t available, the others finish before the task pauses. A task runs up to eight steps and usually takes 3 to 10 minutes.</p>
 <p><strong>Early findings.</strong> They come from single steps, before the report compares them. A later step can put one in another light, so wait for the report before you use them. Steps that run together don’t know each other’s results. Compare their row counts if two of them should describe the same people.</p>
 <p><strong>What to check.</strong> Each analysis has its own <a href="#what-the-checks-tell-you">label and checks</a>. Solvio removes statements from the report if their numbers don’t appear in the steps they cite. The model also reads the report once more for results that are stated the wrong way round, and Solvio compares what the report says an interval still allows with the interval itself. What it can’t settle is listed under <strong>Check the direction</strong>. Solvio can’t check whether the plan was the right one or whether a sentence reads too much into a number. Treat steps that were added or changed after a result as exploratory.</p>
-<p><strong>Many tests, some luck.</strong> The more questions a task tests, the more likely one of them looks like an effect by chance. Under <strong>Allowing for the number of tests</strong>, the report lists each question with its original and its corrected p-value, and says which results no longer hold up or where two analyses disagree. Your main question stands on its own and isn’t corrected for the others. Only the tests in this task count, so keep in mind what you tested before. <a href="generated-analysis.html#allowing-for-the-number-of-tests">How it works</a>.</p>
+<p><strong>Many tests, some luck.</strong> The more questions a task tests, the more likely one of them looks like an effect by chance. Under <strong>Allowing for the number of tests</strong>, the report lists each question with its original and its corrected p-value, and says which results no longer hold up or where two analyses disagree. Your main question stands on its own and isn’t corrected for the others. In a project, Solvio also <a href="#continue-a-study-over-several-chats">counts the tests of your other chats</a>. <a href="generated-analysis.html#allowing-for-the-number-of-tests">How it works</a>.</p>
+<h3 id="continue-a-study-over-several-chats">Continue a study over several chats</h3>
+<p>Research rarely ends with one report. Ask in a <a href="research.html#keep-a-project-record">project</a>, and new research builds on what you already found there.</p><figure id="shot-record" >
+<a class="expand" aria-label="Enlarge screenshot. The study record of a project lists three answers about support for quitting smoking, one of which was repeated on new data." href="assets/record-desktop.png">
+<img loading="lazy" alt="The study record of a project lists three answers about support for quitting smoking, one of which was repeated on new data." width="1340" height="990" src="assets/record-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+The record gathers what you asked in a project, how certain each answer is and how many questions you have tested.
+</figcaption>
+</figure>
+<ul>
+<li><strong>Plans use earlier answers.</strong> Solvio doesn’t plan a question again that your files already answered, and keeps the same outcome and exclusions so that results can be compared.</li>
+<li><strong>Reports compare.</strong> Under <strong>Compared with earlier answers</strong>, a report says whether it agrees with an earlier answer, differs from it or adds to it, with a link to that chat.</li>
+<li><strong>Tests add up.</strong> Under <strong>Across this project</strong>, a report says how many questions you have now tested on the same data, and which results don’t hold up when all of them are counted.</li>
+<li><strong>Rules apply everywhere.</strong> Write them once in the project’s settings, such as “Leave out participants under 18”. Every new analysis in the project follows them.</li>
+</ul>
+<p>Open the project and select <strong>Study record</strong> to see all of it:</p>
+<table>
+<thead>
+<tr>
+<th>Section</th>
+<th>What it’s for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Ask next</strong></td>
+<td>Questions that the latest report on each data file suggests, and those you add yourself. <strong>Ask</strong> continues in the chat that suggested the question, with the same files.</td>
+</tr>
+<tr>
+<td><strong>Answers so far</strong></td>
+<td>What you asked, the answer and its certainty. If an answer rests on a mistake, select <strong>Set aside</strong> and say why. New research no longer reads it, but its tests still count.</td>
+</tr>
+<tr>
+<td><strong>Tests in this project</strong></td>
+<td>Each question you tested, by data file, with its original and corrected p-value</td>
+</tr>
+<tr>
+<td><strong>Rules for this project</strong></td>
+<td>The project’s instructions</td>
+</tr>
+</tbody>
+</table>
+<p>The record comes from your own chats in the project that ran a program. In a lab project, other members don’t see it. If you delete a chat or move it out of the project, its answers and tests leave the record too.</p>
+<p><strong>What is sent.</strong> The model you choose receives the project’s instructions and up to 10 earlier questions with their answers, even if another model wrote them. Clear <strong>Build on this project</strong> on the approval card to leave them out. The tests are counted either way.</p>
+<p><strong>What to check.</strong> A finding that came up in your data can’t be confirmed with the same data. <a href="#repeat-a-finding-on-new-data">Repeat it on other data</a> instead. <a href="generated-analysis.html#counting-across-a-project">How tests are counted</a>.</p>
+<h3 id="repeat-a-finding-on-new-data">Repeat a finding on new data</h3>
+<p>A finding is more convincing if it shows up again in other people, samples or experiments. Solvio can test that with a plan that is fixed before the new result is known.</p><figure id="shot-repeated" >
+<a class="expand" aria-label="Enlarge screenshot. A report says that behavioural support also helped people quit smoking in a second synthetic study, with both results side by side." href="assets/repeated-desktop.png">
+<img loading="lazy" alt="A report says that behavioural support also helped people quit smoking in a second synthetic study, with both results side by side." width="1340" height="990" src="assets/repeated-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+The plan was fixed before the new result was known. A rule gives the verdict, not a model. Both studies are made up.
+</figcaption>
+</figure>
+<ol>
+<li>Open the project, select <strong>Study record</strong> and find the answer. Select <strong>Repeat on new data</strong>. The button appears if the answer has a clear result with a 95% interval.</li>
+<li>Choose the finding and attach the new files. The columns can have other names.</li>
+<li>Select <strong>Plan the repeat</strong>. The model you choose adapts the first analysis to the new files. It learns the direction of the first result, but not its size.</li>
+<li>Check the plan. It shows which columns and labels stand for which, how units are converted, what can’t be the same as before, and what will count as repeated. You can still edit the analysis.</li>
+<li>Select <strong>Fix the plan and run it</strong>. From then on, neither you nor the model can change it.</li>
+</ol>
+<p>The report starts with the verdict and shows both results side by side.</p>
+<table>
+<thead>
+<tr>
+<th>Verdict</th>
+<th>What it means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Repeated</strong></td>
+<td>The new data clearly show an effect in the same direction</td>
+</tr>
+<tr>
+<td><strong>Not certain</strong></td>
+<td>They do, but not once other questions tested on the same new data are counted</td>
+</tr>
+<tr>
+<td><strong>Not repeated</strong></td>
+<td>The new data show the opposite, or that any effect is too small for the first data to have shown it reliably</td>
+</tr>
+<tr>
+<td><strong>Unclear</strong></td>
+<td>The new data fit both no effect and one that matters. There may be too few of them.</td>
+</tr>
+<tr>
+<td><strong>Not tested</strong></td>
+<td>The analysis didn’t report the planned estimate, so there is nothing to compare</td>
+</tr>
+</tbody>
+</table>
+<p>Solvio reaches the verdict <a href="generated-analysis.html#repeating-a-finding">by a fixed rule</a>, not a model. The study record shows it below the first answer.</p>
+<p><strong>What is sent.</strong> The files go to the server and the worker. The model receives the first question, method and program, the column names and types of both sets of files, the labels in columns that hold up to eight different ones, the typical values and range of numeric columns, and whatever the program prints or reports.</p>
+<p><strong>What to check.</strong> Read the matched columns, labels and units before you fix the plan, because swapped groups turn the result around. If a file doesn’t state a unit, the model infers it from the values and says so. Check too that the plan keeps the same kind of people as the first study. Make sure that the new data really are other people or samples. Solvio refuses a file that is mostly the same, but it can’t compare tables whose columns have other names.</p>
 <h3 id="look-up-genes-drugs-trials-and-datasets">Look up genes, drugs, trials and datasets</h3>
 <p>A goal can ask for more than your file holds. Solvio then adds a step that reads a public database.</p><figure id="shot-lookup" >
 <a class="expand" aria-label="Enlarge screenshot. A research task on synthetic skin proteins, with the six names that its last step looked up in UniProt." href="assets/lookup-desktop.png">
@@ -1682,7 +1781,7 @@ The browser resamples 14 observed week 8 scores 2,000 times. Download the notebo
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.14.0">Release notes for v0.14.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.15.0">Release notes for v0.15.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>
