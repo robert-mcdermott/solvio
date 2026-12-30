@@ -71,6 +71,16 @@ SCENES = {
         "A table in a research report. The south region has p = 0.022, or 0.41 after correction, and doesn’t hold up.",
         "The drug does nothing in these made-up data. One region looked promising by chance, and the report says that it doesn’t hold up.",
     ),
+    "repeated": (
+        "chat-analysis",
+        "A report says that behavioural support also helped people quit smoking in a second synthetic study, with both results side by side.",
+        "The plan was fixed before the new result was known. A rule gives the verdict, not a model. Both studies are made up.",
+    ),
+    "record": (
+        "chat-analysis",
+        "The study record of a project lists three answers about support for quitting smoking, one of which was repeated on new data.",
+        "The record gathers what you asked in a project, how certain each answer is and how many questions you have tested.",
+    ),
     "noticed": (
         "generated-analysis",
         "A report on a synthetic trial notes four ages of 999, and results that are missing more often in one group.",
@@ -562,6 +572,7 @@ ANSWERS = {
     "lookup": "lookup",
     "counted": "counted",
     "noticed": "noticed",
+    "repeated": "repeated",
     "method": "method",
     "genes": "genes",
     "cells": "cells",
@@ -671,6 +682,18 @@ def scene(page, name):
     page.locator("button.cite").first.wait_for()
     if name in ANSWERS:
         saved_answer(page, name)
+        return
+    if name == "record":
+        page.get_by_title("Model and reasoning").click()
+        page.get_by_role("button", name="claude-sonnet-5-5").click()
+        button("Use model").click()
+        page.get_by_role("button", name="Quitting smoking", exact=False).first.click()
+        button("Study record").click()
+        # Open questions come first. Show the answers and the count of tests below them.
+        page.get_by_role("region", name="Answers so far").evaluate(
+            "el => el.scrollIntoView({block: 'start'})"
+        )
+        page.get_by_text("Repeated", exact=True).first.wait_for()
         return
     if name in {"approve", "workbook"}:
         page.get_by_role("button", name="New chat").first.click()

@@ -8,6 +8,7 @@ These are the results of tests in which the right answer was known or worked out
 | [Sealed questions](#sealed-questions) | Single questions that Solvio’s developers haven’t seen | 19 of 20 answers right with each model. All unanswerable questions declined. |
 | [Question set](#question-set) | Single questions with known answers | 39 or 40 of 40 answers right |
 | [Open questions](#open-questions) | Research tasks with a hidden problem in the data | 34 of 36 conclusions right, 2 partly right |
+| [Repeated findings](#repeated-findings) | Whether a finding from one study shows up in another | All 8 verdicts as expected, with two models on four findings |
 | [The checks](#how-well-the-checks-work) | Whether the checks notice a fault | 13 of 15 planted faults caught, 3 of 23 correct answers flagged by mistake |
 
 **Read these as a guide and not as a promise.** All tests ran in December 2026 with Claude Haiku 5.5, Claude Sonnet 5.5 or GPT-6.2 Sol. Solvio’s developers ran them, with an AI assistant, and nobody outside the project has repeated them. Your data can be messier, and other models can do worse. A right number can still come from a method that doesn’t suit your study, so read the method before you use a result.
@@ -107,6 +108,25 @@ Each model ran each goal once. The planner was free to choose the steps.
 | Steps that weren’t needed | 9 | 5 |
 
 **What this can’t show.** The goals, the data and the verdicts all come from Solvio’s own development. Real studies have several problems at once, and nobody knows the truth. Don’t expect these rates on your own data.
+
+## Repeated findings
+
+Solvio can [repeat a finding on new data](chat-analysis.md#repeat-a-finding-on-new-data). This test used public data from pairs of studies that measured the same things in different people. In each case the model first analysed one study and then planned the repeat for the other, whose columns, codes or units could differ. The expected verdict was worked out separately and written down before Solvio saw either file.
+
+| Finding | First study | New study | Separate calculation | Claude Haiku 5.5 | Claude Sonnet 5.5 |
+| --- | --- | --- | --- | --- | --- |
+| Babies weigh less if the mother smoked in pregnancy | −269 g (−478 to −61), 189 births | 1,236 births, in ounces | −246 g, Repeated | −246 g, Repeated | −246 g, Repeated |
+| Hormone therapy lowers the risk of recurrence or death in node-positive breast cancer | Hazard ratio 0.72 (0.56 to 0.93), 686 women in a trial | 1,546 women in a tumour bank that also holds node-negative women | 0.74, Repeated | 0.73, Repeated | 0.73, Repeated |
+| Adults with kidney disease who smoke have more symptoms of depression | 3.2 points (1.1 to 5.2) in the 2015–2016 survey | The 2017–2018 survey | 2.6, Repeated | 2.6, Repeated | 2.6, Repeated |
+| The same adults have more haemoglobin if they smoke | 0.75 g/dL (0.12 to 1.37) | The 2017–2018 survey | 0.28, Unclear | 0.28, Unclear | 0.28, Unclear |
+
+Each pair had a trap. The birth weights had another unit, former smokers had codes of their own, and the tumour bank held patients whom the trial had left out. The plans dealt with all of them, and named the entries that could belong to either group.
+
+On made-up data, where the effect was missing from the second study or much smaller, no run reported it as repeated.
+
+**What this can’t show.** The developers chose these well-known datasets, and a model may have seen them. Solvio was improved with their help, so expect less on your own data. The table shows the latest run of each case, and models can plan the same repeat differently. In one run, Claude Haiku 5.5 counted women who had just stopped smoking as smokers, which gave −202 g. Read the plan before you fix it. No real finding in this test was expected to fail.
+
+The data come from the Baystate and Child Health and Development studies, the German Breast Cancer Study Group trial, the Rotterdam tumour bank and the US survey NHANES.
 
 ## How well the checks work
 
