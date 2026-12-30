@@ -168,7 +168,8 @@ column values that define the group, exactly as the file spells them. These coun
 against the file. If a group leaves out rows because an outcome or a covariate is blank, list those
 columns in "without_blanks_in", such as ["change"]. For a group that column values cannot define, such
 as age over 60 or women under 50, leave "where" empty. Do the same if n doesn't count rows of the file,
-such as patients with several rows each. Compute each n from the rows you analyse, by name and not by position in a table.
+such as patients with several rows each. If you turn repeated columns into rows, such as one per visit,
+n and the rows used and excluded still count people and not measurements. Compute each n from the rows you analyse, by name and not by position in a table.
 6. "estimates" holds every other number a reader needs. Name the direction, such as "treated minus
 control". Always subtract the comparison group from the group the question is about: treated, added, exposed or
 new minus control, usual, unexposed or old. Never let the alphabet decide, and keep one direction for all
@@ -184,7 +185,8 @@ Give "shuffle" for every estimate of how an outcome differs between groups or re
 variables. It lists the file columns that hold the outcome, such as ["score"], or ["months", "died"]
 for survival, and never the groups or predictors. If the program works out a survival time from two dates,
 list both, such as ["diagnosed", "last_seen", "died"]. If several columns come from one measurement, such as
-a value, its raw entry and a mark for "below the limit", list all of them. Never list a column that the program made: list the
+a value, its raw entry and a mark for "below the limit", list all of them. If one measurement was repeated,
+such as ["pain_1h", "pain_2h", "pain_24h"], list every column that the estimate uses, up to 60. Never list a column that the program made: list the
 file's own column that it came from. For a link between two columns, such as a
 correlation, list only one of them. When many features are tested together, such as every gene, list
 the group column instead, and never the features. For the number of features that pass a cut-off, give
@@ -330,7 +332,7 @@ def examine(run, plan, contents=None):
     if "result.json" not in outputs:
         seen.problems = ["The program did not write out/result.json."]
         return seen
-    seen.result, seen.problems = read_result(outputs["result.json"].content())
+    seen.result, seen.problems = read_result(outputs["result.json"].content(), contents)
     if not seen.result:
         seen.unreadable = True
         return seen
