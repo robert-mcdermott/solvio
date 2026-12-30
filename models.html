@@ -150,12 +150,15 @@ levels = []
 An example configuration offers several model routes. The selected route determines which reasoning levels are available.
 </figcaption>
 </figure>
-<p>To add Claude or OpenAI models at the provider’s own endpoint, set <code>ANTHROPIC_API_KEY</code> or <code>OPENAI_API_KEY</code> as a server secret and add the model IDs your account can access to <code>.env</code>. For example</p>
+<p>To add Claude or OpenAI models at the provider’s own endpoint, set <code>ANTHROPIC_API_KEY</code> or <code>OPENAI_API_KEY</code> as a server secret and add the model IDs your account can access to <code>.env</code>. AWS Bedrock models need no key here. They use the server’s AWS credentials and <code>AWS_REGION</code>. For example</p>
 <pre><code class="language-dotenv">SOLVIO_ANTHROPIC_MODELS=claude-haiku-5-5,claude-sonnet-5-5
 SOLVIO_OPENAI_MODELS=gpt-6.2-sol
+SOLVIO_BEDROCK_MODELS=us.anthropic.claude-haiku-5-5,us.anthropic.claude-sonnet-5-5
 </code></pre>
-<p>A key alone leaves the picker unchanged. These entries work alongside a TOML catalog and use the IDs <code>anthropic-&lt;model&gt;</code> and <code>openai-&lt;model&gt;</code>. OpenAI models must support Chat Completions, which leaves out the <code>pro</code> models. Whether OpenAI keeps the requests depends on your project’s <strong>API call logging</strong> setting there. Solvio was tried with GPT-6.2 Sol in chat, PubMed research and <a href="accuracy.html#question-set">generated analyses</a>. Test other models before you offer them. Keep paid routes limited to authorized users. Restart the app and any separate workers with the same environment, then reload the page. Check the provider and model shown above the chat.</p>
-<p>Use TOML for additional providers, custom endpoints, rates, context windows or reasoning settings.</p>
+<p>A key alone leaves the picker unchanged. These entries work alongside a TOML catalog and use the IDs <code>anthropic-&lt;model&gt;</code>, <code>openai-&lt;model&gt;</code> and <code>bedrock-&lt;model&gt;</code>, with any colon in a Bedrock name replaced by a hyphen. List a model in one place only, or it appears twice.</p>
+<p>For Bedrock, use the inference profile ID that AWS shows for your region, such as <code>us.anthropic.claude-haiku-5-5</code>. To see them, run <code>aws bedrock list-inference-profiles --region us-west-2</code>. An ARN goes in the TOML catalog.</p>
+<p>OpenAI models must support Chat Completions, which leaves out the <code>pro</code> models. Whether OpenAI keeps the requests depends on your project’s <strong>API call logging</strong> setting there. Solvio was tried with GPT-6.2 Sol in chat, PubMed research and <a href="accuracy.html#question-set">generated analyses</a>. Test other models before you offer them. Keep paid routes limited to authorized users. Restart the app and any separate workers with the same environment, then reload the page. Check the provider and model shown above the chat.</p>
+<p>Use TOML for additional Ollama models, custom endpoints, rates, context windows, reasoning settings or a second AWS region.</p>
 <p>Retain the default route in <code>.env</code>. Copy <a href="https://github.com/robert-mcdermott/solvio/blob/main/models.example.toml">models.example.toml</a> to <code>.solvio/models.toml</code>, keep only supported routes and set <code>SOLVIO_MODELS_FILE=.solvio/models.toml</code> for both services. Use unique IDs. Set each requested <code>api_key_env</code> variable in the server environment. The sample model IDs are illustrative, and access depends on your account and region. Restart both processes together. Only expose a model after a successful test against its actual deployment.</p>
 <table>
 <thead>

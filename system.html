@@ -144,7 +144,7 @@ SOLVIO_API_KEY=your-key
 </code></pre>
 <p>Restart Solvio after you change <code>.env</code>. The model’s name appears above the chat.</p>
 <h3 id="offer-more-than-one-model">Offer more than one model</h3>
-<p>The model above is the default. You can <a href="models.html#configure-multiple-providers">add others</a>, from any provider, and choose between them in the toolbar. Added Claude and OpenAI models take their keys from <code>ANTHROPIC_API_KEY</code> and <code>OPENAI_API_KEY</code>, while the default model uses <code>SOLVIO_API_KEY</code>.</p><figure id="shot-models" >
+<p>The model above is the default. You can add others and choose between them in the toolbar.</p><figure id="shot-models" >
 <a class="expand" aria-label="Enlarge screenshot. The model selector lists models from Ollama, OpenAI and Anthropic and shows answer reasoning options." href="assets/models-desktop.png">
 <img loading="lazy" alt="The model selector lists models from Ollama, OpenAI and Anthropic and shows answer reasoning options." width="1340" height="990" src="assets/models-desktop.png">
 <span aria-hidden="true">⤢</span>
@@ -154,6 +154,18 @@ SOLVIO_API_KEY=your-key
 An example configuration offers several model routes. The selected route determines which reasoning levels are available.
 </figcaption>
 </figure>
+<p>List their names in <code>.env</code>, separated by commas, for any of these providers:</p>
+<pre><code class="language-dotenv">ANTHROPIC_API_KEY=your-key
+SOLVIO_ANTHROPIC_MODELS=claude-haiku-5-5,claude-sonnet-5-5
+
+OPENAI_API_KEY=your-key
+SOLVIO_OPENAI_MODELS=gpt-6.2-sol
+
+AWS_REGION=us-west-2
+SOLVIO_BEDROCK_MODELS=us.anthropic.claude-haiku-5-5,us.anthropic.claude-sonnet-5-5
+</code></pre>
+<p>Added Claude and OpenAI models take their keys from <code>ANTHROPIC_API_KEY</code> and <code>OPENAI_API_KEY</code>, while the default model uses <code>SOLVIO_API_KEY</code>. Bedrock models use your AWS credentials.</p>
+<p>To add Ollama models or OpenAI-compatible services, or to set reasoning levels, prices or a region for one model, use a <a href="models.html#configure-multiple-providers">models file</a>. Most installations don’t need one.</p>
 <p><a href="https://github.com/robert-mcdermott/solvio/blob/main/.env.example">The environment example</a> lists every setting. To rule out models on this machine, set <code>SOLVIO_CLOUD_ONLY=1</code>. Ollama’s cloud models still go through the Ollama app.</p>
 <p><a href="models.html">Models and reasoning</a> explains the settings of each provider. Use the toolbar to select a configured model and supported reasoning level. Restart both web and worker processes after configuration changes. <a href="search.html#configure-retrieval">Configure retrieval</a> separately to control public database requests.</p>
 <h2 id="accounts-and-labs">Accounts and labs</h2>
