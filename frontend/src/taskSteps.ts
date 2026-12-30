@@ -45,6 +45,24 @@ export type DataNotes = {
 }
 export type ResearchReport = DataNotes & {
   answer: string
+  // Older reports have none of the next five.
+  title?: string
+  certainty?: { level: 'low' | 'moderate' | 'high'; why: string; lowered?: string[] }
+  // Figures that a step drew.
+  figures?: { step: number; turn: string; name: string; caption: string; width: number; height: number }[]
+  // Estimates that Solvio draws on one axis.
+  chart?: { caption: string; rows: ChartRow[] }
+  record?: {
+    summary: string
+    steps: {
+      step: number
+      title: string
+      method: string
+      assumes: string[]
+      rows: { file: string; read: number; used: number; excluded: { reason: string; n: number }[] }[]
+      groups: { label: string; n: number }[]
+    }[]
+  }
   findings: { text: string; steps: number[] }[]
   unsettled: string[]
   next: string[]
@@ -69,6 +87,14 @@ export type ResearchReport = DataNotes & {
       verdict: string
     }[]
   }
+}
+export type ChartRow = {
+  step: number
+  name: string
+  value: number
+  low: number
+  high: number
+  unit?: string
 }
 export type TaskAction = {
   action: 'start' | 'note' | 'continue' | 'report' | 'stop'

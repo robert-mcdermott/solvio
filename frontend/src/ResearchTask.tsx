@@ -5,6 +5,7 @@ import {
   CircleSlash,
   Copy,
   Download,
+  FileText,
   LoaderCircle,
   Minus,
   Pause,
@@ -14,7 +15,7 @@ import {
 import { useState } from 'react'
 import { labId, type Turn } from './api'
 import { CodeProgress } from './CodeResult'
-import { shown, type GeneratedPlan } from './generatedCode'
+import { excluded, outputLink, shown, type GeneratedPlan } from './generatedCode'
 import {
   asksFor,
   kindOf,
@@ -474,8 +475,19 @@ export function ReportView({
     )
   }
   const later = [...steps.values()].some((s) => s.added || s.changed)
+  const file = (name: string) =>
+    '/api/code/tasks/' +
+    root +
+    '/' +
+    name +
+    // The files carry a date, which should be the reader's.
+    '?tz=' +
+    encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC') +
+    (labId ? '&lab=' + encodeURIComponent(labId) : '')
+  const { certainty, chart, figures = [], record } = report
   return (
     <section className="generated research-report" aria-label="Research report">
+      {report.title && <h2>{report.title}</h2>}
       <p className="code-label" data-passed>
         <strong>Research report</strong> {planner || turn.model} planned the steps and{' '}
         {planner && planner !== turn.model && turn.model + ' '}wrote this summary. No person has
@@ -488,6 +500,15 @@ export function ReportView({
           The summary quoted numbers that no step reported, so it isn’t shown. The findings below
           were checked.
         </p>
+      )}
+      {certainty && report.answer && (
+        <div className="certainty" data-level={certainty.level}>
+          <p>
+            <strong>Certainty: {certainty.level}.</strong> {certainty.why}
+          </p>
+          {certainty.lowered && <p>Solvio lowered this: {certainty.lowered.join(' ')}</p>}
+          <small>This is about these data. It doesn’t say whether other studies agree.</small>
+        </div>
       )}
       {report.doubts && report.doubts.length > 0 && (
         <div className="data-notes" role="note" aria-label="Check the direction">
@@ -505,6 +526,41 @@ export function ReportView({
           </ul>
         </div>
       )}
+      {root && chart && (
+        <figure className="code-figure">
+          <a href={file('estimates.png')} target="_blank" rel="noopener noreferrer" title="Open full size">
+            <img
+              src={file('estimates.png')}
+              alt={chart.rows
+                .map((r) => `${r.name}: ${shown(r.value)} (${shown(r.low)} to ${shown(r.high)})`)
+                .join('. ')}
+              loading="lazy"
+            />
+          </a>
+          <figcaption>{chart.caption}</figcaption>
+        </figure>
+      )}
+      {figures.map((f) => (
+        <figure key={f.turn + f.name} className="code-figure">
+          <a
+            href={outputLink(f.turn, f.name, labId)}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Open full size"
+          >
+            <img
+              src={outputLink(f.turn, f.name, labId)}
+              width={f.width}
+              height={f.height}
+              alt={f.caption || f.name}
+              loading="lazy"
+            />
+          </a>
+          <figcaption>
+            {f.caption || f.name} <span className="cites">{cite(f.step)}</span>
+          </figcaption>
+        </figure>
+      ))}
       {report.findings.length > 0 && (
         <>
           <h3>Findings</h3>
@@ -528,6 +584,60 @@ export function ReportView({
         </>
       )}
       <DataNotice look={report.look} absent={report.absent} />
+      {record && record.steps.length > 0 && (
+        <details className="trace">
+          <summary>
+            <ChevronDown size={15} /> Who was analysed, and how
+          </summary>
+          <div className="table-wrap">
+            <table className="analysed">
+              <thead>
+                <tr>
+                  <th>Step</th>
+                  <th>Rows used</th>
+                  <th>Left out</th>
+                  <th>Groups</th>
+                </tr>
+              </thead>
+              <tbody>
+                {record.steps.flatMap((s) =>
+                  s.rows.map((r, i) => (
+                    <tr key={s.step + r.file}>
+                      <td>
+                        {s.step}
+                        {s.rows.length > 1 && ' · ' + r.file}
+                      </td>
+                      <td>
+                        {r.used.toLocaleString('en')} of {r.read.toLocaleString('en')}
+                      </td>
+                      <td>{excluded(r.excluded) || 'None'}</td>
+                      <td>
+                        {i === 0 &&
+                          s.groups
+                            .slice(0, 20)
+                            .map((g) => g.label + ': ' + g.n.toLocaleString('en'))
+                            .join('; ')}
+                        {i === 0 && s.groups.length > 20 && `; and ${s.groups.length - 20} more`}
+                      </td>
+                    </tr>
+                  )),
+                )}
+              </tbody>
+            </table>
+          </div>
+          <p>{record.summary}</p>
+          {record.steps.map((s) => (
+            <p key={s.step}>
+              <strong>
+                Step {s.step} · {s.title}
+              </strong>
+              <br />
+              {s.method}
+              {s.assumes.length > 0 && ' Assumptions: ' + s.assumes.map((a) => a.trim().replace(/[.;]+$/, '')).join('; ') + '.'}
+            </p>
+          ))}
+        </details>
+      )}
       {report.allowance && (
         <>
           <h3>Allowing for the number of tests</h3>
@@ -637,15 +747,22 @@ export function ReportView({
       )}
       <div className="tools">
         {root && (
-          <a
-            className="subtle"
-            href={
-              '/api/code/tasks/' + root + '/bundle.zip' + (labId ? '?lab=' + encodeURIComponent(labId) : '')
-            }
-            download
-          >
-            <Download size={15} /> Download report, code and results
-          </a>
+          <>
+            <a className="subtle" href={file('report.docx')} download>
+              <FileText size={15} /> Word
+            </a>
+            <a className="subtle" href={file('report.pdf')} download>
+              <FileText size={15} /> PDF
+            </a>
+            <a
+              className="subtle"
+              title="The report with a Jupyter notebook, the program and the results of every step, without your files"
+              href={file('bundle.zip')}
+              download
+            >
+              <Download size={15} /> Report, notebooks and results
+            </a>
+          </>
         )}
         <button
           className="icon"

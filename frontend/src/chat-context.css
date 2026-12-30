@@ -1147,6 +1147,36 @@ form.task-plan textarea {
   background: none;
   border-radius: 0;
 }
+.research-report h2 {
+  font-size: 20px;
+  line-height: 1.35;
+}
+.certainty {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.55;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.certainty p {
+  margin: 0;
+}
+.certainty small {
+  color: var(--muted);
+}
+.certainty[data-level='low'] {
+  color: var(--warning);
+  background: var(--warning-bg);
+  border-color: transparent;
+}
+.certainty[data-level='low'] small {
+  color: inherit;
+}
+.research-report .analysed :is(th, td):not(:first-child) {
+  white-space: normal;
+}
 .research-report h3 {
   margin: 20px 0 6px;
   font-size: 16px;

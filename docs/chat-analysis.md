@@ -173,8 +173,9 @@ Try it with this [synthetic trial](examples/synthetic-combination-trial.csv). In
 2. Read the card. Choose whether Solvio may search public databases, and whether you want to see the plan first. If you do, you can edit, remove or add steps before anything runs.
 3. Follow the checklist. Each step is an analysis, a PubMed search, a [lookup in another public database](#look-up-genes-drugs-trials-and-datasets) or one of your [saved methods](#save-a-method-and-use-it-again). After each result, Solvio follows the plan, changes a step, adds one or stops. It gives the reason for every change. A step can build one table from several files and save it for the steps after it. The checklist and the answers say which step made a table.
 4. Send a message at any time to guide the next step. Solvio tells you what it will do about it, or why your files can’t answer it. If it needs a decision from you, it pauses and asks.
-5. Read the report. Every finding links to the steps behind it. The report lists what isn’t settled and everything that was run, including steps that failed.
-6. Select a question under **Ask next** to continue, or download the report with the code and results of every step.
+5. Read the report. It opens with a short plain answer, [how certain it is](generated-analysis.md#how-certain-the-answer-is) and the key figures. Every finding links to the steps behind it. The report lists what isn’t settled, who was analysed and how, and everything that was run, including steps that failed.
+6. Select **Word** or **PDF** for a file to share, or **Report, notebooks and results** for a ZIP with everything. In the ZIP, each analysis has its own folder with a Jupyter notebook, the program and its results.
+7. Select a question under **Ask next** to continue.
 
 You can leave the page while it works. **Pause task** keeps finished steps, and **Continue** resumes with the step that was interrupted. A task runs up to eight steps and usually takes a few minutes.
 
