@@ -6,7 +6,7 @@ For personal and project files, [configure private filesystem or S3-compatible s
 
 ## Run locally
 
-Install Git, uv and Node.js 22.12 or later with npm. For the default model, start Ollama and sign in for cloud access. If needed, run `ollama pull ergo:cloud`. The default model uses cloud inference through the local Ollama service. The built-in sample analysis works without a model.
+Install Git, uv and Node.js 22.12 or later with npm. To ask questions you also need [access to one model](#choose-a-model), from any supported provider. The built-in sample analysis works without a model.
 
 ```sh
 git clone https://github.com/robert-mcdermott/solvio.git
@@ -16,16 +16,87 @@ npm ci --prefix frontend
 npm run build --prefix frontend
 uv run manage.py migrate
 uv run manage.py check
-uv run uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-access-log
+```
+
+[Choose a model](#choose-a-model), then start Solvio:
+
+```sh
+uv run solvio
 ```
 
 Open [Solvio on this computer](http://127.0.0.1:8430). Try the [oncology example](research.md#check-the-inputs) and confirm that 13 of 16 synthetic participants appear in the plot. Test model access separately with a short **No search** question using public information.
 
-## Configure providers
+`uv run solvio` starts everything that Solvio needs on your own computer. Keep the terminal open while you use it, and press Ctrl+C to stop. From then on, this is the only command you need.
 
-Copy [the environment example](../.env.example) to `.env` and edit only the settings you need. Keep credentials out of version control. To use only cloud models on a small development machine, set `SOLVIO_CLOUD_ONLY=1`. This still requires the local gateway for Ollama.
+- **With workers.** If you [added servers over SSH](workers.md#where-to-run-the-command), use `uv run solvio --workers` to connect them too.
+- **Another port.** Add `--port 8440`, for example.
+- **On a shared server.** Run [each part as a separate service](architecture.md#running-separate-processes) instead.
 
-[Models and reasoning](models.md) covers Ollama, OpenAI-compatible endpoints, Anthropic and AWS Bedrock. Use the toolbar to select a configured model and supported reasoning level. Restart both web and worker processes after configuration changes. [Configure retrieval](search.md#configure-retrieval) separately to control public database requests.
+## Choose a model
+
+Solvio needs one model to answer questions. Choose the provider that you or your organization already use. **You need Ollama only for models that run through Ollama**, such as `ergo:cloud`, Kimi, DeepSeek or a model on your own hardware.
+
+| Provider | What you need | Runs |
+| --- | --- | --- |
+| Anthropic | An API key | In the provider’s cloud |
+| OpenAI | An API key | In the provider’s cloud |
+| AWS Bedrock | AWS credentials with access to the model | In your AWS region or those its inference profile covers |
+| Ollama | The Ollama app. Sign in to use its cloud models. | In Ollama’s cloud, or on your own hardware |
+| OpenAI-compatible service | Its address, and a key if it asks for one | Wherever the service runs |
+
+Create a file named `.env` in the Solvio folder with the lines for **one** provider. Git ignores this file. Keep the key private.
+
+**Anthropic**
+
+```dotenv
+SOLVIO_PROVIDER=anthropic
+SOLVIO_MODEL=claude-haiku-5-5
+SOLVIO_API_KEY=your-key
+```
+
+**OpenAI**
+
+```dotenv
+SOLVIO_PROVIDER=openai
+SOLVIO_MODEL=gpt-6.2-sol
+SOLVIO_API_KEY=your-key
+```
+
+**AWS Bedrock.** Solvio uses the AWS credentials already set up on this computer, for example with `aws configure`. Check in AWS which models your account can use in your region.
+
+```dotenv
+SOLVIO_PROVIDER=bedrock
+SOLVIO_MODEL=us.anthropic.claude-haiku-5-5
+AWS_REGION=us-west-2
+```
+
+**Ollama.** Start the Ollama app, sign in for cloud models and run `ollama pull ergo:cloud`. This is what Solvio uses if you set nothing, so these lines are optional.
+
+```dotenv
+SOLVIO_PROVIDER=ollama
+SOLVIO_MODEL=ergo:cloud
+```
+
+To run a model on your own hardware, use the name of a model that you installed in Ollama instead. The machine needs enough memory for it.
+
+**OpenAI-compatible service**
+
+```dotenv
+SOLVIO_PROVIDER=openai
+SOLVIO_BASE_URL=https://inference.example.org/v1
+SOLVIO_MODEL=your-model
+SOLVIO_API_KEY=your-key
+```
+
+Restart Solvio after you change `.env`. The model’s name appears above the chat.
+
+### Offer more than one model
+
+The model above is the default. You can [add others](models.md#configure-multiple-providers), from any provider, and choose between them in the toolbar. Added Claude and OpenAI models take their keys from `ANTHROPIC_API_KEY` and `OPENAI_API_KEY`, while the default model uses `SOLVIO_API_KEY`.
+
+[The environment example](../.env.example) lists every setting. To rule out models on this machine, set `SOLVIO_CLOUD_ONLY=1`. Ollama’s cloud models still go through the Ollama app.
+
+[Models and reasoning](models.md) explains the settings of each provider. Use the toolbar to select a configured model and supported reasoning level. Restart both web and worker processes after configuration changes. [Configure retrieval](search.md#configure-retrieval) separately to control public database requests.
 
 ## Accounts and labs
 
@@ -147,5 +218,5 @@ Run all migrations. On restricted PostgreSQL, also apply every [policy script](p
 
 - **No interface or old assets.** Rebuild the frontend from the repository root and reload the page.
 - **Chat stays queued.** Check that the separate worker is running when inline work is disabled. Confirm the services use the same database.
-- **Model unavailable.** Check Ollama sign-in, the configured endpoint and model name. Review [machine policy](models.md#machine-policy) if a local route is missing.
+- **Model unavailable.** Check the provider, model name and key in `.env`. A default model needs its key in `SOLVIO_API_KEY`. For Ollama, check that the app is running and signed in. Review [machine policy](models.md#machine-policy) if a local route is missing.
 - **No public results.** Inspect Search history for disabled services, failed requests or a query that matched no records. Use [the search guide](search.md#interpret-a-search) to distinguish them.

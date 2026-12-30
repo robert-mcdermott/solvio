@@ -1,10 +1,13 @@
 from argparse import Namespace
 from contextlib import contextmanager
+from importlib.metadata import entry_points
 from unittest.mock import Mock
 
 import pytest
+from django.core.management import call_command
 
 from solvio import local
+from solvio.management.commands import lab_compute
 
 
 def options(runner=None, workers=False):
@@ -81,3 +84,40 @@ def test_leave_existing_service_alone(monkeypatch):
     monkeypatch.setattr(local, "listening", lambda path: path == local.LIBRARY)
     with pytest.raises(RuntimeError, match="already|active"):
         local.start_runners(None, None)
+
+
+def test_the_solvio_command_starts_the_launcher(monkeypatch):
+    (command,) = entry_points(group="console_scripts", name="solvio")
+    launch = Mock(return_value=0)
+    monkeypatch.setattr(local, "launch", launch)
+    monkeypatch.setattr(local.signal, "signal", Mock())
+    monkeypatch.setattr("sys.argv", ["solvio", "--workers", "--port", "8440"])
+    assert command.load()() == 0
+    args = launch.call_args.args[0]
+    assert (args.workers, args.port, args.runner) == (True, 8440, None)
+
+
+def test_the_launcher_keeps_settings_from_the_command_line(monkeypatch):
+    monkeypatch.setattr(local, "dotenv_values", lambda _: {})
+    monkeypatch.delenv("SOLVIO_PRODUCTION", raising=False)
+    monkeypatch.delenv("SOLVIO_LOCAL_RUNNER", raising=False)
+    monkeypatch.setenv("SOLVIO_VISIT_PILOT", "1")
+    monkeypatch.setenv("SOLVIO_INLINE_WORKER", "0")
+    seen = []
+
+    @contextmanager
+    def started(module, args, env):
+        seen.append(env)
+        yield Mock(returncode=0)
+
+    monkeypatch.setattr(local, "child", started)
+    assert local.launch(options()) == 0
+    assert all(e["SOLVIO_VISIT_PILOT"] == "1" and e["SOLVIO_INLINE_WORKER"] == "0" for e in seen)
+
+
+def test_ctrl_c_stops_the_coordinator_quietly(db, monkeypatch, capsys):
+    monkeypatch.setattr(lab_compute, "cycle", Mock())
+    monkeypatch.setattr(lab_compute.time, "sleep", Mock(side_effect=KeyboardInterrupt))
+    call_command("lab_compute")
+    assert lab_compute.cycle.call_count == 1
+    assert capsys.readouterr() == ("", "")

@@ -24,14 +24,21 @@ class Command(BaseCommand):
                 raise ValueError
         except ValueError:
             raise CommandError("Set SOLVIO_COMPUTE_LABS to comma-separated lab UUIDs.") from None
+        try:
+            self.run(options["once"])
+        except KeyboardInterrupt:
+            # Ctrl+C is the normal way to stop.
+            return
+
+    def run(self, once):
         while True:
             close_old_connections()
             try:
                 cycle()
             except OperationalError:
-                if options["once"]:
+                if once:
                     raise
                 self.stderr.write("Database unavailable. Retrying pending jobs.")
-            if options["once"]:
+            if once:
                 return
             time.sleep(2)

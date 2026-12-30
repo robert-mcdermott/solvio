@@ -2,6 +2,10 @@
 
 The toolbar selects the provider and model for the next answer. A researcher can choose a reasoning level when the server advertises one. The worker checks that the route, endpoint, model and setting still match the queued request. Secrets stay in the server environment. Only completed turns from the same route and endpoint are reused. Changing the model starts a separate context inside the chat.
 
+## Choose the first model
+
+Solvio works with Anthropic, OpenAI, AWS Bedrock, Ollama and OpenAI-compatible services. You need only one of them, and Ollama is optional. [Choose a model](system.md#choose-a-model) has the lines to copy for each.
+
 ## Context windows
 
 Set `SOLVIO_CONTEXT_WINDOW` for the default route or `context_window` in each additional `[[models]]` entry. Use the token capacity of the deployed endpoint, between 4,096 and 10,000,000. Restart the web service and worker together. Leaving it unset shows an unknown limit. This setting controls Solvio's budget and cannot increase a deployment's capacity.
@@ -81,7 +85,7 @@ The [server evaluation plan](product.md#server-model-evaluation) lists what to m
 
 ## Configure multiple providers
 
-The server reads `.env` at the repository root. Values already set in the process environment take precedence. `SOLVIO_PROVIDER` and `SOLVIO_MODEL` select the default. The picker lists that default plus routes enabled by the operator, subject to cloud and lab policy.
+The server reads `.env` at the repository root. Values already set in the process environment take precedence. `SOLVIO_PROVIDER` and `SOLVIO_MODEL` select the default, which takes its key from `SOLVIO_API_KEY`. The picker lists that default plus routes enabled by the operator, subject to cloud and lab policy.
 
 To add Claude or OpenAI models at the provider’s own endpoint, set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` as a server secret and add the model IDs your account can access to `.env`. For example
 

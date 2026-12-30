@@ -50,7 +50,7 @@ This depends on how the worker reaches Solvio, and the page picks the likely one
 **Over SSH.** You need to be able to sign in to the worker with an SSH key, without typing a password. Try `ssh name@server` first. Keep the command running while you use Solvio. From then on, start Solvio and connect all of its workers together with
 
 ```sh
-uv run -m solvio.local --workers
+uv run solvio --workers
 ```
 
 If Solvio is already running, use `uv run manage.py connect_worker` instead.

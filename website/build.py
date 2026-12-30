@@ -195,7 +195,7 @@ FEATURES = {
 EXTRA_SHOTS = {
     "chat-analysis": {"paired": "paired-measurements"},
     "analysis": {"figure": "scatter-plots-and-correlation"},
-    "system": {"models": "configure-providers"},
+    "system": {"models": "offer-more-than-one-model"},
 }
 ENV = Environment(loader=FileSystemLoader(HERE), autoescape=True)
 

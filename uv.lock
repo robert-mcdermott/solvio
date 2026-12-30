@@ -1199,7 +1199,7 @@ wheels = [
 [[package]]
 name = "solvio"
 version = "0.16.0"
-source = { virtual = "." }
+source = { editable = "." }
 dependencies = [
     { name = "authlib" },
     { name = "boto3" },

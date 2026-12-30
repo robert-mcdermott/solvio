@@ -62,7 +62,7 @@ Read [how generated analyses work](docs/generated-analysis.md) and [how often th
 
 **Explore other studies.** In a local project chat, type `/workflow` to [compare lesion diameters, analyze lung function or track lymphocyte counts](docs/hpc-testing.md#try-three-synthetic-studies). Check the synthetic data, review the visit mapping and [replay the estimate](docs/hpc-testing.md#replay-a-project-measurement) from the saved methods and input.
 
-**Public data only.** Use public, non-sensitive material only. The default `ergo:cloud` model uses [Ollama cloud inference](https://docs.ollama.com/cloud) through a local service. Questions, recent chat history, excerpts and attachments can leave your machine. Generated terms go to the selected public databases. Do not enter PHI, confidential or unpublished work. Verify findings independently. Solvio has no clinical validation or institutional approval.
+**Public data only.** Use public, non-sensitive material only. Unless you run a model on your own hardware, questions go to the [model provider you choose](docs/system.md#choose-a-model). Questions, recent chat history, excerpts and attachments can leave your machine. Generated terms go to the selected public databases. Do not enter PHI, confidential or unpublished work. Verify findings independently. Solvio has no clinical validation or institutional approval.
 
 Solvio is available under the [Apache License 2.0](LICENSE). You choose where to host it, which model endpoints to enable and which public sources to query. External models, datasets and optional tools have their own terms. See [how to upgrade](docs/system.md#back-up-and-upgrade) an existing installation.
 
@@ -70,19 +70,32 @@ Start with [installation and configuration](docs/system.md) or [your first analy
 
 ## Run locally
 
-Install uv, Node.js 22.12+ with npm, and Ollama. Start the Ollama app and sign in to use cloud models. If needed, run `ollama pull ergo:cloud`. From the project root run
+Install uv and Node.js 22.12+ with npm. From the project root run
 
 ```sh
 uv sync --locked
 npm ci --prefix frontend
 npm run build --prefix frontend
 uv run manage.py migrate
-uv run -m solvio.local
 ```
 
-Open [Solvio](http://127.0.0.1:8430). SQLite, a development secret and session data live in the ignored `.solvio/` directory. The web process starts an async worker by default. To develop the UI with hot reload, keep the backend running and run `npm run dev --prefix frontend` in another terminal.
+Then [choose a model](docs/system.md#choose-a-model). Solvio works with Anthropic, OpenAI, AWS Bedrock, Ollama and OpenAI-compatible services. You need only one. **Ollama is needed only for models that run through Ollama.** For example, to use Claude, put this in a file named `.env`:
 
-For [managed local analysis](docs/bootstrap-pilot.md#managed-local-startup), start rootless Podman and replace the last command with `uv run -m solvio.local --runner --connection podman-machine`. This builds the R and Python image and supervises the private runner, file reader and web preview. The standard installation works without Podman.
+```dotenv
+SOLVIO_PROVIDER=anthropic
+SOLVIO_MODEL=claude-haiku-5-5
+SOLVIO_API_KEY=your-key
+```
+
+Start Solvio:
+
+```sh
+uv run solvio
+```
+
+Open [Solvio](http://127.0.0.1:8430). Press Ctrl+C in the terminal to stop it. SQLite, a development secret and session data live in the ignored `.solvio/` directory. The web process starts an async worker by default. To develop the UI with hot reload, keep the backend running and run `npm run dev --prefix frontend` in another terminal.
+
+For [managed local analysis](docs/bootstrap-pilot.md#managed-local-startup), start rootless Podman and replace the last command with `uv run solvio --runner --connection podman-machine`. This builds the R and Python image and supervises the private runner, file reader and web preview. The standard installation works without Podman.
 
 [Choose where an analysis runs](docs/lab-compute.md#how-solvio-chooses-where-to-run). Ask “Summarize CRP, compare CRP by arm, then plot CRP versus age in @project2/markers.csv. Verify in R and Python.” The browser produces the descriptive result. In an enabled project, review the proposed checks and their destination in the same chat. Remote agents are optional.
 
@@ -286,7 +299,7 @@ Copy [.env.example](.env.example) to `.env` if needed. Restart the web service a
 
 | SOLVIO_PROVIDER | Configuration |
 | --- | --- |
-| `ollama` | Defaults to `SOLVIO_MODEL=ergo:cloud` and `SOLVIO_BASE_URL=http://localhost:11434`. Local inference is available for capable hosts with cloud-only mode disabled. |
+| `ollama` | Used if you set nothing. Defaults to `SOLVIO_MODEL=ergo:cloud` and `SOLVIO_BASE_URL=http://localhost:11434`. Local inference is available for capable hosts with cloud-only mode disabled. |
 | `openai` | Set `SOLVIO_MODEL`, `SOLVIO_BASE_URL` including a version path such as `https://api.openai.com/v1`, and `SOLVIO_API_KEY` where needed. Uses streaming Chat Completions with optional bearer authentication. |
 | `anthropic` | Set `SOLVIO_MODEL` and `SOLVIO_API_KEY`. Uses streaming Messages under `https://api.anthropic.com/v1`. |
 | `bedrock` | Set `SOLVIO_MODEL` to a ConverseStream-compatible model or inference profile ID and `AWS_REGION`. Uses the AWS SDK credential chain. |
