@@ -13,6 +13,7 @@ from typing import NamedTuple
 from urllib.parse import unquote, urlsplit
 
 from capture import CACHE, HERE, ROOT, SCENES, SIZES, capture, stamp
+from diagrams import draw, drawn
 from jinja2 import Environment, FileSystemLoader
 from markdown_it import MarkdownIt
 from social import ALT, DESCRIPTIONS, SITE, render_cards
@@ -32,11 +33,13 @@ GROUPS = {
         "visit-pilot": "Repeated visits",
         "anndata": "Inspect AnnData",
         "generated-analysis": "How generated analyses work",
+        "accuracy": "How accurate it is",
     },
     "System guide": {
         "system": "Install Solvio",
         "models": "Models and reasoning",
         "lab-compute": "Workers and pipelines",
+        "code-isolation": "How generated code is contained",
         "architecture": "Services and labs",
         "oidc": "OpenID Connect",
         "entra": "Microsoft Entra ID",
@@ -161,7 +164,7 @@ FEATURES = {
     "web": Feature("Web citations", "general-web-search", "Evidence"),
     "sources": Feature("Choose search sources", "review-a-search-plan", "Evidence"),
     "review": Feature("Review an analysis", "check-the-inputs", "Data Chat"),
-    "sample": Feature("Ask about a table", "1-ask-about-a-table", "Data Chat"),
+    "sample": Feature("Ask about a table", "ask-about-a-table", "Data Chat"),
     "table": Feature("Inspect input rows", "prepare-a-table", "Data Chat"),
     "history": Feature("Analysis history", "keep-a-record", "Data Chat"),
     "saved": Feature("Saved analysis versions", "save-to-a-project", "Data Chat"),
@@ -220,7 +223,18 @@ def article(page, search):
     headings = []
     seen = set()
     sections = []
+    diagrams = 0
     for idx, t in enumerate(tokens):
+        if t.type == "fence" and t.info.strip() == "mermaid":
+            diagrams += 1
+            svg = drawn(page, diagrams, t.content)
+            if not svg:
+                raise ValueError(
+                    f"Diagram {diagrams} in {page}.md has changed. Rebuild the website."
+                )
+            t.type = "html_block"
+            wide = " wide" if int(re.search(r' width="(\d+)"', svg)[1]) > 500 else ""
+            t.content = f'<figure class="diagram{wide}">{svg}</figure>\n'
         if t.type == "heading_open":
             name = tokens[idx + 1].content.replace("`", "")
             slug = re.sub(r"\s+", "-", re.sub(r"[^\w\s-]", "", name.lower())).strip("-")
@@ -411,6 +425,8 @@ def main():
     args = parser.parse_args()
     if args.publish and args.check:
         parser.error("--check cannot publish")
+    if not args.check:
+        draw(PAGES)
     missing = list(stale())
     if missing:
         print("Missing or stale captures:", ", ".join(missing))

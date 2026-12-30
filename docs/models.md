@@ -6,7 +6,7 @@ The toolbar selects the provider and model for the next answer. A researcher can
 
 Set `SOLVIO_CONTEXT_WINDOW` for the default route or `context_window` in each additional `[[models]]` entry. Use the token capacity of the deployed endpoint, between 4,096 and 10,000,000. Restart the web service and worker together. Leaving it unset shows an unknown limit. This setting controls Solvio's budget and cannot increase a deployment's capacity.
 
-Solvio estimates one token per three UTF-8 bytes plus message overhead. It reserves 4,096 tokens for an ordinary reply or 16,384 with reasoning enabled or left at the default on a reasoning route. Planning reserves 512 or 2,048 tokens. Each reserve is capped at half the configured window. These estimates do not guarantee a provider token count or generation length. Evidence and system instructions also consume space. The worker removes oldest whole dialogue pairs first. If required input plus the reserve still exceeds the estimate, the call stops before inference. Try a smaller request or another approved deployment. See [reviewed compaction](research.md#what-the-model-sees).
+Solvio estimates one token per three UTF-8 bytes plus message overhead. It reserves 4,096 tokens for an ordinary reply or 16,384 with reasoning enabled or left at the default on a reasoning route. Planning reserves 512 or 2,048 tokens. Extracting passages, checking a whole answer and screening reserve between 2,048 and 16,384. Writing a program reserves 16,384 or 32,768, and each figure it sends counts as 4,800. Each reserve is capped at half the configured window. These estimates do not guarantee a provider token count or generation length. Evidence and system instructions also consume space. The worker removes oldest whole dialogue pairs first. If required input plus the reserve still exceeds the estimate, the call stops before inference. Try a smaller request or another approved deployment. See [reviewed compaction](research.md#what-the-model-sees).
 
 ## Models that can see figures
 
@@ -77,7 +77,7 @@ model = "replace-with-the-installed-model-tag"
 levels = []
 ```
 
-See the [server evaluation plan](product.md#server-model-evaluation) for the proposed MedGemma 2 comparison. Keep models and credentials out of source control.
+The [server evaluation plan](product.md#server-model-evaluation) lists what to measure before you offer a local model. Keep models and credentials out of source control.
 
 ## Configure multiple providers
 
@@ -90,7 +90,7 @@ SOLVIO_ANTHROPIC_MODELS=claude-haiku-5-5,claude-sonnet-5-5
 SOLVIO_OPENAI_MODELS=gpt-6.2-sol
 ```
 
-A key alone leaves the picker unchanged. These entries work alongside a TOML catalog and use the IDs `anthropic-<model>` and `openai-<model>`. OpenAI models must support Chat Completions, which leaves out the `pro` models. Whether OpenAI keeps the requests depends on your project’s **API call logging** setting there. Solvio was tried with GPT-6.2 Sol in chat, PubMed research and [generated analyses](generated-analysis.md#question-set). Test other models before you offer them. Keep paid routes limited to authorized users. Restart the app and any separate workers with the same environment, then reload the page. Check the provider and model shown above the chat.
+A key alone leaves the picker unchanged. These entries work alongside a TOML catalog and use the IDs `anthropic-<model>` and `openai-<model>`. OpenAI models must support Chat Completions, which leaves out the `pro` models. Whether OpenAI keeps the requests depends on your project’s **API call logging** setting there. Solvio was tried with GPT-6.2 Sol in chat, PubMed research and [generated analyses](accuracy.md#question-set). Test other models before you offer them. Keep paid routes limited to authorized users. Restart the app and any separate workers with the same environment, then reload the page. Check the provider and model shown above the chat.
 
 Use TOML for additional providers, custom endpoints, rates, context windows or reasoning settings.
 
@@ -110,7 +110,7 @@ The selected effort applies to answer synthesis. Planning, passage selection and
 
 ## Usage and cost estimates
 
-Open **Model usage** in a chat to inspect the provider's reported input and output tokens for search planning, the answer and citation review. These details also appear in the Markdown export. Related terms shows its own call on the results screen. [Data chat](chat-analysis.md#1-ask-about-a-table) shows usage for an optional model plan during review. Browser suggestions and calculations use no model calls. Historical turns without usage data have no panel.
+Open **Model usage** in a chat to inspect the provider's reported input and output tokens for search planning, the answer and citation review. These details also appear in the Markdown export. Related terms shows its own call on the results screen. [Data chat](chat-analysis.md#ask-about-a-table) shows usage for an optional model plan during review. Browser suggestions and calculations use no model calls. An answer without usage data has no panel.
 
 Lab owners can open **Workspaces → Limits → Model usage today**. Each row groups calls by configured route, provider and model since midnight UTC. Reopen the panel to refresh. One accepted question can make several calls. The daily request limit still counts the question once. The panel shows how many calls reported both counts and how many lack an estimate. Partial token totals include only reported values.
 
@@ -127,7 +127,7 @@ Each estimate is the sum of input and output token counts multiplied by their re
 | [Anthropic Messages](https://platform.claude.com/docs/en/build-with-claude/streaming) | Solvio uses cumulative output counts and includes [cache reads and writes](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) in the input total. |
 | [AWS Bedrock](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ConverseStreamMetadataEvent.html) | Solvio reads input and output counts from ConverseStream metadata following the answer. |
 
-The lab ledger retains a timestamp, lab, route, provider, model, stage, counts, optional estimate and run ID when applicable. It excludes prompts, text, credentials and reasoning content. Deleting a chat removes its private per-turn records while preserving the lab ledger. The current preview has no automatic ledger expiration. Personal chats never contribute to lab totals.
+The lab ledger retains a timestamp, lab, route, provider, model, stage, counts, optional estimate and run ID when applicable. It excludes prompts, text, credentials and reasoning content. Deleting a chat removes its private per-turn records while preserving the lab ledger. Ledger entries don’t expire automatically. Personal chats never contribute to lab totals.
 
 ## Daily model budgets
 

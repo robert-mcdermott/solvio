@@ -1,8 +1,8 @@
 # Evaluating library search
 
-## Decision
+## How library search works
 
-Use ranked search by default for exploratory questions. Keep **All terms** for narrow lookups. Both options run in the browser against the current project. Project text stays out of model requests unless selected for a question. A separate **Related terms** action sends a search query for terminology suggestions after confirmation. Suggestions remain optional and do not affect the benchmark.
+Library search uses **Ranked** by default, which suits exploratory questions. Choose **All terms** for narrow lookups. Both options match words, run in the browser and cover the current project. Solvio stores no embeddings or search vectors. Project text stays out of model requests unless selected for a question. A separate **Related terms** action sends a search query for terminology suggestions after confirmation. Suggestions remain optional and do not affect the benchmark.
 
 ## Reproducible comparison
 
@@ -61,10 +61,10 @@ Use unique string IDs and one or more known relevant paper IDs per query. Option
 npm run bench:search --prefix frontend -- --list ../.solvio/reading-list.json
 ```
 
-For a future embedding comparison, supply a separate approved file with precomputed vectors. For the example above its shape is `{"documents":{"a":[1,0],"b":[0,1]},"queries":{"q":[0,1]}}`. Both mappings must match the dataset IDs exactly. Use the same model version for all vectors and record its provenance, text preparation, cost and generation latency with the results. The scorer validates dimensions and rejects zero and non-finite vectors.
+To score an embedding model on the same list, supply a separate file with precomputed vectors. For the example above its shape is `{"documents":{"a":[1,0],"b":[0,1]},"queries":{"q":[0,1]}}`. Both mappings must match the dataset IDs exactly. Use the same model version for all vectors and record its provenance, text preparation, cost and generation latency with the results. The scorer validates dimensions and rejects zero and non-finite vectors.
 
 ```sh
 npm run bench:search --prefix frontend -- --list ../.solvio/reading-list.json --vectors ../.solvio/vectors.json
 ```
 
-No application vector storage is enabled by this experiment. A production pilot still needs researcher-curated reading lists, comparisons with neural and hybrid retrieval, access revocation tests, deletion tests and a decision about which destinations may process library text.
+This comparison runs outside the application. It adds no vector storage and leaves library search unchanged.

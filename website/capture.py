@@ -87,7 +87,7 @@ SCENES = {
         "The program used Solvio’s tested method for sequencing counts, with edgeR and an adjustment for donor. The counts are simulated.",
     ),
     "cells": (
-        "generated-analysis",
+        "accuracy",
         "A warning above an answer about blood cells says that one program found seven groups and a second found four.",
         "The simulated table holds six cell types. One program found seven groups and a second found four, so the answer carries a warning and a failed label.",
     ),

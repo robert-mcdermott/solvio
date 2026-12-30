@@ -1,6 +1,6 @@
 # Research computing and HPC with Nextflow and Slurm
 
-**Can I submit an analysis to my cluster from chat?** Solvio does not yet connect chat to an institutional high-performance computing (HPC) cluster. Researchers can run supported analyses in the browser. A [local project workflow](#reuse-a-project-measurement) can estimate a cohort mean from your own public table. Two other local pilots run fixed synthetic workflows. Project chat can launch an approved differential expression comparison in rootless Podman. A separate personal example runs on a disposable Slurm node. Neither requires a cluster account.
+**Can I submit an analysis to my cluster from chat?** No. Solvio does not connect chat to an institutional high-performance computing (HPC) cluster. Researchers can run supported analyses in the browser. A [local project workflow](#reuse-a-project-measurement) can estimate a cohort mean from your own public table. Two other local pilots run fixed synthetic workflows. Project chat can launch an approved differential expression comparison in rootless Podman. A separate personal example runs on a disposable Slurm node. Neither requires a cluster account.
 
 | Where it runs | Status | What you can do |
 | --- | --- | --- |
@@ -20,7 +20,7 @@
 | [Local Nextflow pipeline](#start-with-a-reproducible-comparison) | Developer test | Run a fixed synthetic example from the command line. Interrupt plotting, resume and compare the result with the Podman runner. |
 | [Slurm in Podman](#run-a-disposable-test-cluster) | Developer test | Submit real batch jobs on a disposable node. Cancel a job and recover a lost job ID without submitting twice. |
 | [Discuss a recovered figure](#ask-about-a-recovered-figure-in-chat) | Developer test | Link the verified synthetic result to a new or existing project chat. Ask about the estimate, missing scores and histogram. |
-| [Institutional HPC](#validate-at-a-participating-institution) | Planned | The goal is to launch approved pipelines from chat, follow progress and reopen verified results under the institution’s access rules. |
+| [Institutional HPC](#validate-at-a-participating-institution) | Not available | Solvio can’t submit jobs to an institution’s cluster. |
 
 ## Try a sample in chat
 
@@ -67,7 +67,7 @@ Each refresh replaces the whole catalog for this deployment. A partial file prod
 
 ## Review a pipeline configuration
 
-Lab approvals start empty. Only the lab owner can change them. The first eligible configuration is **nf-core/differentialabundance 2.0.0**, using the [adapted synthetic comparison](#run-the-complete-expression-example) with the `generic_matrix,podman` profile. Approval records the lab’s review of this example. It grants no permission to run code, upload study data or submit jobs.
+Lab approvals start empty. Only the lab owner can change them. The only eligible configuration is **nf-core/differentialabundance 2.0.0**, using the [adapted synthetic comparison](#run-the-complete-expression-example) with the `generic_matrix,podman` profile. Approval records the lab’s review of this example. It grants no permission to run code, upload study data or submit jobs.
 
 1. Switch to the lab. Click the lab name in the sidebar and choose **Pipelines** in **Workspaces**.
 2. Review the revision, synthetic sample and gene counts, thresholds, runtime and adaptations. Expand **Configuration details** and download **Configuration JSON** to inspect the input checksums, workflow, container image digests and verification record checksum.
@@ -79,7 +79,7 @@ An update to the release, revision or tested settings never inherits approval. A
 
 ## Propose a run in project chat
 
-After the owner [approves the configuration](#review-a-pipeline-configuration), an owner or editor with access to a lab project can review a proposed run in their own project chat. This preview covers only the fixed synthetic differentialabundance 2.0.0 example. The chat checks availability before offering the proposal. The preview requires no model call or upload.
+After the owner [approves the configuration](#review-a-pipeline-configuration), an owner or editor with access to a lab project can review a proposed run in their own project chat. The proposal covers only the fixed synthetic differentialabundance 2.0.0 example. The chat checks availability before offering it. It requires no model call or upload.
 
 1. Open the lab project or a chat in it. Clear any attached context, type `/nfcore differentialabundance` and choose **Propose test run in chat**. To inspect a completed comparison instead, use [Add precomputed plot to chat](#open-a-verified-result-in-chat).
 2. Check the inputs, both comparison directions and expected outputs. Expand **Task timings and configuration** for the stage breakdown, thresholds, revision, approved configuration fingerprint and proposal checksum. **Download proposal JSON** includes the exact configuration, lab and project identifiers, review deadline and resource estimates.
@@ -127,7 +127,7 @@ Closing the browser does not stop a run. Return to the same project chat to foll
 
 If the turn fails, use **Reconnect to run** while it is still the latest turn in the original chat. Solvio checks the project, account and lab approval again and looks up the original run ID. It can follow a running workflow or retrieve a finished result after verifying its checksum and comparison tables. Reconnecting never submits the workflow again, even after the launch window closes.
 
-**For the operator.** A separate process supervises the workflow. If the private service restarts, use the same checkout, OS account, output storage and `--allow-launch` setting. Preserve the launch directory under `.solvio/pipeline-launches/` and the matching folder under `output/differentialabundance/`. An interrupted connection does not prove that a job failed. A missing receipt, stale heartbeat or damaged result blocks recovery. Check the job and Podman before considering a new proposal. Recovery cannot restart a terminated workflow or reconstruct runs made before these receipts were available.
+**For the operator.** A separate process supervises the workflow. If the private service restarts, use the same checkout, OS account, output storage and `--allow-launch` setting. Preserve the launch directory under `.solvio/pipeline-launches/` and the matching folder under `output/differentialabundance/`. An interrupted connection does not prove that a job failed. A missing receipt, stale heartbeat or damaged result blocks recovery. Check the job and Podman before considering a new proposal. Recovery cannot restart a terminated workflow or reconstruct a run that has no receipt.
 
 **Stop** prevents publication and requests cancellation. Access changes also stop observation at the next check. If the runner is unreachable, the workflow may continue. Verify termination on the host.
 
@@ -174,7 +174,7 @@ In chat, enter `/nfcore differentialabundance` and open **Release details**. The
 
 ### What matched
 
-We compared the [generic matrix profile](https://nf-co.re/differentialabundance/2.0.0/docs/usage#generic-pre-scaled-matrix) with [Solvio’s volcano plot example](research.md#explore-differential-expression). Both used 600 synthetic genes and six samples per group on a normalized log₂ scale. The sample sheet alternated groups while matrix columns were grouped together. This tests matching by sample ID. The example represents two independent groups, with no pairing or additional covariates.
+This check compares the [generic matrix profile](https://nf-co.re/differentialabundance/2.0.0/docs/usage#generic-pre-scaled-matrix) with [Solvio’s volcano plot example](research.md#explore-differential-expression). Both use 600 synthetic genes and six samples per group on a normalized log₂ scale. The sample sheet alternated groups while matrix columns were grouped together. This tests matching by sample ID. The example represents two independent groups, with no pairing or additional covariates.
 
 Nextflow ran the release’s `LIMMA_DIFFERENTIAL` module twice. For each gene, Solvio checked the log₂ fold change, raw p-value and Benjamini–Hochberg (BH) adjusted p-value against its independent TypeScript calculation. The display thresholds were BH ≤ 0.05 and absolute log₂ fold change ≥ 1. Adjustment covered all 600 genes before applying these thresholds.
 
@@ -218,10 +218,10 @@ The pinned runtime warns about two unrecognized settings, `validation.defaultIgn
 
 ### Check the comparison before using the plots
 
-The original release produced correct tables for this example but exposed two presentation errors. Both corrections are specific to this benchmark.
+differentialabundance 2.0.0 produces correct tables for this example, with two presentation errors. The benchmark corrects both, for this example only.
 
-- Both ends of the standalone volcano plot were labeled “higher in null.” Solvio passes the comparison’s reference and target directly to the plot task. The test checks each staged command against the corresponding results filename.
-- In the generated Shiny app the contrast sheet and result files arrived in different orders. In the reverse comparison, KRT5 appeared at +3.839 instead of −3.839 on the log₂ scale. The benchmark modifies the temporary workflow copy to order the Shiny tables by contrast ID. It reads the generated R object inside a separate offline container and checks every gene in both comparisons. It does not deploy or start a Shiny server.
+- The release labels both ends of the standalone volcano plot “higher in null.” Solvio passes the comparison’s reference and target directly to the plot task. The test checks each staged command against the corresponding results filename.
+- In the generated Shiny app, the contrast sheet and result files can arrive in different orders. The reverse comparison then shows KRT5 at +3.839 instead of −3.839 on the log₂ scale. The benchmark modifies the temporary workflow copy to order the Shiny tables by contrast ID. It reads the generated R object inside a separate offline container and checks every gene in both comparisons. It does not deploy or start a Shiny server.
 
 The model fit and filtering thresholds are unchanged. The standalone PNG legend uses the linear fold-change cutoff of 2 while the plotted log₂ cutoffs are −1 and +1. For a labeled, interactive view use [the complete results table in chat](research.md#open-a-limma-table-in-chat).
 
@@ -350,7 +350,7 @@ R computes reference changes directly from the source tables. Separately, the br
 
 Three further cases require abstention for an ambiguous follow-up, diet adjustment and percent change. The masked rows are an artificial test of exclusions. The changes are arithmetic checks and do not establish treatment effects.
 
-These tables were new to Solvio’s measurement benchmark. In the first run across three Ollama cloud models, all 12 eligible proposals matched R. One model proposed hours for days. The browser blocked that proposal and the other 11 ineligible requests were declined. After adding an explicit time-unit rule, the same models declined all 12 ineligible requests on a repeat run. Treat repeats as regression checks. The eight cases share four tables, the reference calculations were implemented within this project and prior model exposure is unknown. Independent reviewer assessment and validation on additional unseen studies remain open.
+With three Ollama cloud models, all 12 eligible proposals matched R. Without the planner’s time-unit rule, one model proposed hours for days, which the browser blocked, and the other 11 ineligible requests were declined. With the rule, the same models declined all 12. The rule was written after that error, so this is not an independent test. The eight cases share four tables, the reference calculations come from this project, and the models may have seen the tables before. No independent reviewer has assessed the results.
 
 ### Analyze paired visits
 
@@ -359,7 +359,7 @@ To try it without a runner, open a personal project chat and enter `/workflow`. 
 1. Choose **Paired change** for a new workflow. Use one row per participant. Select **Participant ID**, **Baseline column** and **Follow-up column**. The browser checks all IDs before excluding incomplete rows. IDs are case-sensitive after trimming spaces. Blank, NA, N/A, null and repeated IDs block saving. The server receives no ID column and relies on your confirmation of the pairing.
 2. Check that both columns measure the same endpoint on the same scale. Confirm the visit order and missing counts. At least two pairs must be complete. Choose **Save to project and review**. Everyone with project access can download the saved input. It contains the complete pairs in row order, missing visit flags, column names, units and confirmation. The other score in an incomplete pair is discarded. Use only public, non-sensitive data.
 3. Choose **Calculate in browser** on the review card for a temporary Pyodide preview. The project input stays saved. With the [measurement runner](#enable-the-measurement-runner) available, **Approve and run** sends one difference per participant and missing positions to Nextflow. The verified result persists in chat and qualifies for cohort comparisons. These actions make no model calls.
-4. Hover over a line or ranked bar, or focus the figure and use the arrow keys. **Missing visits by data row** counts the first row after the header as row 1. **Save trajectories SVG** includes individual measurements and row numbers. Removing the project input prevents the plot from loading again. Verified summaries and histograms stay in the private chat.
+4. Hover over a line or ranked bar, or focus the figure and use the arrow keys. **Missing visits by data row** lists the incomplete rows. The first row after the header is row 1. **Save trajectories SVG** includes individual measurements and row numbers. Removing the project input prevents the plot from loading again. Verified summaries and histograms stay in the private chat.
 
 In the synthetic example, row 4 lacks a baseline score and rows 5 and 14 lack a week 8 score. Of the 13 complete pairs, nine scores decreased, one stayed the same and three increased. Mean change is −7.92 points (95% percentile bootstrap confidence interval approximately −14.00 to −2.00). The simulation illustrates the calculation and provides no evidence of treatment efficacy.
 
@@ -407,7 +407,7 @@ Use **Compare visits** to check one cohort or compare up to eight saved reviews 
 
 The second synthetic cohort illustrates why the populations matter. At day 84, the nine available pairs have a mean change of −4 points. The six complete cases have a mean change of +1.5 points. Solvio flags the reversal. Check whether the participants who missed visits differ from those with complete follow-up. Neither estimate establishes a treatment effect or rules out selection bias. Solvio performs no imputation and cannot determine whether cohorts overlap.
 
-The saved comparison contains aggregate summaries and remains readable after an input is removed. Creating another comparison requires access to the original inputs. Earlier comparisons keep their original content. To see the sensitivity analysis on previously verified longitudinal runs, create a fresh [verified comparison](#compare-verified-cohorts) and open **Compare all visits and complete cases**. Bootstrap intervals there apply only to the original verified follow-up estimates.
+The saved comparison contains aggregate summaries and remains readable after an input is removed. Creating another comparison requires access to the original inputs. A saved comparison keeps its content. To see the sensitivity analysis for verified longitudinal runs, create a [verified comparison](#compare-verified-cohorts) and open **Compare all visits and complete cases**. Bootstrap intervals there apply only to the original verified follow-up estimates.
 
 ### Compare verified cohorts
 
@@ -434,7 +434,7 @@ In a local project chat, [compare verified cohorts](#compare-verified-cohorts) a
 
 ### Review and replay a discussion
 
-Only findings with suggested support enter the literature section. The model can select up to three publications or abstain. Solvio withholds unclear and contradicted claims. It checks selected numbers, denominators and wording for overstatement and can override an optimistic model judgment. If review fails, the local summary remains available and the proposed claims stay out of the discussion. Older one-call interpretations keep their original passage links.
+Only findings with suggested support enter the literature section. The model can select up to three publications or abstain. Solvio withholds unclear and contradicted claims. It checks selected numbers, denominators and wording for overstatement and can override an optimistic model judgment. If review fails, the local summary remains available and the proposed claims stay out of the discussion.
 
 Compare each flagged pair in context. Solvio also checks other eligible passages for explicit changes in opposite directions for the same named outcome. A possible conflict requires matching stated units and visits. Shared identifiers, mismatched measures and ambiguous wording need further review. At most three candidate passages appear per selected paper. These checks can miss differences or flag unrelated findings. The local interpretation and the model’s judgments still need independent scientific review. Look for overlapping cohorts, selection bias, confounding and different scale directions. The displayed intervals describe individual means. No pooling or between-group significance test is implied.
 
@@ -520,12 +520,12 @@ The policy applies to local development only. It cannot start a service, designa
 
 In a local development installation, sign in as a superuser and open **Account → Runner dashboard** or **Administration → Runner dashboard** at `/admin/solvio/runnerevent/`. The **Execution policy** link opens [the launch controls](#configure-repeat-runs). The dashboard itself is read-only.
 
-- **Refresh status** checks the three private sockets. An idle service can still require an eligible account, lab approval, an unexpired plan and a resource check. The project status probe skips staging, image inspection and job reservation. If it shows **Unknown**, check that the project service has been restarted with the dashboard release.
+- **Refresh status** checks the three private sockets. An idle service can still require an eligible account, lab approval, an unexpired plan and a resource check. The project status probe skips staging, image inspection and job reservation. If the project runner shows **Unknown**, restart its service from the same checkout as the web service.
 - **Last 24 hours** summarizes all pilots regardless of the history filters. Verified results include recovered project results. A review-only preview can explain a disabled or exhausted runner without counting as a blocked submission. The blocked count includes rejected launch requests and failed readiness checks.
 - **Execution history** lists events in UTC with filters for workflow and event. Follow a short reference from queueing to the outcome. A reconnect keeps the original reference. A queued request alone does not establish that the runner started a job. Check the original chat after an unexpected interruption.
-- **Resource usage** includes the verified task count and elapsed worker time from dispatch checks through verification. A recovered result has no continuous timer. For the Week 8 example, the four tasks include the planned plot failure and retry. When the isolated container exposes matching cgroup limits and counters, Solvio records cumulative CPU seconds and peak memory for the Slurm container through the end of the test. The separate reference calculation is excluded. The daily cards show total measured CPU time and the largest single memory peak. Project task limits describe the configuration. Project CPU and memory measurements are unavailable. A dash means no reading.
+- **Tasks**, **Elapsed**, **CPU** and **Peak RAM** in the history show what each run used. Elapsed is worker time from dispatch checks through verification. A recovered result has no continuous timer. For the Week 8 example, the four tasks include the planned plot failure and retry. When the isolated container exposes matching cgroup limits and counters, Solvio records cumulative CPU seconds and peak memory for the Slurm container through the end of the test. The separate reference calculation is excluded. The daily cards show total measured CPU time and the largest single memory peak. Project task limits describe the configuration. Project CPU and memory measurements are unavailable. A dash means no reading.
 
-History begins after migration `0033_runner_events`. Existing chats are never scanned for past runs. The operational log keeps timestamps, workflow and outcome codes, reason categories, short references, attempt numbers and measurements separately from chats. It excludes names, prompts, inputs, results, host paths and launch credentials. Deleting a chat leaves the event history intact. There is no automatic event expiry in this pilot.
+The log holds only events recorded as they happen. Chats are never scanned for past runs. It keeps timestamps, workflow and outcome codes, reason categories, short references, attempt numbers and measurements separately from chats. It excludes names, prompts, inputs, results, host paths and launch credentials. Deleting a chat leaves the event history intact. Events do not expire automatically.
 
 ## What happens when a plot fails?
 
@@ -541,7 +541,7 @@ The commands below accept only the bundled example. They take no prompts, upload
 
 ## Start with a reproducible comparison
 
-Complete [local setup](system.md#run-locally) and use a rootless Linux Podman engine with seccomp and cgroups v2. On macOS, start the Podman machine. Build the [Seaborn figure image](analysis-environments.md#build-once) and keep its full local image ID. The web service and queue can stay stopped. The test uses one CPU and a 512 MiB memory limit per run container. ARM64 has been exercised. The x86-64 pins are included for testing on a second host.
+Complete [local setup](system.md#run-locally) and use a rootless Linux Podman engine with seccomp and cgroups v2. On macOS, start the Podman machine. Build the [Seaborn figure image](analysis-environments.md#build-once) and keep its full local image ID. The web service and queue can stay stopped. The test uses one CPU and a 512 MiB memory limit per run container. The test has run on ARM64. Pins for x86-64 are included, but no x86-64 run is recorded here.
 
 Review the [pinned downloads](../deploy/nextflow/runtime.py) and [build recipe](../deploy/nextflow/Containerfile) first. From the repository root with dependencies installed, replace `FIGURE_IMAGE_ID` below. Adjust the connection name or omit `--connection podman-machine` when using a local Linux socket.
 
@@ -555,7 +555,7 @@ The first invocation permits the host test command to fetch about 100 MB of pinn
 
 1. The host runs the standard figure calculation on the bundled synthetic fatigue table. Nextflow separately selects Week 8, excludes one blank and one NA, then computes the bootstrap mean and percentile interval using 2,000 resamples and seed 42.
 2. The harness deliberately makes the histogram task exit with code 42. It checks the first two outputs, verifies that no plot was published and starts a second Nextflow process with the original session ID. Both processes share a temporary task cache and work directory. They disappear with the container.
-3. The second trace must report `CACHED` for projection and estimation and `COMPLETED` for a fresh plot task. The test checks the intermediate hashes, unrounded summary and PNG bytes against the reference. Both paths use the same calculation and plotting code. This tests execution and recovery. Independent statistical validation remains separate.
+3. The second trace must report `CACHED` for projection and estimation and `COMPLETED` for a fresh plot task. The test checks the intermediate hashes, unrounded summary and PNG bytes against the reference. Both paths use the same calculation and plotting code. This tests execution and recovery. It is not an independent check of the statistics.
 
 A successful command prints a new directory under `output/nextflow/`. Open `figure.png` and `manifest.json` there. The manifest includes both task traces, session ID, local process IDs, pinned image and source hashes, settings, output hashes and expected bin counts. Expect 14 complete measurements, a mean of 44.571 points, a 95% interval of 37.214 to 52.216 and four counts of 3, 6, 4 and 1. The local process IDs are specific to this disposable container.
 
@@ -648,7 +648,7 @@ Refresh the project and open **Artifacts → Week 8 fatigue · Synthetic cohort*
 This development test requires a signed-in project member, an enabled model and the [imported synthetic result](#review-a-recovered-figure-in-a-project). SQLite and standard PostgreSQL need no extra setup. For the restricted PostgreSQL profile, first enable the [optional figure policy](postgres.md#optional-development-check-for-recovered-figures).
 
 - **Start a new project chat.** Expand the verified result in **Artifacts** and choose **Open in chat**.
-- **Keep the current project chat.** Choose **Add project context → Recovered figures**, expand the result and select **Link to this chat**. Clear any other selection or attachment first.
+- **Keep the current project chat.** Choose **Add project context → Project figures**, expand the result and select **Link to this chat**. Clear any other selection or attachment first.
 
 The histogram appears in the transcript without calling a model. Try asking *How many scores contributed to the estimate, and what would we need to know about the missing scores before interpreting the mean?*
 
@@ -656,11 +656,9 @@ While the figure is selected, each follow-up question sends the verified summary
 
 The chat stores a link to the project artifact and its manifest digest. Solvio checks access and integrity again when loading the figure, downloading it or preparing an answer. Moving the chat to another project or deleting the artifact prevents further use of the link. Previous answers may quote values and remain in the private transcript. Solvio excludes these exchanges from automatic history for unrelated questions, compact briefs and shared chat previews.
 
-Submitting work from chat to an institutional cluster remains planned.
-
 ## Acceptance checks
 
-**Planned checks for institutional use.** The [roadmap](roadmap.md#remaining-work) includes application-level submission and recovery, multi-node storage and site-specific testing. A local rehearsal does not establish multi-user isolation or institutional readiness.
+Solvio can’t submit to an institutional cluster, and a local rehearsal does not establish multi-user isolation or institutional readiness. Any site integration should pass these checks before use.
 
 | Scenario | Expected behavior |
 | --- | --- |
@@ -673,6 +671,6 @@ Submitting work from chat to an institutional cluster remains planned.
 
 ## Validate at a participating institution
 
-Ask a sponsoring investigator and the computing team for an account association, approved launch host, test partition, resource limits, scratch path, retention rules and supported software environment. Confirm how each user's identity will be represented and who can cancel jobs. Use a site-approved submission service with reviewed workflow IDs and typed parameters. Keep credentials and command construction out of chat.
+Solvio has no connection to a site scheduler. If you plan to build and test one, ask a sponsoring investigator and the computing team for an account association, approved launch host, test partition, resource limits, scratch path, retention rules and supported software environment. Confirm how each user's identity will be represented and who can cancel jobs. Use a site-approved submission service with reviewed workflow IDs and typed parameters. Keep credentials and command construction out of chat.
 
 Repeat the synthetic comparison under site supervision. Confirm accounting, filesystem permissions, fair-share behavior, preemption and cleanup there. A laptop rehearsal cannot establish site compatibility or production performance.

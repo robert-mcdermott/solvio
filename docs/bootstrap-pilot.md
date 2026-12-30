@@ -2,7 +2,7 @@
 
 For browser-only calculations, use [Browser bootstrap](chat-analysis.md#browser-bootstrap). The following instructions cover the optional server runner.
 
-Estimate a mean, median or mean paired change from selected numeric columns. Solvio generates a standalone Python script from a reviewed template. A separate local Podman runner executes the same analysis function with the approved settings. This optional v0.6 development pilot accepts public, non-sensitive tables only. It is disabled by default and unavailable in labs and production.
+Estimate a mean, median or mean paired change from selected numeric columns. Solvio generates a standalone Python script from a reviewed template. A separate local Podman runner executes the same analysis function with the approved settings. This optional feature accepts public, non-sensitive tables only. It is for a single-user local installation, is off by default and is not available in labs or production.
 
 For an additional distribution plot, the [optional Seaborn environment](analysis-environments.md) adds a 300 dpi PNG, the plotting script and package provenance. It uses the same approved numeric input. [Ask for a histogram](analysis-environments.md#ask-for-a-histogram) or switch environments before reviewing a run.
 
@@ -28,7 +28,7 @@ For a researcher’s view, see [Explore a measurement](data-library.md#explore-a
 
 ## Generated regressions
 
-The same standard image and `--bootstrap` runner support [exploratory profiles, group comparisons and curve diagnostics](chat-analysis.md#explore-a-new-table) and [generated regression programs](chat-analysis.md#check-a-regression-in-a-container). Rebuild the standard image and restart the runner and web app after updating. A matching generator fingerprint is required. The optional histogram image cannot run these programs. The [Docker setup](execution-portability.md) uses the same approval path.
+The same standard image and `--bootstrap` runner support [exploratory profiles, group comparisons and curve diagnostics](chat-analysis.md#explore-a-new-table) and [generated regression programs](chat-analysis.md#check-a-regression-in-a-container). After updating Solvio, rebuild the standard image and restart the runner and web app. A matching generator fingerprint is required. The optional histogram image cannot run these programs. The [Docker setup](execution-portability.md) uses the same approval path.
 
 Each program is assembled from a fixed set of operations and validated column roles. The container regenerates the approved program and checks its hash before execution. Neither edited scripts nor arbitrary model output are accepted. The same isolation and queue retention apply. Regression has its own projection limits and independent browser check. The bootstrap instructions below for Pyodide replay, histogram recovery and the Python runs list apply to bootstrap jobs only.
 
@@ -36,7 +36,7 @@ Each program is assembled from a fixed set of operations and validated column ro
 
 To verify [a linear regression](chat-analysis.md#verify-a-regression-with-r), [linear and quadratic fits](chat-analysis.md#compare-linear-and-quadratic-fits-with-r) or [independent group comparisons](chat-analysis.md#check-group-comparisons-in-python-and-r) with R, add `--build-arg WITH_R=1` to the standard image build below. This installs Debian's base R during the build. Use the new immutable image ID to start the isolated runner. The web service checks the generator fingerprints and the runner probes the R version. Keep the image for exact replay because Debian package updates can change future builds. The default build stays Python-only. The local R installation on the host is never used by the service.
 
-For a disposable Chromium check, build the frontend, set `SOLVIO_TEST_BOOTSTRAP_IMAGE` to the resulting image ID, `SOLVIO_TEST_PODMAN_CONNECTION` to the rootless connection and `SOLVIO_TEST_R_CHECK=1`. Run `uv run --group website pytest benchmarks/chat_journey.py -k 'library_regression_verified_in_r or library_welch_verified_in_r or library_curve_verified_in_r'`. The regression test uploads two versions in a temporary library and runs the first version. The group test uses a host installation of R for a public reference table and independent pairwise comparisons. The curve tests refit each training subset separately in host R to check prediction errors. All tests check the saved figure and program export. Rebuild the image after changes to the R generator, even when the earlier image already contains R.
+For a disposable Chromium check, build the frontend, set `SOLVIO_TEST_BOOTSTRAP_IMAGE` to the resulting image ID, `SOLVIO_TEST_PODMAN_CONNECTION` to the rootless connection and `SOLVIO_TEST_R_CHECK=1`. Run `uv run --group website pytest benchmarks/chat_journey.py -k 'library_regression_verified_in_r or library_welch_verified_in_r or library_curve_verified_in_r'`. The regression test uploads two versions in a temporary library and runs the first version. The group test uses a host installation of R for a public reference table and independent pairwise comparisons. The curve tests refit each training subset separately in host R to check prediction errors. All tests check the saved figure and program export. Rebuild the image whenever the R generator changes.
 
 ## Try the sample
 
@@ -51,7 +51,7 @@ For a disposable Chromium check, build the frontend, set `SOLVIO_TEST_BOOTSTRAP_
 
 The [analysis function](../deploy/analysis/bootstrap.py) resamples independent rows with replacement 2,000 times. For paired measurements, each row must contain a matched before and after value in the same unit. It resamples the within-row differences (after minus before). It excludes incomplete rows without imputation. The reported interval uses interpolated 2.5th and 97.5th percentiles. Coincident endpoints are shown as collapsed. The browser checks the fingerprints, complete counts, point estimate and interval bounds. Choose **Verify in browser** and then **Approve & replay in browser** to rerun the same template locally with Pyodide. This checks computational reproducibility across environments. Both runs share the same statistical implementation.
 
-The example demonstrates the software. Verify independence and missingness before interpreting an interval. Repeated observations on one person, small samples or selection bias can undermine this method. The separate [repeated visits pilot](visit-pilot.md) illustrates how changing the unit of analysis can change conclusions.
+The example demonstrates the software. Verify independence and missingness before interpreting an interval. Repeated observations on one person, small samples or selection bias can undermine this method. The separate [repeated visits example](visit-pilot.md) illustrates how changing the unit of analysis can change conclusions.
 
 ## Start the pilot on macOS
 
@@ -64,14 +64,14 @@ image_id=$(podman --connection podman-machine image inspect --format '{{.Id}}' l
 env -i HOME="$HOME" PATH="$PATH" SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m solvio.podman_runner --connection podman-machine --image "$image_id" --bootstrap
 ```
 
-In a separate terminal start the web preview in place of the regular development command.
+In a separate terminal start the web process in place of the regular development command.
 
 ```sh
 npm run build --prefix frontend
 SOLVIO_CLOUD_ONLY=1 SOLVIO_BOOTSTRAP_PILOT=1 uv run uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-access-log --no-proxy-headers
 ```
 
-Refresh [Solvio](http://127.0.0.1:8430). Keep this single-user preview on loopback without forwarding, proxies or tunnels. Local guests can submit jobs when guest access is enabled. To disable the pilot, stop this runner and restart the web process without the flag. Rebuild the image, UI and runner after template changes.
+Refresh [Solvio](http://127.0.0.1:8430). Keep this single-user installation on loopback without forwarding, proxies or tunnels. Local guests can submit jobs when guest access is enabled. To turn the feature off, stop this runner and restart the web process without the flag. Rebuild the image, UI and runner after template changes.
 
 ## Recovery and retention
 
@@ -80,7 +80,7 @@ With the original table and a **Run JSON** export, you can [check a saved calcul
 - Reopen the identical file and choose **Artifacts → Python runs**. Select a run to restore it without resubmitting values. Pending runs can be canceled. Check here before retrying a disconnected submission. Use the trash button to remove a finished record. Guests need the same browser session. Keep your own downloads before upgrading the template.
 - For a failed run, choose **Review retry**. Confirm the original settings and select an installed offline image. You can switch to **Standard** to omit the histogram. Review the environment again and choose **Approve retry**. Only then does the browser resubmit the same numeric input. Changed data or a different template requires a new analysis. See [retry limits](chat-analysis.md#review-a-failed-run).
 - The runner uses a private queue at `.solvio/bootstrap.sqlite3`. Its payload holds the approved projection until the run ends. The completed record contains settings, hashes, runner profile and aggregate results. Records expire 24 hours after submission. Cleanup runs at startup and while the runner is active. Protect local files, downloads and backups.
-- Limits include 2 to 2,000 complete rows, 10,000 total rows, a single active job, eight queued and 50 stored per owner. The container runs as a non-root user with a read-only filesystem, no host mounts, no network, 1 CPU, 512 MiB memory and a 20-second deadline per container. The [network controls roadmap](chat-analysis.md#network-access-and-dependencies) describes current and planned external data and package options.
+- Limits include 2 to 2,000 complete rows, 10,000 total rows, a single active job, eight queued and 50 stored per owner. The container runs as a non-root user with a read-only filesystem, no host mounts, no network, 1 CPU, 512 MiB memory and a 20-second deadline per container. Nothing is downloaded during a run. To bring in outside data, [import a public dataset](public-datasets.md). To add the histogram package, [build the figure image](analysis-environments.md).
 
 ## Resume a histogram
 
@@ -88,12 +88,11 @@ With the [optional figure image](analysis-environments.md), **Bootstrap → Serv
 
 If rendering stops, reopen the same table and choose **Artifacts → Python runs**. Open the stopped run and choose **Review retry**. Keep the same image, check that the approval says **Resume at step 2**, then choose **Approve retry**. The browser resubmits the numeric values so the runner can check the saved result and draw the plot. A successful retry shows **Estimate restored**. Switching images or retrying a failure before the checkpoint starts the calculation again.
 
-The private checkpoint contains aggregate values and a checksum tied to the owner, input, settings and runner profile. It is never presented as a completed result. The runner clears it on success, cancellation, deletion or expiry. An approved retry takes over the checkpoint and cannot be retried again. If verification fails, review a fresh run. Standard and in-browser calculations still run in one step.
-
+The private checkpoint contains aggregate values and a checksum tied to the owner, input, settings and runner profile. It is never presented as a completed result. The runner clears it on success, cancellation, deletion or expiry. An approved retry takes over the checkpoint and cannot be retried again. If verification fails, review a fresh run. Standard and in-browser calculations run in one step.
 
 ## Test the complete chat workflow
 
-Build the standard image as above and run the following from the repository root. The check creates a temporary runner, socket, queue and test account. It uses Chromium to submit a synthetic table through chat, approve the projected measurements and replay the completed server run in Pyodide. It compares the unrounded outputs, seed, settings and input fingerprints and checks that only one job was submitted. It does not enable the pilot for your running application.
+Build the standard image as above and run the following from the repository root. The check creates a temporary runner, socket, queue and test account. It uses Chromium to submit a synthetic table through chat, approve the projected measurements and replay the completed server run in Pyodide. It compares the unrounded outputs, seed, settings and input fingerprints and checks that only one job was submitted. It does not turn the feature on for your running application.
 
 ```sh
 (cd frontend && npm run build)

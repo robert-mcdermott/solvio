@@ -1,5 +1,7 @@
 # How often did Solvio get the evidence right?
 
+These tests ran in December 2026, with the prompts and models of that time. Results with the current version can differ.
+
 **Ergo matched 32 of 60 reference answers (53.3%)**, the lowest count in this run. Haiku matched 33 and Opus matched 40. The eight-answer gap between Ergo and Opus came entirely from PubMedQA. Both matched 18 of 24 SciFact claims. When we also required the selected passages to cover the annotated evidence, Ergo scored 14/24 and Opus scored 15/24.
 
 ## Single-paper questions

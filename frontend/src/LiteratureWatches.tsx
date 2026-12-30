@@ -382,8 +382,7 @@ export function LiteratureWatches({
                   )}
                   {w.needsApproval && (
                     <p>
-                      Checks are paused pending approval of the new retrieval limit and catch-up
-                      schedule.
+                      Checks are paused because the search settings differ from the ones you approved.
                     </p>
                   )}
                   {last.time && (
