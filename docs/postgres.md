@@ -32,9 +32,9 @@ uv run --no-project --python 3.12 --with pgserver deploy/postgres/verify.py
 
 The launcher uses a disposable cluster and runs the probes with the project's uv environment. It checks the cluster directory before creating roles or migrating. The probes use synthetic data, direct service logins and simulated generation. They cover missing scope, connection reuse after commit and rollback, forbidden writes, membership removal, restricted projects, guest cleanup, reader access, an upgrade with an existing chat, two simultaneous claims, stream reads, expired leases, single-attempt retrieval recovery, late writes, model policy changes and project deletion. No model or organizational identity provider is required.
 
-## Upgrade past v0.13.0
+## Upgrade to v0.14.0
 
-Stop the services, back up the database and apply Django migrations through 0051. It lets steps of one research task run at the same time. The restricted profile needs no new script.
+Stop the services, back up the database and apply Django migrations through 0051, which lets steps of one research task run at the same time. The restricted profile needs no new script.
 
 ## Upgrade to v0.8.0
 

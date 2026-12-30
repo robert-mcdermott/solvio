@@ -237,6 +237,25 @@ def test_tiny_shares_match_and_nothing_seen_may_stay_nothing():
     assert len(problems) == 1 and "Lipid uptake stayed at 9" in problems[0]
 
 
+@pytest.mark.parametrize(
+    "name, value, stays",
+    [
+        ("Interaction arm x sex, Holm-adjusted p (6 tests)", 1, True),
+        ("BH-adjusted p-value, arm by region", 1, True),
+        ("Interaction arm x sex, Holm-adjusted p (6 tests)", 0.36, False),
+        ("Odds ratio, coaching vs leaflet", 1, False),
+        ("p53 level, treated over control", 1, False),
+    ],
+)
+def test_a_corrected_p_value_may_stay_at_one(name, value, stays):
+    """Correcting for many tests stops at 1, also when half of the rows are gone."""
+    known = Estimate(name=name, value=value, p=value)
+    moves = [Estimate(name="Difference", value=v, low=v - 1, high=v + 1) for v in (2, 2.6)]
+    result = SimpleNamespace(estimates=[known, moves[0]])
+    problems = code_checks.depends([[known, moves[1]]] * 3, result)["problems"]
+    assert (not problems) == stays
+
+
 def test_a_number_from_the_sample_sheet_alone_may_stay():
     def seen(fisher, share):
         return [

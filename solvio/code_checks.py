@@ -509,12 +509,17 @@ def repeated(runs, result):
     return passed(REPEAT, note)
 
 
+P_VALUE = re.compile(r"(?i)(?<![\w-])[pq](?![\w-])|\b[pq][-_ ]?val(?:ue)?s?\b|\bfdr\b")
+
+
 def at_limit(e):
     """A result that half of the rows can give as well.
 
     That is a perfect score, such as an agreement of 1, or nothing seen at all, such as none of the
-    listed genes in a set.
+    listed genes in a set. A p-value that was multiplied for the number of tests stops at 1.
     """
+    if e.value == 1 and e.p in (None, 1) and P_VALUE.search(e.name):
+        return True
     if e.value == 0 and e.p is not None and e.p > 0.999:
         return True
     if e.low is not None:

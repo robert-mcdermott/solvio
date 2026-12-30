@@ -48,13 +48,18 @@ SCENES = {
     ),
     "task": (
         "chat-analysis",
-        "A research task on a synthetic trial with a tick and a one-sentence finding for every finished step.",
-        "After each result, Solvio follows the plan, changes a step or adds one, and says why. Send a message at any time to guide it.",
+        "A research task on a synthetic trial with a finding for each of its three steps. The last is marked checks failed.",
+        "Each step says what it found and whether its checks passed. Here a second program gave slightly different numbers for the third step, and the report says so.",
+    ),
+    "together": (
+        "chat-analysis",
+        "A research task on a synthetic trial while it runs. One step shows its finding and two others are still running.",
+        "Steps that don’t need each other run at the same time. A finding appears as soon as its step ends, before the report weighs them together.",
     ),
     "report": (
         "chat-analysis",
-        "The report on the synthetic trial lists its findings, each with a link to the step that supports it.",
-        "Every finding links to its analysis. The report also lists what isn’t settled and everything that was run.",
+        "The report on a synthetic trial opens with a short answer, its certainty and a chart of the main estimates.",
+        "The report opens with a plain answer and says how certain it is. Solvio draws the chart from the saved results. Download it all as Word or PDF.",
     ),
     "lookup": (
         "chat-analysis",
@@ -414,6 +419,7 @@ def sources():
             name.startswith(
                 (
                     "frontend/",
+                    "solvio/fonts/",
                     "solvio/templates/",
                     "solvio/references/",
                     "solvio/examples/differentialabundance/",
@@ -551,6 +557,7 @@ ANSWERS = {
     "trial": "trial",
     "checks": "trial",
     "task": "task",
+    "together": "together",
     "report": "task",
     "lookup": "lookup",
     "counted": "counted",
@@ -572,8 +579,15 @@ def saved_answer(page, name):
     if "task" in first["plan"]:
         task = page.get_by_role("region", name="Research task")
         steps = first["plan"]["task"]["steps"]
-        ended = task.locator(".research-steps > li:is([data-state=done], [data-state=skipped])")
-        assert ended.count() == len(steps)
+        shown = [s["state"] for s in steps]
+        assert [
+            row.get_attribute("data-state") for row in task.locator(".research-steps > li").all()
+        ] == shown
+        if name == "together":
+            assert shown == ["done", "running", "running"]
+            page.locator(".transcript").evaluate("el => el.scrollTo(0, 0)")
+            return
+        assert set(shown) <= {"done", "skipped"}
         if name == "lookup":
             # Show the names of the last step rather than the start of the plan.
             task.locator(".research-steps > li").last.evaluate(
@@ -586,6 +600,9 @@ def saved_answer(page, name):
         task.get_by_role("button", name="Go to the report").click()
         report = page.get_by_role("region", name="Research report")
         report.get_by_role("heading", name="Findings").wait_for()
+        report.locator(".code-figure img").evaluate_all(
+            "all => Promise.all(all.map(img => { img.loading = 'eager'; return img.decode() }))"
+        )
         if name == "noticed":
             notes = report.get_by_role("note", name="Check in the data")
             notes.get_by_text("999").wait_for()

@@ -488,6 +488,24 @@ def test_a_task_belongs_to_one_person_and_its_files_expire(lead):
     assert "removed after 24 hours" in look(root)["notice"]
 
 
+def test_a_step_without_a_summary_shows_its_main_numbers(lead):
+    """A summary that quotes unknown numbers is withheld. The label would be no finding."""
+    d = lead
+    root = d.begin()
+    d.script.append(program())
+    d.step()
+    d.run(result(files=[]))
+    # Solvio asks again twice before it withholds the summary.
+    d.script += [final("B exceeded A by 47.3 in 912 people.")] * 3
+    d.step()
+    step = look(root)["steps"][0]
+    generated = Turn.objects.get(pk=step["turn"]).plan["generated"]
+    assert generated["prose"] == "" and generated["removed"] == 1
+    first = generated["result"]["estimates"][0]
+    assert step["state"] == "done" and "wrote this program" not in step["finding"]
+    assert step["finding"].startswith(first["name"] + ": 3 (-1.2 to 7.2).")
+
+
 def test_a_finding_keeps_column_names_and_drops_markup():
     text = "**Result**\nThe *drug* arm had lower il6_pg_ml, `crp` and __age__ [2, 3]. It was 0.7."
     assert research_tasks.headline(text) == (

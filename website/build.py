@@ -71,8 +71,13 @@ FEATURES = {
         "research-a-question-in-several-steps",
         "Generated analyses",
     ),
+    "together": Feature(
+        "See each finding as it comes in",
+        "research-a-question-in-several-steps",
+        "Generated analyses",
+    ),
     "report": Feature(
-        "Read a report linked to its steps",
+        "Share a report that says how certain it is",
         "research-a-question-in-several-steps",
         "Generated analyses",
     ),
