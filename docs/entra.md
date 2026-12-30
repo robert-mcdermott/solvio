@@ -2,7 +2,7 @@
 
 Local accounts work on SQLite and PostgreSQL without an identity provider. Leave `SOLVIO_ENTRA_ENABLED` and `SOLVIO_OIDC_PROVIDERS_FILE` unset to keep local sign-in only. Production mode closes registration and guest access by default. A Solvio administrator can still create local accounts under **Administration → Users**. Use lowercase usernames.
 
-**Preview status.** Simulated provider responses and signed test tokens exercise the sign-in flow. Live verification in an organizational tenant is still pending. Use synthetic data for staging.
+**Not verified in a live tenant.** Offline tests use simulated provider responses and signed test tokens. Validate sign-in on a staging deployment with synthetic data before inviting researchers.
 
 This connector uses [OpenID Connect](https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc) with Microsoft-specific endpoints and directory claims. The Microsoft button identifies this connector. [Other OIDC providers](oidc.md) can appear alongside it. Keep the Entra connector for existing directory links.
 

@@ -22,13 +22,15 @@ DESCRIPTIONS = {
     "search": "Search PubMed, follow trial registrations, check citations against source passages and prepare a research synthesis in Solvio.",
     "chat-analysis": "Ask a question about a table. Solvio runs a built-in method or writes a program, checks the answer and shows how it got there.",
     "data-library": "Store research files in Solvio, find them by name, column or description, and analyze them in chat.",
-    "generated-analysis": "How Solvio runs a program that a model wrote, what it checks before and after the answer, and how often those checks are right.",
+    "generated-analysis": "How Solvio runs a program that a model wrote, what it checks before and after the answer, and how a research task reaches its report.",
+    "accuracy": "How often Solvio’s generated analyses were right on published studies, sealed questions and made-up data, and how to repeat the tests.",
+    "code-isolation": "How Solvio contains programs that a model wrote: the container, limits, remaining risk, gVisor, files and restarts.",
     "lab-compute": "Connect your own servers as Solvio workers. Run approved R and Python comparisons and generated programs in containers.",
     "analysis": "Explore a public CSV or TSV in your browser. Check missing values, compare groups, inspect correlations and export vector figures.",
     "public-datasets": "Import a teaching dataset into Solvio, check its source and license, then reproduce the calculation with the same table.",
-    "scatter-pilot": "Review a NumPy simulation and explore synthetic coordinates in a rotating 3D scatter plot with Solvio’s optional Podman pilot.",
+    "scatter-pilot": "Review a NumPy simulation and explore synthetic coordinates in a rotating 3D scatter plot with Solvio’s optional Podman runner.",
     "bootstrap-pilot": "Configure the optional container runner for reviewed bootstrap calculations and reopen completed runs in Data Chat.",
-    "visit-pilot": "Compare pooled visits with participant means using the optional repeated measurements pilot and a synthetic dataset.",
+    "visit-pilot": "Compare pooled visits with participant means in an optional container, using a synthetic dataset.",
     "anndata": "Inspect a public AnnData file with Solvio’s optional Podman runner. Check donor coverage and compare measurements across visits.",
     "system": "Install Solvio with local accounts and SQLite. Configure models, optional analysis runners, lab access and organization branding.",
     "models": "Configure model providers and reasoning levels in Solvio. Review context limits and choose a model to check citations.",
@@ -40,7 +42,7 @@ DESCRIPTIONS = {
     "retention": "Configure chat retention, daily cleanup and holds for a Solvio lab workspace.",
     "analysis-environments": "Build an optional analysis environment for Data Chat and review a bootstrap histogram with Seaborn.",
     "execution-portability": "Compare Solvio’s browser and container execution options, including rootless Podman and the Linux Docker adapter.",
-    "hpc-testing": "Test a synthetic Nextflow pipeline on a disposable Slurm node in Podman. See what Solvio can run in chat today and what is planned for institutional HPC.",
+    "hpc-testing": "Test a synthetic Nextflow pipeline on a disposable Slurm node in Podman. See what Solvio can run in chat and what an institutional cluster still needs.",
 }
 
 

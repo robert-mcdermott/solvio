@@ -1,12 +1,12 @@
 # Optional figure environment
 
-The [bootstrap pilot](bootstrap-pilot.md) can add a Seaborn histogram to Data Chat. This is an administrator-built image for the single-user, loopback development pilot. The base runner still works without it. Neither the web service nor a model can install packages or start builds.
+The optional [bootstrap container](bootstrap-pilot.md) can add a Seaborn histogram to Data Chat. This needs an extra image that an administrator builds. Like the bootstrap container, it is only for a single-user installation on loopback. The base runner works without it. Neither the web service nor a model can install packages or start builds.
 
 ## Ask for a histogram
 
 Choose **Tools → Data → Example datasets → Try sample data** and ask “Estimate a bootstrap 95% interval for the mean Week 8 fatigue. Treat NA as missing. Include a histogram of the observed scores.” Choose **Ask model to plan → Python draft**, check what will be shared and select **Send for planning**. Alternatively, use **Bootstrap** to choose the method and environment yourself.
 
-The planner can request a histogram of complete measurements or paired changes. Solvio matches that choice to a local image. The model sees no image inventory and cannot supply installation commands, versions or download locations. A histogram of the 2,000 resampled estimates is outside this pilot.
+The planner can request a histogram of complete measurements or paired changes. Solvio matches that choice to a local image. The model sees no image inventory and cannot supply installation commands, versions or download locations. A histogram of the 2,000 resampled estimates is not available.
 
 For **Server container**, under **Offline environment**, choose **Standard** for the estimate, interval and observation plot or **With histogram** to add the distribution plot. Enter `points` for the unit. With seed 42 both choices give a mean of 44.571 and a 95% interval of 37.214 to 52.216 for the 14 complete sample scores. Changing environments clears any pending run approval. A queued job stops if its exact profile disappears.
 
@@ -14,9 +14,9 @@ If the histogram image is unavailable, choose **Standard** to proceed without it
 
 ## Build once
 
-Start with a trusted bootstrap image built from this checkout. Follow the [local setup](bootstrap-pilot.md#start-the-pilot-on-macos) through the step that sets `image_id`. Use a rootless Podman connection. Replace `podman-machine` below if your connection has another name. The preview supports Linux images with Python 3.12 on arm64 or x86-64.
+Start with a trusted bootstrap image built from this checkout. Follow the [local setup](bootstrap-pilot.md#start-the-pilot-on-macos) through the step that sets `image_id`. Use a rootless Podman connection. Replace `podman-machine` below if your connection has another name. The builder supports Linux images with Python 3.12 on arm64 or x86-64.
 
-**Upgrading an existing figure image.** The [two-step histogram](bootstrap-pilot.md#resume-a-histogram) changes the entry point. Rebuild the Seaborn extension and restart the bootstrap runner with the new image ID. You can reuse a compatible standard base image. The runner rejects an older extension.
+**When to rebuild.** The figure image must match this checkout’s entry point and plotting script. After updating Solvio, rebuild the Seaborn extension and restart the bootstrap runner with the new image ID. The runner rejects an image that doesn’t match.
 
 First inspect the plan. It probes the base image offline and prints the Python version, architecture, image ID, purpose, wheel URL, size and SHA-256, along with hashes of the dependency lock, recipe and figure code.
 
@@ -40,7 +40,7 @@ The returned `image` is the immutable local ID. Keep the private JSON receipt in
 
 ## Start and verify
 
-Wait for existing jobs to finish, then stop just the bootstrap runner. Replace `FIGURE_IMAGE_ID` with the returned image ID and use the original base ID for `image_id`. The runner checks that the figure image was built from that base. Restart the runner and web preview after upgrading the application.
+Wait for existing jobs to finish, then stop just the bootstrap runner. Replace `FIGURE_IMAGE_ID` with the returned image ID and use the original base ID for `image_id`. The runner checks that the figure image was built from that base. Restart the runner and the web process after upgrading the application.
 
 ```sh
 env -i HOME="$HOME" PATH="$PATH" SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m solvio.podman_runner --connection podman-machine --image "$image_id" --bootstrap --figure-image FIGURE_IMAGE_ID
@@ -53,4 +53,4 @@ To offer only the histogram environment, use `--image FIGURE_IMAGE_ID --bootstra
 3. Approve the offline run. The histogram counts complete observations or within-row changes (after minus before). The interval above it comes from 2,000 bootstrap resamples. The plot uses equal-width bins, rounding the square root of the complete count up and capping it at 30. Constant measurements use one bin.
 4. Save **PNG · 300 dpi**, **Histogram Python**, **Numeric input** and **Run JSON**. The 1,800 × 900 PNG uses a generic axis label because column names and units stay outside the container. Include the measurement and unit in your caption. The run record includes the PNG, both programs, package provenance and image ID. The same 24-hour local retention applies to the figure.
 
-For an independent rerender in a matching environment, run `uv run --offline --no-sync histogram.py figure.png < input.json` using the downloaded plot script and numeric projection with those filenames. To return to the standard pilot, stop the idle figure runner and restart with the original base image ID. No database changes are needed.
+For an independent rerender in a matching environment, run `uv run --offline --no-sync histogram.py figure.png < input.json` using the downloaded plot script and numeric projection with those filenames. To return to the standard environment, stop the idle figure runner and restart with the original base image ID. No database changes are needed.

@@ -2,7 +2,7 @@
 
 For a statistical test or an illustrated report, [try the sample questions and tables](chat-analysis.md#try-statistics-in-chat). The guided analyses cover independent two-group mean comparisons, correlations and [adjusted linear regression](chat-analysis.md#adjust-for-multiple-variables). The manual tools below cover descriptive summaries and figure design.
 
-In a new or existing chat, select **Tools → Data** in chat, type `@data`, or drop a public, non-sensitive CSV or TSV into the conversation. The label above the table shows which chat will hold your results. [Ask a question](chat-analysis.md#1-ask-about-a-table) or select **Choose columns manually** to summarize a column, compare groups or plot two numeric measurements without a model call or file upload.
+In a new or existing chat, select **Tools → Data** or type `@data`, then choose a public, non-sensitive CSV or TSV. If you drop a table into the conversation instead, it attaches to the message box. Choose **Review settings** there to open it in these tools. An Excel workbook also attaches to the message box, with [each sheet as a table](chat-analysis.md#use-an-excel-workbook). Remove all but one sheet, then choose **Review settings**. The label above the table shows which chat will hold your results. [Ask a question](chat-analysis.md#ask-about-a-table) or select **Choose columns manually** to summarize a column, compare groups or plot two numeric measurements without a model call or file upload.
 
 Select [**Save summary only** or, for correlations and follow-up comparisons, **Save chart to chat**](research.md#bring-a-result-to-chat) to keep the result and ask follow-up questions. **Back to table** returns to the same file. **Close analysis** discards the working table and unsaved results. **Attach as text** sends table text and filename with a regular chat question.
 
@@ -69,15 +69,15 @@ For grouped analyses, **Summary CSV** and **Analysis JSON** contain a separate s
 
 Keep the original file with the export. When browser cryptography is available, the SHA-256 digest identifies the original bytes, including line endings. Otherwise the JSON hash is null.
 
-Exports omit the filename and row lists. Column names, unit labels, category values, small counts and extreme values can still disclose information. Review downloads before sharing. This exploratory preview provides no statistical inference or clinical validation.
+Exports omit the filename and row lists. Column names, unit labels, category values, small counts and extreme values can still disclose information. Review downloads before sharing. The manual tools on this page are exploratory. They provide no statistical inference or clinical validation.
 
 ## Replay an analysis
 
 1. Download **Analysis JSON** from a numeric summary, category count, grouped comparison or scatter plot. Keep the CSV or TSV you started with. A summary CSV or figure cannot replace the input table.
-2. In chat, choose **Tools → Data → Choose file** and open the original table. For the current oncology example, choose **Example datasets → Try sample data**. For older reports created with the visit example, use the [original synthetic visits CSV](examples/synthetic-visits.csv).
+2. In chat, choose **Tools → Data → Choose file** and open the original table. For a report on the oncology example, choose **Example datasets → Try sample data**. For a report on the synthetic visits table, use the [synthetic visits CSV](examples/synthetic-visits.csv).
 3. Select **Replay analysis** and choose the JSON export. Solvio accepts UTF-8 JSON up to 2 MiB from `solvio-descriptive-1`, `solvio-grouped-1`, `solvio-followup-1` and `solvio-correlation-1`. Solvio checks the SHA-256 fingerprint, delimiter, table dimensions and column names at their saved positions. Renaming a file with the same extension is fine. Changing line endings, reordering rows or resaving in a spreadsheet can change the fingerprint.
 4. Review the column, groups, units and missing-value rule. Select **Recalculate** to compare the new results with the saved report. **Edit settings** starts a separate analysis using the restored choices.
-5. For grouped results or scatter plots, select **Figure SVG** to regenerate the figure. New figure-enabled JSON exports preserve the print width and palette at the time of download. Older exports use the current screen's default width and teal. These presentation settings are separate from the numerical comparison.
+5. For grouped results or scatter plots, select **Figure SVG** to regenerate the figure. The JSON keeps the print width and palette that you had when you downloaded it. If a file has no figure settings, Solvio uses the default width and teal. These presentation settings are separate from the numerical comparison.
 
 A match means the table has the recorded fingerprint and the newly computed report agrees with the saved fields, including counts, group order and full-precision numbers. This check cannot establish authorship, verify units or validate the statistical method. If the table matches but the report differs, Solvio identifies the first field that differs in the JSON report. In field paths such as `groups[0].statistics.q3`, the first group is numbered zero. The displayed results, charts and downloads always come from the new calculation.
 

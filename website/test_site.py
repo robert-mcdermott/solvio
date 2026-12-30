@@ -6,7 +6,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import publish
-from build import check, link
+from build import PAGES, ROOT, article, check, link
+from diagrams import FENCE, drawn
 from publish import git
 
 
@@ -22,6 +23,16 @@ class TestSite(unittest.TestCase):
                 (root / "index.html").write_text(f'<a href="{href}">Read</a>')
                 with self.assertRaises(ValueError):
                     check(root)
+
+    def test_diagrams_are_drawn(self):
+        pages = {page: FENCE.findall((ROOT / f"docs/{page}.md").read_text()) for page in PAGES}
+        self.assertTrue(any(pages.values()))
+        for page, sources in pages.items():
+            html, _ = article(page, [])
+            self.assertNotIn("language-mermaid", html)
+            self.assertEqual(html.count('<figure class="diagram'), len(sources))
+            for number, source in enumerate(sources, 1):
+                self.assertIsNone(drawn(page, number, source + "    A --> Z\n"))
 
     def test_first_publication_and_update(self):
         with tempfile.TemporaryDirectory() as directory:

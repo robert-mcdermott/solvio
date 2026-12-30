@@ -1,6 +1,6 @@
 # Install Solvio
 
-Start with a single machine, SQLite and local accounts. The local research preview is for public, non-sensitive material. Keep the development service on loopback. Review outbound data flows and institutional requirements before considering a shared installation.
+Start with a single machine, SQLite and local accounts. Use Solvio for public, non-sensitive material. Keep the development service on loopback. Review outbound data flows and institutional requirements before considering a shared installation.
 
 For personal and project files, [configure private filesystem or S3-compatible storage](data-library.md#configure-storage). Include both metadata and stored files in backups.
 
@@ -29,9 +29,9 @@ Copy [the environment example](../.env.example) to `.env` and edit only the sett
 
 ## Accounts and labs
 
-Local sign-in works without an identity provider. Development enables guests and self-registration by default. Use `uv run manage.py createsuperuser` for the first administrator, then open [the local admin](http://127.0.0.1:8430/admin/). Production defaults to administrator-created accounts. [OpenID Connect](oidc.md) and [Entra ID](entra.md) are optional. Live identity-provider testing is pending.
+Local sign-in works without an identity provider. Development enables guests and self-registration by default. Use `uv run manage.py createsuperuser` for the first administrator, then open [the local admin](http://127.0.0.1:8430/admin/). Production defaults to administrator-created accounts. [OpenID Connect](oidc.md) and [Entra ID](entra.md) are optional. They have been tested with simulated providers only, so check yours on a staging server first.
 
-Review [lab roles and policies](architecture.md#lab-preview), [activity](activity.md) and [retention](retention.md) before inviting anyone. A self-hosted installation can still send prompts, excerpts, attachments or search terms to external services.
+Review [lab roles and policies](architecture.md#labs-and-access), [activity](activity.md) and [retention](retention.md) before inviting anyone. A self-hosted installation can still send prompts, excerpts, attachments or search terms to external services.
 
 Staff can open **Administration** from the account menu in the sidebar. The console at `/admin/` shows the records that their account may manage, including users and groups. Lab owners manage membership and research policies in **Workspaces**. That role alone does not grant access to the deployment console. For local Nextflow pilots, superusers can open **Account → Runner dashboard** to [inspect availability, resource use and blocked launches](hpc-testing.md#monitor-runners-and-launch-decisions). Use [Workspaces → Pipelines](hpc-testing.md#review-a-pipeline-configuration) to review exact pipeline configurations for a lab.
 
@@ -50,11 +50,11 @@ Sign in as a superuser and open **Appearance → Organization branding** or **Ad
 3. Upload a horizontal wordmark for each background, or use one for both. Use a still PNG, JPEG or WebP up to 2 MiB and 2400 × 1200 pixels. Solvio stores a PNG up to 640 × 160 pixels. Check that lettering on transparent logos stays legible in both previews.
 4. **Save** and reload the workspace. Choose **Default** to see the organization colors if you previously picked a palette. A wordmark replaces the sidebar name. The organization name remains in the tab title and image description.
 
-The branding settings and logo files are part of the database backup. For installations using restricted PostgreSQL roles, apply the [branding upgrade](postgres.md#upgrade-for-organization-branding) before starting the updated web service.
+The branding settings and logo files are part of the database backup. For installations using restricted PostgreSQL roles, `branding.sql` must be [installed](postgres.md#install-or-upgrade-a-dedicated-staging-database) before the web service starts.
 
 ## Database and workers
 
-Development stores the SQLite database and generated secret in `.solvio/`. For PostgreSQL, create the target database, configure `DATABASE_URL` and run migrations against it. Changing the URL does not move existing data. The [restricted database profile](postgres.md) has additional staged setup and upgrade steps.
+Development stores the SQLite database and generated secret in `.solvio/`. For PostgreSQL, create the target database, configure `DATABASE_URL` and run migrations against it. Changing the URL does not move existing data. The [restricted database profile](postgres.md) has additional setup and upgrade steps.
 
 The web process runs a worker by default in development. For [separate processes](architecture.md#running-separate-processes), set `SOLVIO_INLINE_WORKER=0` and start `uv run manage.py worker` alongside the web service. Use the same database, session secret and model configuration. Read the [deployment notes](architecture.md#deployment) before exposing the service.
 
@@ -74,11 +74,11 @@ image_id=$(podman --connection podman-machine image inspect --format '{{.Id}}' l
 env -i HOME="$HOME" PATH="$PATH" SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m benchmarks.containers --connection podman-machine --image "$image_id"
 ```
 
-Look for three `"verified": true` results for visits, scatter and bootstrap. [AnnData inspection](anndata.md#enable-data-chat) has a separate check using a public or synthetic file.
+Look for three `"verified": true` results for visits, scatter and bootstrap. To [check regressions and comparisons in R](bootstrap-pilot.md#add-base-r), add `--build-arg WITH_R=1` to the build. [AnnData inspection](anndata.md#enable-data-chat) has a separate check using a public or synthetic file.
 
 ### Build with rootless Docker on Linux
 
-For visits, scatter and bootstrap, the [Docker preview](execution-portability.md#rootless-docker) uses the same build context. Check the socket, controller and isolation requirements there first. Verification against a real Linux Docker daemon is pending. AnnData and the optional Seaborn image builder require Podman.
+For visits, scatter and bootstrap, [rootless Docker](execution-portability.md#rootless-docker) uses the same build context. Check the socket, controller and isolation requirements there first. This path hasn’t been verified against a real Linux Docker daemon. AnnData and the optional Seaborn image builder require Podman.
 
 ```sh
 socket="${XDG_RUNTIME_DIR:?Set XDG_RUNTIME_DIR}/docker.sock"
@@ -109,67 +109,37 @@ For your own public numeric column, [enable project measurements](hpc-testing.md
 
 ## Back up and upgrade
 
-**Upgrading from v0.13.0 to v0.14.0.** There is one new migration, 0051. There are no new settings or PostgreSQL scripts. Let research tasks finish or pause them, and stop the services. Then update the checkout, repeat the dependency, build and migration commands above, and restart. Existing chats, saved methods and research tasks stay as they are.
+1. Record the running commit and configuration. Stop new submissions, let jobs finish or pause them, and stop the web and worker processes.
+2. For SQLite, back up the stopped installation’s `.solvio/` directory and protect it like the research data. For PostgreSQL, take a database backup using your deployment’s backup process. If you use [separate file storage](data-library.md#configure-storage), back that up too. Keep configuration and secrets separately protected. Test a restore on an isolated instance.
+3. Read the notes below for every release between yours and the target. Update the checkout, repeat the dependency, build, migration and check commands [above](#run-locally), then restart the services. Verify sign-in and a sample calculation before reopening access.
+4. If rollback is necessary, restore the matching database backup, application version and configuration together. A source checkout alone cannot reverse a database migration.
 
-- **Reports written before the upgrade.** They keep their text, without a certainty or a chart. You can download them as Word or PDF.
-- **More work at once.** A research task can use up to three job slots. If other people wait longer than before, [adjust the number of slots](architecture.md#workspace-scheduling) or add a [second agent](lab-compute.md#solvio-remote-workers).
-- **Local analysis runners.** If you use them, [rebuild the shared image](#build-with-rootless-podman) and any [Seaborn extension](analysis-environments.md) from the v0.14.0 checkout, then configure the new image IDs. Only the version number changed, but the runner checks the exact lockfile.
-- **Remote workers.** Keep the agent and both images. They haven’t changed since v0.8.0.
+Existing chats, projects, saved methods and research tasks stay as they are. [Saved analyses](chat-analysis.md#save-to-a-project) include full tables in the database, so allow for them in the size of your backups.
 
-**Upgrading from v0.12.0 to v0.13.0.** There are no new migrations, settings or PostgreSQL scripts. Update the checkout, repeat the dependency and build commands above, and restart the services. Existing chats, saved methods and research tasks stay as they are.
+### After every upgrade
 
-- **Files attached before the upgrade.** Attach a file again to have it checked for [problems in the data](generated-analysis.md#problems-in-the-data).
-- **Local analysis runners.** If you use them, [rebuild the shared image](#build-with-rootless-podman) and any [Seaborn extension](analysis-environments.md) from the v0.13.0 checkout, then configure the new image IDs. Only the version number changed, but the runner checks the exact lockfile.
-- **Remote workers.** Keep the agent and both images. They haven’t changed since v0.8.0.
+- **Local analysis runners.** If you use them, [rebuild the shared image](#build-with-rootless-podman) and any [Seaborn extension](analysis-environments.md) from the new checkout, configure the new image IDs and restart the runners. The runner checks the exact lockfile, which changes with every release. Browser-only analysis needs no image.
+- **Remote workers.** Keep the agent and both images if they were built from v0.8.0 or later. If they are older, [rebuild them](lab-compute.md#build-the-worker-images) and update the image IDs in the worker policy.
 
-**Upgrading from v0.11.0 to v0.12.0.** There are no new migrations, settings or PostgreSQL scripts. Update the checkout, repeat the dependency and build commands above, and restart the services. Existing chats, saved methods and research tasks stay as they are. Reports written before the upgrade stay uncorrected.
+### From v0.8.0 or later
 
-- **Public databases in research tasks.** Research tasks could only search PubMed. With the same checkbox on the approval card, they can now also send names, such as genes and drugs, to [eight more databases](chat-analysis.md#look-up-genes-drugs-trials-and-datasets). If your server or a lab shouldn’t reach some of them, [limit the services](search.md#configure-retrieval).
-- **Local analysis runners.** If you use them, [rebuild the shared image](#build-with-rootless-podman) and any [Seaborn extension](analysis-environments.md) from the v0.12.0 checkout, then configure the new image IDs. Only the version number changed, but the runner checks the exact lockfile.
-- **Remote workers.** Keep the agent and both images. They haven’t changed since v0.8.0.
+Migration 0051 in v0.14.0 is the only database change. None of these releases needs a PostgreSQL script or a new setting. Apply the notes for every release newer than yours.
 
-**Upgrading from v0.10.1 to v0.11.0.** There are no new migrations, settings or PostgreSQL scripts. Update the checkout, repeat the dependency and build commands above, and restart the services. Existing chats, saved methods and research tasks stay as they are.
+| Release | What to check |
+| --- | --- |
+| v0.14.0 | Run migration 0051. A research task can use up to three job slots. If people wait too long, [adjust the number of slots](architecture.md#workspace-scheduling) or add a [second agent](lab-compute.md#solvio-remote-workers). Reports written before the upgrade have no certainty rating or chart. You can download them as Word or PDF. |
+| v0.13.0 | Attach a file again to have it checked for [problems in the data](generated-analysis.md#problems-in-the-data). |
+| v0.12.0 | With the checkbox on the approval card, research tasks can send names, such as genes and drugs, to [eight databases besides PubMed](chat-analysis.md#look-up-genes-drugs-trials-and-datasets). If your server or a lab shouldn’t reach some of them, [limit the services](search.md#configure-retrieval). |
+| v0.11.0 | Files for generated code can be up to 50 MB together. If a proxy in front of Solvio limits the size of requests, raise its limit. |
+| v0.10.0 | When a model writes a program and can see images, it also receives up to four of the figures that the program drew. The approval card says so. To keep figures back, [turn this off for a model](models.md#models-that-can-see-figures). |
 
-- **Larger files.** Uploads can now be up to 50 MB. If a proxy in front of Solvio limits the size of requests, raise its limit.
-- **Local analysis runners.** If you use them, [rebuild the shared image](#build-with-rootless-podman) and any [Seaborn extension](analysis-environments.md) from the v0.11.0 checkout, then configure the new image IDs. Only the version number changed, but the runner checks the exact lockfile.
-- **Remote workers.** Keep the agent and both images. They haven’t changed since v0.8.0.
+### From before v0.8.0
 
-**Upgrading from v0.10.0 to v0.10.1.** There are no new migrations, settings or PostgreSQL scripts. Update the checkout, repeat the dependency and build commands above, and restart the services. Existing chats, saved methods and research tasks stay as they are.
-
-- **Local analysis runners.** If you use them, [rebuild the shared image](#build-with-rootless-podman) and any [Seaborn extension](analysis-environments.md) from the v0.10.1 checkout, then configure the new image IDs. Only the version number changed, but the runner checks the exact lockfile.
-- **Remote workers.** Keep the agent and both images. They haven’t changed since v0.8.0.
-
-**Upgrading from v0.9.0 to v0.10.0.** There are no new migrations or PostgreSQL scripts. Update the checkout, repeat the dependency and build commands above, and restart the services. Existing chats, saved methods and research tasks stay as they are.
-
-- **Figures now go to the model.** When a model writes a program and can see images, it also receives up to four of the figures that the program drew. The approval card says so. To keep figures back, [turn this off for a model](models.md#models-that-can-see-figures).
-- **Local analysis runners.** If you use them, [rebuild the shared image](#build-with-rootless-podman) and any [Seaborn extension](analysis-environments.md) from the v0.10.0 checkout, then configure the new image IDs. Only the version number changed, but the runner checks the exact lockfile.
-- **Remote workers.** Keep the agent and both images. They haven’t changed since v0.8.0. If the image for generated code is older than that, [rebuild it](lab-compute.md#build-the-worker-images).
-
-**Upgrading from v0.8.0 to v0.9.0.** There are no new migrations or PostgreSQL scripts. Update the checkout, repeat the dependency and build commands above, and restart the services. Existing chats, saved methods and research tasks stay as they are.
-
-- **Local analysis runners.** If you use them, [rebuild the shared image](#build-with-rootless-podman) and any [Seaborn extension](analysis-environments.md) from the v0.9.0 checkout, then configure the new image IDs. Only the version number changed, but the runner checks the exact lockfile.
-- **Remote workers.** Keep the agent and both images from v0.8.0. If the image for generated code is older than that, [rebuild it](lab-compute.md#build-the-worker-images) to get UMAP and the sequencing methods.
-
-**Upgrading from alpha.4 to v0.8.0.** Run the 16 migrations from `0035_research_library` through `0050_lab_methods`. They add tables for the data library, project computations, remote workers, study releases and generated analyses. Existing chats and projects stay as they are.
+Run all migrations. On restricted PostgreSQL, also apply every [policy script](postgres.md#upgrade-an-older-profile) that your profile lacks. Without the scripts for v0.8.0, deleting a chat or signing in from a guest session fails.
 
 - **Data library.** Files are stored under `.solvio/` unless you [configure private or S3-compatible storage](data-library.md#configure-storage). Add that storage to your backups.
-- **Restricted PostgreSQL.** Apply `library.sql`, `study_releases.sql` and `generated_code.sql` [in that order](postgres.md#upgrade-to-v080). Without them, deleting a chat or signing in from a guest session fails.
-- **Local analysis runners.** [Rebuild the shared image](#build-with-rootless-podman) and any [Seaborn extension](analysis-environments.md) from the v0.8.0 checkout, then configure the new image IDs. The runner checks the exact lockfile.
 - **Generated code.** It needs a [worker with its own image](lab-compute.md#allow-generated-code-on-a-worker). It stays off until you set one up, and then appears for everyone who is signed in.
-- **Workers from a development build.** Rebuild both images and the Go agent from v0.8.0, then update the image IDs in the worker policy.
-
-**Upgrading from alpha.3 to alpha.4.** Run migrations `0031_pipeline_policy` for lab approvals, `0032_pipeline_execution_policy` for local runner controls, `0033_runner_events` for operational history and `0034_measurement_runner` for the project measurement event category. Restart any local runner processes after upgrading. Apply these migrations with the migration step below on SQLite or PostgreSQL. All labs start with zero approved configurations. Restricted PostgreSQL deployments must also [update the web and worker grants](postgres.md#upgrade-for-runner-controls). Review the additional grants for any enabled project pilots.
-
-If you use the optional local analysis runners, [rebuild the shared image](#build-with-rootless-podman) and any [Seaborn extension](analysis-environments.md) from the alpha.4 checkout. The runner checks the exact lockfile. Configure the new image IDs before restarting. Browser-only analysis needs no image.
-
-**Upgrading from alpha.2 to alpha.3.** No new Django migration or PostgreSQL policy script is required for this update. If you use the optional local runners, finish pending jobs and save important exports first. [Rebuild the shared analysis image](#build-with-rootless-podman) from the alpha.3 checkout because the runner checks the exact lockfile. Rebuild the [Seaborn extension](analysis-environments.md) if installed and restart the runners with the new image IDs. The bootstrap runner updates its private queue on startup. Browser-only analysis needs no image.
-
-[Saved analyses](chat-analysis.md#save-to-a-project) include full tables in the database. Include them in backup planning. The optional restricted PostgreSQL profile needs [artifact policies](postgres.md#upgrade-for-saved-analyses) after migration 0019.
-
-1. Record the running commit and configuration. Stop new submissions, let jobs finish and stop the web and worker processes.
-2. For SQLite, back up the stopped installation’s `.solvio/` directory and protect it like the research data. For PostgreSQL, take a database backup using your deployment’s backup process. Keep configuration and secrets separately protected. Test a restore on an isolated instance.
-3. Review the changes and database policy upgrades for your target revision. Update the checkout, repeat the dependency, build, migration and check commands above, then restart the services. Verify sign-in and a sample calculation before reopening access.
-4. If rollback is necessary, restore the matching database backup, application version and configuration together. A source checkout alone cannot reverse a database migration.
+- **Pipelines.** Every lab starts with no approved pipeline configurations. Review the [additional grants](postgres.md#optional-features) for any project pilot that you enable.
 
 ## Troubleshoot
 

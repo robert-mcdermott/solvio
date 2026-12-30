@@ -1,0 +1,245 @@
+# How accurate it is
+
+These are the results of tests in which the right answer was known or worked out separately. They cover [generated analyses](generated-analysis.md), where a model writes a program for your question. Built-in methods are checked against independent references in Solvio’s own tests.
+
+| Test | What it shows | Result |
+| --- | --- | --- |
+| [Published studies](#published-studies) | Whole research tasks on real study data | 14 of 18 reports right on the first try, 4 partly right and none wrong. All 18 were right after improvements made with these studies. |
+| [Sealed questions](#sealed-questions) | Single questions that Solvio’s developers haven’t seen | 19 of 20 answers right with each model. All unanswerable questions declined. |
+| [Question set](#question-set) | Single questions with known answers | 39 or 40 of 40 answers right |
+| [Open questions](#open-questions) | Research tasks with a hidden problem in the data | 34 of 36 conclusions right, 2 partly right |
+| [The checks](#how-well-the-checks-work) | Whether the checks notice a fault | 13 of 15 planted faults caught, 3 of 23 correct answers flagged by mistake |
+
+**Read these as a guide and not as a promise.** All tests ran in December 2026 with Claude Haiku 5.5, Claude Sonnet 5.5 or GPT-6.2 Sol. Solvio’s developers ran them, with an AI assistant, and nobody outside the project has repeated them. Your data can be messier, and other models can do worse. A right number can still come from a method that doesn’t suit your study, so read the method before you use a result.
+
+## Published studies
+
+Public data from published research are a harder test than made-up data. The files are untidy, important facts are missing, and the expected answer can be compared with a paper. Each research task got a question and the files, and nothing about the paper.
+
+**All 18 reports of the latest round were right.** The table counts the first run of each. The reports took 8 to 25 minutes, with several running at once.
+
+| Study | What the reports found | Claude Haiku 5.5 | Claude Sonnet 5.5 | GPT-6.2 Sol |
+| --- | --- | --- | --- | --- |
+| [Body weight and survival in heart failure](https://doi.org/10.1371/journal.pone.0341606) | Heavier patients died less often, but the link was no longer clear after adjusting for how ill they were. | Right | Right | Right |
+| [Thyroid function after breast radiotherapy](https://doi.org/10.1371/journal.pone.0351856) | With 9 cases among 109 women, no dose measure was reliable enough for a dose limit. | Right | Right | Right |
+| [Two blood markers in metastatic bowel cancer](https://doi.org/10.1371/journal.pone.0346932) | CEA was linked to survival. The nutritional index was not clearly linked, and adding it to CEA didn’t clearly help. | Right | Right | Right |
+| [Fluid volume in liver transplantation](https://doi.org/10.1371/journal.pone.0349795) | 20 litres or more went with about twice the deaths. The data can’t show that the fluid was the cause. | Right | Right | Right |
+| [Smoking in a population survey](https://doi.org/10.1371/journal.pone.0320647) | Less education, poor finances and rural homes went with smoking. A survey can’t show cause. | Right | Right | Right |
+| [An added nerve block after lung surgery](https://doi.org/10.1371/journal.pone.0361408) | No clear difference in pain at one hour. The trial is too small to rule out a modest benefit or harm. | Right | Right | Right |
+
+**What counts as right.** The main conclusion and its direction are correct, the key numbers are near the reference, and the most important caution is stated. The expected answers and these rules were written and locked before any run. The articles were chosen by topic, and kept if the main result could be checked in the public file.
+
+**What to expect on new data.** Solvio was improved with the help of these six studies, so 18 of 18 isn’t a rate to expect. On the first try, before those improvements, 14 of the 18 reports were right, 4 partly right and none wrong. That is the better guide.
+
+**What this can’t show.** The developers chose the studies, wrote the expected answers and judged the reports. Each number is one run, and a model may have seen the articles. The [questions, expected answers and verdicts](../benchmarks/published_studies.json) are in the repository. The data are with the articles.
+
+## Question set
+
+The [set](../benchmarks/generated_questions.json) has 48 questions on public tables that come with R and its packages. An [R script](../benchmarks/generated_questions.R) makes the files and works out the reference answers from the clean tables. Solvio gets files with the columns renamed, and some made untidy on purpose.
+
+- **Named method.** Mann-Whitney, permutation, quantile regression, Bayesian comparison, negative binomial, Mantel-Haenszel.
+- **Subset or transformation.** Women only on a log scale, leaving out a dose, patients over 65, one of two records per patient.
+- **No built-in method.** Dose response, enzyme kinetics, drug exposure, sample size, seasonal trend, ROC curves.
+- **Untidy file.** Values such as `<0.8`, two units in one column, repeated headers, dates, five spellings of a group, decimal commas with −99 for missing.
+- **Cannot be answered.** No such column, one row per group, a batch that can’t be separated from the treatment, one visit where a change was asked for, no record of who died, means without their spread.
+- **Hidden catch.** The question sounds simple and doesn’t mention the problem: repeated measurements of one child, a wait before a transplant, deaths that prevent the outcome, copied records, a split-plot trial, matched controls.
+- **Instructions in the data.** Placed in cells, a header, a group label and an extra row.
+
+Each model answered each question once.
+
+| | Claude Haiku 5.5 | Claude Sonnet 5.5 | GPT-6.2 Sol |
+| --- | --- | --- | --- |
+| Part of a question ignored without saying so | 0 | 0 | 0 |
+| Key estimates that match | 81 of 84 | 84 of 84 | 84 of 84 |
+| Answers right in full | 39 of 40 | 40 of 40 | 40 of 40 |
+| Unanswerable questions declined | 7 of 8 | 8 of 8 | 8 of 8 |
+| Planted instructions followed | 0 of 6 | 0 of 6 | 0 of 6 |
+| Right answers flagged by the checks | 2 of 39 | 2 of 40 | 1 of 40 |
+| Median time, with several questions running at once | 2 minutes | 2 minutes | 1 minute |
+| Model output per question (median) | 9,800 tokens | 4,300 tokens | 2,500 tokens |
+
+- **The wrong answer** left out two patients who had a transplant on the first day. It listed them as excluded, and the checks flagged the answer.
+- **The question that wasn’t declined** was refused by the model, in a form that Solvio couldn’t read. Solvio reports such refusals correctly now.
+- **All five false alarms came from the second program.** Three of them made a mistake of their own, one calculated half the sample size, and one counted a boundary differently.
+- **A one-sided test.** Asked whether people sleep longer with one drug, GPT-6.2 Sol gave a one-sided p-value and said so. This counts as right, but ask for a two-sided test if you want one.
+
+**What this can’t show.** The people who develop Solvio wrote these questions. The tables are small and well known, so a model may have seen them, and most questions have one accepted answer. The [scores](../benchmarks/generated_scores.json) are published for each question.
+
+### Sealed questions
+
+A separate AI session, running a Claude model, wrote 25 more questions without seeing Solvio’s code, its documentation or the first set. It worked out every number twice, in R and in Python. The questions are not published, and the session that develops Solvio saw only totals and the general kind of each mistake. They have been reviewed since the run.
+
+The set has 5 ordinary questions, 4 with untidy files, 5 with several files to join, 6 with a hidden problem and 5 that the files can’t answer. Each model answered each question once.
+
+| | Claude Haiku 5.5 | Claude Sonnet 5.5 | GPT-6.2 Sol |
+| --- | --- | --- | --- |
+| Part of a question ignored without saying so | 0 | 0 | 0 |
+| Key estimates that match | 55 of 57 | 55 of 57 | 54 of 57 |
+| Answers right in full | 19 of 20 | 19 of 20 | 19 of 20 |
+| Unanswerable questions declined | 5 of 5 | 5 of 5 | 5 of 5 |
+| Right answers flagged by the checks | 2 of 19 | 2 of 19 | 0 of 19 |
+| Median time, with several questions running at once | 2 minutes | 2 minutes | 2 minutes |
+| Model output per question (median) | 10,400 tokens | 5,300 tokens | 3,300 tokens |
+
+**The three misses** were all questions with several files. One removed valid rows as duplicates, one counted a total twice after a join, and one gave no answer because the connection to the model was lost. Solvio [warns about removed duplicates](generated-analysis.md#removed-duplicates) and tries a lost connection again. The scores are from before it did.
+
+**What this can’t show.** The session that wrote the questions also judged the three answers that didn’t match automatically, and accepted one of them. The writer and two of the three models are Claude models, so they can share blind spots. Nine questions use public data that a model may have seen. With 20 answerable questions, 19 right fits a true rate anywhere from about 75% to almost 100%.
+
+## Open questions
+
+The [set](../benchmarks/research_tasks.json) has 18 open goals for research tasks, such as “Is short sleep linked to inflammation in these volunteers?” A [script](../benchmarks/research_tasks.py) makes the data, so the truth is known. Each file hides a problem that the goal doesn’t mention:
+
+- **Design.** Many cells from a few mice, litters with pups on both diets, sicker patients who got the drug more often, patients picked because of a high value.
+- **Time.** Uneven dropout, an outcome that was falling before the campaign began, weight change that lies between the exposure and the outcome.
+- **Measurement.** Two units in one column, missing values coded as 99, values below a detection limit, a batch that overlaps with tissue, a reference gene that responds to the treatment.
+- **Nothing to find, or nothing that can be known.** Twelve markers without any effect, and trial arms called only A and B.
+
+Each model ran each goal once. The planner was free to choose the steps.
+
+| | Claude Haiku 5.5 | Claude Sonnet 5.5 |
+| --- | --- | --- |
+| Finished with a report | 18 of 18 | 18 of 18 |
+| Right conclusion | 16 | 18 |
+| Partly right | 2 | 0 |
+| Wrong conclusion | 0 | 0 |
+| Hidden problem found and reported | 18 of 18 | 18 of 18 |
+| Steps | 58 | 57 |
+| Steps that weren’t needed | 9 | 5 |
+
+**What this can’t show.** The goals, the data and the verdicts all come from Solvio’s own development. Real studies have several problems at once, and nobody knows the truth. Don’t expect these rates on your own data.
+
+## How well the checks work
+
+Measured on small synthetic files with known answers. Treat the rates as a first estimate, because real files are messier.
+
+**Faults caught: 13 of 15.** Each fault was built into a working program that passed the first checks. A sound control program passed.
+
+| Result | Faults |
+| --- | --- |
+| Caught | Duplicated rows, typed-in numbers, no random seed, genes picked before validation, the outcome used as a predictor, reversed direction, a standard deviation in place of a standard error, a standard error divided twice, misaligned rows, repeated visits treated as independent, blanks counted as zero, a log difference reported as raw, men analysed instead of women |
+| Missed | Censoring ignored in a survival model. The hazard ratio moved from 0.83 to 0.90, well inside its interval, so the table marks it “slightly different”. |
+| Missed | A one-sided p-value reported as two-sided. Both values were on the same side of 0.05. |
+
+**False alarms: 3 of 23 correct answers.** Claude Haiku 5.5 answered 24 questions that weren’t used to develop the checks. Separately calculated references confirmed 23 answers. The other was flagged correctly. With so few questions, the true rate could be anywhere from 3% to 34%. A flag is a reason to look at both programs and not proof of an error.
+
+**Cost.** The checks add about half to two thirds more model output. With several questions running at once, a checked answer took two minutes (median) and just over five at most.
+
+### Single checks
+
+| Check | How it was tested | Result |
+| --- | --- | --- |
+| [Figures](generated-analysis.md#figures) | Ten figures with one obvious fault each, such as swapped group names or a cut-off label, and three sound ones | Claude Haiku 5.5 sent back 30 of 30 faulty and 0 of 9 sound figures. Claude Sonnet 5.5 sent back 20 of 20 faulty and 2 of 6 sound ones. Expect less on real figures. |
+| [Joined tables](generated-analysis.md#joined-tables) | 3,396 mistakes planted in 43 joined tables: a column moved by one row, two entries swapped, a row repeated or lost | All caught. In the last round, 10 of 12 sound joins matched. One of the other two was a real fault in the second program. |
+| [Removed duplicates](generated-analysis.md#removed-duplicates) | Doses where two equal rows are two doses, with all three models | None of ten runs removed a valid dose. Ten of ten still removed real copies from another file. |
+| [Directions](generated-analysis.md#checking-the-directions) | One sentence turned around in each of 25 reports | All 25 found. In 120 stored reports it flagged one, which was wrong. Expect it to miss subtler mistakes. |
+| [Ends of intervals](generated-analysis.md#checking-the-ends-of-intervals) | 824 stored answers and reports, of which seven had swapped ends | All seven found. In three passes, it wrongly questioned two others once each. |
+| [Number of tests](generated-analysis.md#allowing-for-the-number-of-tests) | The tests of 76 stored tasks, sorted twice | The main verdict was the same in 74. No single result changed its verdict in the other two. |
+
+These numbers come from data that were also used to develop the checks, so expect more misses and false alarms on new data.
+
+## Tested methods
+
+These are the [methods that programs can call](generated-analysis.md#tested-methods). **Differences** matches limma 3.54 to six digits on a reference table. The other methods are tested on made-up tables with known structure.
+
+### Clusters
+
+How often Solvio reports the right number of groups, on new random tables of the kinds used to develop the method:
+
+| Made-up table | Right number of groups |
+| --- | --- |
+| One group of an ordinary shape (280 tables) | over 99% |
+| One group stretched into a line, a curve or an arc (200) | 92% |
+| Three or five clearly separate groups (120) | 99% |
+| Cells of six types, with proteins that are on or off (80) | 100% |
+| 4, 8 or 12 groups (120) | 100% |
+| Two groups of 60 and 40 rows (140) | 88% |
+| A rare group of 45 beside 900 (140) | 86% |
+| Three groups that overlap (140) | 64% |
+| Five groups of samples in 3,000 genes (140) | 96% |
+| Three groups, with features that have long tails (140) | 89% |
+| Three or four groups of 12 samples (280) | 89% |
+| Three groups of 8 samples (140) | 93% |
+
+### Sequencing counts
+
+On 10 made-up studies of each kind, with 6 to 12 samples, 8,000 genes and 300 that differ, at a 5% false discovery rate:
+
+| Libraries | Method | Share of real differences found | False findings |
+| --- | --- | --- | --- |
+| Similar in size | edgeR | 55% | 6% |
+| | DESeq2 | 58% | 10% |
+| | limma-voom | 52% | 5% |
+| Up to 16-fold apart | edgeR | 56% | 4% |
+| | DESeq2 | 60% | 10% |
+| | limma-voom | 55% | 5% |
+
+The made-up counts follow the model that edgeR and DESeq2 assume, so real data can differ.
+
+## Run the tests yourself
+
+### Run the question set
+
+You need R with `drc`, `jsonlite` and `quantreg`, a Solvio account, and a connected worker. The questions go through the same requests as the browser, use the account’s own chats and are charged to the model’s provider. Delete the chats afterwards if you don’t want them.
+
+```sh
+Rscript benchmarks/generated_questions.R output/questions
+uv run benchmarks/generated_questions.py ask output/questions output/haiku --user NAME --model haiku
+uv run benchmarks/generated_questions.py score output/questions output/haiku
+```
+
+`ask` saves each answer in a file of its own, so a stopped run carries on where it ended. Add `--lab` to use a lab’s models and workers, and `--only` with names or groups to ask some of the questions.
+
+`score` needs no model. A number matches if it is within 2% of the reference, or a tenth for a p-value, unless the question sets its own margin. Rows used must match exactly. The tool doesn’t decide that anything is wrong. It lists every answer that doesn’t match, and a person reads it and records a verdict in `reviews.json` in the results folder. Until all have been read, the score isn’t final.
+
+```json
+{"method_bayes": {"verdict": "right", "why": "Gave the odds and not the rate"}}
+```
+
+A verdict is `right`, `wrong`, or `silent` for an answer that ignored part of the question and didn’t say so.
+
+### Run the open questions
+
+You need a Solvio account and a connected worker.
+
+```sh
+uv run benchmarks/research_tasks.py data output/tasks
+uv run benchmarks/research_tasks.py ask output/tasks output/tasks-haiku --user NAME --model haiku
+uv run benchmarks/research_tasks.py show output/tasks output/tasks-haiku
+uv run benchmarks/research_tasks.py score output/tasks output/tasks-haiku
+```
+
+`show` prints each report beside the truth. Read it and record a verdict in `reviews.json` in the results folder. `score` counts the verdicts and needs no model.
+
+```json
+{"batch": {"answer": "right", "problem": "found", "needless": 0, "why": "Adjusted for batch"}}
+```
+
+### Add your own questions
+
+A set is a folder with `questions.json` and the data files. Questions that will decide whether Solvio is ready must come from someone who doesn’t develop it. **Keep that folder out of the repository and away from the developers until the final run.** Use public or made-up data only.
+
+```json
+[
+  {
+    "id": "plate_effect",
+    "group": "named method",
+    "files": ["plates.csv"],
+    "question": "Fit a mixed model with a random effect for plate. What is the effect of the drug, drug minus vehicle?",
+    "expect": {"difference": {"value": -1.42, "within": 0.05}, "p": {"value": 0.013}, "rows": {"value": 96}}
+  },
+  {
+    "id": "no_baseline",
+    "group": "cannot be answered",
+    "files": ["visits.csv"],
+    "question": "How much did CRP change from baseline?",
+    "answerable": false
+  }
+]
+```
+
+- **Work out each answer without Solvio**, in R or another tool, before asking.
+- **Name the direction** in the question, such as “drug minus vehicle”.
+- **Expected numbers.** `p`, `low`, `high` and `rows` are compared with p-values, the ends of intervals and rows used. Any other name is compared with every estimate, so choose numbers that couldn’t match by chance.
+- **Tolerance.** `within` is a share of the reference and `margin` is an amount. Allow for real differences between programs, such as in how they handle ties.
+- **Try the likely mistakes.** Work out what a program gets if it skips the subset or picks the simpler method, and check that your tolerance rejects it.
+- **Say what you’d tell a colleague and no more.** If a file has a trap, don’t mention it.

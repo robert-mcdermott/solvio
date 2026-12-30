@@ -2,6 +2,8 @@
 
 Can a second search find evidence the first one missed? If it cannot, does the answer reflect that gap? The paired benchmark scores those questions separately. The [multi-step trial benchmark](#multi-step-trial-benchmark) checks which study Solvio follows and what evidence appears in the comparison.
 
+Each section records a test as it was run, so current behavior can differ. For what Solvio does today, see the [search guide](search.md).
+
 ## Run offline
 
 From a checkout, run the paired comparison or inspect one case.

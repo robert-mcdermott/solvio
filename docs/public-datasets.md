@@ -1,6 +1,6 @@
 # Import a public dataset
 
-Use **Tools → Data → Import a public dataset** to bring a verified table into [Data Chat](chat-analysis.md). This preview supports two teaching datasets. It works without a model or a container runtime. The option appears only when the current workspace has access.
+Use **Tools → Data → Import a public dataset** to bring a verified table into [Data Chat](chat-analysis.md). Two teaching datasets are available. Importing works without a model or a container runtime. The option appears only when the current workspace has access.
 
 ## Ask for a table in chat
 
@@ -23,11 +23,11 @@ To reopen, go to **Tools → Data → Import a public dataset → Replay a publi
 1. Choose **Palmer penguins**. Check the source URL, attribution, license and size. Choose **Review request → Approve & fetch**, or **Fetch dataset** if your workspace allows the file without a second prompt.
 2. Select **Open in Data Chat**. Expand **Verified source** and download **Table CSV** and **Source JSON** together. Keep these files if you need the same input later. The import stays in the tab until you leave or reload.
 3. Ask “Plot bill_depth_mm versus bill_length_mm. Treat NA as missing.” Check the axes and exclusions, then run the analysis in the browser.
-4. Optionally, with the [bootstrap pilot](bootstrap-pilot.md) enabled in a personal development workspace, choose **Bootstrap → Mean**. Select `body_mass_g`, include `NA` among missing values and use `g` as the unit. Review and approve the offline run separately. Expect 342 complete rows, two exclusions and a pooled mean of 4,201.8 g. This combines species and assumes independent rows. It does not estimate a species-specific mean.
+4. Optionally, with the optional [bootstrap container](bootstrap-pilot.md) enabled in a personal workspace on a local installation, choose **Bootstrap → Mean**. Select `body_mass_g`, include `NA` among missing values and use `g` as the unit. Review and approve the offline run separately. Expect 342 complete rows, two exclusions and a pooled mean of 4,201.8 g. This combines species and assumes independent rows. It does not estimate a species-specific mean.
 
 ## Enable imports
 
-Apply migration `0018_public_dataset_access` with `uv run manage.py migrate` before starting the updated services, even if imports stay off. For restricted PostgreSQL roles, follow the [profile upgrade](postgres.md#upgrade-existing-profiles-for-public-dataset-imports).
+Imports need the current database schema. Run `uv run manage.py migrate` if you haven’t since installing or upgrading. For restricted PostgreSQL roles, follow the [profile upgrade](postgres.md#upgrade-an-older-profile).
 
 The default is `SOLVIO_DATASET_ACCESS=offline`. To require review for both files, configure the services and restart them with
 
@@ -42,7 +42,7 @@ SOLVIO_PUBLIC_DATASETS=penguins,iris
 | `review` | Inspect the request and approve one download within ten minutes. A failed download also consumes the approval. |
 | `restricted` | Explicitly fetch a listed file without the additional approval step, unless the lab requires review. |
 
-Both enabled modes require a list of registered IDs. Personal workspaces and enabled guests can use the installation list. **Labs start offline.** A lab owner can open **Labs → Limits → Public dataset access**, choose access per file and select **Save dataset access**. A lab can require stricter review or disable a file. A new source version requires a fresh lab grant. This setting is independent of literature search, model routing and the Podman pilots.
+Both enabled modes require a list of registered IDs. Personal workspaces and enabled guests can use the installation list. **Labs start offline.** A lab owner can open **Labs → Limits → Public dataset access**, choose access per file and select **Save dataset access**. A lab can require stricter review or disable a file. A new source version requires a fresh lab grant. This setting is independent of literature search, model routing and the optional container runners.
 
 ## Sources and reproducibility
 

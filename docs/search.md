@@ -207,7 +207,7 @@ Read the diagram from top to bottom. Each branch on the right leaves the next st
 
 The diagram starts with the finalized screenings you chose. It cannot account for other search results, full-text retrieval or all potentially relevant studies. The counts CSV contains totals and nested categories. Compare categories within a measure rather than summing all rows.
 
-The private chat preserves the aggregate counts at submission. The HTML synthesis report embeds the figure and the Markdown chat export lists its counts. Older syntheses show saved totals without reconstructing missing reasons. The diagram and counts CSV omit individual IDs, votes, reviewer names and notes. Use **Download decisions CSV** in the project for a separate record of each paper’s decisions.
+The private chat preserves the aggregate counts at submission. The HTML synthesis report embeds the figure and the Markdown chat export lists its counts. The diagram and counts CSV omit individual IDs, votes, reviewer names and notes. Use **Download decisions CSV** in the project for a separate record of each paper’s decisions.
 
 ### Inspect screening records
 
@@ -229,7 +229,7 @@ Read across a publication’s row to a numbered column. Select a marked cell to 
 
 **Recheck assessments** marks a pair judged independent when each paper was also judged to share participants with a third paper in view. For example, a pooled follow-up could include two distinct age groups reported separately. All three judgments could be correct. The project preview also marks a switch between shared and independent in the two latest revisions. These prompts never change decisions, merge publications or estimate unique participant counts.
 
-After synthesis, open **Cross-study checks** in chat to explore the saved comparisons. Numbers in the preview refer to the eligible paper list. In chat and the static HTML report they refer to the numbered sources for that synthesis. These views use only the saved judgments for the selected papers. Comparison version 3 saves the match groups. Older comparisons retain their original pair flags without group filters.
+After synthesis, open **Cross-study checks** in chat to explore the saved comparisons. Numbers in the preview refer to the eligible paper list. In chat and the static HTML report they refer to the numbered sources for that synthesis. These views use only the saved judgments for the selected papers.
 
 ### Assess participant overlap
 
@@ -241,7 +241,7 @@ In **Screening**, open a finalized screening and expand **Synthesize final inclu
 4. Check the unassessed and uncertain counts for your selection. Either can remain when starting a synthesis. A decision only applies to the two specified PMIDs with the same titles and excerpts in this project. It does not change screening decisions, link other pairs or merge publications. Reopen the preview if a colleague saved changes.
 5. Start the private synthesis. The chat and HTML report preserve the latest decisions and supporting passages for pairs selected together. The synthesis model receives the assessment label and record numbers only when both papers contribute passages, alongside the usual evidence and comparison prompts. Reviewer names and rationales stay in the project. The automatic signal remains visible even when the reviewer judges the groups independent.
 
-The project retains assessment revisions after screening removal. Deleting the project removes the project assessments. Earlier private syntheses keep their saved judgments under chat retention rules. Later revisions affect new runs only.
+The project retains assessment revisions after screening removal. Deleting the project removes the project assessments. Earlier private syntheses keep their saved judgments under chat retention rules. A later revision applies the next time you run a synthesis.
 
 API clients send `POST /api/projects/<project>/screenings/cohorts` with `ids` (1–10 screening UUIDs in preview order), the current `version`, `decision` (`shared`, `independent` or `uncertain`), `rationale` and `passages` mapping exactly two flagged PMIDs to one-based passage numbers from `cohortPassages`. Use the returned `version` for subsequent saves or synthesis. A stale version returns HTTP 409.
 
@@ -292,7 +292,7 @@ Ask “How many research grants does Stanford University have?” Solvio interpr
 
 ### Topic discovery
 
-In **Auto** or **Deep research**, open the search menu beside the composer and choose **Sources → NIH RePORTER → Apply sources**. Try “Which projects study cancer-related fatigue in survivorship? Compare the recipients, contact investigators and fiscal-year amounts.” To look for related publications as well, select **PubMed** alongside RePORTER. A shared topic does not prove that an award funded a paper.
+In **Auto** or **Deep research**, choose **Search options → Sources → NIH RePORTER → Apply sources**. Try “Which projects study cancer-related fatigue in survivorship? Compare the recipients, contact investigators and fiscal-year amounts.” To look for related publications as well, select **PubMed** alongside RePORTER. A shared topic does not prove that an award funded a paper.
 
 Solvio sends the generated terms to the [RePORTER project API](https://api.reporter.nih.gov/) only when selected. It searches project titles, terms and descriptions with the AND operator and requests up to five records in descending order of award notice date. Use **Review searches** to inspect the generated query. Topic searches do not filter by investigator, recipient, activity status or fiscal year.
 
@@ -300,7 +300,7 @@ Open **NIH RePORTER awards** below the answer. Select a title to inspect the sou
 
 - An amount applies to a single returned record. A blank amount in the CSV means unavailable. A reported zero stays zero. Related applications, supplements and subprojects may overlap. Avoid summing these records as a project or institutional total.
 - Check the funders on each record. The administering agency can differ from the funders. A project description can establish research aims. Verify findings in a publication or results record.
-- RePORTER uses its own service permission, independent of **Web**. Solvio can suggest a recipient search for an institutional funding question. Topic searches require an explicit source selection and stay out of publication timelines. Each worker spaces RePORTER requests at least 1.05 seconds apart. Coordinate rates across workers sharing an outgoing IP.
+- RePORTER uses its own service permission, independent of **Web**. Solvio can suggest a recipient search for an institutional funding question. In **Auto**, a question about NIH grants or awards can start a topic search. You can also select the source yourself. Awards stay out of publication timelines. Each worker spaces RePORTER requests at least 1.05 seconds apart. Coordinate rates across workers sharing an outgoing IP.
 
 ### Find papers linked to a project
 
@@ -312,7 +312,7 @@ Open a completed recipient inventory or funding topic search. Choose **Find pape
 4. Choose **Review abstract search**. Check the batches and choose **Fetch abstracts** to send the selected IDs to NCBI. The model receives your question, the core numbers, link counts, citation mapping and eligible records. An unavailable batch stops synthesis. Missing, flagged or excluded abstracts can reduce coverage.
 5. Inspect **Evidence by project** beneath the answer. A shared paper keeps the same citation number for every matching project. Choose **Report** to save the Markdown report with the selection, retrieval details and cited excerpts. Choose **Back to linked publications** to investigate another selection in the same chat.
 
-These lookups require NIH RePORTER, direct NCBI PubMed and a supported core project number. Solvio checks access and the selected records again before proceeding. Older awards without core numbers require a new funding search.
+These lookups require NIH RePORTER, direct NCBI PubMed and a supported core project number. Solvio checks access and the selected records again before proceeding. If a saved award has no core number, run the funding search again.
 
 A paper can acknowledge several grants. Check the funding statement before attributing a finding to a particular award. Distinct papers can describe the same participants. The abstract report covers the selected records only. An empty lookup cannot establish that a project produced no papers.
 
@@ -379,11 +379,11 @@ Open a project and choose **Watches → New watch**. For a weekly review of fati
 - **All matches checked** means Solvio checked as many records as PubMed reported for that query. Publication screening and missing abstracts can still reduce the retained count.
 - **Partial coverage** means some matches went unchecked. Use the query link to review that date range. A later overlapping check may cover different records.
 - **No matches** means PubMed returned zero results. A failed or interrupted check leaves the previous digest intact. A failed check can show batches retrieved before the interruption in the CSV.
-- **Coverage unknown** means an older check lacks enough information to determine coverage. On upgrade, the history starts with the most recent saved check. Earlier overwritten checks cannot be reconstructed.
+- **Coverage unknown** means the check did not record enough information to determine coverage.
 
 Choose **Coverage CSV** to save the displayed history, including available queries, dates, counts and failure details. Blank values mean unrecorded or inapplicable. Overlapping windows can include the same paper, so adding counts across checks can overstate the number of distinct studies. Exporting leaves read status unchanged. Solvio rechecks access and the watch version before exporting. Lab activity records the export without including search terms or abstracts. Removing the watch removes its history.
 
-**Access and scheduling.** This preview needs a running worker and direct PubMed access through NCBI. Each check has 90 seconds for one search, up to ten batches of six IDs sent back to NCBI for abstracts and one transient retry across the check (12 requests maximum). After upgrading from the six-result preview, choose **Review changes** and approve the updated schedule before searches restart. The worker uses no language model or general web search. It checks the approving account, project access and source policy before requests and before saving. If access is lost or per-search approval becomes required, the next check pauses the watch. Resuming requires fresh approval. Pausing discards unfinished results. A request already sent cannot be recalled.
+**Access and scheduling.** Watches need a running worker and direct PubMed access through NCBI. Each check has 90 seconds for one search, up to ten batches of six IDs sent back to NCBI for abstracts and one transient retry across the check (12 requests maximum). If a paused watch shows **Review changes**, the search settings differ from the ones you approved. Approve the updated schedule to restart it. The worker uses no language model or general web search. It checks the approving account, project access and source policy before requests and before saving. If access is lost or per-search approval becomes required, the next check pauses the watch. Resuming requires fresh approval. Pausing discards unfinished results. A request already sent cannot be recalled.
 
 ## Check quantitative claims
 
@@ -397,7 +397,7 @@ Solvio checks explicitly labeled point estimates against their effect measures. 
 
 If a passage says “Fatigue fell by 4 points and pain fell by 2 points,” a claim that fatigue fell by 2 points needs review even though both numbers occur in the quotation. Solvio compares explicitly named changes in points, percentages and percentage points. It skips ambiguous assignments such as repeated values for one outcome or a list of changes given only in order.
 
-Choose **Citation CSV** for a row per reviewed pair with the record identifier, claim, assessment, quotation and separate columns for quantitative and interpretation flags. A flagged passage appears in a separate column. Solvio checks workspace access and the saved review before download. The Markdown transcript includes the flags too. These checks add no model calls and apply to new reviews. Older answers retain their saved assessments.
+Choose **Citation CSV** for a row per reviewed pair with the record identifier, claim, assessment, quotation and separate columns for quantitative and interpretation flags. A flagged passage appears in a separate column. Solvio checks workspace access and the saved review before download. The Markdown transcript includes the flags too. These checks add no model calls.
 
 ## Check for overclaims
 
@@ -422,9 +422,9 @@ When you inspect an answer, open **Sources** and look for an amber notice above 
 - Solvio excludes identified retractions, retraction notices and standalone correction or concern notices from the study evidence. **Search history** shows counts. A matching excluded PMID in the same set of searches also suppresses that record.
 - A DOI associated with multiple PubMed IDs or a PubMed ID associated with multiple DOIs triggers an identifier warning. Check the original records before counting them as separate studies. Distinct record keys with these conflicts stay separate in the evidence and publication timeline.
 - Deep research and investigations leave flagged citations for manual review. The review also warns about uncited numbers in partially cited answers. This is a sentence-level check for digits. It can miss claims or flag dates, headings and identifiers. Verify each conclusion against its source.
-- Alerts are saved with new records and included in Markdown and publication CSV exports. The source panel shows the metadata available at retrieval time. Saved results do not refresh automatically. An unmarked record can still have a correction or a retraction. Check the [PubMed record and its linked publications](https://pubmed.ncbi.nlm.nih.gov/help/#comment-correction) before using a finding.
+- Alerts are saved with each record and included in Markdown and publication CSV exports. The source panel shows the metadata available at retrieval time. Saved results do not refresh automatically. An unmarked record can still have a correction or a retraction. Check the [PubMed record and its linked publications](https://pubmed.ncbi.nlm.nih.gov/help/#comment-correction) before using a finding.
 
-**Deployment.** The PubMed and PubMed Central search contracts are now version 2. Restart web processes and workers together. Pending searches approved under an earlier policy may need a new review. Existing chats and imported records do not acquire alerts retroactively.
+**Deployment.** Update and restart web processes and workers together. A pending search approved under a different search policy needs a new review. Chats and imported records keep the alerts found when they were retrieved.
 
 ## Research activity
 
@@ -445,11 +445,11 @@ The bell shows unread updates in the selected workspace. Completed answers, fail
 
 - Select a chat alert to open the exact turn. Solvio marks it read after the turn has been in view in a focused tab for about a second. Opening the inbox alone leaves alerts unread.
 - Select a PubMed alert to open its project digest. Opening a digest leaves the alert unread. The bell counts one alert per watch and shows the project name and number of new matches. Search terms and abstracts stay in the project.
-- Use the checkmark on one alert, or **Mark shown as read** for the displayed batch of up to 20. Older items appear as you clear newer ones. A new arrival outside that batch stays unread.
+- Use the checkmark on one alert, or **Mark shown as read** for the displayed batch of up to 20. Earlier items appear as you clear the latest ones. A new arrival outside that batch stays unread.
 - Reading an approval request leaves the plan pending. Open **Research activity → Review** to find it again. If you approve, the answer or failure gets its own unread update.
 - Read status follows the signed-in account. Guests keep the state for their guest session. Deleting a chat removes its alerts. Losing access hides them, including alerts from a chat moved out of a restricted project.
 
-The inbox shows the chat title, which can contain the beginning of the question. Alerts stay in Solvio. There is no email, operating system notification or browser push subscription. The visible inbox refreshes about every six seconds. Other open sessions may take up to 30 seconds to update their badges. On upgrade, existing pending plans appear and previous answers stay in history.
+The inbox shows the chat title, which can contain the beginning of the question. Alerts stay in Solvio. There is no email, operating system notification or browser push subscription. The visible inbox refreshes about every six seconds. Other open sessions may take up to 30 seconds to update their badges.
 
 ## Investigation
 
@@ -494,21 +494,21 @@ For these comparisons, when a plan allows direct PubMed correction checks, Solvi
 
 When the approved plan looks for conflicting evidence, the planner can finish after finding only one pattern of results. If a search remains, Solvio can check once for other papers using a study design from a new direct match. For example, a new paper mentioning a prospective cohort can prompt a PubMed search for both original concepts plus “prospective cohort”. This narrows the search and can still miss contrary evidence. The check uses the existing budget and respects review of each query. It skips named studies, plans tied to a saved finding and searches with only unclear signals.
 
-Planning, two decisions, passage selection, synthesis, citation review and a second reading use up to seven model calls. Each eligible PubMed search can add up to six screening calls and one recovery call. Solvio uses that pass only for missing or malformed assessments, up to eight abstracts across batches. It checks each passage against the same paper and keeps valid earlier decisions. The pass adds no searches or new papers. Solvio skips interrupted worker slots and provider failures, and reports any remaining gaps. New Auto literature plans allow one focused retry for missed primary papers and one shared retry if synthesis or citation review is interrupted. Checking for gaps before stopping and after drafting can add up to two more model calls. An investigation with a selected reviewer can include one whole-answer check even on its first question. The three-search maximum with **Follow evidence** is 36 calls with this check and a [verified revision](#verify-a-revised-conclusion). Counts refer to retained samples. Use the dedicated inventory searches for comprehensive counts. Approval does not authorize general web searches, file access, code execution or workflow launches.
+Planning, two decisions, passage selection, synthesis, citation review and a second reading use up to seven model calls. Each eligible PubMed search can add up to six screening calls and one recovery call. Solvio uses that pass only for missing or malformed assessments, up to eight abstracts across batches. It checks each passage against the same paper and keeps valid earlier decisions. The pass adds no searches or new papers. Solvio skips interrupted worker slots and provider failures, and reports any remaining gaps. Auto literature plans allow one focused retry for missed primary papers and one shared retry if synthesis or citation review is interrupted. Checking for gaps before stopping and after drafting can add up to two more model calls. An investigation with a selected reviewer can include one whole-answer check even on its first question. The three-search maximum with **Follow evidence** is 36 calls with this check and a [verified revision](#verify-a-revised-conclusion). Counts refer to retained samples. Use the dedicated inventory searches for comprehensive counts. Approval does not authorize general web searches, file access, code execution or workflow launches.
 
 Depending on workspace permissions, Auto can use PubMed abstracts, PubMed Central excerpts, ClinicalTrials.gov registrations, NIH RePORTER topics and GEO dataset descriptions. Registry entries describe plans and dataset descriptions do not contain the underlying observations. To review a follow-up that can switch between PubMed, PubMed Central and ClinicalTrials.gov, use [Adaptive investigation](#adaptive-investigation).
 
-API clients send `"mode": "investigation"`, `"orchestrated": true`, a question and the current `searchPolicy` to `POST /api/chat`. Send the returned `plan.reviewId` when [approving the plan](#review-a-search-plan). The approved list stays in `plan.queries`. The one-based `plan.searchOrder` includes the current selection, while `plan.finished` lists completed attempts. Restricted PostgreSQL deployments require the [multi-step policy](postgres.md#upgrade-for-multi-step-research).
+API clients send `"mode": "investigation"`, `"orchestrated": true`, a question and the current `searchPolicy` to `POST /api/chat`. Send the returned `plan.reviewId` when [approving the plan](#review-a-search-plan). The approved list stays in `plan.queries`. The one-based `plan.searchOrder` includes the current selection, while `plan.finished` lists completed attempts. Restricted PostgreSQL deployments require the [multi-step script](postgres.md#what-each-script-allows).
 
 ### Recover an interrupted response
 
-If the plan offers a retry and the model stops early, Solvio discards the interrupted draft and starts over with the approved evidence. Writing and citation review share one retry. The retry uses the original route for that step, checks access and budget again and appears separately in model usage. Searches, tools and workflow jobs do not run again. A refusal, content filter or rate limit does not trigger this retry. Previously approved plans may need fresh approval after an upgrade.
+If the plan offers a retry and the model stops early, Solvio discards the interrupted draft and starts over with the approved evidence. Writing and citation review share one retry. The retry uses the original route for that step, checks access and budget again and appears separately in model usage. Searches, tools and workflow jobs do not run again. A refusal, content filter or rate limit does not trigger this retry. An approved plan can need fresh approval after your administrator updates Solvio.
 
 If writing still fails, Solvio marks the run failed. If the citation check fails, the answer stays available with a warning. Check its sources manually. A normal end marker cannot guarantee that every part of the question was answered.
 
 ### Check a publication correction
 
-In a new Auto literature investigation starting with PubMed through NCBI, the approval preview can include one additional request for up to three correction notices. The worker sends only notice identifiers supplied by PubMed. This lookup is disabled when you review each discovery query separately. It does not follow publisher links or add notices to the citation list.
+In an Auto literature investigation that starts with PubMed through NCBI, the approval preview can include one additional request for up to three correction notices. The worker sends only notice identifiers supplied by PubMed. This lookup is disabled when you review each discovery query separately. It does not follow publisher links or add notices to the citation list.
 
 Open **PubMed corrections** below the answer to inspect the affected paper and linked notice. Solvio shows a title and available abstract excerpt only when the notice points back to the original PMID. Missing IDs, failed lookups and unmatched links have separate messages. Each warning stays in place. Even a verified link leaves the effect on the published results unresolved. Check the publisher’s notice before relying on a corrected article. The investigation report preserves the lookup outcome.
 
@@ -518,7 +518,7 @@ The answer model receives retrieved notice text to explain limitations. A correc
 
 ### Check for unanswered questions
 
-A new Auto literature investigation with **Follow evidence** includes two checks in the approval preview. These checks skip fixed search plans and investigations tied to saved analysis results.
+An Auto literature investigation with **Follow evidence** includes two checks in the approval preview. These checks skip fixed search plans and investigations tied to saved analysis results.
 
 - When the planner wants to stop early, Solvio can take one more look at the question and the evidence. A new search must use the original topic and an exact phrase from an eligible new record. It counts against the original search limit. Your approved databases and any requirement to approve each query still apply.
 - Before citation review, Solvio checks the draft for missing details about the population, intervention or exposure, comparator, outcome, follow-up and uncertainty. An omitted detail can appear under **Additional study details** as a sentence copied from a retained publication with its citation. Solvio can add up to three sentences within the eight available citation checks. Papers with publication alerts cannot supply these additions. This step does not start another search.
@@ -569,7 +569,7 @@ If you ask for high and low dose results, Solvio can reread a paper for a missin
 
 ### Read the checked findings
 
-New PubMed investigations with a citation reviewer put **Checked findings** or **Partial findings** above the full response. Select a bracketed number to inspect the study. Open **Full answer for review** to see the draft, including statements the checks could not establish. If no result passes, Solvio keeps the draft available for inspection and withholds the conclusion.
+PubMed investigations with a citation reviewer put **Checked findings** or **Partial findings** above the full response. Select a bracketed number to inspect the study. Open **Full answer for review** to see the draft, including statements the checks could not establish. If no result passes, Solvio keeps the draft available for inspection and withholds the conclusion.
 
 For a statement to appear here, the citation review and the review of each clause must agree on a result passage from one paper. That passage must also have been selected during extraction or a separate reading without the draft. An opposing finding, a publication alert or an unresolved citation can prevent inclusion. The same model may perform several checks. Agreement is a reading aid and does not establish study quality.
 
@@ -621,13 +621,13 @@ Solvio uses sentence breaks and common question phrases to identify up to eight 
 
 Solvio splits common compound sentences into shorter claims. For example, a paper may support an improvement in mobility while reporting worse sleep. Expand **Original statement** to check shared qualifiers, then compare **Supporting evidence** with **Potential contradiction**. The reviewer can select up to two passages per side from any eligible paper in the investigation, including papers the answer left uncited. **Inspect paper** opens the source. Different populations, endpoints or follow-up periods can explain apparent disagreement. A missing selection leaves a question open.
 
-For new literature investigations with a reviewer, each claim must have at least one passage in common between the citation review and the whole-answer check for each cited source. If the checks point to different passages, Solvio marks the statement for review and withholds it from later answer context. This can also hold a correct finding when two passages report the same result.
+For literature investigations with a reviewer, each claim must have at least one passage in common between the citation review and the whole-answer check for each cited source. If the checks point to different passages, Solvio marks the statement for review and withholds it from later answer context. This can also hold a correct finding when two passages report the same result.
 
 Solvio checks passage identifiers against the saved excerpts. It keeps disputed statements under review in the report and withholds those sentences from subsequent model history. The original answer remains visible. Sentence splitting is approximate. If a statement exceeds 600 characters, there are more than 12 claims or the reviewer returns incomplete selections, Solvio marks the claim check incomplete. A revision needs a fresh successful check.
 
 If the model identifies a missing result, Solvio checks it against the exact sentence selected during extraction or the draft-free reading. **Additional results to review** links back to the paper. An existing supported quotation or conflicting review can prevent display. These suggestions do not change the answer or enter the report as accepted findings. For disputed claims, the chat and report suggest what to verify, such as the order of the comparison groups or the margin used to assess equivalence. An incomplete response leaves the check unavailable. Citation gaps, unresolved readings and publication corrections stay visible even when the model flags no problem.
 
-Solvio preserves the assessment in the investigation report and Markdown transcript. The [independent two-model evaluation](investigation-evaluation.md#checking-complete-investigations) runs separately on public benchmark cases. Earlier approvals without claim checks keep their original routing. See the [claim verification examples](investigation-evaluation.md#checking-support-and-contradictions-claim-by-claim) for known limitations.
+Solvio preserves the assessment in the investigation report and Markdown transcript. The [independent two-model evaluation](investigation-evaluation.md#checking-complete-investigations) runs separately on public benchmark cases. See the [claim verification examples](investigation-evaluation.md#checking-support-and-contradictions-claim-by-claim) for known limitations.
 
 ### Check grouped estimates
 
@@ -736,7 +736,7 @@ The genomic report freezes the initial investigation's grades, database evidence
 
 In the main chat, try **“Investigate whether studies agree on changes in walking distance after pulmonary rehabilitation for COPD. Could different follow-up periods explain the findings?”**
 
-1. Ask how consistent the evidence is or request a synthesis of published studies in chat. For an unconstrained topic comparison, Solvio proposes up to three PubMed searches and looks for counterevidence. To adjust this, open **Search limits**. You can also use **/investigate** and turn on **Follow evidence**. Select **Pursue open questions** or **Check conflicting findings**. Choose two or three searches in total. The first always goes to PubMed. Optionally allow PubMed Central, ClinicalTrials.gov, NIH RePORTER or GEO for follow-ups. Each selection permits a destination, without guaranteeing it will be searched. With screening, the respective maximums are 22 and 29 model calls, plus one for a whole-answer check and up to three for a revision when the plan includes them.
+1. Ask how consistent the evidence is or request a synthesis of published studies in chat. For an unconstrained topic comparison, Solvio proposes up to three PubMed searches and looks for counterevidence. To adjust this, open **Search limits**. You can also use **/investigate** and turn on **Follow evidence**. Select **Pursue open questions** or **Check conflicting findings**. Choose two or three searches in total. The first always goes to PubMed. Optionally allow PubMed Central, ClinicalTrials.gov, NIH RePORTER or GEO for follow-ups. Each selection permits a destination, without guaranteeing it will be searched. With screening, the respective maximums are 24 and 32 model calls, plus one for a whole-answer check and up to three for a revision when the plan includes them.
 2. Turn on **Review each query** to see every proposed search before it runs. Lab review rules can require this. Otherwise, approving the first query authorizes automatic follow-ups within the displayed limits. Check the fixed topic and all permitted destinations carefully.
 3. Solvio combines the first query’s fixed topic with a short phrase found in a newly retrieved record’s title or excerpt. **View term source** opens that record. For example, a paper that mentions “6-minute walk test” might lead to a ClinicalTrials.gov search for trials that planned to use that measure. Check published findings separately. Grant aims and dataset descriptions cannot establish an effect. The model can stop or ask for clarification. Missing, duplicate or flagged records alone cannot trigger another query. Failed attempts still count toward the limit.
 4. Inspect **Search history**, the cited sources and the decision log. A model suggestion to compare papers is a lead. **Compare reported changes** shows up to three pairs of passages when simple, explicit change statements name the same outcome and give opposite directions. Solvio checks timing, units and possible overlap. Complex results may be missed. Different populations, methods, scales or reference groups can explain apparently opposing findings. Missing comparisons do not imply agreement.
@@ -773,11 +773,11 @@ For example, start with “Investigate walking distance after pulmonary rehabili
 
 Under a completed **Auto** answer, choose **Plan analysis with my data**. This starts a calculation in the chat and keeps its link to that investigation round. The same action is available under **Analyses from this chat** in the report.
 
-1. Drop a public, non-sensitive CSV or TSV with a header, or choose **Try walking distance**. The example contains 12 synthetic participants measured at baseline and week 8.
+1. Drop a public, non-sensitive CSV, TSV or Excel table with a header, or choose **Try walking distance**. The example contains 12 synthetic participants measured at baseline and week 8.
 2. Choose **Single analysis** or **Workflow · 2–4 steps**. For your own table, edit the investigation question to describe the calculations you want. For browser planning, write one step per line. Choose from numeric summaries, category counts, group comparisons, baseline measurements by follow-up availability and scatter plots with correlations.
 3. Review the column list. Solvio omits empty fields and likely identifiers by header. Check for others, clear labels to omit columns and remove sensitive text from the question. **Plan in browser** uses local matching. **Ask model to plan** sends the displayed analysis question and selected column IDs, labels and types to the chosen model. The request excludes data rows, the filename, prior answers and publication excerpts.
 4. Select each step and check its method, original columns, visit timing and units. All steps share one missing-value rule and use the original table independently. Confirm the plan and run it in your browser. Editing settings clears confirmation.
-5. Inspect the results and any suggested checks. Select the step whose chart you want to keep. **Save summary only** retains all step summaries with original labels, observed row counts and any diagnostic notes. **Save chart to chat** also retains the selected correlation or follow-up plot within the chart size limits. Review the settings and disclosure before saving. Closing without saving discards the calculation.
+5. Inspect the results and any suggested checks. Select the step whose chart you want to keep. **Save summary only** retains all step summaries with original labels, observed row counts and any diagnostic notes. Saving the chart also retains the selected correlation or follow-up plot within the chart size limits. For your own table, choose **Save chart and settings**. Review the settings and disclosure before saving. Closing without saving discards the calculation.
 6. Choose **Include summary in original investigation report** on the saved result. Switch to **Summary and figure** if appropriate. You can also select the result from a later round’s report in the same chat.
 
 **Try the walking-distance workflow.** Choose **Workflow · 2–4 steps**, then **Plan in browser**. Check the week 8 summary and baseline correlation, confirm and choose **Run 2 steps**. Both use the same ten rows. Open **Review next checks**, choose the comparison of baseline by week 8 availability and run step 3. This includes all 12 baseline distances, split into ten participants with follow-up and two without. Ten rows contribute to all three steps.
@@ -832,7 +832,7 @@ API clients send `"mode": "investigation"` and `"studyReview": true` without `ad
 
 ### Compare study results
 
-In **Investigation → Study review**, try “Which studies report changes in patient-reported fatigue at week 8? Compare scoring direction, treatment timing and who contributed paired scores.” Choose **Outcomes & follow-up** for instrument and denominator passages. Both study templates support **Cross-study checks** on new runs with at least two sampled abstracts.
+In **Investigation → Study review**, try “Which studies report changes in patient-reported fatigue at week 8? Compare scoring direction, treatment timing and who contributed paired scores.” Choose **Outcomes & follow-up** for instrument and denominator passages. Both study templates support **Cross-study checks** with at least two sampled abstracts.
 
 1. Open **Cross-study checks** and choose a **Study pair**. Solvio compares every pair in the sample. Five papers give ten pairs and a combined synthesis of 15 papers gives 105 pairs. The panel opens automatically for **Opposite directions** or **Possible overlap**. Check both quotations and select **Open excerpt** to read their context.
 2. Open **Compare populations and methods**. For example, two fictional cohorts report a fall and a rise in mean fatigue at week 8. Did both count weeks from treatment start? Does a higher score mean worse fatigue in both? Did they analyze similar patients? A week 24 result belongs in a separate comparison.
@@ -840,11 +840,11 @@ In **Investigation → Study review**, try “Which studies report changes in pa
 
 The local rules look for a single explicit increase or decrease in a short English result sentence. **Opposite directions** requires matching outcome wording, matching unit labels when present and the same explicit day, week or month. **Check comparability** covers differences in timing, units or missing context. A shared identifier, registration or identical abstract prompts an overlap check. Complex results, null findings and missing selections may require manual review. Different wording can refer to the same endpoint.
 
-For new comparisons, **Possible overlap** names the matching evidence. Solvio checks record identifiers, DOIs, matching abstract excerpts (ignoring case and whitespace differences) and mentions of the same NCT or ISRCTN identifier in the title or excerpt. Before project synthesis, the preview checks eligible papers for shared trial mentions and matching excerpts. Expand a signal to read the saved text and see how many papers in the group are selected.
+**Possible overlap** names the matching evidence. Solvio checks record identifiers, DOIs, matching abstract excerpts (ignoring case and whitespace differences) and mentions of the same NCT or ISRCTN identifier in the title or excerpt. Before project synthesis, the preview checks eligible papers for shared trial mentions and matching excerpts. Expand a signal to read the saved text and see how many papers in the group are selected.
 
 A registration may be cited in passing. Reports on one trial can analyze distinct subgroups. Two different trials mentioned by one paper stay separate. Inspect recruitment sites, enrollment dates and participant characteristics in the full articles before counting populations. Solvio neither merges different PMIDs nor excludes a paper based on these signals. An unflagged pair may still share participants.
 
-These signals do not establish a contradiction, agreement, comparable effect sizes or independent cohorts. Read the full studies and check uncertainty. Solvio rechecks the stored comparisons against the selected passages before synthesis and project import. The synthesis model receives review prompts for possible conflicts, overlap and comparability within its existing call. Older reviews retain their original output.
+These signals do not establish a contradiction, agreement, comparable effect sizes or independent cohorts. Read the full studies and check uncertainty. Solvio rechecks the stored comparisons against the selected passages before synthesis and project import. The synthesis model receives review prompts for possible conflicts, overlap and comparability within its existing call.
 
 ### Prepare a research synthesis
 
@@ -883,11 +883,11 @@ Check the fields on the search approval screen. After extraction, select a field
 
 Open a study title to read the excerpt. Solvio checks passage references and filters some unsuitable count passages, such as a percentage with only a visit time. It cannot establish that a number is the correct denominator. Check selections against the full paper before using them. Each field has room for one passage per abstract. Multiple arms or visits may need further review.
 
-**Methods checks.** In new Outcomes & follow-up reviews, expand this section when questions appear. Choose a question to see the relevant fields side by side. The number in brackets identifies the record and § identifies the passage within its excerpt. Choose **Open excerpt** to check the surrounding sentences. For example, if 120 participants enrolled and 96 supplied paired scores, look for eligibility criteria and reasons for missing visits before describing the difference as attrition.
+**Methods checks.** In Outcomes & follow-up reviews, expand this section when questions appear. Choose a question to see the relevant fields side by side. The number in brackets identifies the record and § identifies the passage within its excerpt. Choose **Open excerpt** to check the surrounding sentences. For example, if 120 participants enrolled and 96 supplied paired scores, look for eligibility criteria and reasons for missing visits before describing the difference as attrition.
 
 Solvio applies English-language rules to the selected passages within each abstract. The rules flag some differences in participant counts or follow-up times, shared count passages, possible confusion between survey completion and a change in scores, planned endpoints and missing selections. The model receives the questions during the existing comparison call. This adds no model call. Questions can miss problems or flag legitimate differences. Always check multi-arm studies, repeated measurements, complex counts and units manually. A missing selection leaves the question open.
 
-**CSV** and the Markdown transcript retain the template, field names, citations and missing selections. Version 2 includes the review questions with their field and passage references. The CSV repeats each question on both relevant field rows. Saving to a project copies the original evidence selections. Questions stay with the original chat so they cannot be mistaken for a critique of later reviewer corrections. Older reviews retain their original version. The original general template remains the default for study reviews. New project extractions use six fields. Saved outcome reviews keep all eight. API clients can add `"studyTemplate": "outcomes"` to a study review. This changes the extraction and comparison instructions without adding model calls.
+**CSV** and the Markdown transcript retain the template, field names, citations, missing selections and the review questions with their field and passage references. The CSV repeats each question on both relevant field rows. Saving to a project copies the original evidence selections. Questions stay with the original chat so they cannot be mistaken for a critique of later reviewer corrections. The general template is the default for study reviews. Project extractions use six fields. Saved outcome reviews keep all eight. API clients can add `"studyTemplate": "outcomes"` to a study review. This changes the extraction and comparison instructions without adding model calls.
 
 ### Screen studies
 
@@ -924,7 +924,7 @@ In **Investigation → Adaptive**, select **Multi-step research**. Ask a focused
 
 An exact ID confirms the registry record returned for the query. A paper may cite a different study. Check the study design, population and intervention before comparing outcomes. The registry excerpt prioritizes up to four current primary outcomes and time frames. An omitted measure may be outside the excerpt. Establishing what was originally registered requires checking the record history.
 
-The limit is three approved searches with the usual disclosed retries. A full run can incur five model calls including search planning, two decisions, synthesis and citation review. Lab budgets and access checks apply throughout. Enable this with `"adaptive": true, "multiStep": true` in Investigation mode. The plan retains `decision`, optional `nextDecision`, and `stopReason` when retrieval concludes. Use the current `reviewId` each time. Restricted PostgreSQL installations require the [multi-step policy](postgres.md#upgrade-for-multi-step-research).
+The limit is three approved searches with the usual disclosed retries. A full run can incur five model calls including search planning, two decisions, synthesis and citation review. Lab budgets and access checks apply throughout. Enable this with `"adaptive": true, "multiStep": true` in Investigation mode. The plan retains `decision`, optional `nextDecision`, and `stopReason` when retrieval concludes. Use the current `reviewId` each time. Restricted PostgreSQL installations require the [multi-step script](postgres.md#what-each-script-allows).
 
 ### Review multi-step claims
 
@@ -944,7 +944,7 @@ For example, a published week 8 result and a registered week 12 visit alone cann
 
 The reviewer still receives at most eight claim–source pairs. Solvio groups the saved checks locally and looks for likely uncited statements without another model call. It does not search uncited records for opposing evidence. Sentence boundaries, numerical labels and wording can produce false alarms or missed claims. Statements longer than 600 characters and citations without statement text require manual inspection. The panel shows up to eight citations per statement and the first 32 detected statements plus any later reviewed statements. Omission counts appear in the review.
 
-**Claim CSV** includes the whole panel, even when filtered, with a row per citation or uncited statement. Markdown transcripts include both the grouped assessments and the original citation checks. The checks remain provisional. [Rechecking citations](models.md#recheck-citations) creates a separate review against the same saved excerpts. Older reviews that cannot be matched exactly to the current text retain their original citation list.
+**Claim CSV** includes the whole panel, even when filtered, with a row per citation or uncited statement. Markdown transcripts include both the grouped assessments and the original citation checks. The checks remain provisional. [Rechecking citations](models.md#recheck-citations) creates a separate review against the same saved excerpts. If a review cannot be matched exactly to the answer text, Solvio shows the citation list instead.
 
 When reviewing a quantitative claim, check that each duration belongs to the named study arm and distinguish eligible participants from those randomly assigned. Solvio flags some explicit mix-ups when the same passage identifies both values. Ambiguous wording and unlabeled comparisons can still pass these checks.
 
@@ -994,16 +994,16 @@ For API use, send `"mode": "investigation"` with `"traceTrial": true`. On **each
 
 After a completed exact lookup in **Trace a trial** or **Adaptive → Multi-step research**, the chat shows **Registered and published outcomes**. A topic search or a failed lookup cannot establish this link. The comparison uses saved evidence without another model call or public request.
 
-1. Open the publication and registry headings to inspect the source records. Check the participants, trial arms and intervention. Choose the publication and registered primary outcome when more than one is available. Solvio retains up to four primary measures and time frames and shows the total if more were listed. Older records may only have a registry excerpt. Run a fresh lookup for separate fields.
+1. Open the publication and registry headings to inspect the source records. Check the participants, trial arms and intervention. Choose the publication and registered primary outcome when more than one is available. Solvio retains up to four primary measures and time frames and shows the total if more were listed. If a saved record has only a registry excerpt, run a fresh lookup for separate fields.
 2. Review the suggested passages. Solvio looks for a single sentence naming a primary outcome or endpoint and a sentence describing timing or follow-up. These suggestions use wording alone. A sentence reporting how often the outcome occurred may lack its definition. Median survival time alone does not establish follow-up duration. The same sentence may apply to both fields. If the next sentence explicitly says “It was assessed at week 4,” Solvio can suggest it ahead of a later median follow-up statement. Check what “it” refers to and select a different passage if needed. Solvio does not establish which registered measure an abstract describes.
 3. Choose **Review study match**. Select **Same study**, **Different study** or **Study match uncertain** for the selected comparison. Select the supporting abstract passages or leave them unselected. To mark a field consistent or different, you must select the same study, a saved registration field must be present and you must select a passage. Leave ambiguous evidence **Unclear**.
 4. Add a private rationale and save. Use **Revise assessment** to add a revision. The chat shows the latest five revisions per paper and registered outcome. Concurrent edits require a reload. Each save updates the chat's activity date. The assessment and note are private to the chat owner and are excluded from shared chats and model calls. Markdown exports include the latest judgments and passages, omitting the private rationale. Deleting the chat removes its reviews.
 
-If an older saved abstract appears to cut off at a statistic such as `P<0.001`, rerun the search to retrieve a fresh excerpt. Existing evidence and reviews keep their saved text.
+If a saved abstract appears to cut off at a statistic such as `P<0.001`, rerun the search to retrieve a fresh excerpt. Saved evidence and reviews keep their text.
 
 For example, an abstract that names week 8 and a registration that names week 12 warrant checking the visit definitions. A median follow-up duration and a planned assessment window may describe different things. A difference alone cannot establish a protocol change. Review the historical registration, protocol and full text.
 
-API clients receive `trialComparison` on completed turns with exact matches. Post the current version, revision (zero initially), one-based paper record and endpoint numbers, study judgment, outcome and timing judgments, one-based passage numbers or null, and rationale to `/api/runs/<id>/trial-review`. The server validates the choices against the saved evidence and returns HTTP 409 for a stale version or revision. Install the [trial assessment migration](postgres.md#upgrade-for-trial-assessments) before using this feature.
+API clients receive `trialComparison` on completed turns with exact matches. Post the current version, revision (zero initially), one-based paper record and endpoint numbers, study judgment, outcome and timing judgments, one-based passage numbers or null, and rationale to `/api/runs/<id>/trial-review`. The server validates the choices against the saved evidence and returns HTTP 409 for a stale version or revision. Restricted PostgreSQL installations require the [trial assessments script](postgres.md#what-each-script-allows).
 
 ## Publication timeline
 
@@ -1013,9 +1013,9 @@ The chart counts publications in the retrieved sample. It covers PubMed, PubMed 
 
 **Searches and exclusions** shows literature queries, dates, record limits, matches and failures. Search already removes repeated IDs and DOIs across result sets. The timeline also groups records linked by source key, PubMed ID or normalized DOI. The first numbered record supplies the displayed year. Use the additional links to inspect other versions. Records without common identifiers can still refer to the same paper.
 
-New literature records store the provider's four-digit publication year or an explicit missing value. For older chats, Solvio checks the saved year position in publication details. A year may remain unknown. Follow-ups that reuse evidence show the original search dates. Opening and filtering the timeline require no new model or public search calls.
+Literature records store the provider's four-digit publication year or an explicit missing value. A year can be unknown. Follow-ups that reuse evidence show the original search dates. Opening and filtering the timeline require no new model or public search calls.
 
-**Export CSV** checks access to the saved search again and downloads only the visible rows. The file includes the original citation number, identifiers, title, year, filter, counts and **literature queries**. Check the contents before sharing. The `search_attempts_json` column lists literature attempts in order with timestamps and retrieval caps. `matched_attempts` links each publication to those attempt numbers where the search recorded them. Older searches can lack this mapping. Blank publication years indicate missing dates. Text that could be interpreted as a spreadsheet formula receives a leading apostrophe.
+**Export CSV** checks access to the saved search again and downloads only the visible rows. The file includes the original citation number, identifiers, title, year, filter, counts and **literature queries**. Check the contents before sharing. The `search_attempts_json` column lists literature attempts in order with timestamps and retrieval caps. `matched_attempts` links each publication to those attempt numbers where the search recorded them. Blank publication years indicate missing dates. Text that could be interpreted as a spreadsheet formula receives a leading apostrophe.
 
 ### Compare publications
 
@@ -1035,7 +1035,7 @@ The SVG embeds a JSON metadata block with original citation numbers grouped by y
 
 ## Review a search plan
 
-Turn on **Review searches** beside the search mode before sending a question. The toggle starts off by default. [Lab rules](#review-first) and Investigation mode can require review automatically. The selected model receives the question and up to two previous questions to propose search terms. Auto investigation uses only the current question. This step can incur a model charge. Use only public, non-sensitive material.
+Turn on **Search options → Review searches** before sending a question. The toggle starts off by default. [Lab rules](#review-first) and Investigation mode can require review automatically. The selected model receives the question and up to two previous questions to propose search terms. Auto investigation uses only the current question. This step can incur a model charge. Use only public, non-sensitive material.
 
 Solvio pauses before contacting any public search service. Review each destination, the query and the conditions for any shorter query. Approval also allows fetching records and available excerpts from the listed services. Choose **Approve and search** to resume or **Cancel search** to stop. To change a plan, cancel and edit the question. Follow-ups that reuse an existing set of numbered sources skip public retrieval and need no approval. No search and project-only questions have no public search step.
 
@@ -1045,7 +1045,7 @@ API clients can send `"reviewSearch": true` on a public `POST /api/chat`. The ev
 
 ## Public request limits
 
-**Sources**, **Lab limits** and the review screen show which host receives the generated query, the public identifiers Solvio may send back to retrieve records, and the record and request limits for one attempt. The initial query and an optional shorter query count as separate attempts.
+**Sources**, **Workspaces → Limits** and the review screen show which host receives the generated query, the public identifiers Solvio may send back to retrieve records, and the record and request limits for one attempt. The initial query and an optional shorter query count as separate attempts.
 
 | Search | What the service receives per attempt |
 | --- | --- |
@@ -1061,21 +1061,21 @@ API clients can send `"reviewSearch": true` on a public `POST /api/chat`. The ev
 | Saved paper registration | One separately approved ClinicalTrials.gov lookup for the ID in the selected PubMed excerpt |
 | Find papers | Separately approved lookups. Up to five core projects with four pages of 500 links each. Up to ten selected PubMed IDs in two NCBI batches with at most one transient retry per batch |
 | PubMed Central | One query and up to two open-access article requests by PMC ID |
-| NCBI Gene and GEO | One query per source and up to one summary request per source with up to three record IDs |
+| NCBI Gene and GEO | One query per source and up to one summary request per source, with up to three Gene IDs or six GEO record IDs |
 | Web search | One query to the selected provider, up to five retained snippets, no automatic visits to results |
 | Other public sources | One query each, with the record cap shown in the source picker |
 
 Search history and Markdown exports show how many requests Solvio attempted for each saved search, including failures. For example, a direct PubMed search with no hits followed by a successful fallback shows one request for the first attempt and two for the second. These counts exclude model calls and any attempts interrupted before the worker saved its result. The daily lab limit still counts the whole question once.
 
-The API exposes `destination`, `identifiers`, `limit` and `requestLimit` on catalog entries and proposed queries. PubMed discloses `transientRetries` within the request limit. Search history entries include `destination`, `requests`, `elapsedMs` and, when used, `retries`. Older history can omit these fields. Configured service credentials and NCBI contact details are separate from the research data shown here. Keep them out of access logs.
+The API exposes `destination`, `identifiers`, `limit` and `requestLimit` on catalog entries and proposed queries. PubMed discloses `transientRetries` within the request limit. Search history entries include `destination`, `requests`, `elapsedMs` and, when used, `retries`. Configured service credentials and NCBI contact details are separate from the research data shown here. Keep them out of access logs.
 
-**Upgrade note.** Finish pending searches before updating the web service and workers together. The policy fingerprint includes endpoint templates, tool definitions, versions, timeouts and retrieval limits. Resubmit unfinished searches created under the previous fingerprint. Completed chats remain readable.
+**Before an update.** Finish pending searches, then update the web service and workers together. The policy fingerprint includes endpoint templates, tool definitions, versions, timeouts and retrieval limits. Resubmit any unfinished search created under a different fingerprint. Completed chats remain readable.
 
 ## Tool registry
 
-Solvio ships with 14 read-only search tools and five planning tools for built-in table analyses, Python drafts, line fits, public datasets and [research skill suggestions](research.md#choose-a-research-skill). The [registry](../solvio/tool_registry.py) describes their inputs, outputs, transfer rules and limits. These tools use fixed application code. A model cannot add a destination, change a permission or execute a draft. The optional fixed-script visit runner has its own approval flow outside this registry.
+Solvio has 14 read-only search tools and 14 planning tools. The planning tools cover chat routing, table analyses, statistical methods, repeated measurements, AnnData, Python drafts, line fits, public datasets and [research skill suggestions](research.md#choose-a-research-skill). The [registry](../solvio/tool_registry.py) describes their inputs, outputs, transfer rules and limits. These tools use fixed application code. A model cannot add a destination, change a permission or execute a draft. The optional fixed-script visit runner has its own approval flow outside this registry.
 
-In **Sources**, look for the first-term label when only the first search concept is used. Review screens show the destination, record and request limits, timeout, tool ID and version. Search history and Markdown exports retain the version that ran. Older turns may lack this information. A version change invalidates an outstanding approval. The tool version refers to Solvio's adapter. External records can still change over time.
+In **Sources**, look for the first-term label when only the first search concept is used. Review screens show the destination, record and request limits, timeout, tool ID and version. Search history and Markdown exports retain the version that ran. A version change invalidates an outstanding approval. The tool version refers to Solvio's adapter. External records can still change over time.
 
 ### Installation checks
 
@@ -1115,7 +1115,7 @@ The chat and Markdown transcript name the sources reused after recovery. Search 
 
 ## Configure retrieval
 
-**Upgrading from the Europe PMC default.** To keep sending abstract queries to Europe PMC, set `SOLVIO_PUBMED_PROVIDER=europe_pmc` in both web and worker environments before upgrading. Without a setting, the default changes to `ncbi`. Check deployment allowlists and lab permissions. A lab pinned to the previous provider must approve the new route before using it. Deep research can still send terms and article IDs to Europe PMC for open-access excerpts. To permit only NCBI and ClinicalTrials.gov, use this example.
+**Choose the abstract provider.** PubMed abstract queries go to NCBI by default. To send them to Europe PMC, set `SOLVIO_PUBMED_PROVIDER=europe_pmc` in both web and worker environments. Check deployment allowlists and lab permissions. A lab pinned to the other provider must approve the new route before using it. Deep research can still send terms and article IDs to Europe PMC for open-access excerpts. To permit only NCBI and ClinicalTrials.gov, use this example.
 
 ```dotenv
 SOLVIO_PUBMED_PROVIDER=ncbi
@@ -1125,7 +1125,7 @@ SOLVIO_NCBI_EMAIL=research-it@example.org
 
 Replace the contact with a monitored operator email. It goes to NCBI with the tool name `solvio` and stays out of the user interface, prompts and search history. Review [NCBI's usage policies](https://www.ncbi.nlm.nih.gov/home/about/policies/) before deployment. Avoid logging outbound query strings.
 
-Drain queued work and restart every web and worker process together. Refresh open tabs. Check **Sources** and **Data privacy**. New public search jobs carry the server's search configuration fingerprint. Workers reject a changed fingerprint before calling the model. Existing results and their original search dates remain available, including when a follow-up reuses a numbered source.
+Drain queued work and restart every web and worker process together. Refresh open tabs. Check **Sources** and **Data privacy**. Public search jobs carry the server's search configuration fingerprint. Workers reject a changed fingerprint before calling the model. Saved results and their original search dates remain available, including when a follow-up reuses a numbered source.
 
 ### Allowed services
 
@@ -1153,10 +1153,10 @@ These controls apply to Solvio's retrieval requests across the deployment. Model
 
 A lab owner can set lab-wide permissions in **Workspaces → Limits**. This affects every member, including the owner. Personal workspaces remain independent. The server settings above always apply.
 
-- **Follow server settings** includes sources added later. This is the default for new and existing labs.
+- **Follow server settings** includes sources added later. This is the default.
 - **Only selected sources** pins each approved source to its current service. A server change from Europe PMC to NCBI removes PubMed access until the owner approves the new route. Full-text excerpts require a separate PubMed Central approval. Without PubMed, researchers can select other approved sources manually. Clear all sources to disable public search while retaining No search and project context.
 - Changing source access or review rules stops the lab’s queued, running and pending public searches. Model-only and project collection jobs continue. Workers check permissions at each outbound research request, including secondary fetches. An already dispatched request cannot be recalled. Previously saved evidence remains readable under the existing chat and project access rules.
-- **Daily lab limit** counts accepted questions in all modes, model analysis plans and related terms requests across all members. A single question counts once even when it entails several model or database calls. Failed, stopped and deleted requests still count. Rejected submissions do not count. The count starts at deployment of migration 0009 and resets at midnight UTC. Reopen the panel for the latest count.
+- **Daily lab limit** counts accepted questions in all modes, model analysis plans and related terms requests across all members. A single question counts once even when it entails several model or database calls. Failed, stopped and deleted requests still count. Rejected submissions do not count. The count resets at midnight UTC. Reopen the panel for the latest count.
 - Leave the limit blank for unlimited use. Zero blocks new questions, model analysis plans and related terms requests. A limit change alone preserves running requests and the day's count. The limit measures requests, so it cannot guarantee a maximum token count or dollar spend.
 
 The owner’s **Activity** tab records policy changes and queued modes, requested source names, model routes and reasoning levels. It excludes questions, generated search terms, excerpts and answers. The individual researcher's search history shows actual retrieval attempts. Policy changes require a current lab revision and server catalog.

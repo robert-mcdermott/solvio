@@ -1,6 +1,6 @@
 # Research files in chat
 
-**Research preview for public, non-sensitive files.** Sign in and choose **Files** beside the message box. A regular attachment stays separate from the library. Use **Upload files** to save one or more reusable copies on the server.
+**Use public, non-sensitive files only.** Sign in and choose **Files** beside the message box. A regular attachment stays separate from the library. Use **Upload files** to save one or more reusable copies on the server.
 
 ## Find and manage datasets in chat
 
@@ -163,7 +163,7 @@ Solvio matches the columns, checks every step, then computes the summaries and d
 
 **Check what changes when the rows differ.** Suppose a measurement is available for 120 participants, but only 98 have the second measurement needed for a correlation. Solvio shows the mean for all 120 alongside the mean for the 98 who contributed to both steps. The main figure still uses the original observations for its step.
 
-When steps use different rows, new workflows automatically compare the available observations with the intersection of the rows used by every step. The comparison covers numeric means, group means, category proportions among observed labels, and Pearson and Spearman correlations. A group comparison treats a missing label as a separate group. A count of that label column requires an observed label. Blank cells, NA, N/A and NULL count as missing. No values are imputed.
+When steps use different rows, Solvio automatically compares the available observations with the intersection of the rows used by every step. The comparison covers numeric means, group means, category proportions among observed labels, and Pearson and Spearman correlations. A group comparison treats a missing label as a separate group. A count of that label column requires an observed label. Blank cells, NA, N/A and NULL count as missing. No values are imputed.
 
 Look for lost groups, a change in the sign of a correlation or very few remaining pairs. No shared observations means there is no comparison. A lost group has no estimable mean. The chat and report summarize changes as space permits. For the full results, run the exported scripts. Python verification checks the shared estimates as well. In verification JSON, an unchanged row set needs no second estimate, so its entry is null. Restricting the analysis can change the population. Similar estimates cannot establish that missingness is harmless.
 
@@ -241,7 +241,7 @@ To reuse the steps in another conversation, choose **Save workflow template** be
 
 The new file contains step settings, the selected headers and their types, the missing-value rule and whether Python verification is required. Anyone with access to the project can read those headers. Avoid sensitive names. Source filenames, rows, group values, results and chat messages stay out of the template.
 
-To understand a colleague’s workflow before using it, choose **Preview steps in chat** from the data library and send the draft, or ask
+To understand a colleague’s workflow before using it, choose **Preview steps in chat** under **Files** and send the draft, or ask
 
 > What does @project2/markers.workflow.json do?
 
@@ -255,7 +255,7 @@ You can also type the follow-up directly.
 
 This uses the exact version you previewed, even if a collaborator has since uploaded a newer one. If that version is unavailable, the run stops before opening either table. After other messages, refer to the template explicitly.
 
-In a new chat, open **Data library**, select the template and one or two public, non-sensitive tables in the same folder, then choose **Draft workflow request**. Review the versions and send the message. You can also type a request directly.
+In a new chat, open **Files**, select the template and one or two public, non-sensitive tables in the same folder, then choose **Draft workflow request**. Review the versions and send the message. You can also type a request directly.
 
 > Run @project2/markers.workflow.json#v1 on @project2/second.csv.
 
@@ -314,8 +314,8 @@ Solvio keeps each file in its original format. **Upload up to 256 MiB per file**
 
 | File | Available in chat |
 | --- | --- |
-| Excel (.xlsx) | List visible sheets, inspect columns, summarize a field or fit a [supported model](#compare-groups-and-fit-models) in the personal Podman runner. |
-| CSV, TSV | Count rows and columns, summarize a numeric column and plot its distribution. The [browser models](chat-analysis.md#1-ask-about-a-table) use uncompressed UTF-8 tables up to 1 MiB, 10,000 rows and 100,000 cells. For external trajectory or [survival validation](#validate-a-survival-model-in-another-cohort), mention the training file first and the independent file second. Larger tables support [storage models](#compare-groups-and-fit-models). |
+| Excel (.xlsx) | List visible sheets, inspect columns, summarize a field or fit a [supported model](#compare-groups-and-fit-models) with the [storage runner](#run-from-storage). |
+| CSV, TSV | Count rows and columns, summarize a numeric column and plot its distribution. The [browser models](chat-analysis.md#ask-about-a-table) use uncompressed UTF-8 tables up to 1 MiB, 10,000 rows and 100,000 cells. For external trajectory or [survival validation](#validate-a-survival-model-in-another-cohort), mention the training file first and the independent file second. Larger tables support [storage models](#compare-groups-and-fit-models). |
 | JSON | Inspect the top-level structure. Summarize a numeric field in an array of objects. Up to 16 MiB uncompressed. |
 | JSON Lines (.jsonl, .ndjson) | Count records and distinct top-level keys. Summarize a numeric field, including a nested field specified by its dotted path. |
 | FASTA, FA, FNA, FAA | Count records, repeated identifiers and lengths, including N50 and L50. Unaligned sequences with up to 500,000 records and 16 Mi characters of identifiers. |
@@ -325,6 +325,8 @@ Solvio keeps each file in its original format. **Upload up to 256 MiB per file**
 | H5AD | Check the HDF5 header in the browser or use the separate AnnData inventory below. |
 | RData, RDA, RDS | Identify common wrappers or serialization headers. Solvio does not deserialize R objects or run embedded code. |
 | Other extensions | File size, version history and native download. |
+
+When no built-in analysis fits a question about saved CSV, TSV or Excel tables, Solvio can offer to [write a program for it](chat-analysis.md#write-code-for-a-question). This needs a worker that your administrator has set up.
 
 ### Compare cohort dictionaries
 
@@ -519,7 +521,9 @@ For files analyzed in the browser, a worker reads CSV, TSV, JSON Lines, FASTA an
 
 ### Run from storage
 
-Sign in to a personal workspace. [Build the current standard Podman image](system.md#build-with-rootless-podman) and [start the file inspection runner](anndata.md#enable-data-chat). This uses the same private service and `SOLVIO_ANNDATA_PILOT` flag as AnnData. If upgrading, rebuild the image, restart the runner and web service, and rebuild the frontend.
+Sign in to a personal workspace on a local installation. The storage runner is off by default. [Managed local startup](bootstrap-pilot.md#managed-local-startup) starts it for you. To start it yourself, [build the standard Podman image](system.md#build-with-rootless-podman) and [start the file inspection runner](anndata.md#enable-data-chat). This is the same private service and `SOLVIO_ANNDATA_PILOT` flag as for AnnData. After updating Solvio, rebuild the image and the frontend, then restart the runner and the web service. The server checks the reader source against the image.
+
+In a lab with [library investigations enabled](lab-compute.md#enable-library-investigations), owners and editors can use the runner for column discovery, association investigations and adaptive curves on project files. Listing the contents of a file and summarizing a single field, as in the table below, need a personal workspace.
 
 | Ask in chat | Result after choosing **Run from storage** |
 | --- | --- |
@@ -528,7 +532,7 @@ Sign in to a personal workspace. [Build the current standard Podman image](syste
 | What is the mean of score in @me/visits.parquet? | The same statistics and plot for one numeric column. |
 | Summarize score in @me/visits.csv from storage | Use the runner even for a small file. CSV and TSV also support gzip. |
 
-Use the exact case of a field or dataset path. For CSV and TSV larger than 1 MiB, Solvio proposes the runner automatically for supported summaries when available. Otherwise the existing browser worker can download and scan these tables. Asking explicitly to run from storage stops if the service is unavailable. The built-in Python and AnnData paths below have separate limits.
+Use the exact case of a field or dataset path. For CSV and TSV larger than 1 MiB, Solvio proposes the runner automatically for supported summaries when available. Otherwise the browser can download and scan these tables. Asking explicitly to run from storage stops if the service is unavailable. The built-in Python and AnnData paths below have separate limits.
 
 The web service verifies the complete object against its recorded length and SHA-256 in private temporary storage. It checks access again, then streams the verified bytes through a private Unix socket into an offline, unprivileged Podman container. The container uses an anonymous seekable copy in memory and reads numeric data in blocks. It receives no storage credentials, bucket keys or host mounts. The browser receives aggregate results, field names and provenance. Solvio checks the file and reader fingerprints, selection, dimensions, count totals and histogram consistency before saving. This still reads the entire storage object even when selecting one field.
 
@@ -587,7 +591,7 @@ In a personal workspace with the [storage runner](#run-from-storage) enabled, re
 
 **How matching works for one-to-one comparisons.** For longitudinal data, [link participants and visits](#link-participants-and-visits). Solvio checks common ID headers such as `id`, `subject_id` and `participantID`. Both tables need the same exact key name. The runner checks all candidate IDs for uniqueness, missing values and overlap. It returns overlap counts without sending individual identifiers to chat. A unique shared measurement such as age is never chosen automatically as the key. For other key names, specify the join explicitly. Check that the IDs refer to the same participants, specimens or visits. Field matching during discovery ignores capitalization and treats spaces, underscores and hyphens alike. Ambiguous measurements must be disambiguated in the source.
 
-**Scope.** Discovery supports Excel, CSV, TSV, gzip-delimited tables and Parquet. Use “from storage” for one small CSV or TSV. It examines up to eight visible worksheets per workbook, 128 columns and four million data cells in total. A pair supports up to 100,000 rows per table and 400,000 candidate ID entries overall. A single table supports up to one million rows within the format limits. Sheets with invalid headers, formulas or error cells are marked as skipped. For wider inputs use an explicit selection where possible. Analysis rereads the same pinned versions and checks matched and unmatched counts against discovery before saving. Existing browser calculations and HDF5 vectors use their own paths.
+**Scope.** Discovery supports Excel, CSV, TSV, gzip-delimited tables and Parquet. Use “from storage” for one small CSV or TSV. It examines up to eight visible worksheets per workbook, 128 columns and four million data cells in total. A pair supports up to 100,000 rows per table and 400,000 candidate ID entries overall. A single table supports up to one million rows within the format limits. Sheets with invalid headers, formulas or error cells are marked as skipped. For wider inputs use an explicit selection where possible. Analysis rereads the same pinned versions and checks matched and unmatched counts against discovery before saving. Browser calculations and HDF5 vectors use their own paths.
 
 ### Compare groups and fit models
 
@@ -632,7 +636,7 @@ The objective flow supports one primary association at a time, with up to four a
 
 ### Investigate two linked files
 
-Use two files from the same study in your personal library or the same private project. Sign in with the [storage runner](#run-from-storage) enabled. After upgrading, rebuild the analysis image and frontend and restart the runner and web service. The server checks the reader source against the image.
+Use two files from the same study in your personal library or the same private project. Sign in with the [storage runner](#run-from-storage) enabled.
 
 > Can you link @me/outcomes.csv and @me/measures.csv?
 
@@ -654,7 +658,7 @@ This workflow uses the [discovery limits](#discover-relationships-across-files),
 
 ### Link participants and visits
 
-Use the [personal Podman storage runner](#run-from-storage) to investigate two to four related tables from one personal workspace or a single private project. After upgrading, rebuild the analysis image and frontend and restart the runner and web service. Start with your question and say “using my data” or “using our data”. For example, suppose you saved the following four files.
+Use the [personal Podman storage runner](#run-from-storage) to investigate two to four related tables from one personal workspace or a single private project. Start with your question and say “using my data” or “using our data”. For example, suppose you saved the following four files.
 
 | File | One row per | Example columns |
 | --- | --- | --- |
@@ -726,7 +730,7 @@ Conversion supports elapsed minutes, hours, days and weeks and selected mass or 
 
 > Check data quality across @me/visits.csv and @me/labs.csv.
 
-Name two to four related files from one workspace with the [storage runner](#run-from-storage) enabled. The inspection shows match coverage and the first five field warnings. Expand **Available fields and missing values** for the full profile. Counts describe each source file before matching. This question runs an inspection without fitting a statistical model. If the files can be linked, describe the relationship to investigate in the same chat. Rebuild the reader image when upgrading an existing runner.
+Name two to four related files from one workspace with the [storage runner](#run-from-storage) enabled. The inspection shows match coverage and the first five field warnings. Expand **Available fields and missing values** for the full profile. Counts describe each source file before matching. This question runs an inspection without fitting a statistical model. If the files can be linked, describe the relationship to investigate in the same chat.
 
 - **Keys.** Solvio checks for a unique ID in participant tables and a unique participant and time pair in visit tables. Numeric day offsets such as `0` and `0.0` denote the same visit. Resolve duplicate rows or define how to summarize replicate draws before retrying. Confirm that identifiers and time origins mean the same thing in all files.
 - **Coding.** Inspect fields that combine multiple binary schemes, numbers with text or apparent variants of a group label. For example, a lab value such as `<5` may represent an assay limit. Decide how to handle it in the source data. Solvio cannot infer arbitrary missing codes or the meaning of every category.
@@ -842,7 +846,7 @@ The worker checks all input versions, study rules and matching participant sets 
 
 Failed checks, a possible measurement scale change, a reversal in the primary estimate, a change in whether its 95% interval includes the null, or meeting the chosen threshold trigger an alert. Other successful results are saved quietly. A change alert is a cue for review. It does not establish a difference between estimates, a clinical effect or independent replication. No email or model call is involved.
 
-Ask **“What triggered the release alert?”** in the monitored chat. **Release checks and alert reasons** lists each attempt with the input versions and a link to its result. New results record which conditions fired. A reversal means that the estimate moved from one side of the null to the other. The null is one for odds and hazard ratios and zero for coefficients. An interval ending exactly at the null includes it. The optional absolute shift threshold applies to the reported estimate and includes equality. Older results without saved reasons retain their original alert status.
+Ask **“What triggered the release alert?”** in the monitored chat. **Release checks and alert reasons** lists each attempt with the input versions and a link to its result. Each result records which conditions fired. A reversal means that the estimate moved from one side of the null to the other. The null is one for odds and hazard ratios and zero for coefficients. An interval ending exactly at the null includes it. The optional absolute shift threshold applies to the reported estimate and includes equality. A result without saved reasons keeps its alert status.
 
 **Why did the estimate change?** For two participant-level tables with one record per person, Solvio checks the exact IDs with complete model fields in each version. It counts who entered and left the analysis, separates missing model fields from absent records, and counts changed model values among the people present in both fits. IDs stay out of the comparison and downloads. The method requires stable identifiers across releases.
 
@@ -872,7 +876,7 @@ The difference between the roster shift and shared shift describes sensitivity t
 
 The figure shows the original refit and each verified update in execution order, with sample sizes and 95% intervals. When no scale change is flagged in a panel, Solvio identifies the largest shift from that reference, changes in direction and changes in whether intervals cover the null. A flagged panel highlights the releases that need measurement review before ranking shifts. Different monitoring sessions, runner environments and original refits get separate panels. Releases may overlap. These are descriptive comparisons, and execution order may differ from visit or calendar order.
 
-Use the attempt list to open individual results or inspect a failed check. Failed attempts remain in the list after recovery. Older results without a paired reference stay out of the figure. Download the **history report** for a portable HTML summary with the plots, **history SVG** for the figure or **history JSON** for estimates, file versions, input digests, model settings and validation references. Treat these exports as study information. They can include filenames, field names and group labels.
+Use the attempt list to open individual results or inspect a failed check. Failed attempts remain in the list after recovery. Results without a paired reference stay out of the figure. Download the **history report** for a portable HTML summary with the plots, **history SVG** for the figure or **history JSON** for estimates, file versions, input digests, model settings and validation references. Treat these exports as study information. They can include filenames, field names and group labels.
 
 **Did differences in visit timing matter?** Ask “Could visit timing explain the shift across study releases?” The comparison opens in the same conversation. For a repeated outcome with numeric elapsed time as the first predictor, Solvio can check whether the slope changed because measurements took place earlier or later than scheduled.
 
@@ -890,7 +894,7 @@ Read the two shifts together. A smaller shift at target times suggests sensitivi
 
 For participant-level analyses, replay covers two CSV or TSV files with one record per participant and direct column names. R joins exact text identifiers, applies the saved binary coding and uses complete cases. It checks sample sizes, first-predictor estimates, 95% intervals and shifts for linear, logistic and Cox models. R also verifies recorded shared and roster fits, field-level gaps and the change in estimates between these restrictions when available. It uses classical t intervals for linear regression and Wald intervals on the log scale for ratios, with Breslow ties for Cox models. Numerical tolerance is `1e-8 + 1e-6 × |recorded value|`. The script checks numerical reproducibility.
 
-For **repeated measurements**, the chat result and history distinguish visits used from participants contributing those visits. With one roster and one visit table, R checks the table roles, exact identifiers, unique participant and visit pairs, linked and complete visit counts, number of participants, single-visit participants and largest cluster. It refits the marginal linear model using the recorded values, with participant-clustered HC1 covariance and a t interval using the number of contributing participants minus one degree of freedom. The script checks the first coefficient, its interval and the change since baseline. When a timing comparison is available, R maps each recorded offset to the declared window and checks the count of off-target visits, both refits, their intervals, the scheduled-time shift and its difference from the recorded-time shift. Older histories without saved cluster counts cannot support this check.
+For **repeated measurements**, the chat result and history distinguish visits used from participants contributing those visits. With one roster and one visit table, R checks the table roles, exact identifiers, unique participant and visit pairs, linked and complete visit counts, number of participants, single-visit participants and largest cluster. It refits the marginal linear model using the recorded values, with participant-clustered HC1 covariance and a t interval using the number of contributing participants minus one degree of freedom. The script checks the first coefficient, its interval and the change since baseline. When a timing comparison is available, R maps each recorded offset to the declared window and checks the count of off-target visits, both refits, their intervals, the scheduled-time shift and its difference from the recorded-time shift. Histories without saved cluster counts cannot support this check.
 
 For releases with saved alert reasons, R reapplies the direction, interval and optional threshold rules to the independently fitted estimates. It checks the recorded scale flag against the paired measurement audit and evaluates scheduled-time rules when those estimates exist. Replay stops if a decision differs, even within the tolerance for a numerical estimate. Check unrounded results near a boundary.
 
@@ -898,7 +902,7 @@ Replay excludes protocol validation, mixed-effects fits, site analyses, mapped c
 
 **Recover a failed release.** If storage or the runner is still unavailable after three automatic retries, restore the service, expand **Background study** and choose **Retry release** beside the label. You can also type “Retry study release followup-01” using your own release label. Solvio keeps the failed attempt in chat and rechecks the original versions and protocol, even if you have since uploaded newer files. Each failed attempt can be requeued once while the same watch is active. A failed study check or invalid model requires corrected inputs under a new label.
 
-**Operations.** Apply `uv run manage.py migrate` through migration 0046 and restart the app and worker. Keep the library runner and Solvio worker running with the same file storage and runner access. The inline worker runs with the local app. With a separate process use `uv run manage.py worker`. The service retries temporary runner or storage failures three times and reclaims abandoned work after ten minutes without a verified stage. Access and the worker lease are checked again between fits. A retry can repeat computation. Publication is atomic with recording the completed label. The worker rechecks the author’s account, project, file permissions and runner authorization. Removing access or deleting a source can end monitoring. Personal runs require the local development runner. Shared projects require an authorized lab runner. The [restricted PostgreSQL profile](postgres.md#upgrade-for-study-releases) does not permit background library refits.
+**Operations.** Run `uv run manage.py migrate` after updating Solvio, then restart the app and worker. Keep the library runner and Solvio worker running with the same file storage and runner access. The inline worker runs with the local app. With a separate process use `uv run manage.py worker`. The service retries temporary runner or storage failures three times and reclaims abandoned work after ten minutes without a verified stage. Access and the worker lease are checked again between fits. A retry can repeat computation. Publication is atomic with recording the completed label. The worker rechecks the author’s account, project, file permissions and runner authorization. Removing access or deleting a source can end monitoring. Personal runs require the local runner. Shared projects require an authorized lab runner. The [restricted PostgreSQL profile](postgres.md) does not permit background library refits.
 
 ### Prepare a separate copy
 
@@ -948,13 +952,13 @@ Select **Save cleaned copy** to apply the reviewed changes. Solvio checks the ou
 
 > Reuse that recipe on @me/followup.csv
 
-Each newly prepared library version carries the approved steps and any applicable dictionary rules. Choose **Reuse recipe** to insert the pinned reference in chat, or ask “Apply recipe from @me/intake-clean-v1-0123456789.csv#v1 to @me/followup.csv” using the actual prepared filename. Later uploads and edits to the file description leave this recipe intact.
+Each prepared library version carries the approved steps and any applicable dictionary rules. Choose **Reuse recipe** to insert the pinned reference in chat, or ask “Apply recipe from @me/intake-clean-v1-0123456789.csv#v1 to @me/followup.csv” using the actual prepared filename. Later uploads and edits to the file description leave this recipe intact.
 
 Check that the same units, meanings and study rules apply to the new table. Replay requires the same headings, allows reordered columns and uses the captured rules even if a newer dictionary exists. Solvio recalculates the affected counts on the new input. The steps run as a set after review. Dictionary steps can match zero rows. A general correction such as deduplication must still meet the original eligibility checks. A recipe with no changes creates no file.
 
 Choose **View preparation audit** on the result, or ask “Show the audit trail for” followed by the prepared file's `@` reference. **Download audit JSON** includes version identifiers, SHA-256 checksums, the preparation engine version, operator ID, time, captured rules, validation counts and the ordered changes. Each step lists matched and changed counts and the original one-based data record numbers, excluding the header. Deduplication happens first, so a removed record can match another rule without being counted twice as changed. Treat the audit as study data because it contains field metadata, coding and row positions.
 
-**Replay and verify** reads the exact original version, reconstructs the prepared copy in temporary storage and checks the recorded changes, validation results and output checksum against the stored bytes. This check requires access to both files and the compatible preparation engine. It creates no additional version and cannot establish whether a study rule is scientifically appropriate. Deleting the prepared version removes its recipe and audit. Earlier versions created before audit support have no retroactive history.
+**Replay and verify** reads the exact original version, reconstructs the prepared copy in temporary storage and checks the recorded changes, validation results and output checksum against the stored bytes. This check requires access to both files and the compatible preparation engine. It creates no additional version and cannot establish whether a study rule is scientifically appropriate. Deleting the prepared version removes its recipe and audit. A prepared version without a stored audit cannot be checked this way.
 
 ### Investigate time-varying exposure
 
@@ -994,7 +998,7 @@ Compare the time-updated and baseline hazard ratios on the same people. The repo
 
 ### Investigate an association
 
-Use one or two stored CSV, TSV, Parquet or XLSX files and the [personal Podman runner](#run-from-storage). If upgrading, rebuild the standard image and frontend and restart the runner and web service. Ask a question in chat using the actual column names.
+Use one or two stored CSV, TSV, Parquet or XLSX files and the [personal Podman runner](#run-from-storage). Ask a question in chat using the actual column names.
 
 > Investigate whether score is associated with dose adjusting for age and check subgroup differences by arm in @me/visits.csv. Include a report.
 
@@ -1039,7 +1043,7 @@ Each result includes a **Model diagnostics** section, a comparison figure and th
 
 ### Check which findings hold up
 
-New association investigations from storage automatically run a set of checks on the same complete records. The first section in chat, **How robust is the finding?**, shows the primary exposure estimate and its 95% interval. It flags direction changes, intervals that include the null, possible curvature, conflicting subgroup findings, sparse outcomes and unavailable checks. Ask “Which conclusions remain robust?” to return to the saved assessment. Each [revision](#refine-an-investigation-in-chat) recomputes the checks. For results saved before this feature, run the investigation again.
+Association investigations from storage automatically run a set of checks on the same complete records. The first section in chat, **How robust is the finding?**, shows the primary exposure estimate and its 95% interval. It flags direction changes, intervals that include the null, possible curvature, conflicting subgroup findings, sparse outcomes and unavailable checks. Ask “Which conclusions remain robust?” to return to the saved assessment. Each [revision](#refine-an-investigation-in-chat) recomputes the checks. If a saved result has no checks, run the investigation again.
 
 **Read direction and magnitude separately.** For example, a positive slope can persist across models while the association is steeper at higher exposures. If the primary interval includes the null, Solvio keeps the direction unresolved even when another specification excludes it. The reference is zero for coefficients and one for odds and hazard ratios. Missing-data and influence scenarios give point estimates only. An interval crossing the reference in just one model does not establish that the models differ.
 
@@ -1072,7 +1076,7 @@ The reader rechecks primary and follow-up exposure estimates and interval limits
 
 ### Compare institutions in chat
 
-Use the current [personal Podman storage runner](#run-from-storage) with public, non-sensitive data. Include a site column in the table. Use consistent measurement units, outcome definitions, exposure coding and follow-up rules across institutions.
+Use the [personal Podman storage runner](#run-from-storage) with public, non-sensitive data. Include a site column in the table. Use consistent measurement units, outcome definitions, exposure coding and follow-up rules across institutions.
 
 - Ask “Does dose predict score after adjusting for age in @me/cohort.csv? Compare across hospitals.”
 - For a time-to-event table, ask “Does treatment predict time to relapse after adjusting for age in @me/followup.csv? Compare across sites.” Use one record per participant, a duration such as `follow_up_days` and a separate event field such as `relapse`.
@@ -1082,7 +1086,7 @@ A clear single-file request runs directly in chat. A two-file join still require
 
 **Read the figure.** Switch between **Site estimates** and **Leave one site out**. Select a row or use **Inspect site** to see complete counts, estimates and 95% intervals for the site and its complement. The dashed line marks the null. The dotted line marks the overall estimate. Odds and hazard ratios use log axes. Download the current view as SVG, both views in the HTML research report or the structured fits in JSON. Standard errors for ratios are on the log scale.
 
-**Ask why estimates differ.** Try “Why do the hospitals disagree?”, “Which site drives the result?” or “Could case mix or missing data explain the differences?” after a saved site comparison. The answer links back to that analysis and uses its saved aggregates without a model call or another file read. Ask “Why do hospitals disagree?” after an ordinary stored association model to run the additional checks on the pinned inputs. Older comparisons without these checks need a refit using the [updated reader image](system.md#build-with-rootless-podman).
+**Ask why estimates differ.** Try “Why do the hospitals disagree?”, “Which site drives the result?” or “Could case mix or missing data explain the differences?” after a saved site comparison. The answer links back to that analysis and uses its saved aggregates without a model call or another file read. Ask “Why do hospitals disagree?” after an ordinary stored association model to run the additional checks on the pinned inputs. A saved comparison without these checks needs a refit with the [current reader image](system.md#build-with-rootless-podman).
 
 Open **What differs across sites?** under the plot. Choose a field to compare missing counts among all matched rows and distributions among complete rows. For adjusted models, compare three estimates within each site.
 
@@ -1113,7 +1117,7 @@ Start with a library file and the personal Podman runner. For example, ask “In
 | “Drop smoking and compare with the previous model.” | Refits without smoking. “Run an unadjusted model” keeps only the exposure. |
 | “Compare the two models.” | Returns to the saved comparison without starting another calculation. |
 
-Each revision adds a linked result. The original stays in the conversation. Use **Previous investigation** to review it or **Ask about this summary** on an earlier result to branch from it. After reopening the conversation, you can continue from the latest investigation. Older results saved without model settings require a new initial investigation.
+Each revision adds a linked result. The original stays in the conversation. Use **Previous investigation** to review it or **Ask about this summary** on an earlier result to branch from it. After reopening the conversation, you can continue from the latest investigation. A result saved without model settings requires a new initial investigation.
 
 **Read the comparison.** Check the number of complete rows for each fit. For example, adding a partially observed field could reduce 96 records to 84. The report compares both models on the same 84 records so you can distinguish a change in adjustment from a change in which records were included. If fewer than 12 complete records overlap or either common fit fails its checks, Solvio withholds the shared estimates. The separate 95% intervals do not test the difference between models. Repeated exploration can produce chance findings.
 
@@ -1143,8 +1147,7 @@ The [public-data chat evaluation](investigation-evaluation.md#public-data-from-f
 
 The [revision tests](../deploy/analysis/test_investigate.py) check shared-record estimates against separate least-squares fits and cover sparse overlap across two linked tables. The [chat journey](../benchmarks/chat_journey.py) adds an adjustment, checks a subgroup, reopens the chat, drops the adjustment and verifies the exported comparison.
 
-[Reference comparisons for the three designs](../deploy/analysis/test_outcomes.py) use generated data and compare primary and interaction estimates and intervals with R. They check logistic regression and Brier error with `glm`, survival estimates and the log-time diagnostic with `coxph` and `cox.zph`, and participant-clustered uncertainty with a separate sandwich calculation from `lm` residuals. Three additional numerical checks use public tables from installed R packages. They compare adjusted odds ratios on `MASS::birthwt`, hazard ratios on `survival::lung` after coding status 2 as an event, and clustered linear coefficients on `nlme::Orthodont`. The browser tests exercise model selection, saving, reopening and HTML export on generated records. These checks validate particular calculations and workflows. Independent validation on external cohorts remains open.
-
+[Reference comparisons for the three designs](../deploy/analysis/test_outcomes.py) use generated data and compare primary and interaction estimates and intervals with R. They check logistic regression and Brier error with `glm`, survival estimates and the log-time diagnostic with `coxph` and `cox.zph`, and participant-clustered uncertainty with a separate sandwich calculation from `lm` residuals. Three additional numerical checks use public tables from installed R packages. They compare adjusted odds ratios on `MASS::birthwt`, hazard ratios on `survival::lung` after coding status 2 as an event, and clustered linear coefficients on `nlme::Orthodont`. These checks validate particular calculations. They are not independent validation on external cohorts.
 
 The optional browser test `test_library_public_airquality` in [chat_journey.py](../benchmarks/chat_journey.py) splits R’s public `datasets::airquality` data into a CSV containing ozone measurements and an Excel worksheet containing temperature and wind. It adds a common record ID and reverses the worksheet order. The chat question asks about ozone and temperature adjusted for wind without naming the ID, sheet or method. The test compares the number of complete records, intercept, slopes, 95% intervals and R² with `lm(Ozone ~ Temp + Wind)` on the original table. It also runs an investigation on the same two files, checks that the adjusted fit agrees and exercises missing-outcome and influence scenarios. The [independent reference test](../deploy/analysis/test_investigate.py) compares synthetic complete-case, omission, interaction and sensitivity fits against base R. These checks assess data handling and numerical agreement. They do not assess whether independent errors are appropriate for daily measurements.
 
@@ -1155,7 +1158,7 @@ In a signed-in personal workspace with the corresponding loopback runner enabled
 - **Built-in Python** — “Use Podman to regress cholesterol on age in @me/measure.csv.” Review the [program](chat-analysis.md#check-a-regression-in-a-container) and approve the run to save the verified figure to chat. Supported regression and exploration requests use the small-table limits above. The configured Podman or Docker runner receives selected numeric data. The browser checks the result before displaying it.
 - **AnnData** — “Inspect @me/cells.h5ad in Podman.” Choose **Run AnnData inspection** to send the complete file to the [local Podman runner](anndata.md#inspect-in-data-chat). The limit is 32 MiB. Chat records dimensions, matrix storage, layer and annotation counts, missingness and runner provenance. Ask to check the header to skip container execution.
 
-These runner paths check the referenced version and permissions again before dispatch. They are unavailable in shared lab workspaces. Direct submission of library files to a cluster is still planned. Saved questions, summaries and figures may contain research data. Review them before sharing, exporting or asking a model about a result. A chat link grants no access to library bytes.
+These runner paths check the referenced version and permissions again before dispatch. They are unavailable in shared lab workspaces. Labs can use [shared project pipelines](lab-compute.md) instead, including on remote workers. Solvio does not submit library files directly to a cluster scheduler such as Slurm. Saved questions, summaries and figures may contain research data. Review them before sharing, exporting or asking a model about a result. A chat link grants no access to library bytes.
 
 ## Versions and permissions
 
@@ -1167,9 +1170,9 @@ Lab readers can list and download, editors can also upload, version and rename, 
 
 ## Configure storage
 
-Back up the database and existing storage before upgrading. Apply all pending migrations (including `0035_research_library` and `0042_library_discovery`) with `uv run manage.py migrate`, rebuild using `npm run build --prefix frontend`, and restart Solvio. The [restricted PostgreSQL profile](postgres.md#upgrade-for-research-files) also needs its SQL policy update.
+Back up the database and existing storage before upgrading. Apply all pending migrations with `uv run manage.py migrate`, rebuild using `npm run build --prefix frontend`, and restart Solvio. The [restricted PostgreSQL profile](postgres.md#upgrade-an-older-profile) also needs its SQL policy update.
 
-For files uploaded before migration 0042, an operator with database maintenance and object access can run `uv run manage.py index_library`. It verifies current objects in the configured store and fills missing column metadata. This optional backfill reads full objects and can incur transfer charges. The command skips previously indexed versions and can retry failures.
+If files uploaded before an upgrade can’t be found by column name, an operator with database maintenance and object access can run `uv run manage.py index_library`. It verifies current objects in the configured store and fills missing column metadata. This optional backfill reads full objects and can incur transfer charges. The command skips previously indexed versions and can retry failures.
 
 - **Local development** uses `.solvio/library` by default. Set `SOLVIO_LIBRARY_ROOT` to a private, persistent directory outside any static or public document root. Only Solvio should manage that directory. Objects use opaque IDs and extensions. Copying files into it does not register them.
 - **S3-compatible storage** uses a private bucket selected by `SOLVIO_LIBRARY_BUCKET`. Set `SOLVIO_LIBRARY_REGION` as needed. For a compatible service, set `SOLVIO_LIBRARY_ENDPOINT` to its HTTPS service URL. With no custom endpoint, boto3 uses its normal AWS endpoint. Custom endpoints use path-style addressing. Configure credentials through the runtime's boto3 credential chain. Limit access to reading, writing and deleting objects under `solvio/files/`. Keep credentials out of chat, the browser and source control.

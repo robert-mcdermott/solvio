@@ -2,9 +2,13 @@
 
 Use [Files and @ references](data-library.md) to work from a saved dataset, share files within a lab project and reproduce a calculation with the original file version.
 
-**Preview.** Use [data chat](#1-ask-about-a-table) for [multivariable investigations](#compare-adjusted-models-in-chat), [interactions and curvature](#check-interactions-and-curvature), [held-out model comparisons](#refine-a-model-in-chat), [binary logistic regression](#model-a-binary-outcome), [adjusted linear regression](#adjust-for-multiple-variables), [guided comparisons and reports](#compare-measurements-in-chat), five descriptive methods and [Python line fits](#fit-a-line-in-the-browser) on a public CSV or TSV. Once the table opens, you can [choose columns manually or replay a saved analysis](analysis.md) in the same thread. An optional [repeated visits pilot](visit-pilot.md) runs a fixed Python script in rootless Podman. You can also [run a bootstrap analysis in the browser](#browser-bootstrap), [export Python](#python-drafts) or enable [container execution](bootstrap-pilot.md) for selected numeric columns. A separate [3D scatter pilot](scatter-pilot.md) runs a limited class of editable NumPy programs on synthetic data. You can [save a browser analysis to a project](#save-to-a-project). Execution of edited table scripts and managed execution are planned.
+Attach a public CSV, TSV or Excel table and ask. Built-in methods calculate in your browser. They cover five descriptive methods, [guided comparisons and reports](#compare-measurements-in-chat), [multivariable investigations](#compare-adjusted-models-in-chat), [interactions and curvature](#check-interactions-and-curvature), [held-out model comparisons](#refine-a-model-in-chat), [adjusted linear regression](#adjust-for-multiple-variables), [binary logistic regression](#model-a-binary-outcome), [Python line fits](#fit-a-line-in-the-browser) and [bootstrap intervals](#browser-bootstrap). Once the table opens, you can also [choose columns manually or replay a saved analysis](analysis.md), [export Python](#python-drafts) or [save the analysis to a project](#save-to-a-project).
 
-For a public or synthetic `.h5ad` file, [inspect AnnData in Data Chat](anndata.md#inspect-in-data-chat). This opt-in pilot sends the entire file to local Podman after approval. [Plan quality checks from a question](anndata.md#plan-from-a-question) in your browser or explicitly send the question alone to a model. Review the fields and approve a separate run to [compare donor coverage across conditions and visits](anndata.md#check-donor-coverage), [summarize donor medians](anndata.md#summarize-donor-medians) or [compare measurements within the same participants at two visits](anndata.md#compare-two-visits). Download a figure or printable report. You can [save the workflow](anndata.md#reuse-a-workflow) and review it against another inspected file.
+For questions that the built-in methods don’t cover, Solvio can [write and run a program](#write-code-for-a-question) or [work in several steps](#research-a-question-in-several-steps). Both need a worker that your administrator sets up.
+
+A local, single-user installation can also run a few fixed analyses in containers: [bootstrap intervals and regression checks](bootstrap-pilot.md), [repeated visits](visit-pilot.md) and a [3D scatter plot of synthetic data](scatter-pilot.md). These are off by default. See [where analyses run](#where-analyses-run).
+
+For a public or synthetic `.h5ad` file, [inspect AnnData in Data Chat](anndata.md#inspect-in-data-chat). This optional feature is off by default and needs a local installation. It sends the entire file to local Podman after approval. [Plan quality checks from a question](anndata.md#plan-from-a-question) in your browser or explicitly send the question alone to a model. Review the fields and approve a separate run to [compare donor coverage across conditions and visits](anndata.md#check-donor-coverage), [summarize donor medians](anndata.md#summarize-donor-medians) or [compare measurements within the same participants at two visits](anndata.md#compare-two-visits). Download a figure or printable report. You can [save the workflow](anndata.md#reuse-a-workflow) and review it against another inspected file.
 
 In local development, open a project chat and type `/workflow` to [reuse a project measurement](hpc-testing.md#reuse-a-project-measurement). Choose one numeric column from a public CSV or TSV, confirm missing values and units and save the input for the project. With the optional Nextflow runner, approve each calculation in chat and download the verified histogram and run record there.
 
@@ -23,14 +27,6 @@ For a verified comparison, choose [Interpret with PubMed](hpc-testing.md#interpr
 In either comparison, open **Research report and reproducible methods** to [save the chart, tables and methods or replay the results offline](hpc-testing.md#save-and-replay-a-cohort-report). The report uses the current reference cohort and selected follow-up.
 
 Use **Compare cohorts** on a verified measurement to [compare results across project chats](hpc-testing.md#compare-verified-cohorts). Check missing rates, change the reference and export a figure without launching another job.
-
-## Design goal
-
-A researcher drops a synthetic oncology outcomes table into a chat and asks “How did fatigue change at week 8? Show the missing assessments and make a figure I can take to lab meeting.”
-
-Solvio shows a dataset card with the columns, types, dimensions and missingness. It asks whether a row represents a visit or a participant if that changes the analysis. The review shows which fields leave the device, which rows qualify, units, the proposed method and where it will run. The answer includes an interactive chart, a short interpretation with limitations, and links to exact counts, methods and code. Selecting a point highlights its rows in the adjacent table. Saving a figure retains its data lineage.
-
-“Split this by cohort and use the same axes” creates a second version. The researcher can compare the two plots, inspect what changed and restore either one. A caption or palette edit should render immediately without another model call or statistical run. A changed cohort definition creates a new calculation with new denominators.
 
 ## Ask and calculate in chat
 
@@ -153,11 +149,11 @@ Open **How this was checked** for each result and the two programs side by side.
 | --- | --- |
 | **Checks passed** | Read the method and exclusions before you use the result. The checks can’t show that the method suits your study design, and no person has reviewed the program. |
 | **Partly checked** | Solvio only compared the result with itself and your file. The other checks were skipped, stopped or didn’t finish. |
-| **Checks failed** | Read the reasons at the top. The answer may be wrong, the second program may be wrong, or the two may have answered slightly different questions. In testing, about one correct answer in seven was flagged. |
+| **Checks failed** | Read the reasons at the top. The answer may be wrong, the second program may be wrong, or the two may have answered slightly different questions. In [testing](accuracy.md#how-well-the-checks-work), the checks wrongly flagged up to about 1 in 8 correct answers. |
 | **With a warning** | The program [removed rows as duplicates](generated-analysis.md#removed-duplicates). Check that they are copies and not separate measurements with equal values. The warning above the answer shows what changes if they are kept. |
 | **Not tested** | A check didn’t apply, for example shuffling a sample size calculation. This doesn’t fail the answer. |
 
-[How often the checks catch faults and raise false alarms](generated-analysis.md#how-well-the-checks-work).
+[How often the checks catch faults and raise false alarms](accuracy.md#how-well-the-checks-work).
 
 To skip these tests, clear **Check the answer** on the card. The label is then **partly checked**.
 
@@ -177,7 +173,7 @@ Try it with this [synthetic trial](examples/synthetic-combination-trial.csv). In
 6. Select **Word** or **PDF** for a file to share, or **Report, notebooks and results** for a ZIP with everything. In the ZIP, each analysis has its own folder with a Jupyter notebook, the program and its results.
 7. Select a question under **Ask next** to continue.
 
-You can leave the page while it works. **Pause task** stops every running step and keeps finished ones. **Continue** resumes with the steps that were interrupted. If a step can’t go on, for example because the model isn’t available, the others finish before the task pauses. A task runs up to eight steps and usually takes a few minutes.
+You can leave the page while it works. **Pause task** stops every running step and keeps finished ones. **Continue** resumes with the steps that were interrupted. If a step can’t go on, for example because the model isn’t available, the others finish before the task pauses. A task runs up to eight steps and usually takes 3 to 10 minutes.
 
 **Early findings.** They come from single steps, before the report compares them. A later step can put one in another light, so wait for the report before you use them. Steps that run together don’t know each other’s results. Compare their row counts if two of them should describe the same people.
 
@@ -287,7 +283,7 @@ Use **Plan and analyze in chat** with the same two-file limits and schema review
 
 > Across @project2/first.csv and @project2/second.csv, do the odds of diabetes vary with BMI after adjusting for age? Check for curvature and interactions. Verify with R.
 
-A new adjusted comparison automatically examines each exposure–adjustment interaction and a quadratic term for a continuous exposure. Each secondary model adds one centered product to the full additive model on exactly the same complete rows. For example, the BMI × age coefficient measures how the BMI slope changes with a one-unit increase in age. In logistic regression the exponentiated coefficient is the multiplier on the BMI odds ratio. The quadratic coefficient describes curvature on the linear predictor scale.
+An adjusted comparison automatically examines each exposure–adjustment interaction and a quadratic term for a continuous exposure. Each secondary model adds one centered product to the full additive model on exactly the same complete rows. For example, the BMI × age coefficient measures how the BMI slope changes with a one-unit increase in age. In logistic regression the exponentiated coefficient is the multiplier on the BMI odds ratio. The quadratic coefficient describes curvature on the linear predictor scale.
 
 The analysis compares the **added term directly across populations**. It uses B minus A for coefficients and B divided by A for odds ratios, with approximate normal intervals on the coefficient scale. The contrast intervals use a Bonferroni correction over all planned pattern comparisons, including withheld fits. Cohort-specific intervals are pointwise. An interaction can exist in both cohorts even if the contrast is inconclusive. These exploratory checks do not replace the primary fit.
 
@@ -305,7 +301,7 @@ Ask “Verify these results in R” to reopen the [shared project review](lab-co
 
 > In @me/training.csv, does response vary with age after adjusting for nodes? Use a natural cubic spline, show the adjusted prediction curve and validate it on @me/validation.csv.
 
-Put the development population first (A) and an independent, previously unused population second (B). Name one to four adjustments. If you ask for adjusted prediction curves or a confounding check without naming adjustments, Solvio screens shared baseline candidates. Choose **Plan and analyze in chat** after reviewing the shared fields. New adjusted comparisons automatically check continuous exposures for curvature. Both files supply schema and coding checks. Only A supplies training rows, including the locations of the spline knots. Separate association estimates fitted in B never enter the predictions.
+Put the development population first (A) and an independent, previously unused population second (B). Name one to four adjustments. If you ask for adjusted prediction curves or a confounding check without naming adjustments, Solvio screens shared baseline candidates. Choose **Plan and analyze in chat** after reviewing the shared fields. Adjusted comparisons automatically check continuous exposures for curvature. Both files supply schema and coding checks. Only A supplies training rows, including the locations of the spline knots. Separate association estimates fitted in B never enter the predictions.
 
 **Explore the graph.** Move over the curve, tap it or use the slider with the arrow keys. At each of 41 exposure values, both models predict for every complete A adjustment profile. The graph shows their averages on the outcome or event-probability scale. The shaded band gives pointwise 95% confidence intervals for the fitted spline mean at this fixed mix. Continuous responses use HC3 covariance and a t critical value. Binary responses use a delta-method normal interval clipped to [0, 1]. The band does not describe variation among individual outcomes or provide simultaneous coverage. Check whether the hypothetical profiles are plausible.
 
@@ -336,7 +332,7 @@ Use a separate library file in the same workspace with matching field names, uni
 
 ### Investigate competing explanations in chat
 
-New spline comparisons also record three predictions about the **original spline** before opening C. Their signs come from B. They describe possible reasons for a performance difference. The choice of correction and its independent test stay separate.
+Spline comparisons also record three predictions about the **original spline** before opening C. Their signs come from B. They describe possible reasons for a performance difference. The choice of correction and its independent test stay separate.
 
 | Question | Check on the fresh population |
 | --- | --- |
@@ -396,7 +392,7 @@ Solvio chooses a check, reruns the original calculation in your browser and comp
 
 These are exploratory checks on the same observations. Agreement cannot establish independent replication. Molecular comparisons require the same testable features in both analyses. The original stays in chat. Use **View original analysis** to revisit it or **Download comparison** to keep the methods, results, revised conclusion and input fingerprint as Markdown.
 
-The check uses one original file. Solvio reopens a pinned library version when available. For a local file no longer in the tab, select it again when prompted. Solvio checks the file fingerprint and reproduces the saved result before proceeding. If an older chart lacks settings, including earlier protein charts, reopen the data and save the chart with settings. Synthetic examples, pipeline results and external validation datasets are excluded.
+The check uses one original file. Solvio reopens a pinned library version when available. For a local file no longer in the tab, select it again when prompted. Solvio checks the file fingerprint and reproduces the saved result before proceeding. If a chart was saved without settings, reopen the data and save the chart with settings. Synthetic examples, pipeline results and external validation datasets are excluded.
 
 No model, public search or compute runner is needed for this comparison. The browser sends the question, original reference, input fingerprint and aggregate results to the workspace. The server recomputes survival checks from saved risk sets and checks longitudinal summaries and molecular counts for consistency. It cannot independently reconstruct individual measurements from those summaries.
 
@@ -420,7 +416,7 @@ Describe the result you need in chat. For a public CSV or TSV, you can attach th
 
 **What leaves the browser?** Checking container availability sends no rows. Reviewing the job sends settings, counts and fingerprints. Only after run approval does Solvio send the projected numeric input to the server. For matched pairs, participant identifiers stay in the tab. You can [replay a completed bootstrap calculation](bootstrap-pilot.md#test-the-complete-chat-workflow) in browser Python. Matching outputs establish reproducibility of the same calculation. You still need to check the sampling design and assumptions.
 
-**Execution limits.** The bootstrap templates cover a mean, median or mean paired change with 2–2,000 complete observations or pairs. Edited scripts are for export. Both runtimes enforce the same input limits. A [project visit workflow](hpc-testing.md#explore-longitudinal-visits) accepts up to 10,000 rows for 2,000 participants, subject to file and saved-input limits. After saving you can calculate a temporary browser preview or approve a configured local Nextflow run. Arbitrary pipelines and institutional Slurm submission remain outside this chat flow.
+**Execution limits.** The bootstrap templates cover a mean, median or mean paired change with 2–2,000 complete observations or pairs. Edited scripts are for export. Both runtimes enforce the same input limits. A [project visit workflow](hpc-testing.md#explore-longitudinal-visits) accepts up to 10,000 rows for 2,000 participants, subject to file and saved-input limits. After saving you can calculate a temporary browser preview or approve a configured local Nextflow run. Solvio can’t run arbitrary pipelines or submit jobs to an institution’s Slurm cluster from chat.
 
 ## Try statistics in chat
 
@@ -467,7 +463,7 @@ Attach a public, non-sensitive CSV or TSV in chat. You can also ask first and at
 
 **Prediction error.** Leave-one-out root mean squared error (RMSE) estimates how far predictions miss withheld observations in outcome units. Smaller is better for this sample. A modest reduction is weak evidence for adding curvature. The comparison does not validate predictions in a new population. Binned residual means can hide extreme observations and patterns of unequal variance.
 
-**Running and saving.** With an updated [personal analysis runner](bootstrap-pilot.md#start-the-pilot-on-macos), review the Python and approve the projected input. Column labels stay in the browser during computation. Categories become numeric codes. Profiles retain missing markers. Inputs are limited to 10,000 rows and 240,000 characters of projected JSON. The browser independently checks coverage and numerical results before showing a container figure. When a compatible runner is unavailable, **Calculate in browser only** produces a local calculation without the second check. Save the figure to ask about a selected field, group, contrast or bin. Select a contrast in the pairwise table, then choose **Ask about selection** to discuss its estimate and adjusted p-value. Saving includes column labels, group names and summaries. Ranges and small groups can reveal individual values.
+**Running and saving.** With the optional [personal analysis runner](bootstrap-pilot.md#start-the-pilot-on-macos), review the Python and approve the projected input. Column labels stay in the browser during computation. Categories become numeric codes. Profiles retain missing markers. Inputs are limited to 10,000 rows and 240,000 characters of projected JSON. The browser independently checks coverage and numerical results before showing a container figure. When a compatible runner is unavailable, **Calculate in browser only** produces a local calculation without the second check. Save the figure to ask about a selected field, group, contrast or bin. Select a contrast in the pairwise table, then choose **Ask about selection** to discuss its estimate and adjusted p-value. Saving includes column labels, group names and summaries. Ranges and small groups can reveal individual values.
 
 Use **Diagnostic SVG** for the figure and **Study report HTML** for the methods, figure and tables. Container runs have the same [program and input download options](#check-a-regression-in-a-container) as regression. Keep the numeric input separately.
 
@@ -657,7 +653,7 @@ The browser withholds checks with fewer than 30 complete observations, unstable 
 
 Ask “Regress score on dose in my dataset adjusting for age and site. Refine the model and compare predictive performance on held-out observations.” Substitute your own headers and confirm the design. With a saved adjusted regression, ask “Test these patterns together and update the report.” Solvio verifies the previous result against the original file before fitting a revision. Use **Save revision to chat** to keep both versions.
 
-**What changed?** New interaction and curvature investigations include a joint model automatically. A refinement uses the requested terms from the saved analysis. If no family was specified, it checks the primary predictor’s squared term and its two-way interactions with all reviewed adjustments. A binary predictor has no separate square. All main effects remain. The planned terms enter together regardless of their individual p-values. A separate Holm adjustment covers the joint coefficients in the planned family. Estimates for logistic models use log odds. Two terms can appear convincing separately if they reflect similar variation. Look for a change in direction or loss of support in the joint fit.
+**What changed?** Interaction and curvature investigations include a joint model automatically. A refinement uses the requested terms from the saved analysis. If no family was specified, it checks the primary predictor’s squared term and its two-way interactions with all reviewed adjustments. A binary predictor has no separate square. All main effects remain. The planned terms enter together regardless of their individual p-values. A separate Holm adjustment covers the joint coefficients in the planned family. Estimates for logistic models use log odds. Two terms can appear convincing separately if they reflect similar variation. Look for a change in direction or loss of support in the joint fit.
 
 **Does the extra complexity help?** The browser shuffles complete row positions deterministically with seed 1701 and assigns them to five folds. Each row contributes once to prediction error. In each split Solvio centers predictors on training means and refits the additive model, the joint model and versions omitting one added term at a time. The errors in **Which patterns hold up together?** use the same held-out rows for every model.
 
@@ -711,7 +707,7 @@ Check the average prediction offset, changes in predictor distributions, errors 
 
 Ask “Regress score on dose in my dataset adjusting for age and sex. Compare alternative models and missing-data strategies on an independent cohort.” From a saved regression you can also ask “Test alternative model specifications and population differences across new sites.”
 
-1. Supply training, calibration and test tables as described [above](#test-recalibration-on-a-third-cohort). For multiple hospitals, use a site column in the third file. Confirm the outcome and predictors, the coding, comparable measurements and the independence of the cohorts. Select **Compare models on independent data**. New three-cohort recalibration runs also include these checks. Earlier saved runs keep their original settings for replay.
+1. Supply training, calibration and test tables as described [above](#test-recalibration-on-a-third-cohort). For multiple hospitals, use a site column in the third file. Confirm the outcome and predictors, the coding, comparable measurements and the independence of the cohorts. Select **Compare models on independent data**. Three-cohort recalibration runs also include these checks.
 2. Read the complete-row comparisons first. The original model, recalibrated predictions, ridge regression and one alternative all use the same test participants. Each change is compared separately with the original. Solvio keeps the original fit intact. Lower Brier score for binary outcomes or lower root mean squared error (RMSE) for continuous outcomes indicates better predictions in that sample.
 3. Check the additional rows separately. A method can outperform another way of filling missing predictors yet perform worse than a constant prediction. Compare against the training outcome mean on those same additional rows. A direct improvement over complete-case analysis cannot be estimated for people that method excludes.
 
@@ -795,8 +791,6 @@ Solvio draws 20 completed datasets using a seeded Gaussian model. Each draw samp
 
 **Reproduce the analysis.** Both files, participant IDs and imputed visit values stay in the browser during calculation. Saving adds settings, file fingerprints, model summaries, per-imputation contrast estimates and variances, and aggregate validation errors to the conversation. The server checks the pooling arithmetic and bias intervals from saved summaries. Replay checks both files. For independent recalculation use `Rscript --vanilla study.R original.csv validation.csv` when a validation table is present. The downloaded script fits models with `nlme` and uses the same random stream for comparison. [Review the public data checks](../benchmarks/first-use.md#longitudinal-imputation-and-external-validation).
 
-Earlier saved four-model analyses retain their original calculations on replay. Ask “Try splines” and supply the original table for a new comparison.
-
 Download **Study report HTML**, **Trajectory SVG** or **Reproduce in R**. Run `Rscript --vanilla study.R original.csv` with R and `nlme` on the unchanged input. This independently refits the candidates. Check group order, convergence and any differences near selection thresholds. See the [public comparison checks](../benchmarks/first-use.md#longitudinal-model-comparison).
 
 **Interpret cautiously.** The model assumes independent participants, Gaussian random effects, constant residual variance, conditionally independent errors and ignorable visit timing and missingness. Pointwise 95% Wald intervals describe uncertainty in fitted population means. The change interval also conditions on the selected model. These intervals omit selection uncertainty and can be unreliable in small samples. AIC measures relative fit. It cannot establish causality or performance in a new population. If worsening outcomes influence visits, investigate the observation process separately. For planned visits with missing final outcomes, use [common schedule and dropout sensitivity](#model-repeated-measurements-in-chat).
@@ -857,7 +851,7 @@ Save the analysis in chat and ask a follow-up in the same conversation. Solvio c
 | “How did the hazard ratios differ?” | Saved Cox, cause-specific and Fine–Gray summaries. Solvio checks exponentiation, interval bounds, test probabilities and available proportional hazards diagnostics. It flags sparse events and evidence of time variation. |
 | “How many returned after missing a visit?” | Where visit patterns are available, counts of first and last pairs, complete records and measurements after gaps. Marginal totals alone cannot identify returning participants. |
 
-Ask about one time in the recorded unit. A group with no remaining follow-up cannot support extrapolation. Standardized incidence curves come from the saved fit. Verifying model summaries cannot refit a model or prove its assumptions. Earlier saves without coefficient summaries need a new fit for hazard ratio checks.
+Ask about one time in the recorded unit. A group with no remaining follow-up cannot support extrapolation. Standardized incidence curves come from the saved fit. Verifying model summaries cannot refit a model or prove its assumptions. A chart saved without coefficient summaries needs a new fit for hazard ratio checks.
 
 For longitudinal project comparisons, Solvio independently recalculates visit coverage and changes using participants with both measurements. It also checks the subset observed at every visit. Differences between visit means can reflect a changing mix of participants. Missing visits alone cannot establish dropout. For paired bootstrap results, ask “Interpret these results” to see exclusions alongside the change estimate.
 
@@ -944,9 +938,9 @@ Drop a public, non-sensitive CSV or TSV into chat. Ask “Does smoking predict l
 
 The model uses an intercept and additive effects, with numeric predictors linear in log odds. It requires five complete observations plus one per adjustment and at least two events and two non-events. These are computational minimums. Sparse data can make Wald intervals unreliable even when the fit succeeds. If a category perfectly predicts the outcome or the model cannot separate predictors, check coding and study design before revising the model. Solvio does not silently drop predictors, impute values or switch to a penalized fit.
 
-## 1. Ask about a table
+## Ask about a table
 
-Use public, non-sensitive data only. In any new or existing chat, choose **Tools → Data** in chat or type `@data`, then select **Example datasets → Try sample data**. You can also drop one UTF-8 CSV or TSV into the chat. The plus button and file drops start [direct calculation](#ask-and-calculate-in-chat). Choose **Review settings** for the controls below. The file needs a header, at most 1 MiB, 10,000 data rows and 100 columns. See [file rules and methods](analysis.md).
+Use public, non-sensitive data only. In any new or existing chat, choose **Tools → Data** in chat or type `@data`, then select **Example datasets → Try sample data**. You can also drop one UTF-8 CSV or TSV, or an [Excel workbook](#use-an-excel-workbook), into the chat. The plus button and file drops start [direct calculation](#ask-and-calculate-in-chat). Choose **Review settings** for the controls below. The file needs a header and at most 1 MiB, 10,000 data rows, 100 columns and 100,000 cells. See [file rules and methods](analysis.md).
 
 1. Choose **Plot Week 8 fatigue versus Baseline fatigue. Treat NA as missing.** or type a question. Submit it to review a browser suggestion. Solvio matches simple phrases and column names locally. You can choose a numeric summary, category counts, group comparison, [baseline comparison by follow-up status](#compare-baseline-values-by-follow-up-status) or scatter plot with correlation. Unrecognized questions may need manual choices. For a fitted line, use the separate [reviewed regression workflow](#fit-a-line-in-the-browser).
 2. Check the operation, axes or group, units and missing-value rule. Each row contributes at most once. Repeated visits can give one participant more weight. Verify the unit of analysis before continuing. On this example the review shows 13 complete pairs out of 16 participants.
@@ -1115,7 +1109,7 @@ Sign in, run a numeric summary, category count, group comparison or scatter plot
 3. Select **Earlier versions** to revisit an older result. To branch from it, choose **Save version → Save as a separate analysis in this project**. Only the latest saved version can be extended. If a collaborator saved first, reopen their latest result or save separately.
 4. A private project is visible to its owner. In a lab, everyone with project access can open the full table. Editors and owners can save. Only the owner can delete a saved analysis, which removes all its versions and its table. Deleting a project removes its analyses. Copies already opened, downloaded or saved separately remain independent.
 
-Projects hold up to 50 saved versions in total. Use localhost or HTTPS for fingerprints. Guests, imported catalog sessions and Python run results retain their existing download workflows.
+Projects hold up to 50 saved versions in total. Use localhost or HTTPS for fingerprints. Guests can’t save here. Imported public tables and Python run results can’t be saved here either. Download them instead.
 
 ### What leaves the tab
 
@@ -1131,8 +1125,8 @@ Projects hold up to 50 saved versions in total. Use localhost or HTTPS for finge
 - **Ask model to plan** shows a separate review with the provider, model, reasoning choice, question and each column's ID, editable label and inferred type. Clear a label to omit the column. Check the question too, since a suggested question can include original column names. **Send for planning** sends the reviewed question and remaining column metadata. Rows, example values, filename, chat history and project context are excluded. Never paste sensitive data into the request.
 - The model can propose one operation, column IDs and a missing-value rule. For Python drafts it can also request a histogram. For a line fit it can select a scale for each axis. Both the server and browser check the response. Review the result before running it. A rejected proposal or provider failure leaves local analysis available. Lab policy, usage accounting and [daily limits](search.md#lab-limits) apply. A cancellation cannot recall information already sent to a provider.
 - **This browser** downloads a fixed Python runtime from the Solvio site after approval. No table values, labels, settings, hashes or results are uploaded by the calculation. An optional model planning request has its own disclosure.
-- In the [bootstrap pilot](bootstrap-pilot.md), **Review local run** sends the selected environment ID, settings, unit, counts and fingerprints to the local web server. **Approve & run in Podman** sends only the projected numeric data with the approval. Excluded rows are all nulls.
-- In the optional [local pilot](visit-pilot.md), **Run in Podman** sends the file fingerprint, column positions, units, missing-value rule, approved numeric pairs and temporary participant numbers to the local web service and its runner. This is a separate disclosure from model planning.
+- In the [bootstrap pilot](bootstrap-pilot.md), **Review local run** sends the selected environment ID, settings, unit, counts and fingerprints to the local web server. **Approve & run in Podman** (or **in Docker**) sends only the projected numeric data with the approval. Excluded rows are all nulls.
+- In the optional [repeated visits pilot](visit-pilot.md), **Run in Podman** (or **in Docker**) sends the file fingerprint, column positions, units, missing-value rule, approved numeric pairs and temporary participant numbers to the local web service and its runner. This is a separate disclosure from model planning.
 - **Use as a text attachment instead** leaves data chat. Sending the regular chat question then stores and sends the filename and extracted text with the question. The [attachment limits](../README.md) apply.
 
 ## Fit a line in the browser
@@ -1157,7 +1151,7 @@ Choose **Bootstrap** in a data chat to select a template without a model or cont
 
 **Mark reviewed for export** only enables downloads. Local execution of the generated template requires a separate review and approval. Edited scripts may no longer match the template's methods, dependencies or output contract. The separate repeated-visits runner accepts only its fixed script.
 
-## 2. Run reviewed Python
+## Run reviewed Python
 
 For a simulation without a file, the [imaging example](scatter-pilot.md#try-it) uses a restricted NumPy program in a dedicated Podman container to visualize the effect of a simulated tilt on bead positions.
 
@@ -1169,7 +1163,7 @@ Select a distinct **Participant ID** column. Solvio checks for missing and repea
 
 The default run uses Pyodide in the browser. If an administrator enabled the [container runner](bootstrap-pilot.md), you can instead select **Server container** before confirming. Review sends settings, counts and fingerprints. Run approval sends only the two numeric values for each complete pair and two nulls for each incomplete pair. Participant ID values stay in the tab. **Verify in browser** offers a separate, approved replay using the same seed.
 
-**Inspect missing visits.** Review exclusions before approval. On a newly saved paired interval chart, choose **Missing pairs** to focus a question on which visit was missing. The SVG and report keep aggregate counts for baseline only, follow-up only and both missing. These counts cannot explain why visits were missed. Older charts without that breakdown still open.
+**Inspect missing visits.** Review exclusions before approval. On a saved paired interval chart, choose **Missing pairs** to focus a question on which visit was missing. The SVG and report keep aggregate counts for baseline only, follow-up only and both missing. These counts cannot explain why visits were missed.
 
 **Reproduce a public example.** With R installed, run `Rscript --vanilla benchmarks/cohort.R --example > chick-weight.csv` in the repository root. Ask “Estimate mean change from BaselineWeight to Day21 with a 95% bootstrap CI.” Choose the CSV, select `ID`, use grams (`g`) and seed 42. The R ChickWeight example has 45 complete pairs and five missing day 21 measurements. The mean increase across complete pairs is 177.62 g with a 95% percentile interval of 156.15 to 198.12 g. This pooled descriptive estimate does not compare diets. The Chromium benchmark checks the browser result against an independent R calculation from the original long table using the same resampling indices.
 
@@ -1205,7 +1199,7 @@ Keep the original CSV or TSV and the **Run JSON** download from a completed boot
 4. Choose **Approve & replay in browser**. The browser runs only Solvio’s fixed routine and keeps both files on device. No embedded code runs. A container histogram is skipped. Canceling leaves previous results intact.
 5. Open **Compare unrounded values** to see both estimates and 95% intervals. The comparison uses exact numeric equality, including whether each interval collapsed. Differences open the comparison automatically. The chart always displays the new calculation. Check the source of the saved file and the environment before relying on a difference.
 
-The replay gets its own entry in **Artifacts → Python runs**. Its **Run JSON** includes the new result, the prior run ID, the imported file’s SHA-256, the saved environment and numbers, and comparison flags. Reopening that export uses the latest run as the baseline. Keep the earlier file separately for its full history. Older bootstrap exports without a format tag remain supported when the script matches.
+The replay gets its own entry in **Artifacts → Python runs**. Its **Run JSON** includes the new result, the prior run ID, the imported file’s SHA-256, the saved environment and numbers, and comparison flags. Reopening that export uses the latest run as the baseline. Keep the earlier file separately for its full history.
 
 ### Reproduce in Jupyter
 
@@ -1221,35 +1215,26 @@ For the sample mean above, expect 14 complete rows, two excluded rows and an est
 
 ### Container execution
 
-**Repeated observations.** [Compare repeated visits](visit-pilot.md) covers the fixed-script example, isolated execution, linked views, independent numerical checks and downloads. The local runner queues approved jobs and keeps results in [Recent runs](visit-pilot.md#recent-runs) for 24 hours. Additional analysis methods, stronger isolation and longer shared workloads remain planned.
+The personal container runners are optional. They work only in a local, single-user installation, not in labs or production, and are off by default.
 
-Use a new execution capability when a question needs analysis beyond the built-in operations. [Generated analysis code](generated-analysis.md) describes what is built and how it differs from this plan. Keep the current Django control plane, FastAPI stream and asynchronous worker. Execute code only in a separate runner process with a narrowly scoped job interface. Never execute model output inside a web process, a research worker or the signed-in app origin.
+| Analysis | What runs |
+| --- | --- |
+| [Bootstrap intervals](bootstrap-pilot.md) | The reviewed template, with an optional histogram |
+| [Regression, group comparisons and curves](#check-a-regression-in-a-container) | A program that Solvio assembles from fixed operations, with an optional R check |
+| [Repeated visits](visit-pilot.md) | One fixed script |
+| [Synthetic 3D scatter plot](scatter-pilot.md) | A restricted NumPy program that you can edit |
+| [AnnData files](anndata.md) | Fixed quality checks and summaries, with Podman only. The runner gets the whole file |
 
-- **Plan and review.** Generate readable Python against a documented input contract and an approved library profile. Show assumptions, exclusions, code, dependencies, execution destination, resource limits and the exact data transfer. The user can edit or reject the code. Bind approval to the hashes of the input, code, image and effective policy. Require fresh approval after a material change. Allow a bounded, reviewed repair with a code diff and redacted diagnostics after failure.
-- **Prepare.** Use a pinned OCI image built with uv and a lockfile. Start with NumPy, pandas, SciPy, statsmodels, PyArrow and Matplotlib. Record interpreter, architecture, package versions, random seed and thread limits. Add separately tested profiles for survival analysis and larger tables. Disallow in-job installs. Cap concurrency on the laptop and keep inference cloud-only there.
-- **Dispatch.** Create an analysis job with its own lease, deadline, cancellation state and idempotency key. Publish queued, preparing, running, validating and terminal events under a run ID. Reconnect chat to persisted job state. Do not reuse the short literature-worker timeout for long analyses. Check access at approval, dispatch, artifact publication and download. On lost contact reconcile by job ID before retrying.
-- **Isolate.** Use a dedicated rootless Podman runner for the first single-user development pilot. Stage only approved read-only inputs and a small writable scratch area. Run non-root with a read-only root, dropped capabilities, no privilege escalation, a syscall profile, no network, process and memory caps, CPU budget, output quotas and a wall-clock kill. No host home, project checkout, engine socket, cloud credentials or application tokens inside jobs. Probe enforcement on the actual backend and fail closed when required limits are unavailable. Remove scratch data on stop, failure and expiry.
-- **Collect.** Accept bounded typed tables, chart specifications, static images and structured metrics. Validate sizes, types, paths, finite numbers and referenced fields. Reject links outside the output directory, executable HTML, scripts and external resource URLs. Render interactive marks from validated data in trusted components. Generate vector exports from those components. Treat code, logs and model explanations as untrusted text. Results are available for inspection before any optional model summary.
+Every run needs your approval, works offline and gets only the approved input. The runner queues approved jobs. [Recent runs](visit-pilot.md#recent-runs) keeps repeated-visit results for 24 hours. Edited table scripts can only be exported.
 
-**Acceptance demo.** On a synthetic repeated-visit dataset, compare a descriptive pooled plot with a prespecified participant-level summary. Show the change in unit of analysis, counts, assumptions, script and side-by-side figures. Compare with a separately computed reference. Test deterministic replay, memory and time limits, denied network, cancellation, service restart, unauthorized artifact access, malformed output and cleanup.
+Programs that a model writes for your question run on a separate worker. See [Write code for a question](#write-code-for-a-question).
 
 ### Network access and dependencies
 
-**Available in the v0.6 preview.** Researchers can [import a verified public table](public-datasets.md) through the web service. Administrators can disable imports, allow specific files or require approval per download. Lab owners can narrow access. The Python planner can [request a histogram](analysis-environments.md#ask-for-a-histogram). Researchers can select an installed image or export a fixed Seaborn request for administrator review. All current Podman analysis jobs remain offline.
+Analysis containers have no network while they run and can’t install packages. This also applies to [generated code](#write-code-for-a-question).
 
-**Planned extensions.** Extend package selection to additional reviewed environments and lab policies. A failed request must never silently broaden access.
-
-| Mode | Intended behavior |
-| --- | --- |
-| Offline (default) | Execute against the selected image and approved local inputs. No downloads or package installs during a run. |
-| Restricted | Allow registered dataset tools and package builders to reach configured sources through a controlled service. Keep analysis containers offline where possible. |
-| Approval required | Show the destination, purpose, outgoing fields, expected transfer and limits before one request. Bind approval to the exact request, job, user and current policy. Require another review for a change. |
-| Direct internet (development evaluation) | Evaluate a separate, explicitly enabled disposable runner for trusted synthetic work only. Exclude lab data, host services, internal networks, metadata endpoints and application credentials. |
-
-1. **Policy enforcement.** Check the final destination outside generated code, including redirects and resolved addresses. Bound methods, response sizes, time, retries and quotas. Record allow and deny decisions without logging credentials or sensitive query strings. Test against controlled fixtures before exposing the setting.
-2. **Package requests.** Try a prebuilt image first. Let the agent request a missing library by name and reason. Resolve approved packages and transitive dependencies against configured indexes with uv in a separate build environment without study files. Review unfamiliar packages and native builds. Cache by lockfile, interpreter, architecture and policy. Record package hashes and the immutable image ID. Show the new environment before execution.
-3. **Dataset requests.** Prefer a registered public source and a stable accession or version. Present any outbound parameters and terms of use. Capture the retrieval date, source, license, checksum and file size. Validate the response and present the snapshot for review before an offline calculation. Reuse the same snapshot for replay.
-4. **Recovery.** Extend the current review flow to show changes in requested datasets and outbound permissions before any future network-enabled retry.
+- **Packages.** Choose an image that your administrator installed. The Python planner can [request a histogram](analysis-environments.md#ask-for-a-histogram), which needs the optional Seaborn image. If it is missing, **Download package request** saves a file for the administrator to review. It installs and sends nothing.
+- **Public tables.** The web service can [import a verified public table](public-datasets.md) before the analysis. Imports are off by default. Administrators can allow specific files or require approval for each download. Lab owners can narrow access.
 
 ### Review a failed run
 
@@ -1259,13 +1244,7 @@ The runner drops the submitted payload when the job ends. For recovery it retain
 
 Restart the web process, worker and pilot runners when upgrading. Each runner updates its private SQLite queue on startup. For [two-step histogram recovery](bootstrap-pilot.md#resume-a-histogram), [rebuild the optional figure image](analysis-environments.md) before restarting the bootstrap runner.
 
-## 3. Publish and reproduce
-
-Use immutable dataset versions, analysis revisions and artifacts. Each revision points to the originating turn, parent revision, dataset digest, reviewed plan, code hash, environment, seed, warnings, exclusions, job record and output checksums. Keep render settings separate from computation. A new chart can reuse a permitted result without another job. Recompute if source bytes or analytical choices change.
-
-This preview stores the first table and all version reports in SQLite or PostgreSQL. A future deployment option will keep larger inputs in a private object store with opaque keys. Scope each read and write to user, project and lab. Recheck all input permissions before preview, download or sharing. Define revocation, expiry, deletion and backup rules for derived results as well as raw data. Record audit events without logging cells. Leave guest results transient by default.
-
-[Portable notebook export](#reproduce-in-jupyter) covers reviewed bootstrap runs. Extend it to additional methods as they gain independent numerical checks. Include stable links to saved project revisions once those are available.
+## Expression, forest and survival plots
 
 Type `/expression` or ask for a volcano plot in the [main composer](research.md#start-a-skill-in-chat). [Differential expression](research.md#explore-differential-expression) accepts normalized log₂ matrices for two independent groups or complete results tables with raw p-values. Open the skill before choosing larger files to use its 16 MiB limit. Adjustment runs once across all tested genes. Table filters never redefine the family.
 
@@ -1275,22 +1254,18 @@ Ask for [cumulative incidence](research.md#estimate-cumulative-incidence) with a
 
 The [Kaplan–Meier skill](research.md#estimate-survival-over-time) takes individual follow-up times and right-censoring codes. Verify the time origin and status before plotting. Use the event table to inspect ties and numbers at risk. Select [a global log-rank test or Cox regression](research.md#compare-survival-across-cohorts) under **Compare survival** to review cohort contrasts, numeric baseline predictors and proportional hazards checks.
 
-Prioritize linked multi-panel cohort plots and independent review of survival methods. Require independent fixtures and biostatistical review for each new method. Offer editable captions, accessible data tables, publication exports, a methods section and a reproducibility bundle. Require explicit inclusion of source data. Label unavailable inputs and avoid promising exact numerical identity across different environments.
+## Where analyses run
 
-## 4. Offer managed execution
-
-**Can I send this workflow to Slurm?** Data Chat workflow files replay supported table steps in the browser. Solvio cannot yet send them to an HPC cluster. The [Nextflow and Slurm developer test](hpc-testing.md) runs a separate, fixed synthetic example.
-
-See [execution previews and reproducible checks](execution-portability.md) for the Docker adapter and browser benchmark.
-
-Choose a runner by policy, package needs and data location. Never silently move a local analysis to a remote service or switch providers on failure.
-
-| Option | Recommended use and trade-offs |
+| Where | What runs there |
 | --- | --- |
-| Existing TypeScript engines | Fast, inspectable calculations in the tab. Keep these as the default for supported operations and as reference checks for generated scripts. |
-| [Pyodide](https://github.com/pyodide/pyodide) in a [worker](https://pyodide.org/en/stable/usage/webworker.html) | Reviewed bootstrap routines are available on demand. Check package availability, startup cost, memory pressure and tab lifetime. [Workers can access the network](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Using_web_workers). Require a separate restricted origin, no app credentials, bounded messages and termination controls before experimenting with untrusted code. |
-| [Podman](https://docs.podman.io/en/latest/markdown/podman-run.1.html) and [Docker](https://docs.docker.com/engine/security/) | First native-library backend for controlled development. Use a common image contract and separate adapters. [Podman on macOS](https://docs.podman.io/en/latest/markdown/podman-machine.1.html) runs in a Linux VM. Verify mounts and limits there. Ordinary containers share a kernel. Stronger isolation such as [gVisor](generated-analysis.md#gvisor-strongly-recommended) is strongly recommended for untrusted jobs from multiple labs. |
-| [Amazon Bedrock AgentCore Code Interpreter](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/code-interpreter-session-characteristics.html) | Optional managed backend with a dedicated microVM per session. Use a fresh session per job. Check regional availability, supported packages, file limits, retention, pricing and IAM. [Sandbox mode permits some AWS service access, including S3](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/code-interpreter-resource-management.html). Verify actual egress policy and decline jobs that require unavailable controls. |
-| [Firecracker](https://firecracker-microvm.github.io/) on dedicated Linux infrastructure | Evaluate separately for self-hosted multi-tenant isolation when owning the guest image and network policy is worth the operational cost. Budget for patching, scheduling, monitoring and secure teardown. Avoid assuming a specific hypervisor behind a managed service. |
+| Your browser | The built-in methods. This is the default. |
+| Python in your browser | The [bootstrap](#browser-bootstrap) template and [line fits](#fit-a-line-in-the-browser), with [Pyodide](execution-portability.md#browser-execution). |
+| A local container | The fixed analyses under [Container execution](#container-execution), for a single-user installation. Podman is the default. [Rootless Docker](execution-portability.md#rootless-docker) on Linux is also possible. |
+| A shared project runner | [Built-in R and Python checks](lab-compute.md) in labs that an administrator enabled. |
+| A remote worker | [Programs that a model writes](#write-code-for-a-question) and your [saved methods](#save-a-method-and-use-it-again). |
 
-These are public-data pilots. Generated code, model access and remote execution each require separate deployment policy. No runner grants approval to handle sensitive or clinical data.
+Solvio never moves an analysis from your browser to a server without your approval.
+
+**Can I send this workflow to Slurm?** No. Data Chat workflow files replay supported table steps in the browser. The [Nextflow and Slurm developer test](hpc-testing.md) runs a separate, fixed synthetic example.
+
+Use public, non-sensitive data with all of these. Generated code, model access and remote execution each require separate deployment policy. No runner grants approval to handle sensitive or clinical data.

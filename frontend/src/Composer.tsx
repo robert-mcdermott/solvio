@@ -1245,8 +1245,8 @@ export function Composer({
                 <small>
                   Approve a PubMed topic first. Solvio{' '}
                   {reviewEach || discovery.review ? 'proposes' : 'automatically searches for'} new
-                  terms from retrieved records in the selected databases. Up to{' '}
-                  {discovery.limit * 4 + (initialTerms ? 1 : 2)} model calls including screening.
+                  terms from retrieved records in the selected databases. The plan you approve shows
+                  the largest number of model calls.
                 </small>
               </>
             ) : (

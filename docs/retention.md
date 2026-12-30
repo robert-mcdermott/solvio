@@ -11,7 +11,7 @@ A hold affects subsequent operations. A batch already committed cannot be restor
 ## Review a batch
 
 1. Open **Workspaces → Limits → Chat retention** in the intended lab. Enter 1 to 36,500 whole days and save. Clear the field and save to disable cleanup.
-2. Choose **Preview cleanup**. Solvio counts the oldest 100 eligible chats, their turns and attachments. The preview reveals no titles, author list, questions, answers or attachment names. It includes private lab chats of current and former members, even when project access has changed. Deleting a chat also removes its [shared version](search.md#shared-project-chats). This version does not add a separate chat to the count. Private follow-ups have their own retention clocks. Independent project screening copies and resolutions remain until removed separately.
+2. Choose **Preview cleanup**. Solvio counts the oldest 100 eligible chats, their turns and attachments. The preview reveals no titles, author list, questions, answers or attachment names. It includes private lab chats of current and former members, even when project access has changed. Deleting a chat also removes its [shared version](search.md#shared-project-chats), which isn’t counted as a separate chat. Private follow-ups have their own retention clocks. Independent project screening copies and resolutions remain until removed separately.
 3. Review the lab name, UTC cutoff and counts. **Cancel** discards the preview. To proceed, type `DELETE` and select the button showing the number of chats. Solvio has no undo. Preview each subsequent batch separately.
 4. Review the aggregate event in **Activity**. If the connection drops during confirmation, check Activity and preview again before taking further action.
 
@@ -32,16 +32,17 @@ A signed preview for scheduling cannot confirm a manual deletion. Both expire af
 | Data | Result of lab chat cleanup |
 | --- | --- |
 | Selected conversations and turns | Removed from the active database, including attachments, captured project context, answers, retrieved excerpts, review and per-turn usage |
+| Generated programs and their results | Removed by the worker soon after the chat. A program that is still running is stopped first. Uploaded files are removed after 24 hours |
 | Other labs and personal workspaces | Unchanged |
 | Shared projects, notes, library documents and bookmarks | Independent copies remain, including any answer copied into shared notes |
 | Lab activity, usage ledger, request counts and budget | Retained. Deleting a chat does not refund charges or reset a limit |
 | Already open tabs, downloads, provider records, database logs and backups | Outside this operation. Reload open tabs to update them. Apply separate storage policies and review restored data before reopening access |
 
-This feature does not erase accounts, shared artifacts or guest data or guarantee physical erasure. Keep the preview limited to public research. Before rollout, review your organization's rules for holds, preservation, backup restoration and record disposal.
+This feature does not erase accounts, shared artifacts or guest data or guarantee physical erasure. Keep Solvio limited to public research. Before rollout, review your organization's rules for holds, preservation, backup restoration and record disposal.
 
 ## Deployment
 
-Run all Django migrations. Deployments using the optional restricted PostgreSQL roles also need the [current profile upgrade](postgres.md#upgrade-existing-profiles-for-notifications). Run the management command from the release directory with the web service's database settings and credentials. Use the same configuration as the web service. Keep the inference worker and migration owner credentials out of scheduled tasks.
+Run all Django migrations. Deployments using the optional restricted PostgreSQL roles also need [every profile script](postgres.md#install-or-upgrade-a-dedicated-staging-database). Run the management command from the release directory with the web service's database settings and credentials. Use the same configuration as the web service. Keep the inference worker and migration owner credentials out of scheduled tasks.
 
 Preview currently due labs without making changes.
 

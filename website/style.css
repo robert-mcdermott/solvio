@@ -550,6 +550,7 @@ th {
   border: 1px solid var(--line);
   padding: 0.55em 0.85em;
   min-width: 86px;
+  overflow-wrap: break-word;
 }
 th {
   background: var(--light);
@@ -1094,5 +1095,25 @@ dialog [role='status'] {
   }
   #zoom button {
     padding: 7px;
+  }
+}
+.diagram {
+  padding: 26px 18px;
+  overflow: auto;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  --mermaid-nodeTextColor: var(--ink);
+  --mermaid-flowchartEdgeLabelColor: var(--ink);
+}
+.diagram svg {
+  stroke: none;
+  display: inline-block;
+  max-width: 100% !important;
+  height: auto;
+}
+@media (max-width: 700px) {
+  .diagram.wide svg {
+    min-width: 620px;
   }
 }

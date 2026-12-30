@@ -1,6 +1,6 @@
 # Inspect an AnnData file
 
-Before comparing cohorts, check whether observations can be linked to donors, samples and visits. The Data Chat and command-line pilots use the same local rootless Podman runner. It accepts **public or synthetic data only**. Use v0.7.0-alpha.3 or later and build the analysis image from the same checkout.
+Before comparing cohorts, check whether observations can be linked to donors, samples and visits. You can inspect a file in Data Chat or from the command line. Both use a local rootless Podman runner and accept **public or synthetic data only**. Inspection in Data Chat is optional, off by default and limited to personal workspaces on a single-user local installation. It is not available in labs or production. Build the analysis image from the checkout that you run.
 
 ## What is a donor?
 
@@ -47,7 +47,7 @@ These checks cover the entire file. They cannot select a subset of observations,
 
 ## Summarize donor medians
 
-Try “Plot donor medians of fluorescence by cohort and visit.” Use the updated [synthetic cohort](#try-a-synthetic-cohort) and [rebuild the local analysis image](#enable-data-chat) if you have the earlier inspector.
+Try “Plot donor medians of fluorescence by cohort and visit.” Use the [synthetic cohort](#try-a-synthetic-cohort).
 
 1. Inspect the file and select **Try donor summaries** or plan your own question. You can also select **Summarize donor medians** in a grouped plan. Choose **Condition and visit** to keep visits separate. Selecting just one dimension pools observations across the other.
 2. Check the donor, condition and visit mappings. Under **Measurement**, select `fluorescence` (AU). Confirm that the field measures the same quantity on the same scale across groups. Never choose identifiers or category codes as measurements. Solvio offers recorded numeric observation columns, including nullable integers. The inspector excludes booleans, text and categoricals. Measurement magnitudes must be at most 10¹⁰⁰ and integers must fall within ±(2⁵³ − 1).
@@ -57,7 +57,7 @@ Try “Plot donor medians of fluorescence by cohort and visit.” Use the update
 
 For the example, Cohort A at week 4 has 10 recorded donors. Nine have usable measurements. The median of their medians is 126 AU, with quartiles of 118 and 134 AU. Cohort B has no observations at week 8. An empty group has no estimate.
 
-The distribution describes the donors available in each group. **Check every visit** adds a coverage check and leaves these summaries unchanged. Visit-to-visit differences can reflect which donors contributed. For change within participants, use the paired analysis below. The pilot does not test hypotheses or read expression matrix values.
+The distribution describes the donors available in each group. **Check every visit** adds a coverage check and leaves these summaries unchanged. Visit-to-visit differences can reflect which donors contributed. For change within participants, use the paired analysis below. These checks do not test hypotheses or read expression matrix values.
 
 ## Compare two visits
 
@@ -80,7 +80,7 @@ The selected visit labels and direction are recorded in the report, saved review
 
 ## Resume a paired analysis
 
-If you need to check the visit schedule with a colleague, save your progress before choosing the two visits. Sign in to a personal workspace with the [local AnnData pilot](#enable-data-chat) enabled. Only use public or synthetic data.
+If you need to check the visit schedule with a colleague, save your progress before choosing the two visits. Sign in to a personal workspace with [AnnData inspection](#enable-data-chat) enabled. Only use public or synthetic data.
 
 1. In [Compare two visits](#compare-two-visits), finish the donor summary. At **Choose two visits for paired change**, choose **Save checkpoint**, select or create a personal project and save the review. Wait for the saved confirmation before closing or refreshing the tab.
 2. In any chat, attach the unchanged `.h5ad` file and choose **Resume from project**. Select the project and review. An existing donor summary or paired result also works if the summary includes at least two recorded visits. The browser checks the original file fingerprint before uploading anything.
@@ -125,7 +125,7 @@ Check the field names, units, group labels and fingerprints before sharing. The 
 - Read `report.html` offline or print it. A figure plan also includes the selected view as `figure.svg`.
 - Check `methods.txt` against your study design before using it in a manuscript. The rules in the quality review flag issues such as empty groups and incomplete visits. Each entry in `review.json` points to the supporting aggregate in `summary.json`. These checks cannot establish that the groups are suitable for statistical comparison.
 - Use `workflow.json` with [Load workflow](#reuse-a-workflow) to review the same steps on a new file.
-- Keep `manifest.json` and `SHA256SUMS` with the results. The inspector source, dependency lock and license appear under `runner/` only when both source and lock fingerprints match the recorded run. Older saved reviews may omit these reference files.
+- Keep `manifest.json` and `SHA256SUMS` with the results. The inspector source, dependency lock and license appear under `runner/` only when both source and lock fingerprints match the recorded run. Otherwise the ZIP leaves these reference files out.
 
 From the repository root, replace `review.zip` with the downloaded path. The first command checks the archive checksums and consistency of the recorded results, workflow and environment. The second also checks the fingerprint of the separate [synthetic cohort](#try-a-synthetic-cohort) file. Both work without the runner.
 
@@ -171,19 +171,19 @@ Drop the file into Data Chat. Map `donor_id`, `sample_id`, `condition` and `visi
 
 ## Enable Data Chat
 
-Follow [the Podman build instructions](system.md#build-with-rootless-podman) first. From the same shell, start a dedicated runner with the verified image ID. Replace `podman-machine` with your trusted local rootless connection.
+[Managed local startup](bootstrap-pilot.md#managed-local-startup) builds the image, starts this runner and enables AnnData inspection for you. To start the runner yourself, follow [the Podman build instructions](system.md#build-with-rootless-podman) first. From the same shell, start a dedicated runner with the verified image ID. Replace `podman-machine` with your trusted local rootless connection.
 
 ```sh
 env -i HOME="$HOME" PATH="$PATH" SOLVIO_CLOUD_ONLY=1 uv run --offline --no-sync -m solvio.inspect_anndata --connection podman-machine --image "$image_id" --serve
 ```
 
-In a second terminal at the repository root, restart the web service with the pilot enabled. Retain any other web flags you already use.
+In a second terminal at the repository root, restart the web service with AnnData inspection enabled. Retain any other web flags you already use.
 
 ```sh
 SOLVIO_CLOUD_ONLY=1 SOLVIO_ANNDATA_PILOT=1 uv run --locked uvicorn solvio.asgi:application --host 127.0.0.1 --port 8430 --no-access-log --no-proxy-headers
 ```
 
-Refresh [Solvio](http://127.0.0.1:8430) and inspect a known synthetic file. Check the SHA-256 and counts against the command-line inventory below. One inspection runs at a time. The pilot uses a private Unix socket and has no queue. Keep the installation on loopback without proxies or tunnels. Local guests have access if guest access is enabled. The pilot is unavailable in production and lab workspaces. To disable it, stop the runner and restart the web service without the flag.
+Refresh [Solvio](http://127.0.0.1:8430) and inspect a known synthetic file. Check the SHA-256 and counts against the command-line inventory below. One inspection runs at a time. The runner uses a private Unix socket and has no queue. Keep the installation on loopback without proxies or tunnels. Local guests have access if guest access is enabled. AnnData inspection is unavailable in production and lab workspaces. To disable it, stop the runner and restart the web service without the flag.
 
 ## Run the inspection
 
@@ -221,7 +221,7 @@ The host checks the image against the inspector and lockfile before sending any 
 
 The initial inventory supports a subset of the [AnnData on-disk format](https://anndata.scverse.org/en/stable/fileformat-prose.html), including dense arrays, CSR and CSC matrices, version 0.2.0 data frames, categorical columns and nullable annotations. It reads observation annotations for counts and inspects matrix shapes without loading expression values. It omits row identifiers, individual annotation values and feature names. The separately approved report includes condition and visit labels and any requested aggregate measurement statistics. Other groups such as embeddings, raw matrices and unstructured metadata are outside the inspection.
 
-Limits include 32 MiB per file, 100,000 entries per axis, 64 columns per annotation table, two million observation annotation entries and 16 layers. The pilot restricts labels to 80 characters and rejects unsupported encodings and external storage on inspected paths. For a rejected file, check its format, size and annotations with the data provider. Do not convert unknown uploads on the application host.
+Limits include 32 MiB per file, 100,000 entries per axis, 64 columns per annotation table, two million observation annotation entries and 16 layers. Labels can have up to 80 characters. The inspector rejects unsupported encodings and external storage on inspected paths. For a rejected file, check its format, size and annotations with the data provider. Do not convert unknown uploads on the application host.
 
 ## Verify with synthetic data
 

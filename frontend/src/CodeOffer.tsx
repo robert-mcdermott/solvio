@@ -147,10 +147,10 @@ export function CodeOffer({
       )}
       {several && (
         <p>
-          {model.model} plans two to six steps and runs them one after another. After each result it
-          decides whether to follow the plan, change it, add a step or stop. You see each change and
-          the reason, and you can guide or pause the work at any time. It usually takes 3 to 10
-          minutes, and you can leave this page.
+          {model.model} plans two to six steps. Up to three that don’t need each other run at the same
+          time. After each result it decides whether to follow the plan, change it, add a step or
+          stop. You see each change and the reason, and you can guide or pause the work at any time.
+          It usually takes 3 to 10 minutes, and you can leave this page.
         </p>
       )}
       <p>
