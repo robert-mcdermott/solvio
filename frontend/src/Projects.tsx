@@ -4,6 +4,7 @@ import type { Accepted } from './api'
 import { IndependentScreening } from './IndependentScreening'
 import { LiteratureWatches } from './LiteratureWatches'
 import { ProjectArtifacts, type OpenArtifact } from './ProjectArtifacts'
+import { StudyRecord, type AskAgain } from './StudyRecord'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
@@ -14,6 +15,7 @@ import {
   FilePenLine,
   Folder,
   FolderOpen,
+  History,
   Library,
   ClipboardCheck,
   Layers,
@@ -451,9 +453,12 @@ export function ProjectPage({
   update,
   deleted,
   usePapers,
+  askQuestion,
 }: {
   id: string
   ws: Workspace
+  // Ask a question again with an earlier answer's files, or write it in the composer.
+  askQuestion: (question: string, from?: AskAgain) => void
   openArtifact: OpenArtifact
   linkRecovered?: LinkRecovered
   watchTarget?: string
@@ -463,7 +468,7 @@ export function ProjectPage({
   startShared: (run: Accepted) => void
   searchRoute?: SearchRoute
   composer: ReactNode
-  open: (id: string) => void
+  open: (id: string, run?: string) => void
   update: (p: Project) => void
   deleted: () => void
   usePapers: (s: Selection) => void
@@ -517,6 +522,7 @@ export function ProjectPage({
   const tabs = [
     { label: 'Chats', icon: MessageSquare, count: threads.length },
     ...(ws.lab ? [{ label: 'Shared chats', icon: MessagesSquare }] : []),
+    ...(ws.generatedCode ? [{ label: 'Study record', icon: History }] : []),
     { label: 'Library', icon: Library, count: project.papers.length },
     { label: 'Notes', icon: NotebookPen },
     ...(ws.lab && editable ? [{ label: 'Screening', icon: ClipboardCheck }] : []),
@@ -603,6 +609,22 @@ export function ProjectPage({
             policy={
               ws.tools.some((t) => t.name === 'PubMed' && t.service === 'NCBI')
                 ? ws.searchPolicy
+                : undefined
+            }
+          />
+        ) : tab === 'Study record' ? (
+          <StudyRecord
+            key={id}
+            project={project}
+            shared={!!ws.lab}
+            editInstructions={editable ? () => setEdit('settings') : undefined}
+            open={open}
+            ask={
+              editable
+                ? (question, from) => {
+                    askQuestion(question, from)
+                    if (!from) setTab('Chats')
+                  }
                 : undefined
             }
           />

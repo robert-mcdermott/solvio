@@ -262,8 +262,9 @@ flowchart TB
 | Chart of the main estimates | The model picks two to eight estimates. **Solvio draws them** from the saved results, with the names that the programs gave them. |
 | Up to two more figures | Drawn by the programs of the steps, picked by the model |
 | Findings and what isn’t settled | The model. Solvio checks the numbers. |
+| How it compares with earlier answers in the project | The model, without numbers |
 | Who was analysed, and how | The saved runs: rows used and left out, group sizes, methods, assumptions and package versions |
-| Correction for the number of tests, and everything that was run | Solvio |
+| Correction for the number of tests, [the count across the project](#counting-across-a-project), and everything that was run | Solvio |
 
 The estimates in the chart share one axis, so they have to be of one kind, such as hazard ratios. Solvio leaves out any that aren’t, and any from a step with failed checks. An interval far wider than the others is cut off with an arrow. Fonts in the PDF cover Latin, Greek and Cyrillic letters. For other scripts, use the Word file.
 
@@ -274,7 +275,7 @@ The model calls the answer high, moderate or low in certainty and says why. Solv
 | Lowered to | If |
 | --- | --- |
 | **Low** | A step behind the main answer has failed checks, a sentence may [give a result the wrong way round](#checking-the-directions), or no main effect holds up after [correcting for the number of tests](#allowing-for-the-number-of-tests) |
-| **Moderate** | The files don’t hold something that could change the answer, such as age, a step behind the answer has a warning, or only some of the main effects hold up |
+| **Moderate** | The files don’t hold something that could change the answer, such as age, a step behind the answer has a warning, only some of the main effects hold up, or the main result doesn’t hold up after [counting the whole project](#counting-across-a-project) |
 
 Solvio never raises it. The level is about these data and doesn’t say whether other studies agree. It is a judgement and not a probability, and it hasn’t been tested against known answers.
 
@@ -321,7 +322,25 @@ Of 20 tests without any real effect, one is expected to give p < 0.05 by chance.
 
 **Only like is compared with like.** How well a model predicts, such as a C-index, is another question than whether a factor is linked to the outcome. A factor can do the second and add little to the first, so Solvio doesn’t call that a disagreement.
 
-**What it can’t do.** The model can sort a test wrongly, so read the questions in the table. If it treats the results before and after adjustment as two questions, the first can say **Holds up** although the second shows no clear effect. Tests outside the task aren’t counted, nor are tests that a program ran and didn’t report. If the model can’t sort the tests, the report gives the number of p-values and says that they aren’t corrected.
+**What it can’t do.** The model can sort a test wrongly, so read the questions in the table. If it treats the results before and after adjustment as two questions, the first can say **Holds up** although the second shows no clear effect. Tests that a program ran and didn’t report aren’t counted. If the model can’t sort the tests, the report gives the number of p-values and says that they aren’t corrected.
+
+### Counting across a project
+
+Three chats with one test each carry the same risk as one chat with three. In a project, Solvio therefore counts the tests of all your chats, separately for each set of data.
+
+| Question | How it counts |
+| --- | --- |
+| **Main question**, asked before you had any result from these data | Stands on its own. If there are several, they are corrected for one another. |
+| **Any later question**, including the main question of a later chat | Corrected for all other later questions |
+| **A question you asked before** | Counts once, with its first p-value. A smaller one from a later try never replaces it. If the two clearly differ, the record says **The analyses disagree**. |
+| **The same question on other data** | A test of its own |
+
+- **The same data** means the same file, a file with the same name, or a table that a step made from it. Two different files with the same name are therefore counted together. This corrects for too many tests and not for too few.
+- **Repeats** are found by the model that writes the report. It sees the questions and no results. If it fails, each question counts as a new one.
+- **A single analysis** counts as one question, with the first p-value that it reports. The record says how many others it had.
+- **Certainty** is at most moderate if the main result doesn’t hold up across the project.
+
+**What it can’t do.** It doesn’t know what you tested outside Solvio or in chats that you deleted. It can miss a repeat, or take two questions for one, so read the list. A result that holds up can still be wrong for other reasons.
 
 ### Joined tables
 

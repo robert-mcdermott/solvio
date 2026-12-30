@@ -41,6 +41,8 @@ export type ResearchTask = DataNotes & {
   // Why the task pauses once the steps that still run have finished.
   held?: string
   report?: string
+  // Earlier answers in the project that the plan could use.
+  study?: { read?: { id: string; thread: string; asked: string }[] }
 }
 // What Solvio noticed in the files, and what they don't hold. Older tasks and reports have neither.
 export type DataNotes = {
@@ -71,6 +73,9 @@ export type ResearchReport = DataNotes & {
   unsettled: string[]
   next: string[]
   removed: number
+  // How this fits earlier answers in the project, and what counting all its tests changes.
+  earlier?: { id: string; thread: string; asked: string; fit: 'agrees' | 'differs' | 'adds'; text: string }[]
+  study?: { text?: string }
   // Sentences that a second reading still finds to give a result the wrong way round.
   doubts?: { text: string; why: string }[]
   tests: number

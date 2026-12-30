@@ -41,6 +41,7 @@ from . import (
     report_files,
     research_report,
     several_tests,
+    studies,
 )
 from .access import body, error, limited, owned, scope, workspace_transaction
 from .audit import record
@@ -246,6 +247,13 @@ it pointless. Steps that run together don't see one another. Give each the same 
 leave out, which values to read as blank and how to code the groups. Spell out the model and its covariates in
 every question. Don't write "the main model" or "step 1" for them. If two of them give the same quantity,
 say in both how it is defined, such as an overall effect averaged over the people analysed.
+11. "earlier_in_this_project" lists what the researcher already found, the newest first. Build on it. Don't
+plan a question again that it answers for the same files, unless the goal asks for that or its checks failed.
+Where the goal leaves a choice open, use the same outcome, exclusions and codings as before, so that results
+can be compared. A pattern that an earlier answer found in these files can't be confirmed in the same files.
+If the goal asks to confirm one, say so in the approach. Never write an earlier number into a question.
+"project_instructions" are the researcher's own rules for this project. Follow them unless the goal says
+otherwise, and repeat those that matter in the question of each step.
 {DATA}"""
 
 DECIDE = f"""You lead a piece of research that is under way. You receive the goal, the finished steps
@@ -319,7 +327,8 @@ Reply with exactly one ```json block and nothing else:
  "chart": [{{"step": 1, "estimate": "The exact name of an estimate"}}],
  "findings": [{{"text": "One finding with its size and uncertainty.", "steps": [2]}}],
  "unsettled": ["What these results leave open, or a reason to doubt them."],
- "next": ["A question worth asking next, written so that it can be run as it is."]
+ "earlier": [{{"entry": 1, "fit": "agrees", "text": "One sentence on how this fits that earlier answer."}}],
+ "next": ["One plain question worth asking next, in at most 35 words."]
 }}
 
 Rules
@@ -351,8 +360,10 @@ A registered trial is a plan and not a finding.
 6. "unsettled" has one to four points. Name steps that failed or were skipped if they matter, and any
 guidance from the researcher that could not be followed. The researcher wrote only the goal and
 "guidance_from_the_researcher". The approach and the questions of the steps are yours.
-7. "next" has at most three questions that can be answered with the columns listed in "files". Leave it
-empty if there are none.
+7. "next" has at most three questions that can be answered with the columns listed in "files". Write each as
+the researcher would ask it: what to compare, in whom and on which outcome. Leave out models, adjustments
+and intervals, because the next analysis starts from this one. Leave it empty if there are none. If there are
+"project_instructions", they are the researcher's rules, so suggest nothing that breaks one.
 8. "number_of_tests" lists the questions that were tested, with p-values corrected for how many there
 were. A result that "Doesn't hold up" may be chance. Say so in its finding, and never give it in the
 answer as an effect. If a question has "another_way_gave_p", say that the ways of testing it disagree,
@@ -377,7 +388,18 @@ estimates as "chart". "chart" names two to eight
 estimates that a reader should compare at a glance, in reading order. Solvio draws them with their intervals
 on one axis, so they must be of one kind and unit, such as all odds ratios for the same outcome. Copy each
 name exactly, and take only estimates with an interval. Leave either list empty if nothing suits it.
-12. No headings or markup inside the text. {DATA}"""
+12. No headings or markup inside the text.
+13. "earlier" is only for tasks with "earlier_in_this_project", which lists what the researcher already found.
+Name at most three entries that bear on this answer, by their number. "fit" is "agrees" if both point the same
+way on the same question, "differs" if they don't, and "adds" if this answers another part. Say in "text" what
+agrees or differs, and why if the steps show it, without any number. If "same_files" is true, the two answers
+are about the same people, so neither confirms the other. If it is false, other people were studied unless a
+file shows otherwise: agreement is then real support, and a difference may come from the people or the design.
+If an earlier answer is more certain and
+says something else, name that in "unsettled" too. Leave "earlier" empty if nothing there bears on this answer.
+Let "next" lead with what would help this project most, and leave out what an entry already answers.
+"across_the_project" says what counting the tests of earlier chats does to these results. If one doesn't hold up
+there, say so in "unsettled", and don't call it settled in the answer. {DATA}"""
 
 
 PROMPTS = dict(task=PLAN, next=DECIDE, report=REPORT)
@@ -477,7 +499,14 @@ class EstimatePick(Loose):
     estimate: Annotated[str, cut(200)]
 
 
+class Fit(Loose):
+    entry: int
+    fit: str = ""
+    text: Annotated[str, cut(400)] = ""
+
+
 class Report(Loose):
+    earlier: list[Fit] = Field(default_factory=list, max_length=8)
     title: Annotated[str, cut(140)] = ""
     certainty: Certainty = Field(default_factory=Certainty)
     figures: list[FigurePick] = Field(default_factory=list, max_length=8)
@@ -930,7 +959,7 @@ def check_step(step, task, files, *, said="", results=(), others=()):
     if step.kind == "literature":
         if not task["literature"]:
             raise BadReply("Literature steps are not available here. Leave them out.")
-        if name := leaked(step.question, files, results, said):
+        if name := leaked(step.question, files, results, said, kept_private(task)):
             raise BadReply(
                 f"The literature question names “{name}” from the files. Ask it in general "
                 "scientific terms."
@@ -942,11 +971,16 @@ def check_step(step, task, files, *, said="", results=(), others=()):
     return step
 
 
-def leaked(text, files, results, said):
+def kept_private(task):
+    """Names from the files behind earlier answers, which the planner of this task has read."""
+    return task.get("study", {}).get("private", ())
+
+
+def leaked(text, files, results, said, private=()):
     """A name in the text that only the researcher's files hold."""
     # A wide table lists only some of its columns, so refuse anything that looks like one.
     codes = re.findall(r"\w*_\w*", text) if any(f.get("wide") for f in files) else []
-    for name in [*own_names(files, results), *codes]:
+    for name in [*own_names(files, results), *codes, *private]:
         whole = re.compile(rf"(?i)(?<!\w){re.escape(name)}(?!\w)")
         if whole.search(text) and not whole.search(said):
             return name
@@ -975,7 +1009,7 @@ def check_lookup(step, task, files, results, said):
     for name in names:
         if re.search(r"\b(AND|OR|NOT)\b", name):
             raise BadReply("Give each name on its own in “names”, without AND, OR or NOT.")
-        if own := leaked(name, files, results, said):
+        if own := leaked(name, files, results, said, kept_private(task)):
             raise BadReply(
                 f"“{own}” is a name from the files and must not be sent to {found}. Use only "
                 "standard public names."
@@ -1035,6 +1069,20 @@ async def plan_task(turn, call):
             payload["you_asked"] = task["asked"]
     if before := await sync_to_async(earlier_result)(root):
         payload["earlier_result_in_this_chat"] = before
+    if "study" in task:
+        found, read_before, private = await sync_to_async(studies.memory)(root)
+        payload |= found
+        task["study"] = dict(
+            private=private,
+            read=[
+                dict(id=e["id"], thread=e["thread"], asked=e["asked"][:300]) for e in read_before
+            ],
+            **(
+                {"instructions": found["project_instructions"]}
+                if "project_instructions" in found
+                else {}
+            ),
+        )
 
     def parse(raw, last):
         found = read(raw, Plan)
@@ -1166,6 +1214,8 @@ async def decide(turn, call):
         **databases_for(task),
         methods=[{k: m[k] for k in ("key", "name", "question", "reads")} for m in task["methods"]],
     )
+    if rules := task.get("study", {}).get("instructions"):
+        payload["project_instructions"] = rules
     if made:
         payload["files_made"] = shown_made(made, task)
     there = {f["name"] for f in made}
@@ -1430,6 +1480,8 @@ def step_fields(root, step):
         if step.get("saves"):
             plan["saves"] = step["saves"]
         plan["background"] = background(root, turns, step)
+        if rules := task.get("study", {}).get("instructions"):
+            plan["background"]["rules_of_the_researcher_for_this_project"] = rules
         if before := earlier_result(root):
             plan["background"]["before_this_task"] = {
                 k: before[k] for k in ("question", "answer", "method", "rows") if k in before
@@ -1535,7 +1587,33 @@ def published(turns):
     return " ".join(t.answer for t in turns if "generated" not in t.plan)
 
 
-def check_report(report, root, turns, last, allowance=None):
+def fitted_in(report, known):
+    """How the report relates to earlier answers, and what was wrong with what it said."""
+    kept, problems = [], []
+    for item in report.earlier:
+        entry = known[item.entry - 1] if 0 < item.entry <= len(known) else None
+        fit = item.fit.strip().casefold()
+        text = " ".join(item.text.split())
+        if not entry or fit not in research_report.FITS or not text:
+            problems.append("Each “earlier” needs the number of an entry, a “fit” and a “text”.")
+        elif strange := set(re.findall(r"\d[\d.,]*", text)) - set(
+            re.findall(r"\d[\d.,]*", entry["asked"])
+        ):
+            problems.append(f"Leave numbers out of “earlier”: {', '.join(sorted(strange)[:4])}.")
+        elif entry["id"] not in [k["id"] for k in kept]:
+            kept.append(
+                dict(
+                    id=entry["id"],
+                    thread=entry["thread"],
+                    asked=entry["asked"][:300],
+                    fit=fit,
+                    text=text,
+                )
+            )
+    return kept[:3], problems
+
+
+def check_report(report, root, turns, last, allowance=None, known=(), change=None):
     """Compare every number with the steps it is said to come from."""
     steps = numbered(root.plan["task"])
     sources = {n: turns[s["turn"]] for n, s in steps.items() if s["state"] == "done"}
@@ -1574,6 +1652,13 @@ def check_report(report, root, turns, last, allowance=None):
         )
     if split and not DIFFER.search(" ".join([answer, *(f.text for f in kept), *unsettled])):
         problems.append(f"The report must say that the analyses disagree about this: {split[0]}")
+    if change and change["lost"] and not HELD.search(" ".join([answer, *unsettled])):
+        problems.append(
+            "Say in “unsettled” that this doesn't hold up once the questions of earlier chats are "
+            f"counted: {change['lost'][0]}"
+        )
+    earlier, unclear = fitted_in(report, known)
+    problems += unclear[:2]
     said = " ".join([answer, *(f.text for f in kept), *unsettled])
     if quiet := [
         a["name"] for a in root.plan["task"].get("absent", ()) if not mentions(said, a["name"])
@@ -1596,6 +1681,7 @@ def check_report(report, root, turns, last, allowance=None):
         findings=[f.model_dump() for f in kept],
         unsettled=unsettled,
         next=report.next[:3],
+        earlier=earlier,
         removed=removed + len(report.findings) - len(kept),
     )
 
@@ -1707,9 +1793,36 @@ async def write_report(turn, call):
     allowance = await count_tests(turn, partial(call, system=several_tests.SORT), root, turns)
     if allowance:
         payload["number_of_tests"] = several_tests.for_writer(allowance)
+    entry, entries, known = await in_project(turn, root, turns, allowance)
+    same, change = (
+        await across_project(turn, partial(call, system=studies.MATCH), entry, entries)
+        if entry
+        else ({}, {})
+    )
+    if rules := root.plan["task"].get("study", {}).get("instructions"):
+        payload["project_instructions"] = rules
+    if change:
+        payload["across_the_project"] = studies.effect_text(change)
+    if known:
+        same_data = next(
+            {e["id"] for e in group}
+            for group in studies.by_data([*entries, entry])
+            if entry in group
+        )
+        payload["earlier_in_this_project"] = [
+            dict(
+                entry=n,
+                question=e["asked"][:600],
+                answer=e["answer"][:900],
+                **({"certainty": e["certainty"]} if e.get("certainty") else {}),
+                files=[f["name"] for f in e["files"]],
+                same_files=e["id"] in same_data,
+            )
+            for n, e in enumerate(known, 1)
+        ]
 
     def parse(raw, last):
-        return check_report(read(raw, Report), root, turns, last, allowance), raw
+        return check_report(read(raw, Report), root, turns, last, allowance, known, change), raw
 
     messages = [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
     report, raw = await converse(turn, call, messages, "Writing the report", parse)
@@ -1752,6 +1865,11 @@ async def write_report(turn, call):
         if s["state"] == "done" and turns[s["turn"]].plan.get("generated")
     }
     said = report.pop("certainty")
+    if entry and (same or change or report["earlier"]):
+        report["study"] = dict(
+            same=same,
+            **({"effect": change, "text": studies.effect_text(change)} if change else {}),
+        )
     if sure := research_report.certainty(
         said["level"], said["why"], report, allowance, report["absent"], plans
     ):
@@ -1769,6 +1887,55 @@ async def write_report(turn, call):
 
 
 # Moving from one step to the next
+
+
+@sync_to_async
+def in_project(turn, root, turns, allowance):
+    """This report as an entry of its project's record, and the entries that were there before."""
+    thread = root.thread
+    if not thread.project_id:
+        return None, [], []
+    entries = [
+        e
+        for e in studies.gather(thread.owner, thread.lab, thread.project_id)
+        if e["id"] != str(turn.pk)
+    ]
+    steps = [s["turn"] for s in root.plan["task"]["steps"] if s.get("turn")]
+    entry = studies.entry_of(
+        root,
+        turn,
+        allowance,
+        studies.results_of(root, turns),
+        kind="task",
+        seen=turn.created,
+        steps=steps,
+    )
+    # Those that the planner read, as they are now. A deleted chat is gone.
+    now = {e["id"]: e for e in entries}
+    aside = studies.aside_of(thread.owner, thread.project_id)
+    read = root.plan["task"].get("study", {}).get("read", [])
+    known = [now[r["id"]] for r in read if r["id"] in now and r["id"] not in aside]
+    return entry, entries, known
+
+
+async def across_project(turn, call, entry, entries):
+    """Which questions were asked before in this project, and what counting them all changes."""
+    if not entry["questions"] or not entries:
+        return {}, {}
+    fresh, earlier, same = studies.to_match(entry, entries)
+    if fresh and earlier:
+        payload = studies.match_payload(fresh, earlier)
+        messages = [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
+
+        def parse(raw, last):
+            return studies.matched(read(raw, studies.Matches), fresh, earlier)
+
+        try:
+            same |= await converse(turn, call, messages, "Comparing with earlier questions", parse)
+        except (ProviderError, TimeoutError):
+            # Every question then counts as a new one, which corrects for more tests and not fewer.
+            pass
+    return same, studies.effect(entry, entries, same)
 
 
 def current_task(thread_id, *, locked=False):
@@ -2118,6 +2285,7 @@ def start(request):
                 steps=[],
                 notes=[],
                 methods=[],
+                **({"study": {}} if project and data.remember else {}),
             )
             turn.save(update_fields=["plan"])
             record(

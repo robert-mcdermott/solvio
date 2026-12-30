@@ -310,6 +310,7 @@ export function Exchange({
     act?: (action: TaskAction) => Promise<boolean>
     answerBelow?: boolean
     ask?: (question: string) => void
+    openChat?: (chat: string, run: string) => void
   }
   scatterPilot?: boolean
   plotSource?: (source?: import('./xyz').PlotSource) => void
@@ -479,6 +480,7 @@ export function Exchange({
           act={research?.act}
           answerBelow={research?.answerBelow}
           jump={jump}
+          openChat={research?.openChat}
         />
       </article>
     )
@@ -499,6 +501,7 @@ export function Exchange({
             progress={progress}
             jump={jump}
             ask={busy ? undefined : research?.ask}
+            openChat={research?.openChat}
           />
         )}
       </article>

@@ -730,6 +730,24 @@ class Preference(models.Model):
     generated_code = models.BooleanField(default=True)
 
 
+class StudyRecord(models.Model):
+    """What one person decided about their research in a project. Findings stay in the chats."""
+
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    project = models.ForeignKey(Project, on_delete=models.CASCADE)
+    # Questions that the person wants to ask, and suggested ones that they dismissed.
+    added = models.JSONField(default=list)
+    dismissed = models.JSONField(default=list)
+    # Answers that new tasks don't read, by the question that gave them, with a reason.
+    aside = models.JSONField(default=dict)
+    updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["owner", "project"], name="one_study_record")
+        ]
+
+
 class CodeInput(models.Model):
     """A file sent to the server for generated code. Removed after a day."""
 

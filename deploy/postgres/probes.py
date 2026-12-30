@@ -49,6 +49,7 @@ from solvio.models import (
     ScreeningResolution,
     ScreeningRound,
     SharedChat,
+    StudyRecord,
     TrialAssessment,
     Turn,
     WatchRead,
@@ -343,6 +344,7 @@ def upgrade():
         cursor.execute(Path("deploy/postgres/library.sql").read_text())
         cursor.execute(Path("deploy/postgres/study_releases.sql").read_text())
         cursor.execute(Path("deploy/postgres/generated_code.sql").read_text())
+        cursor.execute(Path("deploy/postgres/study_records.sql").read_text())
         cursor.execute(Path("deploy/postgres/artifacts.sql").read_text())
         cursor.execute(Path("deploy/postgres/evidence.sql").read_text())
         cursor.execute(Path("deploy/postgres/study_review.sql").read_text())
@@ -377,11 +379,13 @@ def upgrade():
 def generated_code(guest):
     """The profile allows deletions that look for generated code, and nothing else."""
     assert not workspace(guest)["generatedCode"]
+    project = request(guest, "projects", title="Record")["id"]
     connect("solvio_migrator")
     author = User.objects.create_user("program-author")
     lab = Lab.objects.create(owner=author, name="Programs")
     CodeRun.objects.create(lab=lab, author=author, language="python", program="print()", plan={})
     Preference.objects.create(user=author, generated_code=False)
+    StudyRecord.objects.create(owner=author, project_id=project)
     connect("solvio_web")
     for role in ("solvio_web", "solvio_worker"):
         connect(role)
@@ -390,15 +394,21 @@ def generated_code(guest):
         denied(lambda: list(LabMethod.objects.values("program")))
         denied(lambda: list(Preference.objects.values("generated_code")))
         denied(lambda: Preference.objects.create(user_id=author.pk))
+        denied(lambda: list(StudyRecord.objects.values("added")))
+        denied(lambda: StudyRecord.objects.create(owner_id=author.pk, project_id=project))
     connect("solvio_web")
     # No row is visible, so these change nothing.
     assert not CodeRun.objects.values_list("id", flat=True)
     assert CodeRun.objects.update(turn=None) == 0
+    assert not StudyRecord.objects.values_list("id", flat=True)
     connect("solvio_migrator")
     assert CodeRun.objects.filter(author=author).exists()
     lab.delete()
     author.delete()
+    assert not StudyRecord.objects.exists()
     connect("solvio_web")
+    # Deleting a project looks for its study records.
+    assert guest.delete(f"/api/projects/{project}").status_code in (200, 204)
     print("Generated code stayed hidden while accounts and chats could be deleted")
 
 

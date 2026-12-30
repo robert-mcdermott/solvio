@@ -43,6 +43,7 @@ import { StepSummary } from './ResearchTask'
 import { asksForSteps, latestTask, partOf, planOf, refreshed, stagesOf, taskSearches, underWay, type TaskAction } from './taskSteps'
 import { readColumns, suggest, type LabMethod } from './methodMatch'
 import { builtInReference } from './builtInReference'
+import type { AskAgain } from './StudyRecord'
 import { asksForCode, keepsDataLocal, namesRunner } from './generatedCode'
 import { TableComposer } from './TableComposer'
 import { addTables, bytes, isTable, MAX_BYTES, MAX_TABLES, openTables, originalTable, tableTypes, withoutMentions, type TableDraft } from './tableFiles'
@@ -1679,6 +1680,22 @@ function App() {
         report(e)
       }
     }
+  }
+  // Open the chat that suggested a question and offer it with the same files.
+  async function askAgain(question: string, from?: AskAgain) {
+    if (!from) {
+      setText(question)
+      return focus()
+    }
+    const loading = loadChat(from.thread, from.entry)
+    const serial = generation.current
+    await loading
+    if (serial !== generation.current) return
+    setError('')
+    offerCode({
+      question, parts: [], language: 'auto', files: from.files, project: from.project,
+      parent: { id: from.entry, question, answered: false },
+    })
   }
   function pick(p: (typeof prompts)[number]) {
     setDataset(undefined)
@@ -3916,7 +3933,7 @@ function App() {
     }, project?.id, true)
   }
 
-  async function runCode(question: string, { language, check, second, steps }: CodeOptions) {
+  async function runCode(question: string, { language, check, second, steps, remember }: CodeOptions) {
     if (!codeOffer || !target || busy || pending || calculating) return
     const { files, parts, parent, project: destination } = codeOffer
     await submitCode(async current => {
@@ -3932,7 +3949,7 @@ function App() {
         ...steps,
         question, language, route, reasoning, modelVersion: target.version,
         thread: thread || null, project: destination || null,
-        files: ids, requirements: parts, parent: parent?.id, check, reference,
+        files: ids, requirements: parts, parent: parent?.id, check, reference, remember,
         second: second && { route: second.id, version: second.version },
       })
     }, destination, !!parent)
@@ -5225,6 +5242,7 @@ function App() {
               update={updateProject}
               deleted={() => deleteProject(project.id)}
               usePapers={chooseContext}
+              askQuestion={askAgain}
             />
           </ResultBridge.Provider>
         ) : !workingInChat && home ? (
@@ -5605,6 +5623,7 @@ function App() {
                         stage: planOf(t) && t.id === latestTask(turns)?.id ? (active && active.id !== t.id && progress) || '' : '',
                         act: codeWorker && editable && t.id === latestTask(turns)?.id ? action => actOnTask(t.id, action) : undefined,
                         answerBelow: t.id === openQuestion?.id,
+                        openChat: (chat, run) => void loadChat(chat, run),
                         ask: codeWorker && target && editable && (t.project_origin ?? undefined) === project?.id
                           ? question => {
                               const plan = t.plan.generated!

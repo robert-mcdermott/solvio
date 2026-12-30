@@ -179,7 +179,31 @@ You can leave the page while it works. **Pause task** stops every running step a
 
 **What to check.** Each analysis has its own [label and checks](#what-the-checks-tell-you). Solvio removes statements from the report if their numbers don’t appear in the steps they cite. The model also reads the report once more for results that are stated the wrong way round, and Solvio compares what the report says an interval still allows with the interval itself. What it can’t settle is listed under **Check the direction**. Solvio can’t check whether the plan was the right one or whether a sentence reads too much into a number. Treat steps that were added or changed after a result as exploratory.
 
-**Many tests, some luck.** The more questions a task tests, the more likely one of them looks like an effect by chance. Under **Allowing for the number of tests**, the report lists each question with its original and its corrected p-value, and says which results no longer hold up or where two analyses disagree. Your main question stands on its own and isn’t corrected for the others. Only the tests in this task count, so keep in mind what you tested before. [How it works](generated-analysis.md#allowing-for-the-number-of-tests).
+**Many tests, some luck.** The more questions a task tests, the more likely one of them looks like an effect by chance. Under **Allowing for the number of tests**, the report lists each question with its original and its corrected p-value, and says which results no longer hold up or where two analyses disagree. Your main question stands on its own and isn’t corrected for the others. In a project, Solvio also [counts the tests of your other chats](#continue-a-study-over-several-chats). [How it works](generated-analysis.md#allowing-for-the-number-of-tests).
+
+### Continue a study over several chats
+
+Research rarely ends with one report. Ask in a [project](research.md#keep-a-project-record), and new research builds on what you already found there.
+
+- **Plans use earlier answers.** Solvio doesn’t plan a question again that your files already answered, and keeps the same outcome and exclusions so that results can be compared.
+- **Reports compare.** Under **Compared with earlier answers**, a report says whether it agrees with an earlier answer, differs from it or adds to it, with a link to that chat.
+- **Tests add up.** Under **Across this project**, a report says how many questions you have now tested on the same data, and which results don’t hold up when all of them are counted.
+- **Rules apply everywhere.** Write them once in the project’s settings, such as “Leave out participants under 18”. Every new analysis in the project follows them.
+
+Open the project and select **Study record** to see all of it:
+
+| Section | What it’s for |
+| --- | --- |
+| **Ask next** | Questions that the latest report on each data file suggests, and those you add yourself. **Ask** continues in the chat that suggested the question, with the same files. |
+| **Answers so far** | What you asked, the answer and its certainty. If an answer rests on a mistake, select **Set aside** and say why. New research no longer reads it, but its tests still count. |
+| **Tests in this project** | Each question you tested, by data file, with its original and corrected p-value |
+| **Rules for this project** | The project’s instructions |
+
+The record comes from your own chats in the project that ran a program. In a lab project, other members don’t see it. If you delete a chat or move it out of the project, its answers and tests leave the record too.
+
+**What is sent.** The model you choose receives the project’s instructions and up to 10 earlier questions with their answers, even if another model wrote them. Clear **Build on this project** on the approval card to leave them out. The tests are counted either way.
+
+**What to check.** A finding that came up in your data can’t be confirmed with the same data. Use other people or a new study for that. [How tests are counted](generated-analysis.md#counting-across-a-project).
 
 ### Look up genes, drugs, trials and datasets
 

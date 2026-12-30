@@ -23,6 +23,8 @@ DOUBTFUL = (
     "A second reading by the model found that these sentences may give a result the wrong way round. "
     "Compare them with the numbers in the steps."
 )
+# How a report relates to an earlier answer of the same project.
+FITS = dict(agrees="Agrees", differs="Differs", adds="Adds to it")
 ABOUT_THESE_DATA = "This is about these data. It doesn’t say whether other studies agree."
 
 
@@ -64,6 +66,13 @@ def certainty(said, why, report, allowance, absent, plans):
     ):
         if kind in effects:
             reasons.append(("low" if set(effects) <= {"lost", "split"} else "moderate", text))
+    if report.get("study", {}).get("effect", {}).get("lost_main"):
+        reasons.append(
+            (
+                "moderate",
+                "The main result doesn’t hold up once the questions of earlier chats are counted.",
+            )
+        )
     if report.get("doubts"):
         reasons.append(("low", "A sentence may give a result the wrong way round."))
     if warned := sorted(
@@ -334,6 +343,9 @@ def blocks(report, task, planner, writer):
     if report["unsettled"]:
         yield "h", "Not settled"
         yield "list", report["unsettled"]
+    if earlier := report.get("earlier"):
+        yield "h", "Compared with earlier answers"
+        yield "list", [f"{FITS[e['fit']]}. {e['text']} (“{e['asked']}”)" for e in earlier]
     if known := data_text(report):
         yield "h", "Check in the data"
         yield "list", known
@@ -377,6 +389,9 @@ def blocks(report, task, planner, writer):
             "another. Treat steps that were added or changed after seeing results as exploratory.",
             "",
         )
+    if text := report.get("study", {}).get("text"):
+        yield "h", "Across this project"
+        yield "p", text, ""
     yield "h", "Everything that was run"
     rows = [[f"{n}. {s['title']}", *standing(s)] for n, s in numbered(task).items()]
     rows += [
