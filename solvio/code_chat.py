@@ -164,8 +164,10 @@ listed. One that the question doesn't need has "used" 0 and a single reason for 
 data is allowed only when the method needs it, such as a permutation test, with a fixed seed.
 5. "groups" gives the number of rows used from every group behind an estimate. "where" lists the
 column values that define the group, exactly as the file spells them. These counts are checked
-against the file. For a group that column values cannot define, such as age over 60, leave "where"
-empty. Compute each n from the rows you analyse, by name and not by position in a table.
+against the file. If a group leaves out rows because an outcome or a covariate is blank, list those
+columns in "without_blanks_in", such as ["change"]. For a group that column values cannot define, such
+as age over 60 or women under 50, leave "where" empty. Do the same if n doesn't count rows of the file,
+such as patients with several rows each. Compute each n from the rows you analyse, by name and not by position in a table.
 6. "estimates" holds every other number a reader needs. Name the direction, such as "treated minus
 control". Give "null" (0 for differences, 1 for ratios) and "statistic" when there is a test, with
 matching direction. Use null for values that do not exist. Give "how", one sentence, when the name

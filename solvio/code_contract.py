@@ -247,6 +247,50 @@ def count_groups(name, data, groups):
     ]
 
 
+def count_filled(name, data, groups, choices):
+    """For each group and each choice of columns, the rows where none of these columns is blank."""
+    header, rows = table(name, data)
+    wanted = {c for sets in choices for chosen in sets for c in chosen}
+    at = {column: header.index(column) for column in wanted.union(*(g.where for g in groups))}
+    seen = {column: set() for column in wanted}
+    for row in rows:
+        for column in wanted:
+            if at[column] < len(row):
+                seen[column].add(row[at[column]])
+    held = {column: filled(cells) for column, cells in seen.items()}
+    counts = [[0] * len(sets) for sets in choices]
+    for row in table(name, data)[1]:
+        full = {c for c in wanted if at[c] < len(row) and row[at[c]] in held[c]}
+        for g, sets, sizes in zip(groups, choices, counts, strict=True):
+            if all(at[c] < len(row) and same(row[at[c]], v) for c, v in g.where.items()):
+                for i, chosen in enumerate(sets):
+                    sizes[i] += chosen <= full
+    return counts
+
+
+def analysed(result, group, header):
+    """Columns whose blanks a group may leave out, one choice for each set that is used together.
+
+    Two outcomes in one program can have different blanks, so a single number of excluded rows
+    doesn't fit both. Only columns that the result names count, and the number must fit exactly. With
+    any column of a wide table, some number would fit by chance.
+    """
+    if group.without_blanks_in:
+        return [set(group.without_blanks_in)]
+
+    def named(text):
+        return {c for c in free if re.search(rf"(?<!\w){re.escape(c)}(?!\w)", text, re.I)}
+
+    free = [c for c in header if c and c not in group.where]
+    if own := named(group.label):
+        return [own, *({c} for c in own)]
+    found = [
+        {c for c in e.shuffle if c in free} | named(f"{e.name} {e.how}") for e in result.estimates
+    ]
+    each = [{c} for c in sorted(set().union(*found))]
+    return [s for i, s in enumerate(found + each) if s and s not in (found + each)[:i]]
+
+
 def cut(limit):
     def apply(value):
         if isinstance(value, (int, float)) and not isinstance(value, bool):
@@ -332,6 +376,10 @@ class Group(Loose):
     where: dict[Annotated[str, cut(120)], Annotated[str, cut(200)]] = Field(
         default_factory=dict, max_length=6
     )
+    # Columns whose blank rows were left out for this group.
+    without_blanks_in: Annotated[
+        list[Annotated[str, cut(120)]], Field(max_length=200), BeforeValidator(several)
+    ] = Field(default_factory=list)
     n: Count
 
 
@@ -449,17 +497,49 @@ def check_groups(result, contents):
         elif g.where:
             problems.append(f"groups: “{g.label}” names no input file.")
     for name, groups in by_file.items():
-        for g, n in zip(groups, count_groups(name, contents[name], groups), strict=True):
+        header = table(name, contents[name])[0]
+        counts = count_groups(name, contents[name], groups)
+        out = excluded.get(name, 0)
+        # Most sizes fit at once. Look at the blanks only for the others.
+        odd = [
+            (g, analysed(result, g, header))
+            for g, n in zip(groups, counts, strict=True)
+            if n and not n - out <= g.n <= n
+        ]
+        odd = [(g, sets) for g, sets in odd if all(s <= set(header) for s in sets)]
+        kept = {}
+        if odd:
+            fits = count_filled(name, contents[name], *map(list, zip(*odd, strict=True)))
+            kept = {id(g): sizes for (g, _), sizes in zip(odd, fits, strict=True)}
+        for g, n in zip(groups, counts, strict=True):
             rule = " and ".join(f"{c} is {v}" for c, v in g.where.items())
+            sizes = kept.get(id(g), [])
             if n is None:
                 problems.append(f"groups: “{g.label}” uses a column that {name} does not have.")
             elif not n:
                 problems.append(f"groups: no row of {name} has {rule}. Use the file’s own values.")
-            elif not n - excluded.get(name, 0) <= g.n <= n:
+            elif n - out <= g.n <= n:
+                continue
+            elif unknown := [c for c in g.without_blanks_in if c not in header]:
                 problems.append(
-                    f"groups: “{g.label}” has {g.n} rows. {name} has {n} where {rule}, and "
-                    f"{excluded.get(name, 0)} rows were excluded. Correct the count and anything "
-                    "computed from it, or add the missing conditions to where."
+                    f"groups: “{g.label}” has “{unknown[0]}” in without_blanks_in, which {name} does "
+                    "not have. Name the file’s own columns."
+                )
+            elif g.without_blanks_in:
+                if sizes[0] - out <= g.n <= sizes[0]:
+                    continue
+                problems.append(
+                    f"groups: “{g.label}” has {g.n} rows. {name} has {sizes[0]} where {rule} and "
+                    f"{', '.join(g.without_blanks_in)[:200]} is filled in, and {out} rows were "
+                    "excluded. Correct the count and anything computed from it, or the columns."
+                )
+            elif g.n not in sizes:
+                problems.append(
+                    f"groups: “{g.label}” has {g.n} rows. {name} has {n} where {rule}, and {out} "
+                    "rows were excluded. Correct the count and anything computed from it, or add the "
+                    "missing conditions to where. If rows were left out only because of blanks, list "
+                    "the columns in without_blanks_in. If n counts something other than rows of this "
+                    "file, such as patients with several rows each, leave where empty."
                 )
     return problems
 
