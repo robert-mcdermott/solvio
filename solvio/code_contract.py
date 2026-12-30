@@ -633,6 +633,9 @@ def advice(result, files, contents=None):
     ]
 
 
+INTERVALS = "Intervals contain their estimates and p-values are valid"
+
+
 def check(result, files, requirements, produced, contents=None):
     """Compare a result with the files it came from. Order matters for display."""
     rows, sums, numbers, direction, parts, outputs = ([] for _ in range(6))
@@ -702,7 +705,7 @@ def check(result, files, requirements, produced, contents=None):
             if contents is not None
             else []
         ),
-        dict(name="Intervals contain their estimates and p-values are valid", problems=numbers),
+        dict(name=INTERVALS, problems=numbers),
         dict(name="Estimates, statistics and intervals agree in direction", problems=direction),
         dict(name="Each part of the question is accounted for", problems=parts),
         dict(name="Reported numbers and files exist", problems=outputs),

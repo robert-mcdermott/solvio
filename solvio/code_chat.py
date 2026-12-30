@@ -30,6 +30,7 @@ from . import (
     code_data,
     code_duplicates,
     code_files,
+    code_ranks,
     code_runs,
     code_scales,
     code_tables,
@@ -54,6 +55,7 @@ from .audit import record
 from .budget import BudgetDenied
 from .catalog import reviewer_snapshot, routes
 from .code_contract import (
+    INTERVALS,
     NO_NUMBERS,
     BadReply,
     Result,
@@ -197,6 +199,9 @@ Readers and later steps see only the estimates, not saved tables. Your program i
 the columns in "shuffle" shuffled, where the effect should disappear. Leave it out for one-sample and paired
 tests, group means, intercepts, checks of assumptions and descriptive numbers.
 7. Check the assumptions of the method. Print short diagnostics that help you judge the result.
+SciPy gives no interval for a Hodges-Lehmann difference. Sort all N = m*n differences d between the two
+groups and take d[k] and d[N-k-1], counted from 0, with k = floor(N/2 - z*sqrt(m*n*(m+n+1)/12)). Only N is
+halved. In R, use wilcox.test(..., conf.int=TRUE).
 Printed output comes back to you, up to the last 6,000 characters. Do not print whole tables.
 8. Look for units mixed within a column, repeated header rows, values such as <5, duplicate
 records and repeated measurements from one subject. Handle them openly and record what you did.
@@ -340,6 +345,9 @@ def examine(run, plan, contents=None):
         seen.declined = seen.result.reason or "The program found that these files can’t answer it."
         return seen
     seen.checks = check(seen.result, plan["files"], plan["requirements"], outputs, contents)
+    for item in seen.checks:
+        if item["name"] == INTERVALS:
+            item["problems"] += code_ranks.problems(seen.result, contents)
     if plan.get("saves"):
         if seen.result.rows:
             # Building a table is the whole task. The row counts describe it.
