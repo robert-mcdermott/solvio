@@ -54,7 +54,7 @@
 <article>
 <div class="eyebrow">Researcher guide</div>
 <h1 id="generated-analysis-code">Generated analysis code</h1>
-<p><strong>Status.</strong> Released in v0.8.0. v0.9.0 adds <a href="chat-analysis.html#use-an-excel-workbook">Excel workbooks</a>, <a href="#clusters">better cluster finding</a> and <a href="#research-tasks">tables that research steps share</a>. v0.10.0 lets the model <a href="#figures">look at its figures</a> and publishes a <a href="#question-set">question set</a> with scores. v0.10.1 compares <a href="#joined-tables">joined tables</a> row by row and warns about <a href="#removed-duplicates">removed duplicates</a>. v0.11.0 <a href="#reproducing-a-result">repeats saved results</a>, takes larger files and publishes scores for <a href="#open-questions">open questions</a>. v0.12.0 adds <a href="chat-analysis.html#look-up-genes-drugs-trials-and-datasets">lookups in public databases</a> and <a href="#allowing-for-the-number-of-tests">allows for the number of tests</a> in research tasks. v0.13.0 <a href="#problems-in-the-data">notices problems in the data</a> and publishes results on <a href="#published-studies">published studies</a>. All four <a href="#stages">stages</a> are built, including <a href="#lab-methods">lab methods</a> and <a href="#tested-methods">tested methods</a>. <a href="#research-tasks">Research tasks</a> combine several analyses. Once an administrator <a href="lab-compute.html#allow-generated-code-on-a-worker">sets up a worker</a>, everyone who is signed in can <a href="chat-analysis.html#write-code-for-a-question">ask in chat</a> and <a href="lab-compute.html#offer-it-in-chat">switch it off for themselves</a>. <a href="#left-out-of-stage-2">Some of stage 2 was left out</a>. This design extends the <a href="chat-analysis.html#container-execution">container execution plan</a> and marks where it departs from it.</p>
+<p><strong>Status.</strong> Released in v0.8.0. v0.9.0 adds <a href="chat-analysis.html#use-an-excel-workbook">Excel workbooks</a>, <a href="#clusters">better cluster finding</a> and <a href="#research-tasks">tables that research steps share</a>. v0.10.0 lets the model <a href="#figures">look at its figures</a> and publishes a <a href="#question-set">question set</a> with scores. v0.10.1 compares <a href="#joined-tables">joined tables</a> row by row and warns about <a href="#removed-duplicates">removed duplicates</a>. v0.11.0 <a href="#reproducing-a-result">repeats saved results</a>, takes larger files and publishes scores for <a href="#open-questions">open questions</a>. v0.12.0 adds <a href="chat-analysis.html#look-up-genes-drugs-trials-and-datasets">lookups in public databases</a> and <a href="#allowing-for-the-number-of-tests">allows for the number of tests</a> in research tasks. v0.13.0 <a href="#problems-in-the-data">notices problems in the data</a> and publishes results on <a href="#published-studies">published studies</a>. v0.14.0 writes <a href="#research-tasks">reports that are ready to share</a>, says <a href="#how-certain-the-answer-is">how certain the answer is</a> and runs independent steps at the same time. All four <a href="#stages">stages</a> are built, including <a href="#lab-methods">lab methods</a> and <a href="#tested-methods">tested methods</a>. <a href="#research-tasks">Research tasks</a> combine several analyses. Once an administrator <a href="lab-compute.html#allow-generated-code-on-a-worker">sets up a worker</a>, everyone who is signed in can <a href="chat-analysis.html#write-code-for-a-question">ask in chat</a> and <a href="lab-compute.html#offer-it-in-chat">switch it off for themselves</a>. <a href="#left-out-of-stage-2">Some of stage 2 was left out</a>. This design extends the <a href="chat-analysis.html#container-execution">container execution plan</a> and marks where it departs from it.</p>
 <p>Solvio runs a fixed set of reviewed methods. When a question falls outside them, it <a href="chat-analysis.html#when-part-of-a-question-isnt-covered">says which part isn’t covered</a> instead of answering a different question. This feature adds the next step. The model writes a Python or R program for the full question, runs it in an isolated container, fixes its own errors, and returns figures, tables, numbers and code in the chat.</p>
 <h2 id="decisions">Decisions</h2>
 <table>
@@ -219,8 +219,9 @@
 <p><strong>Built</strong>, without another model call:</p>
 <ul>
 <li>Rows read match the file as Solvio reads it. Rows used and excluded add up.</li>
-<li>Each group’s size matches a count that Solvio makes in the file itself. This was added after a test program read a table sideways and reported counts of women and men as counts of the two arms. The odds ratio was right, so nothing else caught it. A group that column values can’t define, such as age over 60, is not counted.</li>
+<li>Each group’s size matches a count that Solvio makes in the file itself. This was added after a test program read a table sideways and reported counts of women and men as counts of the two arms. The odds ratio was right, so nothing else caught it. Rows with a blank outcome or covariate may be left out of one group and kept in another. Solvio then counts the filled-in rows of the columns that the program lists under <code>without_blanks_in</code>, or else of those that the group’s name or the estimates mention, where the number must fit exactly. A group that column values can’t define, such as age over 60, is not counted.</li>
 <li>Numbers are finite, intervals contain their estimate and p-values lie between 0 and 1.</li>
+<li>The interval of a Hodges-Lehmann difference is as wide as it says. Programs often write this formula by hand, and a common slip halves the margin, so that a “95%” interval covers about 67%. A second program can make the same slip, so Solvio tests the interval on the values in the file and sends the program back with the right formula. It needs two groups of at least five that column values define, and one outcome column. With many equal values, a halved margin can end on the right values or only just inside them, and then it isn’t reported.</li>
 <li>Estimates, test statistics and stated directions agree in sign.</li>
 <li>Every requirement has an answer. Every number in the answer is in the result.</li>
 </ul>
@@ -298,7 +299,7 @@
 <tr>
 <td><strong>Second program</strong></td>
 <td>A model gets the question, the files’ column descriptions, and the names and definitions of the quantities to report. It never sees the first program or its values. Solvio removes any sentence of a definition that contains a result.</td>
-<td>Values differ by more than half of the 95% margin of error, intervals differ twofold in width, p-values fall on opposite sides of 0.05 and differ fivefold, or the programs kept different rows and got different results. When each row is a gene, programs may filter differently. Test statistics are compared by their p-values. Scores such as silhouette width may differ by 0.05, and shares of variance by 2 percentage points. A number of groups must be the same in both. Smaller differences are marked in the table.</td>
+<td>Values differ by more than half of the 95% margin of error, intervals differ twofold in width, p-values fall on opposite sides of 0.05 and differ fivefold, or the programs kept different rows and got different results. When each row is a gene, programs may filter differently. Test statistics are compared by their p-values. Scores such as silhouette width may differ by 0.05, and shares of variance by 2 percentage points. A number of groups must be the same in both. Smaller differences are marked in the table. So are numbers about the method, such as deaths per model column or usable bootstrap samples, which sound programs count differently.</td>
 </tr>
 <tr>
 <td><strong><a href="#joined-tables">Joined table</a></strong></td>
@@ -315,6 +316,7 @@
 <p>The first three share one container run of up to three minutes, so a slow program gets fewer copies. With fewer than ten shuffled copies the check is marked <strong>Not tested</strong>. The second program has up to three runs. By default the same model writes it in a separate request. The researcher can pick another model on the card, which makes a shared mistake less likely.</p>
 <p>Shuffling needs a column of the file. If a program names one that it made, such as a yes or no for each cluster, Solvio asks for the file’s column that it came from. If there is none, that result is left out of the check, and the check names it.</p>
 <p><strong>Samples in columns.</strong> A table with a row for each gene often names the groups only in its headings, such as <code>ctrl_1</code> to <code>ctrl_5</code> and <code>drug_1</code> to <code>drug_5</code>, so there is no outcome column. Solvio then finds the numbered columns that match the reported group sizes and swaps whole samples between the groups. A sound comparison finds almost no genes in such a copy. This tests the number of genes that differ, not each gene. It needs a single file and at least three samples in each group. A question that also uses a table from an earlier step isn’t tested this way, because results in that table don’t change.</p>
+<p><strong>One measurement at several times.</strong> A file can hold pain 1, 2, 24 and 48 hours after surgery in columns of their own. A program that compares the groups over time then names all of these columns, up to 60. Their names may differ only in the time, such as <code>pain_1h</code> and <code>pain_24h</code>. Solvio moves all values of a person together, so that an effect of the group disappears. With three or more times, it also mixes the values within each person, so that a rise or fall over time disappears as well. Blanks keep their place, because people who leave a study early have no later values. Columns that are only numbered, such as <code>pain_1</code> to <code>pain_8</code>, are not mixed this way, because they could be different markers. For unrelated columns, such as genes, the limit is six. The program then names the group column instead.</p>
 <p><strong>Dates in a survival time.</strong> Many files hold the date of diagnosis and the date last seen instead of a survival time. If only the last date were shuffled, the time would still depend on when each person was diagnosed, and a sound program could look faulty. Solvio therefore moves all dates of a person that the program reads together with the event, apart from the date of birth and dates that define the groups. The dates have to be in the same file. An effect of the calendar year itself isn’t tested this way.</p>
 <p><strong>Not tested</strong> never fails an answer. Shuffling doesn’t apply to paired, one-sample and descriptive results, to equivalence tests, or to measures of fit such as AIC and calibration. It also doesn’t apply to Poisson models, where mixing groups with different rates produces effects even if the program is sound.</p>
 <h3 id="problems-in-the-data">Problems in the data</h3>
@@ -781,6 +783,67 @@ The program used Solvio’s tested method for sequencing counts, with edgeR and 
 <p><strong>Guidance gets an answer.</strong> The researcher can send a message while the task runs. The next decision must say what it does about it. This was added after a test task silently dropped a request about age because the file had no age column.</p>
 <p><strong>The report can only use reported numbers.</strong> Solvio compares the numbers in a finding with the steps it cites, and those in the summary with all steps. A published number counts only where the text says that it was published. Solvio asks again twice, then removes what still doesn’t match. It doesn’t check the direction of a difference, or small counts such as “2 of 3 models”. The table of everything that was run comes from the record and not from the model.</p>
 <p><strong>Limits.</strong> Six planned steps and eight in total. A failed step counts, and the task goes on without it. A model error, a used-up budget or a missing worker pauses the task and keeps its results.</p>
+<p><strong>The report is made to be shared.</strong> On screen, in Word and in PDF it says the same, in this order:</p>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Where it comes from</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Answer in two or three sentences</td>
+<td>The model. Solvio checks the numbers.</td>
+</tr>
+<tr>
+<td><a href="#how-certain-the-answer-is">Certainty</a></td>
+<td>The model, lowered by Solvio if it knows a reason</td>
+</tr>
+<tr>
+<td>Chart of the main estimates</td>
+<td>The model picks two to eight estimates. <strong>Solvio draws them</strong> from the saved results, with the names that the programs gave them.</td>
+</tr>
+<tr>
+<td>Up to two more figures</td>
+<td>Drawn by the programs of the steps, picked by the model</td>
+</tr>
+<tr>
+<td>Findings and what isn’t settled</td>
+<td>The model. Solvio checks the numbers.</td>
+</tr>
+<tr>
+<td>Who was analysed, and how</td>
+<td>The saved runs: rows used and left out, group sizes, methods, assumptions and package versions</td>
+</tr>
+<tr>
+<td>Correction for the number of tests, and everything that was run</td>
+<td>Solvio</td>
+</tr>
+</tbody>
+</table>
+<p>The estimates in the chart share one axis, so they have to be of one kind, such as hazard ratios. Solvio leaves out any that aren’t, and any from a step with failed checks. An interval far wider than the others is cut off with an arrow. Fonts in the PDF cover Latin, Greek and Cyrillic letters. For other scripts, use the Word file.</p>
+<h3 id="how-certain-the-answer-is">How certain the answer is</h3>
+<p>The model calls the answer high, moderate or low in certainty and says why. Solvio lowers that, and lists its reasons, in these cases:</p>
+<table>
+<thead>
+<tr>
+<th>Lowered to</th>
+<th>If</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Low</strong></td>
+<td>A step behind the main answer has failed checks, a sentence may <a href="#checking-the-directions">give a result the wrong way round</a>, or no main effect holds up after <a href="#allowing-for-the-number-of-tests">correcting for the number of tests</a></td>
+</tr>
+<tr>
+<td><strong>Moderate</strong></td>
+<td>The files don’t hold something that could change the answer, such as age, a step behind the answer has a warning, or only some of the main effects hold up</td>
+</tr>
+</tbody>
+</table>
+<p>Solvio never raises it. The level is about these data and doesn’t say whether other studies agree. It is a judgement and not a probability, and it hasn’t been tested against known answers.</p>
 <p><strong>First results.</strong> In December 2026, eight open questions on small synthetic files ran from start to report with Claude Haiku 5.5. One of them had its plan reviewed and was guided along the way. They took three to six minutes, with up to three running at once. Two examples of adapting: a failed survival model led to two narrower steps, and a single <code>&lt;1.5</code> among numeric values led to an added sensitivity analysis. A question about correlated cytokines, asked of a file with only one, was reported as unanswerable.</p>
 <p>What the researcher knows can change the result. In a made-up trial, the treatment difference was 1.90 without adjustment and 0.09 after adjusting for age, sex and CRP. When told that CRP was measured after treatment started, Solvio estimated the difference again without it (1.88) and marked the earlier estimates as not valid for this question. The first plan should have raised that risk, so the planner now adjusts only for what the treatment can't have changed, and says so when the timing is unknown.</p>
 <p><strong>First lookups.</strong> In December 2026, Claude Haiku 5.5 worked on five goals with made-up data. Three needed a lookup, and each got the right kind: UniProt for six skin proteins, ClinicalTrials.gov for metformin and GEO for psoriasis. The sleep study got none, and neither did a study with markers named only <code>LX301</code> to <code>LX320</code>. That report said that their function can’t be known from the file, and no code was sent. The runs also led to three changes:</p>
@@ -808,6 +871,16 @@ The program used Solvio’s tested method for sequencing counts, with edgeR and 
 <li><strong>The reader is told what stays in doubt</strong>, under <strong>Check the direction</strong>, with the reason.</li>
 </ol>
 <p><strong>First results.</strong> In December 2026, the check read 120 stored reports, each with the model that had written it. It flagged one, which had such a mistake in three places, and it found all three. The developers then turned one sentence around in each of 25 reports, for example “higher” to “lower”, and the check found all 25. These were plain reversals, so expect it to miss subtler ones. It uses the same model as the report, which can repeat its own mistake, and adds one or two short requests to each report.</p>
+<h3 id="checking-the-ends-of-intervals">Checking the ends of intervals</h3>
+<p>“Control minus treated, −1.9 to 1.2” means that the treatment may lower pain by up to 1.2 points or raise it by up to 1.9. A text that turns the comparison around can easily swap the two, and then calls the largest possible harm the largest possible benefit. Every number is still correct, so the check on numbers can’t notice.</p>
+<ol>
+<li><strong>Programs subtract the comparison group</strong> from the group the question is about, such as treated minus control.</li>
+<li><strong>Solvio puts both ends in words</strong> for the model that writes the answer or the report, for each comparison of two groups that includes no effect.</li>
+<li><strong>Solvio checks sentences that quote the size of an end.</strong> The model is asked only what the sentence says: how much lower or higher it lets a group be. Solvio compares that with the interval.</li>
+<li><strong>The writer gets one chance to correct</strong> a sentence that seems swapped. What stays in doubt is shown to the reader, under <strong>Check before using this result</strong> in an answer and <strong>Check the direction</strong> in a report.</li>
+</ol>
+<p><strong>Results.</strong> In December 2026, Claude Haiku 5.5 checked 824 stored answers and reports from earlier tests. Only 98 of them quoted an end, so the others needed no extra request. The developers had found seven with swapped ends, all written by Claude Haiku 5.5, and the check found all seven. In three passes, it wrongly questioned two others once each. When 23 flagged answers were sent back once, all came back with the ends the right way round.</p>
+<p>It covers comparisons whose name gives both groups, such as “treated minus control” or “yes vs no”. Interactions, effects per unit and sentences without a size aren’t checked.</p>
 <h3 id="allowing-for-the-number-of-tests">Allowing for the number of tests</h3>
 <p>Of 20 tests without any real effect, one is expected to give p &lt; 0.05 by chance. A research task can easily run that many, so before the report is written, Solvio corrects them for one another.</p><figure id="shot-counted" >
 <a class="expand" aria-label="Enlarge screenshot. A table in a research report. The south region has p = 0.022, or 0.41 after correction, and doesn’t hold up." href="assets/counted-desktop.png">
@@ -1293,7 +1366,7 @@ uv run benchmarks/generated_questions.py score output/questions output/haiku
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.13.0">Release notes for v0.13.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.14.0">Release notes for v0.14.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

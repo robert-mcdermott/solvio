@@ -302,23 +302,32 @@ The model looked at its figure. Solvio then ran the program again, removed half 
 <p><a href="generated-analysis.html#how-well-the-checks-work">How often the checks catch faults and raise false alarms</a>.</p>
 <p>To skip these tests, clear <strong>Check the answer</strong> on the card. The label is then <strong>partly checked</strong>.</p>
 <h2 id="research-a-question-in-several-steps">Research a question in several steps</h2>
-<p>Some questions need more than one analysis. Ask an open question about a table, and Solvio plans the work, runs it one step at a time, adapts to what it finds and ends with a report. It needs the same <a href="lab-compute.html#allow-generated-code-on-a-worker">worker</a> as generated code. Use public data only.</p><figure id="shot-task" >
-<a class="expand" aria-label="Enlarge screenshot. A research task on a synthetic trial with a tick and a one-sentence finding for every finished step." href="assets/task-desktop.png">
-<img loading="lazy" alt="A research task on a synthetic trial with a tick and a one-sentence finding for every finished step." width="1340" height="990" src="assets/task-desktop.png">
+<p>Some questions need more than one analysis. Ask an open question about a table, and Solvio plans the work, runs steps that don’t need each other at the same time, adapts to what it finds and ends with a report. It needs the same <a href="lab-compute.html#allow-generated-code-on-a-worker">worker</a> as generated code. Use public data only.</p><figure id="shot-task" >
+<a class="expand" aria-label="Enlarge screenshot. A research task on a synthetic trial with a finding for each of its three steps. The last is marked checks failed." href="assets/task-desktop.png">
+<img loading="lazy" alt="A research task on a synthetic trial with a finding for each of its three steps. The last is marked checks failed." width="1340" height="990" src="assets/task-desktop.png">
 <span aria-hidden="true">⤢</span>
 </a>
 <figcaption>
 
-After each result, Solvio follows the plan, changes a step or adds one, and says why. Send a message at any time to guide it.
+Each step says what it found and whether its checks passed. Here a second program gave slightly different numbers for the third step, and the report says so.
+</figcaption>
+</figure><figure id="shot-together" >
+<a class="expand" aria-label="Enlarge screenshot. A research task on a synthetic trial while it runs. One step shows its finding and two others are still running." href="assets/together-desktop.png">
+<img loading="lazy" alt="A research task on a synthetic trial while it runs. One step shows its finding and two others are still running." width="1340" height="990" src="assets/together-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Steps that don’t need each other run at the same time. A finding appears as soon as its step ends, before the report weighs them together.
 </figcaption>
 </figure><figure id="shot-report" >
-<a class="expand" aria-label="Enlarge screenshot. The report on the synthetic trial lists its findings, each with a link to the step that supports it." href="assets/report-desktop.png">
-<img loading="lazy" alt="The report on the synthetic trial lists its findings, each with a link to the step that supports it." width="1340" height="990" src="assets/report-desktop.png">
+<a class="expand" aria-label="Enlarge screenshot. The report on a synthetic trial opens with a short answer, its certainty and a chart of the main estimates." href="assets/report-desktop.png">
+<img loading="lazy" alt="The report on a synthetic trial opens with a short answer, its certainty and a chart of the main estimates." width="1340" height="990" src="assets/report-desktop.png">
 <span aria-hidden="true">⤢</span>
 </a>
 <figcaption>
 
-Every finding links to its analysis. The report also lists what isn’t settled and everything that was run.
+The report opens with a plain answer and says how certain it is. Solvio draws the chart from the saved results. Download it all as Word or PDF.
 </figcaption>
 </figure>
 <blockquote>
@@ -328,13 +337,15 @@ Every finding links to its analysis. The report also lists what isn’t settled 
 <ol>
 <li>Attach up to five CSV, TSV or Excel tables and ask. For an open question, the card preselects <strong>Several steps</strong>. To choose this yourself, use <strong>Tools → Research a table</strong>, or <strong>Investigate further</strong> below a generated result.</li>
 <li>Read the card. Choose whether Solvio may search public databases, and whether you want to see the plan first. If you do, you can edit, remove or add steps before anything runs.</li>
-<li>Follow the checklist. Each step is an analysis, a PubMed search, a <a href="#look-up-genes-drugs-trials-and-datasets">lookup in another public database</a> or one of your <a href="#save-a-method-and-use-it-again">saved methods</a>. After each result, Solvio follows the plan, changes a step, adds one or stops. It gives the reason for every change. A step can build one table from several files and save it for the steps after it. The checklist and the answers say which step made a table.</li>
-<li>Send a message at any time to guide the next step. Solvio tells you what it will do about it, or why your files can’t answer it. If it needs a decision from you, it pauses and asks.</li>
-<li>Read the report. Every finding links to the steps behind it. The report lists what isn’t settled and everything that was run, including steps that failed.</li>
-<li>Select a question under <strong>Ask next</strong> to continue, or download the report with the code and results of every step.</li>
+<li>Follow the checklist. Each step is an analysis, a PubMed search, a <a href="#look-up-genes-drugs-trials-and-datasets">lookup in another public database</a> or one of your <a href="#save-a-method-and-use-it-again">saved methods</a>. Up to three steps run at once, and a step that needs an earlier result waits for it. What a finished step found appears right away as an <strong>early finding</strong>. Once the steps that ran together have finished, Solvio follows the plan, changes a step, adds one or stops. It gives the reason for every change. A step can build one table from several files and save it for the steps after it. The checklist and the answers say which step made a table.</li>
+<li>Send a message at any time to guide the next step. Solvio reads it when the steps that run now have finished, and tells you what it will do about it, or why your files can’t answer it. If it needs a decision from you, it pauses and asks.</li>
+<li>Read the report. It opens with a short plain answer, <a href="generated-analysis.html#how-certain-the-answer-is">how certain it is</a> and the key figures. Every finding links to the steps behind it. The report lists what isn’t settled, who was analysed and how, and everything that was run, including steps that failed.</li>
+<li>Select <strong>Word</strong> or <strong>PDF</strong> for a file to share, or <strong>Report, notebooks and results</strong> for a ZIP with everything. In the ZIP, each analysis has its own folder with a Jupyter notebook, the program and its results.</li>
+<li>Select a question under <strong>Ask next</strong> to continue.</li>
 </ol>
-<p>You can leave the page while it works. <strong>Pause task</strong> keeps finished steps, and <strong>Continue</strong> resumes with the step that was interrupted. A task runs up to eight steps and usually takes a few minutes.</p>
-<p><strong>What to check.</strong> Each analysis has its own <a href="#what-the-checks-tell-you">label and checks</a>. Solvio removes statements from the report if their numbers don’t appear in the steps they cite. The model also reads the report once more for results that are stated the wrong way round. What it can’t settle is listed under <strong>Check the direction</strong>. Solvio can’t check whether the plan was the right one or whether a sentence reads too much into a number. Treat steps that were added or changed after a result as exploratory.</p>
+<p>You can leave the page while it works. <strong>Pause task</strong> stops every running step and keeps finished ones. <strong>Continue</strong> resumes with the steps that were interrupted. If a step can’t go on, for example because the model isn’t available, the others finish before the task pauses. A task runs up to eight steps and usually takes a few minutes.</p>
+<p><strong>Early findings.</strong> They come from single steps, before the report compares them. A later step can put one in another light, so wait for the report before you use them. Steps that run together don’t know each other’s results. Compare their row counts if two of them should describe the same people.</p>
+<p><strong>What to check.</strong> Each analysis has its own <a href="#what-the-checks-tell-you">label and checks</a>. Solvio removes statements from the report if their numbers don’t appear in the steps they cite. The model also reads the report once more for results that are stated the wrong way round, and Solvio compares what the report says an interval still allows with the interval itself. What it can’t settle is listed under <strong>Check the direction</strong>. Solvio can’t check whether the plan was the right one or whether a sentence reads too much into a number. Treat steps that were added or changed after a result as exploratory.</p>
 <p><strong>Many tests, some luck.</strong> The more questions a task tests, the more likely one of them looks like an effect by chance. Under <strong>Allowing for the number of tests</strong>, the report lists each question with its original and its corrected p-value, and says which results no longer hold up or where two analyses disagree. Your main question stands on its own and isn’t corrected for the others. Only the tests in this task count, so keep in mind what you tested before. <a href="generated-analysis.html#allowing-for-the-number-of-tests">How it works</a>.</p>
 <h3 id="look-up-genes-drugs-trials-and-datasets">Look up genes, drugs, trials and datasets</h3>
 <p>A goal can ask for more than your file holds. Solvio then adds a step that reads a public database.</p><figure id="shot-lookup" >
@@ -1685,7 +1696,7 @@ The browser resamples 14 observed week 8 scores 2,000 times. Download the notebo
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.13.0">Release notes for v0.13.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.14.0">Release notes for v0.14.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

@@ -51,7 +51,7 @@
 <div class="wrap">
 <canvas id="helix" width="1700" height="1260" aria-hidden="true"></canvas>
 <div class="intro">
-<div class="eyebrow"><i></i> Open source · Self-hosted · v0.13.0</div>
+<div class="eyebrow"><i></i> Open source · Self-hosted · v0.14.0</div>
 <h1>An AI assistant for <em>biomedical research</em></h1>
 <p>Ask a question about your data. Solvio runs a built-in method or writes a program, checks the answer and shows how it got there. In the same chat, search papers, trials and grants and read the passages behind each citation.</p>
 <div class="actions"><a class="primary" href="#generated">See what it can do <span>↓</span></a><a href="system.html">Install Solvio <span>→</span></a></div>
@@ -72,7 +72,7 @@ Claude Sonnet 5.5 wrote this answer. The data are made up.
 </section>
 <nav class="topics wrap" aria-label="On this page">
 <a href="#generated">Your questions</a><a href="#accuracy">Accuracy</a><a href="#analysis">Statistics</a><a href="#evidence">Evidence</a><a href="#example">Guided example</a><a href="#workflows">Workflows</a><a href="#hpc">Computing</a><a href="#labs">Labs</a>
-<a href="gallery.html">All 72 screenshots →</a>
+<a href="gallery.html">All 73 screenshots →</a>
 </nav>
 
 
@@ -82,7 +82,7 @@ Claude Sonnet 5.5 wrote this answer. The data are made up.
 <div class="eyebrow">Generated analyses</div>
 <div class="section-head">
 <h2>Ask your own question of your own table</h2>
-<p>Attach a public CSV, TSV or Excel workbook and say what you want to know. When no built-in method fits, a model <a href="chat-analysis.html#write-code-for-a-question">writes a Python or R program</a> and a worker server runs it in a container with no network. For an open question, let Solvio <a href="chat-analysis.html#research-a-question-in-several-steps">plan several steps</a>, <a href="chat-analysis.html#look-up-genes-drugs-trials-and-datasets">look up genes, drugs, trials and datasets</a> in public databases and write a report. The report <a href="generated-analysis.html#allowing-for-the-number-of-tests">allows for the number of tests</a>. You get the figures, estimates and code, and can <a href="chat-analysis.html#reproduce-a-result">reproduce any result</a> later or take it away as a Jupyter notebook.</p>
+<p>Attach a public CSV, TSV or Excel workbook and say what you want to know. When no built-in method fits, a model <a href="chat-analysis.html#write-code-for-a-question">writes a Python or R program</a> and a worker server runs it in a container with no network. For an open question, let Solvio <a href="chat-analysis.html#research-a-question-in-several-steps">plan several steps</a>, <a href="chat-analysis.html#look-up-genes-drugs-trials-and-datasets">look up genes, drugs, trials and datasets</a> in public databases and write a report that you can share as Word or PDF. The report says <a href="generated-analysis.html#how-certain-the-answer-is">how certain the answer is</a> and <a href="generated-analysis.html#allowing-for-the-number-of-tests">allows for the number of tests</a>. You get the figures, estimates and code, and can <a href="chat-analysis.html#reproduce-a-result">reproduce any result</a> later or take it away as a Jupyter notebook.</p>
 </div>
 <p class="sample-note">Claude models wrote these answers for made-up data, and they are shown as they came. Generated programs need a <a href="lab-compute.html#allow-generated-code-on-a-worker">worker server</a>.</p>
 <div class="tiles">
@@ -121,13 +121,35 @@ See the question, the files that will be sent, the model and the limits. Nothing
 </figure>
 
 <figure id="shot-task" data-category="Generated analyses">
-<a class="expand" aria-label="Enlarge screenshot. A research task on a synthetic trial with a tick and a one-sentence finding for every finished step." href="assets/task-desktop.png">
-<img loading="lazy" alt="A research task on a synthetic trial with a tick and a one-sentence finding for every finished step." width="1340" height="990" src="assets/task-desktop.png">
+<a class="expand" aria-label="Enlarge screenshot. A research task on a synthetic trial with a finding for each of its three steps. The last is marked checks failed." href="assets/task-desktop.png">
+<img loading="lazy" alt="A research task on a synthetic trial with a finding for each of its three steps. The last is marked checks failed." width="1340" height="990" src="assets/task-desktop.png">
 <span aria-hidden="true">⤢</span>
 </a>
 <figcaption>
 <a href="chat-analysis.html#research-a-question-in-several-steps">Research a question in steps <span aria-hidden="true">→</span></a>
-Ask an open question. Solvio plans the analyses, runs them in turn and changes course when a result calls for it.
+Ask an open question. Solvio plans the analyses, runs them and changes course when a result calls for it.
+</figcaption>
+</figure>
+
+<figure id="shot-together" data-category="Generated analyses">
+<a class="expand" aria-label="Enlarge screenshot. A research task on a synthetic trial while it runs. One step shows its finding and two others are still running." href="assets/together-desktop.png">
+<img loading="lazy" alt="A research task on a synthetic trial while it runs. One step shows its finding and two others are still running." width="1340" height="990" src="assets/together-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#research-a-question-in-several-steps">See each finding as it comes in <span aria-hidden="true">→</span></a>
+Up to three steps run at the same time. You see what each one found as soon as it ends, before the report is ready.
+</figcaption>
+</figure>
+
+<figure id="shot-report" data-category="Generated analyses">
+<a class="expand" aria-label="Enlarge screenshot. The report on a synthetic trial opens with a short answer, its certainty and a chart of the main estimates." href="assets/report-desktop.png">
+<img loading="lazy" alt="The report on a synthetic trial opens with a short answer, its certainty and a chart of the main estimates." width="1340" height="990" src="assets/report-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#research-a-question-in-several-steps">Share a report that says how certain it is <span aria-hidden="true">→</span></a>
+The report starts with a plain answer, how certain it is and a chart. Every finding links to its step. Download it as Word or PDF.
 </figcaption>
 </figure>
 
@@ -139,17 +161,6 @@ Ask an open question. Solvio plans the analyses, runs them in turn and changes c
 <figcaption>
 <a href="chat-analysis.html#look-up-genes-drugs-trials-and-datasets">Look up what a finding means <span aria-hidden="true">→</span></a>
 A step can read a public database such as UniProt, GEO or ClinicalTrials.gov. The checklist shows every name that was looked up. Your file is never sent there.
-</figcaption>
-</figure>
-
-<figure id="shot-report" data-category="Generated analyses">
-<a class="expand" aria-label="Enlarge screenshot. The report on the synthetic trial lists its findings, each with a link to the step that supports it." href="assets/report-desktop.png">
-<img loading="lazy" alt="The report on the synthetic trial lists its findings, each with a link to the step that supports it." width="1340" height="990" src="assets/report-desktop.png">
-<span aria-hidden="true">⤢</span>
-</a>
-<figcaption>
-<a href="chat-analysis.html#research-a-question-in-several-steps">Read a report linked to its steps <span aria-hidden="true">→</span></a>
-Every finding links to the step that supports it. The report also says what isn’t settled and lists what was run.
 </figcaption>
 </figure>
 
@@ -195,7 +206,7 @@ Solvio tests a saved program on made-up data with a known answer. After that it 
 <div>
 <div class="eyebrow">Checked answers</div>
 <h2 id="checked-title">Can you trust a program nobody has read?</h2>
-<p>Solvio first looks for <a href="generated-analysis.html#problems-in-the-data">problems in the data</a> that would mislead even a sound program. It then runs the program again, removes half of the rows, shuffles the outcome and compares the estimates with a second program written without seeing the first. In a gene table, it <a href="generated-analysis.html#checks">swaps whole samples</a> between the groups. A model that can see images also <a href="generated-analysis.html#figures">looks at its own figures</a>. A warning appears if a program drops <a href="generated-analysis.html#removed-duplicates">rows as duplicates</a> and that may change the result. The <a href="chat-analysis.html#what-the-checks-tell-you">label on the answer</a> says what passed.</p>
+<p>Solvio first looks for <a href="generated-analysis.html#problems-in-the-data">problems in the data</a> that would mislead even a sound program. It then runs the program again, removes half of the rows, shuffles the outcome and compares the estimates with a second program written without seeing the first. In a report, it checks that the <a href="generated-analysis.html#checking-the-ends-of-intervals">ends of an interval</a> aren’t swapped. In a gene table, it <a href="generated-analysis.html#checks">swaps whole samples</a> between the groups. A model that can see images also <a href="generated-analysis.html#figures">looks at its own figures</a>. A warning appears if a program drops <a href="generated-analysis.html#removed-duplicates">rows as duplicates</a> and that may change the result. The <a href="chat-analysis.html#what-the-checks-tell-you">label on the answer</a> says what passed.</p>
 <p>These checks catch calculation errors. They can’t show that a method suits your study design, so read the method before you use a result.</p>
 <a href="generated-analysis.html#how-well-the-checks-work">See how the checks were tested →</a>
 </div>
@@ -1185,7 +1196,7 @@ Use the display settings on this browser or follow the operating system as the l
 </div></section>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.13.0">Release notes for v0.13.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.14.0">Release notes for v0.14.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

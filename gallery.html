@@ -45,9 +45,9 @@
 <section class="wrap showcase">
 <div class="eyebrow">Inside Solvio</div>
 <h1>Screenshot gallery</h1>
-<p class="lead">Explore 72 desktop views from a demonstration workspace. Select a screenshot to enlarge it, or follow its title to the method and instructions. The examples use synthetic data and fictional records.</p>
+<p class="lead">Explore 73 desktop views from a demonstration workspace. Select a screenshot to enlarge it, or follow its title to the method and instructions. The examples use synthetic data and fictional records.</p>
 <div class="filters" role="group" aria-label="Filter screenshots" hidden>
-<button data-filter="" aria-pressed="true">All 72</button>
+<button data-filter="" aria-pressed="true">All 73</button>
 
 <button data-filter="Generated analyses" aria-pressed="false">Generated analyses</button>
 
@@ -107,24 +107,35 @@ Nothing runs until you approve it. Choose one analysis or several steps, and pic
 </figure>
 
 <figure id="shot-task" data-category="Generated analyses">
-<a class="expand" aria-label="Enlarge screenshot. A research task on a synthetic trial with a tick and a one-sentence finding for every finished step." href="assets/task-desktop.png">
-<img loading="lazy" alt="A research task on a synthetic trial with a tick and a one-sentence finding for every finished step." width="1340" height="990" src="assets/task-desktop.png">
+<a class="expand" aria-label="Enlarge screenshot. A research task on a synthetic trial with a finding for each of its three steps. The last is marked checks failed." href="assets/task-desktop.png">
+<img loading="lazy" alt="A research task on a synthetic trial with a finding for each of its three steps. The last is marked checks failed." width="1340" height="990" src="assets/task-desktop.png">
 <span aria-hidden="true">⤢</span>
 </a>
 <figcaption>
 <a href="chat-analysis.html#research-a-question-in-several-steps">Research a question in steps <span aria-hidden="true">→</span></a>
-After each result, Solvio follows the plan, changes a step or adds one, and says why. Send a message at any time to guide it.
+Each step says what it found and whether its checks passed. Here a second program gave slightly different numbers for the third step, and the report says so.
+</figcaption>
+</figure>
+
+<figure id="shot-together" data-category="Generated analyses">
+<a class="expand" aria-label="Enlarge screenshot. A research task on a synthetic trial while it runs. One step shows its finding and two others are still running." href="assets/together-desktop.png">
+<img loading="lazy" alt="A research task on a synthetic trial while it runs. One step shows its finding and two others are still running." width="1340" height="990" src="assets/together-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#research-a-question-in-several-steps">See each finding as it comes in <span aria-hidden="true">→</span></a>
+Steps that don’t need each other run at the same time. A finding appears as soon as its step ends, before the report weighs them together.
 </figcaption>
 </figure>
 
 <figure id="shot-report" data-category="Generated analyses">
-<a class="expand" aria-label="Enlarge screenshot. The report on the synthetic trial lists its findings, each with a link to the step that supports it." href="assets/report-desktop.png">
-<img loading="lazy" alt="The report on the synthetic trial lists its findings, each with a link to the step that supports it." width="1340" height="990" src="assets/report-desktop.png">
+<a class="expand" aria-label="Enlarge screenshot. The report on a synthetic trial opens with a short answer, its certainty and a chart of the main estimates." href="assets/report-desktop.png">
+<img loading="lazy" alt="The report on a synthetic trial opens with a short answer, its certainty and a chart of the main estimates." width="1340" height="990" src="assets/report-desktop.png">
 <span aria-hidden="true">⤢</span>
 </a>
 <figcaption>
-<a href="chat-analysis.html#research-a-question-in-several-steps">Read a report linked to its steps <span aria-hidden="true">→</span></a>
-Every finding links to its analysis. The report also lists what isn’t settled and everything that was run.
+<a href="chat-analysis.html#research-a-question-in-several-steps">Share a report that says how certain it is <span aria-hidden="true">→</span></a>
+The report opens with a plain answer and says how certain it is. Solvio draws the chart from the saved results. Download it all as Word or PDF.
 </figcaption>
 </figure>
 
@@ -858,7 +869,7 @@ The reviewer receives cited claims and source excerpts. Check the destination be
 </section>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.13.0">Release notes for v0.13.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.14.0">Release notes for v0.14.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>
