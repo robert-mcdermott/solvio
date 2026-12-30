@@ -60,7 +60,7 @@
 <li><strong>To see how often it is right,</strong> see <a href="accuracy.html">How accurate it is</a>.</li>
 <li><strong>To set it up,</strong> an administrator <a href="workers.html#add-a-worker">adds a worker</a> on the Workers page. <a href="code-isolation.html">How generated code is contained</a> describes the containers.</li>
 </ul>
-<p>Use public, non-sensitive data only. The original files go to the Solvio server and to a worker. The model receives the column names and what the program prints, which can include values from your files.</p>
+<p>The original files go to the Solvio server and to a worker. The model receives the column names and what the program prints, which can include values from your files.</p>
 <h2 id="what-the-researcher-sees">What the researcher sees</h2>
 <blockquote>
 <p>Fit a four-parameter logistic curve of viability on dose for each compound and report the IC50 with a 95% interval.</p>
@@ -604,7 +604,7 @@ The drug does nothing in these made-up data. One region looked promising by chan
 <h2 id="what-it-cant-do">What it can’t do</h2>
 <ul>
 <li><strong>Replace your judgment.</strong> An answer can pass every check and still use a method that doesn’t suit the study. Read the method and the exclusions before you use a result.</li>
-<li><strong>Run on private or patient data.</strong> Generated analyses accept public, non-sensitive data only.</li>
+<li><strong>Guide patient care.</strong> Results are for research only.</li>
 <li><strong>Use GPUs, a cluster or the internet.</strong> Programs run on a worker’s processors without a network.</li>
 <li><strong>Take files of any size.</strong> A question can have five CSV or TSV tables, or <a href="chat-analysis.html#use-an-excel-workbook">Excel sheets</a>, up to 50 MB together and about 10 MB once compressed.</li>
 <li><strong>Show you the code before it runs.</strong> The code appears with the result.</li>
@@ -620,7 +620,7 @@ The drug does nothing in these made-up data. One region looked promising by chan
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.16.0">Release notes for v0.16.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.16.0">Release notes for v0.16.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

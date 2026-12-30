@@ -55,7 +55,7 @@
 <div class="eyebrow">System guide</div>
 <h1 id="how-generated-code-is-contained">How generated code is contained</h1>
 <p>A <a href="generated-analysis.html">generated analysis</a> runs a program that a model wrote and nobody has read. It runs on a <a href="workers.html">worker</a>, in a container without a network. This page is for administrators. To set it up, <a href="workers.html#add-a-worker">add a worker</a>.</p>
-<p><strong>Public, non-sensitive data only.</strong> This limit applies to all of Solvio’s analysis runners and doesn’t depend on the container runtime.</p>
+<p><strong>Your data stays on your servers here.</strong> The files go from Solvio to the worker and nowhere else. The model receives what a program prints or draws, which can include values from the files. See <a href="system.html#use-internal-data">how to use internal data</a>.</p>
 <h2 id="the-container">The container</h2>
 <p>Every program runs in its own container on standard Docker or Podman, with:</p>
 <ul>
@@ -120,7 +120,7 @@
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.16.0">Release notes for v0.16.0 ↗</a><p>Use public, non-sensitive material only. Verify findings independently. Questions and excerpts may leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.16.0">Release notes for v0.16.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>
