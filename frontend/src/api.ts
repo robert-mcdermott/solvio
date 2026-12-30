@@ -828,6 +828,8 @@ export type Turn = {
   reviewer?: Reviewer | null
   unread?: boolean
   id: string
+  // What the server does for it now. Only the followed run sends this as it changes.
+  stage?: string
   question: string
   mode: Mode | 'collection'
   project_context?: Partial<ProjectNotes> & { sharedExcerpt?: string }

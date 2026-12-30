@@ -125,12 +125,14 @@ function PlanEditor({ task, busy, act }: { task: ResearchTask; busy: boolean; ac
   const [steps, edit] = useState(
     task.steps.map((s) => ({
       id: s.id, title: s.title, question: s.question, kind: s.kind, saves: s.saves,
-      database: s.database, names: s.names,
+      database: s.database, names: s.names, alone: s.alone,
     })),
   )
   const change = (i: number, question: string) =>
-    // Names that were chosen for another question no longer apply.
-    edit((list) => list.map((s, at) => (at === i ? { ...s, question, names: undefined } : s)))
+    // Names that were chosen for another question no longer apply, and the new one may need a result.
+    edit((list) =>
+      list.map((s, at) => (at === i ? { ...s, question, names: undefined, alone: undefined } : s)),
+    )
   const ready = steps.length > 0 && steps.every((s) => s.question.trim().length >= 12)
   return (
     <form
@@ -171,6 +173,7 @@ function PlanEditor({ task, busy, act }: { task: ResearchTask; busy: boolean; ac
             />
             {s.saves && <small>Saves {s.saves} for later steps</small>}
             {asksFor(s) && <small>{asksFor(s)}</small>}
+            {s.alone && steps.length > 1 && <small>Doesn’t need the result of another step</small>}
           </li>
         ))}
       </ol>
@@ -184,7 +187,7 @@ function PlanEditor({ task, busy, act }: { task: ResearchTask; busy: boolean; ac
             className="subtle"
             disabled={busy}
             onClick={() =>
-              edit((list) => [...list, { id: '', title: '', question: '', kind: 'analysis', saves: undefined, database: undefined, names: undefined }])
+              edit((list) => [...list, { id: '', title: '', question: '', kind: 'analysis', saves: undefined, database: undefined, names: undefined, alone: undefined }])
             }
           >
             <Plus size={15} /> Add a step
@@ -200,6 +203,7 @@ export function ResearchTaskCard({
   task,
   progress,
   stage,
+  stages,
   act,
   answerBelow,
   jump,
@@ -207,8 +211,10 @@ export function ResearchTaskCard({
   turn: Turn
   task: ResearchTask
   progress: string
-  // What the current step is doing.
+  // What the turn that is followed does, such as choosing the next step.
   stage: string
+  // What each running step does, by the id of its question.
+  stages: Record<string, string>
   // Absent for readers and where the task can't continue.
   act?: Act
   // The message box already takes the answer to Solvio's question.
@@ -284,9 +290,9 @@ export function ResearchTaskCard({
                         {step.outcome && ' · ' + step.outcome}
                       </small>
                     </span>
-                    {step.state === 'running' && stage && (
+                    {step.state === 'running' && step.turn && stages[step.turn] && (
                       <small role="status" className="loading">
-                        {stage}
+                        {stages[step.turn]}
                       </small>
                     )}
                     {step.added && <small className="why">Added · {step.why}</small>}
@@ -301,6 +307,16 @@ export function ResearchTaskCard({
                 </li>
               ))}
             </ol>
+          )}
+          {task.state === 'running' && answered && (
+            <small>
+              Findings so far come from single steps. The report weighs them together.
+            </small>
+          )}
+          {task.state === 'running' && task.held && (
+            <p className="notice">
+              {task.held} The task pauses when the steps that still run have finished.
+            </p>
           )}
           {task.state === 'running' && !task.steps.some((s) => s.state === 'running') && (
             <small role="status" className="loading">
@@ -331,7 +347,13 @@ export function ResearchTaskCard({
                   {n.reply ? (
                     <dd>Solvio · {n.reply}</dd>
                   ) : (
-                    !n.used && <dd>Solvio reads this when the current step finishes.</dd>
+                    !n.used && (
+                      <dd>
+                        {task.steps.filter((s) => s.state === 'running').length > 1
+                          ? 'Solvio reads this when the steps that run now have finished.'
+                          : 'Solvio reads this when the current step finishes.'}
+                      </dd>
+                    )
                   )}
                 </div>
               ))}
@@ -399,7 +421,16 @@ export function ResearchTaskCard({
   )
 }
 
-export function StepSummary({ part, turn }: { part: TaskPart; turn: Turn }) {
+export function StepSummary({
+  part,
+  turn,
+  early,
+}: {
+  part: TaskPart
+  turn: Turn
+  // The report isn't there yet, so show what the step found without opening it.
+  early?: boolean
+}) {
   const step = part.step
   return (
     <summary>
@@ -415,6 +446,11 @@ export function StepSummary({ part, turn }: { part: TaskPart; turn: Turn }) {
                 ? 'Stopped'
                 : (step?.outcome ?? '')}
         </small>
+        {early && step?.finding && step.turn === turn.id && (
+          <span className="early">
+            <strong>{step.state === 'failed' ? 'No answer' : 'Early finding'}</strong> · {step.finding}
+          </span>
+        )}
       </span>
     </summary>
   )

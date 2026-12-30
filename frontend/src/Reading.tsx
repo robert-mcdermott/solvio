@@ -305,6 +305,8 @@ export function Exchange({
   research?: {
     root?: Turn
     stage: string
+    // What each running step does, by its question.
+    stages: Record<string, string>
     act?: (action: TaskAction) => Promise<boolean>
     answerBelow?: boolean
     ask?: (question: string) => void
@@ -473,6 +475,7 @@ export function Exchange({
           task={task}
           progress={progress}
           stage={research?.stage ?? ''}
+          stages={research?.stages ?? {}}
           act={research?.act}
           answerBelow={research?.answerBelow}
           jump={jump}

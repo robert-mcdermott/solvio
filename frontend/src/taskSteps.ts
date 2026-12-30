@@ -8,6 +8,8 @@ export type ResearchStep = {
   question: string
   why: string
   state: StepState
+  // It doesn't need another step, so it can run beside others.
+  alone?: boolean
   // The question in this chat that did the step, and earlier tries that were stopped.
   turn?: string
   past?: string[]
@@ -36,6 +38,8 @@ export type ResearchTask = DataNotes & {
   notes: { text: string; after: number; used?: boolean; reply?: string }[]
   asked?: string
   notice?: string
+  // Why the task pauses once the steps that still run have finished.
+  held?: string
   report?: string
 }
 // What Solvio noticed in the files, and what they don't hold. Older tasks and reports have neither.
@@ -180,7 +184,22 @@ export function progressOf(task: ResearchTask) {
   const steps = task.steps.filter((s) => s.state !== 'skipped')
   const over = steps.filter((s) => s.state === 'done' || s.state === 'failed').length
   if (task.state === 'done') return over + (over === 1 ? ' step' : ' steps') + ' finished'
-  return over + ' of ' + steps.length + ' steps finished'
+  const now = steps.filter((s) => s.state === 'running').length
+  return over + ' of ' + steps.length + ' steps finished' + (now > 1 ? ' · ' + now + ' running' : '')
+}
+
+// What each step does now. The page follows one of them live, and the others are looked up.
+export function stagesOf(turns: Turn[], followed: string | undefined, progress: string) {
+  const open = turns.filter((t) => t.status === 'running' && !planOf(t))
+  return Object.fromEntries(
+    open.map((t) => [t.id, (t.id === followed && progress) || t.stage || 'Waiting to start']),
+  )
+}
+
+// Take over what the server knows, except the text of the followed run, which arrives live.
+export function refreshed(old: Turn[], found: Turn[], followed: string | undefined) {
+  const live = old.find((t) => t.id === followed && t.status === 'running')
+  return found.map((t) => (live && t.id === live.id && t.status === 'running' ? { ...live, plan: t.plan } : t))
 }
 
 // An open question needs more than one analysis. A specific one shouldn't become a project.

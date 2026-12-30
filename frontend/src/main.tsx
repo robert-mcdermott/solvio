@@ -40,7 +40,7 @@ import { ReproduceOffer, type ReproduceRequest } from './Reproduced'
 import { MethodOffer, MethodSave, type MethodChoice, type MethodFile, type MethodRequest, type SaveRequest } from './MethodOffer'
 import { LabMethods } from './LabMethods'
 import { StepSummary } from './ResearchTask'
-import { asksForSteps, latestTask, partOf, planOf, taskSearches, underWay, type TaskAction } from './taskSteps'
+import { asksForSteps, latestTask, partOf, planOf, refreshed, stagesOf, taskSearches, underWay, type TaskAction } from './taskSteps'
 import { readColumns, suggest, type LabMethod } from './methodMatch'
 import { builtInReference } from './builtInReference'
 import { asksForCode, keepsDataLocal, namesRunner } from './generatedCode'
@@ -445,6 +445,10 @@ function App() {
   // The server opens each step of a research task, so look for the next one.
   const research = underWay(turns)
   const between = !!research && !active && !pending
+  // Only one run is followed live. Look at the others now and then.
+  const several = !!research && turns.filter((t) => t.status === 'running').length > 1
+  const stages = stagesOf(turns, active?.id, progress)
+  const lastShown = useRef('')
   // Solvio's open question takes the next message, unless the researcher asks something else.
   const questioned = latestTask(turns)
   const openQuestion = questioned && questioned.id !== elsewhere && planOf(questioned)?.state === 'paused' &&
@@ -1250,6 +1254,10 @@ function App() {
       const last = turns.at(-1)
       if (last?.id && ((last.plan.savedAnalysis && last.attachment?.chart) ||
         (last.plan.generated && last.status !== 'running'))) {
+        // While other steps run, the page is refreshed often. Move to a result once.
+        const key = last.id + last.status
+        if (several && lastShown.current === key) return
+        lastShown.current = key
         document.getElementById('run-' + last.id)?.scrollIntoView({ block: 'start' })
       } else el.scrollTop = el.scrollHeight
     }
@@ -1257,6 +1265,7 @@ function App() {
   useEffect(() => {
     if (!active?.id) return
     const runID = active.id
+    if (active.stage) setProgress(active.stage)
     const connection = new EventSource('/api/runs/' + runID + '/events' + labQuery)
     connection.onmessage = (event) => {
       const data: Snapshot = JSON.parse(event.data)
@@ -1295,7 +1304,7 @@ function App() {
 
   const taskStep = active?.plan.task && 'root' in active.plan.task ? active.plan.task.step : undefined
   useEffect(() => {
-    if (!thread || (!between && !taskStep)) return
+    if (!thread || (!between && !several && !taskStep)) return
     let current = true
     let timer = 0
     async function look() {
@@ -1303,11 +1312,11 @@ function App() {
       try {
         const found = await api<{ turns: Turn[] }>('conversations/' + thread)
         if (!current || serial !== generation.current) return
-        setTurns(found.turns)
+        setTurns((old) => refreshed(old, found.turns, active?.id))
       } catch {
         // The next look or a reload finds the step.
       }
-      if (current && between) timer = window.setTimeout(look, 1500)
+      if (current && (between || several)) timer = window.setTimeout(look, between ? 1500 : 4000)
     }
     // A step that just began already has its new question and place in the plan.
     void look()
@@ -1315,7 +1324,7 @@ function App() {
       current = false
       window.clearTimeout(timer)
     }
-  }, [thread, between, active?.id, taskStep])
+  }, [thread, between, several, active?.id, taskStep])
   async function actOnTask(id: string, action: TaskAction) {
     const serial = generation.current
     try {
@@ -5592,6 +5601,7 @@ function App() {
                       repeats={t.plan.generated?.result && turns.filter(x => x.plan.generated?.of === t.id)}
                       research={t.plan.task || part ? {
                         root: part && turns.find(x => x.id === part.root),
+                        stages: planOf(t) && t.id === latestTask(turns)?.id ? stages : {},
                         stage: planOf(t) && t.id === latestTask(turns)?.id ? (active && active.id !== t.id && progress) || '' : '',
                         act: codeWorker && editable && t.id === latestTask(turns)?.id ? action => actOnTask(t.id, action) : undefined,
                         answerBelow: t.id === openQuestion?.id,
@@ -5617,7 +5627,7 @@ function App() {
                           ? () => setNote({ turn: t, project: project.id })
                           : undefined
                       }
-                      progress={progress}
+                      progress={stages[t.id] ?? progress}
                       busy={busy || awaiting}
                       decide={decide}
                       deciding={!!deciding}
@@ -5677,10 +5687,18 @@ function App() {
                       <details
                         key={'part-' + t.id}
                         className="research-part"
-                        // Finished steps fold away, and the report or the current step stays open.
-                        open={t.id === turns.at(-1)?.id || part.kind === 'report'}
+                        // While the task goes on, finished steps fold to what they found, and steps that
+                        // run together fold too, so that the checklist stays in view.
+                        open={
+                          part.kind === 'report' ||
+                          (t.id === turns.at(-1)?.id && !several && (!research || t.status !== 'complete'))
+                        }
                       >
-                        <StepSummary part={part} turn={t} />
+                        <StepSummary
+                          part={part}
+                          turn={t}
+                          early={part.root === latestTask(turns)?.id && !!research}
+                        />
                         {exchange}
                       </details>
                     ) : exchange,

@@ -1137,6 +1137,15 @@ form.task-plan textarea {
 .research-part > summary small {
   color: var(--muted);
 }
+.research-part .early {
+  display: block;
+  margin-top: 4px;
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+.research-part[open] > summary .early {
+  display: none;
+}
 /* A model wrote these questions, so they shouldn't look like the researcher's. */
 .research-part .question {
   max-width: none;

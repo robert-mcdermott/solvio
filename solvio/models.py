@@ -371,6 +371,9 @@ class Turn(models.Model):
     sources = models.JSONField(default=list)
     searches = models.JSONField(default=list)
     notice = models.TextField(blank=True)
+    # Steps of a research task can run side by side, each in a lane of its own. Everything else
+    # uses lane 0, and a task that runs always holds that one, so a chat does one thing at a time.
+    lane = models.PositiveSmallIntegerField(default=0, editable=False)
 
     class Meta:
         ordering = ["created"]
@@ -393,7 +396,7 @@ class Turn(models.Model):
         ]
         constraints = [
             models.UniqueConstraint(
-                fields=["thread"],
+                fields=["thread", "lane"],
                 condition=models.Q(status__in=["running", "awaiting"]),
                 name="one_running_turn",
             )

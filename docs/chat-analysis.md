@@ -163,7 +163,7 @@ To skip these tests, clear **Check the answer** on the card. The label is then *
 
 ## Research a question in several steps
 
-Some questions need more than one analysis. Ask an open question about a table, and Solvio plans the work, runs it one step at a time, adapts to what it finds and ends with a report. It needs the same [worker](lab-compute.md#allow-generated-code-on-a-worker) as generated code. Use public data only.
+Some questions need more than one analysis. Ask an open question about a table, and Solvio plans the work, runs steps that don’t need each other at the same time, adapts to what it finds and ends with a report. It needs the same [worker](lab-compute.md#allow-generated-code-on-a-worker) as generated code. Use public data only.
 
 > Look into whether the combination shrank tumors by week 12, and in whom.
 
@@ -171,13 +171,15 @@ Try it with this [synthetic trial](examples/synthetic-combination-trial.csv). In
 
 1. Attach up to five CSV, TSV or Excel tables and ask. For an open question, the card preselects **Several steps**. To choose this yourself, use **Tools → Research a table**, or **Investigate further** below a generated result.
 2. Read the card. Choose whether Solvio may search public databases, and whether you want to see the plan first. If you do, you can edit, remove or add steps before anything runs.
-3. Follow the checklist. Each step is an analysis, a PubMed search, a [lookup in another public database](#look-up-genes-drugs-trials-and-datasets) or one of your [saved methods](#save-a-method-and-use-it-again). After each result, Solvio follows the plan, changes a step, adds one or stops. It gives the reason for every change. A step can build one table from several files and save it for the steps after it. The checklist and the answers say which step made a table.
-4. Send a message at any time to guide the next step. Solvio tells you what it will do about it, or why your files can’t answer it. If it needs a decision from you, it pauses and asks.
+3. Follow the checklist. Each step is an analysis, a PubMed search, a [lookup in another public database](#look-up-genes-drugs-trials-and-datasets) or one of your [saved methods](#save-a-method-and-use-it-again). Up to three steps run at once, and a step that needs an earlier result waits for it. What a finished step found appears right away as an **early finding**. Once the steps that ran together have finished, Solvio follows the plan, changes a step, adds one or stops. It gives the reason for every change. A step can build one table from several files and save it for the steps after it. The checklist and the answers say which step made a table.
+4. Send a message at any time to guide the next step. Solvio reads it when the steps that run now have finished, and tells you what it will do about it, or why your files can’t answer it. If it needs a decision from you, it pauses and asks.
 5. Read the report. It opens with a short plain answer, [how certain it is](generated-analysis.md#how-certain-the-answer-is) and the key figures. Every finding links to the steps behind it. The report lists what isn’t settled, who was analysed and how, and everything that was run, including steps that failed.
 6. Select **Word** or **PDF** for a file to share, or **Report, notebooks and results** for a ZIP with everything. In the ZIP, each analysis has its own folder with a Jupyter notebook, the program and its results.
 7. Select a question under **Ask next** to continue.
 
-You can leave the page while it works. **Pause task** keeps finished steps, and **Continue** resumes with the step that was interrupted. A task runs up to eight steps and usually takes a few minutes.
+You can leave the page while it works. **Pause task** stops every running step and keeps finished ones. **Continue** resumes with the steps that were interrupted. If a step can’t go on, for example because the model isn’t available, the others finish before the task pauses. A task runs up to eight steps and usually takes a few minutes.
+
+**Early findings.** They come from single steps, before the report compares them. A later step can put one in another light, so wait for the report before you use them. Steps that run together don’t know each other’s results. Compare their row counts if two of them should describe the same people.
 
 **What to check.** Each analysis has its own [label and checks](#what-the-checks-tell-you). Solvio removes statements from the report if their numbers don’t appear in the steps they cite. The model also reads the report once more for results that are stated the wrong way round. What it can’t settle is listed under **Check the direction**. Solvio can’t check whether the plan was the right one or whether a sentence reads too much into a number. Treat steps that were added or changed after a result as exploratory.
 
