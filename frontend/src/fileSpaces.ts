@@ -25,8 +25,10 @@ export function kindOf(name: string): Kind {
 
 const inside = (folder: string, path: string) => !path || (folder + '/').startsWith(path + '/')
 
-export const usedBytes = (files: Entry[]) =>
-  files.reduce((n, f) => n + f.versions.reduce((n, v) => n + v.size, 0), 0)
+export const usedBytes = (data: Inventory, project: string | null) =>
+  data.used?.find((u) => u.project === project)?.size ?? 0
+export const spaceLimit = (data: Inventory, project: string | null) =>
+  (project ? data.projectQuota : undefined) ?? data.quota
 
 export const filesIn = (data: Inventory, project: string | null, path = '') =>
   data.files.filter((f) => f.project === project && inside(f.folder ?? '', path))

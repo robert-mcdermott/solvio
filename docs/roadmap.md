@@ -194,7 +194,7 @@ Start with public, precomputed research tables. Preserve study design, units and
 | [Ask an open question](chat-analysis.md#research-a-question-in-several-steps) | Solvio plans up to six steps, adapts to what it finds and writes a report. Guide it with a message at any time. |
 | [Analyze thousands of genes, proteins or cells](chat-analysis.md#write-code-for-a-question) | Ask for a PCA, UMAP, clusters, a heatmap or a comparison. Compare RNA-seq counts with edgeR, DESeq2 or limma-voom and look for enriched processes. |
 | [Save an analysis as a method](chat-analysis.md#save-a-method-and-use-it-again) | Run it on new files without a model. Share it with your lab after a second person approves it. |
-| [Keep files in a library](data-library.md) | Keep files for yourself, your lab or a project on the [Files page](data-library.md#keep-files-in-one-place), with folders, previews and restoring. Find datasets by what they measure, link participants and visits, check data quality and monitor new study releases. |
+| [Keep files in a library](data-library.md) | Keep files for yourself, your lab or a project on the [Files page](data-library.md#keep-files-in-one-place), with folders, previews and restoring. Upload files of up to 10 GiB that continue after an interruption. Find datasets by what they measure, link participants and visits, check data quality and monitor new study releases. |
 | [Use your own servers](workers.md) | Workers call Solvio over HTTPS, or through an SSH connection if Solvio runs on your own computer. |
 | [Explore genetic associations](research.md#explore-variant-associations) | Inspect up to two million GWAS rows, compare two studies and follow a variant to genes, pathways and papers. |
 
@@ -451,7 +451,7 @@ Finished work with its tests, and the open checks for each area.
 - [ ] **Validate the relevance of replication evidence.** Have independent reviewers judge the populations, designs and measurements in the retrieved studies and check how often the report overlooks conflicting evidence.
 - [ ] **Evaluate explanation tests across independent studies.** Check how often registered contrasts hold up across new institutions, changed measurement protocols and clustered samples.
 - [ ] **Extend external validation to linked, time-updated models.** Evaluate new visit schedules, informative loss to follow-up and changing covariates across independent studies. Confirm proposed corrections on a third cohort and test ambiguous requests with first-time researchers.
-- [ ] **Larger research files.** Support resumable uploads, range reads and indexed formats. Validate large-file behavior on a live S3-compatible deployment. Extend storage analysis to paired differences and participant-specific trajectories.
+- [ ] **Larger research files.** Let programs read stored files at full size, and support indexed formats. Extend storage analysis to paired differences and participant-specific trajectories.
 - [ ] **Research file priorities.** Support linked Matrix Market, feature and barcode files for sparse counts, BED and GTF/GFF3 for genomic intervals, and library references to existing GMT pathway readers. Evaluate mzTab and FCS with domain-specific checks. Keep large raw reads, alignments, spectra and images in managed external storage pending indexed access and institutional runners.
 - [ ] **Execution and governance.** Extend references to approved worker and cluster tasks, recheck permissions at dispatch and execution, and define library-specific retention and hold policies.
 

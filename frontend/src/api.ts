@@ -1185,11 +1185,13 @@ export class ApiError extends Error {
   }
 }
 
-export async function request(path: string, method = 'GET', data?: unknown, signal?: AbortSignal) {
-  const token = document.cookie
+const csrf = () =>
+  document.cookie
     .split('; ')
     .find((c) => c.startsWith('solvio_csrf='))
-    ?.split('=')[1]
+    ?.split('=')[1] || ''
+
+export async function request(path: string, method = 'GET', data?: unknown, signal?: AbortSignal) {
   const response = await fetch('/api/' + path, {
     method,
     signal,
@@ -1201,7 +1203,7 @@ export async function request(path: string, method = 'GET', data?: unknown, sign
             'Content-Type':
               data instanceof ArrayBuffer ? 'application/octet-stream' : 'application/json',
           }),
-      'X-CSRFToken': token || '',
+      'X-CSRFToken': csrf(),
     },
     body: data instanceof FormData || data instanceof ArrayBuffer ? data : JSON.stringify(data),
   })
@@ -1225,6 +1227,59 @@ export async function request(path: string, method = 'GET', data?: unknown, sign
 }
 export async function api<T>(path: string, method = 'GET', data?: unknown): Promise<T> {
   return (await request(path, method, data)).json()
+}
+
+// Send one part of a file. Unlike fetch, this reports how much has left the browser.
+export function sendPart<T>(
+  path: string,
+  part: Blob,
+  sent: (bytes: number) => void,
+  signal: AbortSignal,
+) {
+  return new Promise<T>((resolve, reject) => {
+    const call = new XMLHttpRequest()
+    // A connection can go silent without an error.
+    let silent = 0
+    const watch = () => {
+      clearTimeout(silent)
+      silent = window.setTimeout(() => call.abort(), 120_000)
+    }
+    const stop = () => call.abort()
+    call.open('PUT', '/api/' + path)
+    if (labId !== null) call.setRequestHeader('X-Solvio-Lab', labId)
+    call.setRequestHeader('Content-Type', 'application/octet-stream')
+    call.setRequestHeader('X-CSRFToken', csrf())
+    call.upload.onprogress = (e) => {
+      watch()
+      sent(e.loaded)
+    }
+    call.onloadend = () => {
+      clearTimeout(silent)
+      signal.removeEventListener('abort', stop)
+      let answer
+      try {
+        answer = JSON.parse(call.responseText)
+      } catch {
+        // A server in front of Solvio, or no answer at all.
+      }
+      if (call.status === 200 && answer) return resolve(answer)
+      reject(
+        new ApiError(
+          answer?.error ??
+            (call.status === 413
+              ? 'A server in front of Solvio refuses large requests. Ask your administrator to allow 32 MB.'
+              : call.status === 403
+                ? 'Your session changed. Refresh this page, then choose the same file to continue.'
+                : 'The server did not accept a part of the file.'),
+          call.status,
+        ),
+      )
+    }
+    signal.addEventListener('abort', stop, { once: true })
+    if (signal.aborted) return stop()
+    watch()
+    call.send(part)
+  })
 }
 
 export type Accepted = Pick<Turn, 'id' | 'created' | 'provider' | 'model'> & {

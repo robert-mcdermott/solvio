@@ -6,6 +6,7 @@ import re
 import uuid
 import zlib
 from collections import Counter
+from contextlib import nullcontext
 from copy import copy
 from datetime import timedelta
 from itertools import islice
@@ -31,7 +32,7 @@ from .audit import record
 from .db_scope import bind_workspace
 from .library_contract import MAX_SIZE
 from .library_metadata import column_names
-from .models import LibraryFile, LibraryFolder, LibraryVersion
+from .models import LibraryFile, LibraryFolder, LibraryUpload, LibraryVersion
 
 MAX_FILES = 1000
 MAX_FOLDERS = 200
@@ -39,12 +40,19 @@ MAX_VERSIONS = 50
 # A folder path has up to this many levels.
 MAX_DEPTH = 5
 PREVIEW = 128 * 1024
+# Unfinished uploads are removed after this many days without a new part.
+KEEP_UPLOADS = 7
 SPACE = "lab"
 PRIVATE = {"Cache-Control": "private, no-store"}
 FOLDER_NAME = (
     "Use folder names of up to 60 letters, digits, spaces, dots, underscores, parentheses or "
     f"hyphens, up to {MAX_DEPTH} levels deep."
 )
+FILE_NAME = (
+    "Use a filename with an extension, up to 120 characters. Use letters, digits, spaces, dots, "
+    "underscores, parentheses or hyphens."
+)
+NO_ROOM = "The server is almost out of disk space. Ask your administrator to make room."
 TOO_MANY_FOLDERS = f"A space can have up to {MAX_FOLDERS} folders."
 
 
@@ -133,6 +141,45 @@ def people(files):
     return dict(User.objects.filter(pk__in=keys).values_list("pk", "username"))
 
 
+def limit(place):
+    if settings.LIBRARY_QUOTA:
+        return settings.LIBRARY_QUOTA
+    return settings.LIBRARY_PERSONAL_SPACE if "owner" in place else settings.LIBRARY_SHARED_SPACE
+
+
+def used_by_space(visible_files, visible_uploads):
+    """Bytes by project, and None for files outside a project. Uploads count in full."""
+    totals = Counter()
+    for query, size in ((visible_files, "versions__size"), (visible_uploads, "size")):
+        for project, total in query.values_list("project").annotate(Sum(size)):
+            totals[project] += total or 0
+    return totals
+
+
+def upload_state(upload):
+    last = upload.size - (count_parts(upload) - 1) * upload.part
+    received = len(upload.parts) * upload.part
+    if str(count_parts(upload)) in upload.parts:
+        received += last - upload.part
+    return {
+        "id": upload.pk,
+        "name": upload.name,
+        "size": upload.size,
+        "modified": upload.modified,
+        "project": upload.project_id,
+        "folder": upload.folder,
+        "previous": upload.previous,
+        "release": upload.release,
+        "part": upload.part,
+        "received": received,
+        "until": upload.updated + timedelta(days=KEEP_UPLOADS),
+    }
+
+
+def count_parts(upload):
+    return -(-upload.size // upload.part)
+
+
 def listing(request, lab, *, prepared=None):
     folders = aliases(request, lab)
     items = []
@@ -145,6 +192,7 @@ def listing(request, lab, *, prepared=None):
         .prefetch_related(Prefetch("versions", queryset=versions_query))
     )
     names = people(files)
+    uploads = LibraryUpload.objects.filter(visible(request, lab))
     for file in files:
         versions = file.versions.all()
         items.append(
@@ -181,8 +229,19 @@ def listing(request, lab, *, prepared=None):
                 .values("project", "path")
             ),
             "keepDeleted": settings.LIBRARY_KEEP_DELETED,
-            "quota": settings.LIBRARY_QUOTA,
-            "maxSize": MAX_SIZE,
+            "quota": limit({"lab": lab} if lab else {"owner": request.user}),
+            "projectQuota": limit({"project": None}),
+            "used": [
+                {"project": project, "size": size}
+                for project, size in used_by_space(
+                    LibraryFile.objects.filter(visible(request, lab)), uploads
+                ).items()
+            ],
+            "uploads": [
+                upload_state(u)
+                for u in uploads.filter(uploader=request.user.pk).order_by("updated")
+            ],
+            "maxSize": settings.LIBRARY_MAX_FILE,
             **({"prepared": prepared} if prepared else {}),
             "write": not lab or lab.role != "reader",
             "delete": not lab or lab.role != "reader",
@@ -209,7 +268,7 @@ def check_inspection(request, lab, project, pin, *, exact_scope=False):
         versions__pk=pin.id,
         versions__number=pin.number,
         versions__sha256=pin.sha256,
-        versions__store=storage.store_id(),
+        versions__store__in=storage.stores(),
     ).exists() and not is_guest(request.user)
 
 
@@ -236,7 +295,7 @@ def runner_source(request, pin, *, investigation=False):
         sha256=pin.sha256,
         file__in=accessible(request, lab),
         file__name=pin.name,
-        store=storage.store_id(),
+        store__in=storage.stores(),
     )
 
 
@@ -270,7 +329,7 @@ def check_pins(request, lab, project, run):
             pk=template.id,
             number=template.number,
             sha256=template.sha256,
-            store=storage.store_id(),
+            store__in=storage.stores(),
             suffix=".json",
             size__lte=16 * 1024,
         ).exists()
@@ -283,7 +342,7 @@ def check_pins(request, lab, project, run):
             pk=pin.id,
             number=pin.number,
             sha256=digest,
-            store=storage.store_id(),
+            store__in=storage.stores(),
             suffix="." + pin.format,
         ).first()
         if not version or version.file_id in seen_files:
@@ -303,7 +362,7 @@ def log(lab, user, action, file, version):
     )
 
 
-def allocate(request, space, folder, name, previous, version):
+def allocate(request, space, folder, name, previous, version, *, upload=None):
     """Validate under lock both before storing bytes and before publishing metadata."""
     lab = authorize(request, write=True)
     place = locate(request, lab, space)
@@ -314,10 +373,12 @@ def allocate(request, space, folder, name, previous, version):
     if not lab or lab.role == "owner":
         purge(**place)
     files = LibraryFile.objects.filter(**place)
-    used = LibraryVersion.objects.filter(file__in=files).aggregate(total=Sum("size"))["total"] or 0
-    if used + version.size > settings.LIBRARY_QUOTA:
+    arriving = LibraryUpload.objects.filter(**place).exclude(pk=upload.pk if upload else None)
+    used = sum(used_by_space(files, arriving).values())
+    if used + version.size > limit(place):
         return error(
-            "There is no space left here. Earlier versions and recently deleted files count too.",
+            "There is not enough space left here. Earlier versions, recently deleted files and "
+            "unfinished uploads count too.",
             413,
         )
     files = files.filter(deleted=None)
@@ -347,6 +408,20 @@ def allocate(request, space, folder, name, previous, version):
     return lab
 
 
+RELEASE = "Use a short release label on a new version of an existing file."
+
+
+def valid_release(label, previous):
+    if label is None:
+        return True
+    return bool(previous) and bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,47}", label))
+
+
+def full_disk(version, extra=0):
+    """Whether the folder has no room for this many more bytes. A bucket has no such limit."""
+    return not storage.remote(version) and storage.free_space() <= extra
+
+
 @require_http_methods(["GET", "POST"])
 def collection(request):
     with transaction.atomic():
@@ -356,20 +431,16 @@ def collection(request):
 
     upload = request.FILES.get("file")
     if not upload or not upload.size or upload.size > MAX_SIZE:
-        return error("Choose a nonempty file up to 256 MiB.")
+        return error("Choose a nonempty file up to 256 MiB, or send a larger one in parts.")
     name = upload.name
     if not valid_name(name):
-        return error(
-            "Use a filename with an extension, up to 120 characters. Use letters, digits, spaces, dots, underscores, parentheses or hyphens."
-        )
+        return error(FILE_NAME)
     space = request.POST.get("project")
     folder = request.POST.get("folder", "")
     previous = request.POST.get("previous")
     label = request.POST.get("release")
-    if label is not None and (
-        not previous or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,47}", label)
-    ):
-        return error("Use a short release label on a new version of an existing file.")
+    if not valid_release(label, previous):
+        return error(RELEASE)
     fingerprint = hashlib.sha256()
     for chunk in upload.chunks(storage.CHUNK):
         fingerprint.update(chunk)
@@ -385,6 +456,18 @@ def collection(request):
     return publish_file(request, space, name, previous, version, upload.file, folder=folder)
 
 
+def enter(request, lab, space, version, description=""):
+    """Add an allocated version, whose contents are stored, to the list of files."""
+    file = version.file
+    if version.number == 1:
+        if not keep_folder(locate(request, lab, space), file.folder):
+            return error(TOO_MANY_FOLDERS)
+        file.description = description
+        file.save(force_insert=True)
+    version.save(force_insert=True)
+    log(lab, request.user, "upload", file, version)
+
+
 def publish_file(
     request,
     space,
@@ -396,7 +479,9 @@ def publish_file(
     *,
     description="",
     folder="",
+    source=None,
 ):
+    """Store a new version from a stream, or from a stored version that it copies."""
     cleanup = False
     try:
         with transaction.atomic():
@@ -404,23 +489,22 @@ def publish_file(
             if isinstance(pending, JsonResponse):
                 return pending
         # Never hold the SQLite write lock or a lab lock across an S3 transfer.
-        version.columns = column_names(name, stream)
+        if full_disk(version, version.size):
+            return error(NO_ROOM, 507)
+        version.columns = source.columns if source else column_names(name, stream)
         cleanup = True
-        storage.put(version, stream)
+        if source:
+            storage.duplicate(source, version)
+        else:
+            storage.put(version, stream)
         with transaction.atomic():
             lab = allocate(request, space, folder, name, previous, version)
             if isinstance(lab, JsonResponse):
                 return lab
             if validate:
                 validate()
-            file = version.file
-            if version.number == 1:
-                if not keep_folder(locate(request, lab, space), folder):
-                    return error(TOO_MANY_FOLDERS)
-                file.description = description
-                file.save(force_insert=True)
-            version.save(force_insert=True)
-            log(lab, request.user, "upload", file, version)
+            if problem := enter(request, lab, space, version, description):
+                return problem
             response = listing(request, lab, prepared=version.pk if description else None)
         cleanup = False
         return response
@@ -543,7 +627,9 @@ def recover(request, pk):
 
 @transaction.atomic
 def purge(**place):
-    """Remove deleted files whose time is over. Removing a row also schedules its contents."""
+    """Remove deleted files and unfinished uploads whose time is over. Removing a row also schedules its contents."""
+    idle = timezone.now() - timedelta(days=KEEP_UPLOADS)
+    LibraryUpload.objects.filter(updated__lt=idle, **place).delete()
     over = LibraryFile.objects.filter(deleted__lt=cutoff(), **place)
     return over.delete()[1].get("solvio.LibraryFile", 0)
 
@@ -630,11 +716,13 @@ def copy_version(request, pk):
             file__in=accessible(request, lab),
         )
         log(lab, request.user, "copy", version.file, version)
+    # A large copy is checked when it is next read, like every stored file.
+    large = version.size > MAX_SIZE
     try:
-        source = storage.verified_copy(version)
+        source = nullcontext() if large else storage.verified_copy(version)
     except storage.ERRORS:
         return error("File unavailable or checksum mismatch.", 503)
-    with source:
+    with source as stream:
         saved = publish_file(
             in_workspace(request, data.get("lab")),
             data.get("project"),
@@ -647,9 +735,10 @@ def copy_version(request, pk):
                 suffix=version.suffix,
                 store=storage.store_id(),
             ),
-            source,
+            stream,
             description=version.file.description,
             folder=data.get("folder", ""),
+            source=version if large else None,
         )
     # The list belongs to the other workspace, so don't show it in this one.
     return JsonResponse({}, headers=PRIVATE) if saved.status_code == 200 else saved
@@ -715,11 +804,20 @@ def preview(request, pk):
 
 @require_http_methods(["GET"])
 def download(request, pk):
+    # The browser saves a large file from its address, without the workspace header.
+    if "lab" in request.GET and "HTTP_X_SOLVIO_LAB" not in request.META:
+        request = in_workspace(request, request.GET["lab"])
     with transaction.atomic():
         lab = authorize(request)
         version = get_object_or_404(LibraryVersion, pk=pk, file__in=accessible(request, lab))
     try:
-        data = storage.verified_copy(version)
+        if version.size > MAX_SIZE:
+            # Start at once instead of copying it first. If the check fails at the end, the last
+            # part is missing, and the browser reports a failed download.
+            data = storage.Checked(version, sha256=version.sha256)
+            storage.open_at(version).close()
+        else:
+            data = storage.verified_copy(version)
     except storage.ERRORS:
         return error("File unavailable or checksum mismatch. No other version was used.", 503)
     try:

@@ -15,7 +15,7 @@ import { pipelineRequest } from './storedPipeline'
 import { formatOf, modelPlan } from './storedQuestions'
 import { generatedGoal, requestsR } from './generatedAnalysis'
 import { summaryField } from './fileScan'
-import { request } from './api'
+import { download, labQuery, request } from './api'
 import type { FilePin } from './chatReplay'
 import {
   correctionFactors,
@@ -42,7 +42,12 @@ export type Entry = {
 }
 export type Inventory = {
   files: Entry[]
+  // The limits for the person's own or the lab's files, and for each project.
   quota: number
+  projectQuota?: number
+  // Bytes in each space, with deleted files and unfinished uploads.
+  used?: { project: string | null; size: number }[]
+  uploads?: import('./backgroundUploads').Stored[]
   maxSize: number
   write: boolean
   delete: boolean
@@ -83,19 +88,37 @@ export function workflowChoices(text: string, files: Entry[], project?: string) 
   }
 }
 
+// The most that the browser reads into memory.
+export const MAX_READ = 256 * 1024 ** 2
+const TOO_LARGE = 'This file is larger than 256 MiB, so it can\u2019t be used here. You can still download it.'
+
 export async function libraryFile(
   pin: FilePin | Version,
   name = 'input.' + ('format' in pin ? pin.format : 'csv'),
   signal?: AbortSignal,
 ) {
+  if ('size' in pin && pin.size > MAX_READ) throw Error(TOO_LARGE)
   try {
     const r = await request('files/versions/' + pin.id, 'GET', undefined, signal)
+    if (Number(r.headers.get('Content-Length')) > MAX_READ) {
+      void r.body?.cancel()
+      throw Error(TOO_LARGE)
+    }
     return new File([await r.blob()], name)
   } catch (e) {
     if (e instanceof Error && 'status' in e && (e.status === 404 || e.status === 403))
       throw Error('This file version was removed or access ended. No newer file was substituted.')
     throw e
   }
+}
+
+// Save a file to the person's computer. The browser writes a large one straight to the disk.
+export async function saveFile(version: Version, name: string) {
+  if (version.size <= 16 * 1024 ** 2) return download(name, await libraryFile(version, name))
+  const link = document.createElement('a')
+  link.href = '/api/files/versions/' + version.id + labQuery
+  link.download = name
+  link.click()
 }
 
 export function trajectoryFollowup(goal: string) {

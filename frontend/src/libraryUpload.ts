@@ -1,4 +1,5 @@
 import type { Entry, Inventory } from './libraryInput'
+import { PART, type Place } from './backgroundUploads.ts'
 
 type Options = {
   files: File[]
@@ -13,6 +14,8 @@ type Options = {
   progress: (message: string, canStop: boolean) => void
   send: (form: FormData) => Promise<Inventory>
   saved: (next: Inventory) => void
+  // Takes a file that needs more than one request.
+  background: (file: File, place: Place) => void
 }
 
 // Each request is authorized and committed separately. Never turn a duplicate
@@ -22,6 +25,7 @@ export async function uploadLibraryFiles(options: Options) {
   const path = (previous ? previous.folder : options.path) ?? ''
   let data = options.data
   let saved = 0
+  let queued = 0
   const failures: string[] = []
   const names = new Set<string>()
   const ambiguous = new Set<string>()
@@ -40,7 +44,7 @@ export async function uploadLibraryFiles(options: Options) {
     )
     let issue = ''
     if (!file.size || file.size > data.maxSize)
-      issue = 'Choose a nonempty file within the upload limit.'
+      issue = file.size ? 'This file is larger than the limit of this server.' : 'This file is empty.'
     else if (ambiguous.has(file.name))
       issue = 'Multiple selected files have this name. Rename them first.'
     else if (
@@ -51,6 +55,17 @@ export async function uploadLibraryFiles(options: Options) {
     else if (!previous && existing) issue = 'Already saved here. To replace it, open the file and add a new version.'
     if (issue) {
       failures.push(file.name + ' · ' + issue)
+      continue
+    }
+
+    if (file.size > PART) {
+      options.background(file, {
+        space: folder ?? (options.lab ? 'lab' : undefined),
+        folder: path,
+        previous: previous?.versions[0].id,
+        release: previous && options.release ? options.release : undefined,
+      })
+      queued++
       continue
     }
 
@@ -76,5 +91,6 @@ export async function uploadLibraryFiles(options: Options) {
     options.saved(data)
     if (!data.write) break
   }
-  return { saved, failures, remaining: files.length - saved - failures.length }
+  const remaining = files.length - saved - queued - failures.length
+  return { saved, queued, failures, remaining }
 }

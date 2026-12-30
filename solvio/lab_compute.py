@@ -58,6 +58,7 @@ from .compute_checks import (
 from .compute_checks import selection as checked_selection
 from .generated_contract import MODEL_ROWS, AdjustedSettings, ExplorePlan, ExploreSettings, r_check
 from .labs import permits
+from .library_contract import MAX_SIZE
 from .models import LabComputation, LibraryVersion, Turn
 from .project_survival import prepare_survival
 from .research_files import PRIVATE, authorize
@@ -241,7 +242,7 @@ def storage_source(project, pin):
         file__name=pin.name,
         file__project_id=project,
         file__deleted=None,
-        store=library_storage.store_id(),
+        store__in=library_storage.stores(),
         suffix__in=(".csv", ".tsv"),
     )
 
@@ -348,7 +349,7 @@ def proposal(request, project, lab, origin):
             file__deleted=None,
             sha256=sha,
             suffix="." + pin.format,
-            store=library_storage.store_id(),
+            store__in=library_storage.stores(),
         )
         for pin, sha in zip(analysis.files, digests, strict=True)
     ]
@@ -640,6 +641,8 @@ def collection(request, project):
                 raise PolicyError(
                     "Streaming runs on the project coordinator. No other destination was approved."
                 )
+            if any(s.size > MAX_SIZE for s in sources):
+                raise PolicyError("This analysis reads files of up to 256 MiB.")
             source = sources[0]
             plan = dict(
                 project=str(project),
@@ -1177,7 +1180,7 @@ def register_validation(request, project, origin, version):
         pk=version,
         file__project_id=project,
         file__deleted=None,
-        store=library_storage.store_id(),
+        store__in=library_storage.stores(),
         suffix__in=[".csv", ".tsv"],
         size__lte=1024**2,
     )
@@ -1352,7 +1355,7 @@ def save_dataset(request, project, pk, index):
         with TemporaryFile() as out:
             fingerprint = stream_jobs.project_rows(run, index, out)
             size = out.seek(0, 2)
-            if size > research_files.MAX_SIZE:
+            if size > MAX_SIZE:
                 return error("The complete rows exceed the project file size limit.", 413)
             out.seek(0)
             name = f"analysis-{str(pk)[:12]}-{index + 1}.csv"

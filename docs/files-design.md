@@ -1,6 +1,6 @@
 # Design: Files
 
-Step 1, the [Files page](data-library.md#keep-files-in-one-place), is built. The later steps are planned. Open the [clickable mockup](files-mockup.html) in a browser to see the first draft of the page.
+Step 1, the [Files page](data-library.md#keep-files-in-one-place), and step 2, [large uploads](data-library.md#upload-a-large-file) and [S3 storage](data-library.md#use-an-s3-bucket), are built. The later steps are planned. Open the [clickable mockup](files-mockup.html) in a browser to see the first draft of the page.
 
 ## Goal
 
@@ -57,18 +57,18 @@ A chat in a lab can use lab files and its project’s files. A chat in a persona
 | --- | --- | --- |
 | Suits | One server and a small lab | Several servers, large data, institutional backups |
 | Set up | Nothing. It’s the default | One bucket name and region in `.env` |
-| Space | Uploads stop when less than 10% of the disk is free | The limits set in Solvio |
+| Space | Uploads stop when less than 10% of the disk or 10 GiB is free, whichever is smaller | The limits set in Solvio |
 
 **One private bucket serves the whole installation.** Solvio decides who sees which file, in the same way for both kinds of storage. Researchers need no AWS account, and no link to the bucket ever reaches a browser. Object names are random IDs, so the bucket shows no filenames or people.
 
 The database is the catalog. It holds names, folders, owners, versions, checksums, descriptions and column names. The bucket or folder holds only the contents. **Back up both together.**
 
-For S3, the setup guide will ask for these settings. A `check_storage` command will test what it can.
+For S3, the [setup guide](data-library.md#use-an-s3-bucket) asks for these settings. The `check_storage` command tests what it can.
 
 - Block all public access, and allow only encrypted connections.
 - Turn on encryption with a key that your institution manages, if it requires one.
 - Give Solvio access to `solvio/files/` only, through a role where possible.
-- Remove unfinished uploads after 7 days with a lifecycle rule.
+- Remove unfinished uploads after 14 days with a lifecycle rule. Solvio removes its own after 7 days without a new part.
 - If bucket versioning is on, deleted files stay in old versions. Set how long to keep those, and tell researchers.
 
 ## Large files
@@ -135,7 +135,7 @@ Each step is useful alone and gets its own review.
 | Step | What you get | Done when |
 | --- | --- | --- |
 | **1. Files page** (built) | The page, folders, lab space, previews of tables, recently deleted | Owner, editor and reader each see and change only what the table above allows, on SQLite and PostgreSQL. Today’s references still work |
-| **2. Large uploads and S3** | Resumable uploads up to 10 GB, larger limits, `check_storage`, `move_files` | A 10 GB upload survives a dropped connection. A test bucket on AWS passes. A move that is interrupted twice loses nothing |
+| **2. Large uploads and S3** (built) | Resumable uploads up to 10 GB, larger limits, `check_storage`, `move_files` | A 10 GB upload survives a dropped connection. A test bucket on AWS passes. A move that is interrupted twice loses nothing |
 | **3. Full-size files for programs** | Workers fetch and keep files, Parquet and compressed tables | A question about a 5 GB file runs on both processor types. Deleting the file removes the workers’ copies. One lab can’t reach another’s copy |
 | **4. Single-cell data** | `.h5ad` previews and questions | Known results are found again in a public dataset, counted by patient |
 | **5. Results and agents** | Save to Files, where a file came from, agents that suggest files | A saved table leads back to its chat, inputs, program and model |

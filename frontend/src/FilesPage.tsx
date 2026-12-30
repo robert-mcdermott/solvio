@@ -22,7 +22,7 @@ import {
   UsersRound,
   X,
 } from 'lucide-react'
-import { api, download, type Workspace } from './api'
+import { api, type Workspace } from './api'
 import { Modal } from './Dialogs'
 import {
   askProblem,
@@ -32,12 +32,15 @@ import {
   kindOf,
   listed,
   sizeText,
+  spaceLimit,
   subfolders,
   type Sort,
   usedBytes,
 } from './fileSpaces'
-import { libraryFile, type Entry, type Inventory, type Version } from './libraryInput'
+import { MAX_BYTES } from './tableFiles'
+import { libraryFile, MAX_READ, saveFile, type Entry, type Inventory, type Version } from './libraryInput'
 import { uploadLibraryFiles } from './libraryUpload'
+import { ownSpace, UploadList, uploads, useReceived } from './UploadList'
 import './files-page.css'
 
 type Gone = {
@@ -133,6 +136,13 @@ export function FilesPage({ ws, ask, back }: {
       stop.current = true
     }
   }, [])
+  useEffect(() => {
+    if (data?.uploads) uploads.adopt(data.uploads, ownSpace)
+  }, [data])
+  useReceived((next, name) => {
+    setData(next)
+    if (name) setToast({ text: name + ' is saved.' })
+  })
   // A project can be deleted or closed to this person while the page is open.
   useEffect(() => {
     if (project && !ws.projects.some((p) => p.id === project)) visit(null)
@@ -249,6 +259,7 @@ export function FilesPage({ ws, ask, back }: {
         progress: (message, canStop) => live.current && setProgress({ message, canStop }),
         send: (form) => api<Inventory>('files', 'POST', form),
         saved: (next) => live.current && setData(next),
+        background: uploads.add.bind(uploads),
       })
       if (!live.current) return
       if (failures.length) setError(failures.join('\n'))
@@ -274,7 +285,7 @@ export function FilesPage({ ws, ask, back }: {
     setMenu('')
     setError('')
     try {
-      download(file.name, await libraryFile(version, file.name))
+      await saveFile(version, file.name)
     } catch (e) {
       if (live.current) setError((e as Error).message)
     }
@@ -342,7 +353,8 @@ export function FilesPage({ ws, ask, back }: {
   const current = ws.projects.find((p) => p.id === project)
   const buttons = current && !main.includes(current) ? [...main.slice(0, 3), current] : main
   const others = ws.projects.filter((p) => !buttons.includes(p))
-  const used = data ? usedBytes(filesIn(data, project)) : 0
+  const used = data ? usedBytes(data, project) : 0
+  const most = data ? spaceLimit(data, project) : 1
 
   return (
     <div
@@ -459,10 +471,10 @@ export function FilesPage({ ws, ask, back }: {
                   {!write && ' You can read and download.'}
                 </span>
                 <span className="file-bar" aria-hidden="true">
-                  <i style={{ width: Math.min(100, Math.max(used ? 2 : 0, (used / data.quota) * 100)) + '%' }} />
+                  <i style={{ width: Math.min(100, Math.max(used ? 2 : 0, (used / most) * 100)) + '%' }} />
                 </span>
-                <span>
-                  {sizeText(used)} of {sizeText(data.quota)} used
+                <span title="Earlier versions, recently deleted files and unfinished uploads count too.">
+                  {sizeText(used)} of {sizeText(most)} used
                 </span>
               </div>
               <div className="file-tools">
@@ -500,6 +512,7 @@ export function FilesPage({ ws, ask, back }: {
                   )}
                 </div>
               )}
+              <UploadList title={title} report={setError} />
               {path && !query.trim() && (
                 <div className="file-crumbs" role="navigation" aria-label="Folder">
                   <button type="button" className="link" onClick={() => visit(project)}>
@@ -857,6 +870,13 @@ function Details({ file, place, mine, write, busy, close, ask, save, describe, r
           <Download /> Download
         </button>
       </div>
+      {latest.size > MAX_BYTES && (
+        <p className="muted">
+          {latest.size > MAX_READ
+            ? 'This file is too large to analyze in Solvio. You can keep it here, share it and download it.'
+            : 'Programs written by a model can’t read this file, because it is larger than 50 MB. Some built-in analyses can.'}
+        </p>
+      )}
       <section>
         <h3>Description</h3>
         <p>

@@ -8,6 +8,7 @@ import {
   sizeText,
   spaceOf,
   subfolders,
+  spaceLimit,
   usedBytes,
 } from '../src/fileSpaces.ts'
 import { reference, referenceChoices } from '../src/fileReferences.ts'
@@ -140,5 +141,11 @@ test('kinds and sizes', () => {
     'table', 'table', 'cells', 'figure', 'other',
   ])
   assert.deepEqual([12, 2000, 5e6, 3e9].map(sizeText), ['12 B', '2 KiB', '4.8 MiB', '2.8 GiB'])
-  assert.equal(usedBytes(files.slice(0, 2)), 300)
+  const data = {
+    quota: 1000,
+    projectQuota: 5000,
+    used: [{ project: null, size: 300 }, { project: 'p1', size: 40 }],
+  }
+  assert.deepEqual([null, 'p1', 'p2'].map((p) => usedBytes(data, p)), [300, 40, 0])
+  assert.deepEqual([null, 'p1'].map((p) => spaceLimit(data, p)), [1000, 5000])
 })

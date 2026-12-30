@@ -107,7 +107,7 @@ Some older profiles need one more step.
 | [trial_assessments](../deploy/postgres/trial_assessments.sql) | Keeps trial assessments within the private chat. They are deleted with their turn |
 | [execution_policy](../deploy/postgres/execution_policy.sql), [runner_events](../deploy/postgres/runner_events.sql) | Protect the local runner policy and its operational log. These grants do not enable execution |
 | [library](../deploy/postgres/library.sql) | Limits stored files to the active account or an authorized project. The worker has no file access |
-| [file_spaces](../deploy/postgres/file_spaces.sql) | Adds the files and folders of a lab. Editors can delete only files whose versions they all uploaded. The worker has no access |
+| [file_spaces](../deploy/postgres/file_spaces.sql) | Adds the files and folders of a lab, and uploads in parts. Editors can delete only files whose versions they all uploaded. The worker has no access |
 | [study_releases](../deploy/postgres/study_releases.sql) | Lets chat deletion clean up study watches |
 | [generated_code](../deploy/postgres/generated_code.sql) | Hides every row of generated programs, files and results from both roles. Django looks for these records when it deletes a chat or an account, so the script is required even though the feature is unavailable |
 | [study_records](../deploy/postgres/study_records.sql) | Hides every row of project study records from both roles. Django looks for them when it deletes a project or an account |

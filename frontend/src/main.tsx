@@ -48,6 +48,7 @@ import type { RepeatRequest } from './projectStudy'
 import { RepeatFinding, type RepeatChoice } from './RepeatFinding'
 import { Workers } from './Workers'
 import { FilesPage } from './FilesPage'
+import { UploadBadge } from './UploadList'
 import { asksForCode, keepsDataLocal, namesRunner } from './generatedCode'
 import { TableComposer } from './TableComposer'
 import { addTables, bytes, isTable, MAX_BYTES, MAX_TABLES, openTables, originalTable, tableTypes, withoutMentions, type TableDraft } from './tableFiles'
@@ -5025,6 +5026,7 @@ function App() {
           <button aria-current={showFiles ? 'page' : undefined} onClick={openFiles}>
             <FolderOpen />
             Files
+            <UploadBadge />
           </button>
           <button onClick={() => show('runs')}>
             <Activity />

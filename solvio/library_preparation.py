@@ -260,7 +260,7 @@ def pinned(request, lab, pin):
         sha256=pin.sha256,
         file__in=files.accessible(request, lab),
         file__name=pin.name,
-        store=storage.store_id(),
+        store__in=storage.stores(),
     )
 
 
@@ -451,13 +451,13 @@ def verify(request, pk):
             sha256=source["sha256"],
             number=source["number"],
             file__in=files.accessible(request, lab),
-            store=storage.store_id(),
+            store__in=storage.stores(),
         )
         return original, version
 
     original, version = inputs()
     manifest = version.preparation
-    if manifest["engine"] != ENGINE or version.store != storage.store_id():
+    if manifest["engine"] != ENGINE or version.store not in storage.stores():
         return error("Verification requires the original preparation engine and storage.", 409)
     delimiter = delimiter_for(FileInspection.model_validate(manifest["source"]))
     study = manifest["study"]

@@ -1,5 +1,5 @@
--- Optional restricted profile, after migration 0054 and library.sql.
--- Adds lab files, folders and recently deleted files.
+-- Optional restricted profile, after migration 0055 and library.sql.
+-- Adds lab files, folders, recently deleted files and large uploads.
 BEGIN;
 SET LOCAL search_path = pg_catalog, public, pg_temp;
 REVOKE ALL ON solvio_libraryfolder FROM PUBLIC, solvio_web, solvio_worker;
@@ -58,4 +58,24 @@ CREATE POLICY folder_edit ON solvio_libraryfolder FOR UPDATE TO solvio_web
   USING (solvio_space_role(project_id, owner_id, lab_id) IN ('owner','editor'));
 CREATE POLICY folder_remove ON solvio_libraryfolder FOR DELETE TO solvio_web
   USING (solvio_space_role(project_id, owner_id, lab_id) IN ('owner','editor'));
+
+-- Everyone in a space sees the size of an unfinished upload, because it uses their space.
+-- Only its uploader can continue it. The owner can also remove it.
+REVOKE ALL ON solvio_libraryupload FROM PUBLIC, solvio_web, solvio_worker;
+GRANT SELECT, INSERT, DELETE ON solvio_libraryupload TO solvio_web;
+GRANT UPDATE (parts, multipart, updated, checker, checked, checked_at) ON solvio_libraryupload TO solvio_web;
+ALTER TABLE solvio_libraryupload ENABLE ROW LEVEL SECURITY;
+ALTER TABLE solvio_libraryupload FORCE ROW LEVEL SECURITY;
+CREATE POLICY upload_read ON solvio_libraryupload FOR SELECT TO solvio_web
+  USING (solvio_space_role(project_id, owner_id, lab_id) IS NOT NULL);
+CREATE POLICY upload_add ON solvio_libraryupload FOR INSERT TO solvio_web
+  WITH CHECK (solvio_space_role(project_id, owner_id, lab_id) IN ('owner','editor')
+    AND uploader = nullif(current_setting('solvio.actor', true), '')::integer);
+CREATE POLICY upload_edit ON solvio_libraryupload FOR UPDATE TO solvio_web
+  USING (solvio_space_role(project_id, owner_id, lab_id) IN ('owner','editor')
+    AND uploader = nullif(current_setting('solvio.actor', true), '')::integer);
+CREATE POLICY upload_remove ON solvio_libraryupload FOR DELETE TO solvio_web
+  USING (solvio_space_role(project_id, owner_id, lab_id) = 'owner'
+    OR (solvio_space_role(project_id, owner_id, lab_id) = 'editor'
+      AND uploader = nullif(current_setting('solvio.actor', true), '')::integer));
 COMMIT;

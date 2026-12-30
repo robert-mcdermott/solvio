@@ -26,6 +26,7 @@ from solvio import pipeline_review, recovered, watches, worker
 from solvio.accounting import record_calls
 from solvio.catalog import make_route, routes
 from solvio.db_scope import bind_workspace
+from solvio.management.commands.move_files import sees_everything
 from solvio.meter import Meter
 from solvio.models import (
     ArtifactRevision,
@@ -41,6 +42,7 @@ from solvio.models import (
     LabUsage,
     LibraryFile,
     LibraryFolder,
+    LibraryUpload,
     LiteratureWatch,
     Membership,
     OIDCIdentity,
@@ -468,6 +470,55 @@ def lab_files(owner, editor, reader, outsider, lab, root):
     request(owner, "files/" + other["id"], "delete", previous=other["versions"][0]["id"])
     request(owner, "files/deleted/" + other["id"], "delete")
     print("Lab files, folders and restoring passed role checks")
+
+
+def large_uploads(owner, editor, reader, outsider, lab, root):
+    """Uploads in parts, under the database's own rules."""
+
+    def start(client):
+        return client.post(
+            "/api/files/uploads",
+            json.dumps({"name": "large.csv", "size": 7, "modified": 1, "project": "lab"}),
+            "application/json",
+        )
+
+    assert start(reader).status_code == 403
+    first = start(editor)
+    assert first.status_code == 200, first.content[:160]
+    path = "/api/files/uploads/" + first.json()["id"]
+    # Its size counts for everyone in the lab, but nobody else can continue it.
+    assert owner.get("/api/files").json()["used"] == [{"project": None, "size": 7}]
+    assert not outsider.get("/api/files").json()["used"]
+    assert owner.put(path + "/1", b"x,y\n1,2", "application/octet-stream").status_code == 404
+    sent = editor.put(path + "/1", b"x,y\n1,2", "application/octet-stream")
+    assert sent.status_code == 200, sent.content[:160]
+    people = dict(User.objects.values_list("username", "id"))
+    with transaction.atomic():
+        bind_workspace(people["reader"], lab)
+        assert LibraryUpload.objects.count() == 1
+        assert LibraryUpload.objects.all()._raw_delete("default") == 0
+        denied(lambda: LibraryUpload.objects.update(name="other.csv"))
+    with transaction.atomic():
+        bind_workspace(people["owner"], lab)
+        assert LibraryUpload.objects.update(checked=1) == 0
+    with transaction.atomic():
+        bind_workspace(people["other"])
+        assert not LibraryUpload.objects.exists()
+    done = editor.post(path, "{}", "application/json")
+    assert done.status_code == 200, done.content[:160]
+    file = done.json()["files"][0]
+    assert file["columns"] == ["x", "y"] and not done.json()["uploads"]
+    request(owner, "files/" + file["id"], "delete", previous=file["versions"][0]["id"])
+    request(owner, "files/deleted/" + file["id"], "delete")
+    # Moving files with this account would miss most of them, so the command refuses.
+    assert not sees_everything()
+    # The owner can clear an upload that somebody abandoned.
+    assert start(editor).status_code == 200
+    with transaction.atomic():
+        bind_workspace(people["owner"], lab)
+        assert LibraryUpload.objects.all().delete()[0]
+    assert not list(Path(root).rglob("*.csv"))
+    print("Large uploads passed role checks")
 
 
 def trial_review(guest):
@@ -1168,6 +1219,7 @@ def main():
         request(owner, "files/deleted/" + entry["id"], "delete")
         assert not list(Path(root).rglob("*.csv"))
         lab_files(owner, editor, reader, outsider, lab, root)
+        large_uploads(owner, editor, reader, outsider, lab, root)
         print("Shared file version passed role checks and object cleanup")
     path = f"projects/{project}"
     request(editor, path, "patch", revision=1, notes="Synthetic note")

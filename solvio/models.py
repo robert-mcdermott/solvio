@@ -5,6 +5,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models.signals import pre_delete
 from django.dispatch import receiver
+from django.utils import timezone
 
 
 class Lab(models.Model):
@@ -697,7 +698,7 @@ class LibraryVersion(models.Model):
     number = models.PositiveIntegerField()
     uploader = models.PositiveBigIntegerField()
     created = models.DateTimeField(auto_now_add=True)
-    size = models.PositiveIntegerField()
+    size = models.PositiveBigIntegerField()
     sha256 = models.CharField(max_length=64)
     store = models.CharField(max_length=64)
     suffix = models.CharField(max_length=20)
@@ -716,6 +717,49 @@ class LibraryRemoval(models.Model):
     id = models.UUIDField(primary_key=True)
     store = models.CharField(max_length=64)
     suffix = models.CharField(max_length=20)
+    # The bucket's name for an upload that was not finished.
+    multipart = models.CharField(max_length=1024, blank=True, default="")
+
+
+class LibraryUpload(models.Model):
+    """A large file that arrives in parts. Its ID becomes the ID of the new version."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.CASCADE)
+    project = models.ForeignKey(Project, null=True, on_delete=models.CASCADE)
+    lab = models.ForeignKey(Lab, null=True, on_delete=models.CASCADE)
+    folder = models.CharField(max_length=200, blank=True, default="")
+    name = models.CharField(max_length=120)
+    # The version that this one follows, if the file exists already.
+    previous = models.CharField(max_length=36, blank=True, default="")
+    release = models.CharField(max_length=48, null=True)
+    uploader = models.PositiveBigIntegerField()
+    size = models.PositiveBigIntegerField()
+    # When the file last changed on the person's computer, to recognize it again.
+    modified = models.PositiveBigIntegerField(default=0)
+    part = models.PositiveIntegerField()
+    # Received part numbers, each with the bucket's tag for it.
+    parts = models.JSONField(default=dict)
+    store = models.CharField(max_length=64)
+    suffix = models.CharField(max_length=20)
+    multipart = models.CharField(max_length=1024, blank=True, default="")
+    updated = models.DateTimeField(default=timezone.now, db_index=True)
+    # The web process that is reading the file to check it, and how far it is.
+    checker = models.CharField(max_length=32, blank=True, default="")
+    checked = models.PositiveBigIntegerField(default=0)
+    checked_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [one_space("one_upload_scope")]
+
+
+@receiver(pre_delete, sender=LibraryUpload)
+def remove_library_upload(sender, instance, **kwargs):
+    from .library_storage import schedule_removal
+
+    # A finished upload is a version now, with the same ID and contents.
+    if not LibraryVersion.objects.filter(pk=instance.pk).exists():
+        schedule_removal(instance)
 
 
 @receiver(pre_delete, sender=LibraryVersion)

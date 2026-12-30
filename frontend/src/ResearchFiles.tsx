@@ -2,11 +2,11 @@ import { useLibraryChat } from './LibraryChat'
 import { matchesMetadata } from './libraryDiscovery'
 import { useEffect, useRef, useState } from 'react'
 import { FolderOpen, X, Download } from 'lucide-react'
-import { api, download, type Project } from './api'
+import { api, type Project } from './api'
 import {
   hasMention,
-  libraryFile,
   resolveFiles,
+  saveFile,
   UnmatchedRequest,
   tableFile,
   workflowChoices,
@@ -17,6 +17,8 @@ import {
 import { changedReference, reference, referenceChoices, versionEntry } from './fileReferences'
 import { templateName } from './workflowTemplate'
 import { uploadLibraryFiles } from './libraryUpload'
+import { uploads, useReceived } from './UploadList'
+import { sizeText as size, spaceLimit, usedBytes } from './fileSpaces'
 import './research-files.css'
 
 export type LibraryContext = {
@@ -77,13 +79,6 @@ function capability(file: Entry, available: boolean, labInvestigations?: boolean
   if (/\.(rda|rdata|rds)$/i.test(file.name)) return 'Header check only'
   return 'File metadata only'
 }
-
-const size = (n: number) =>
-  n < 1024
-    ? n + ' B'
-    : n < 1024 ** 2
-      ? Math.ceil(n / 1024) + ' KiB'
-      : +(n / 1024 ** 2).toFixed(2) + ' MiB'
 
 export function useResearchFiles(
   scope: LibraryContext | undefined,
@@ -165,6 +160,11 @@ export function useResearchFiles(
     show(false)
     focus()
   }
+  useReceived((next, name) => {
+    if (!data) return
+    set(next)
+    if (name) reportUpload(name + ' is saved.')
+  })
   async function load(run: () => Promise<Inventory>) {
     const id = ++serial.current
     wait(true)
@@ -314,17 +314,25 @@ export function useResearchFiles(
         saved: (next) => {
           if (id === serial.current) set(next)
         },
+        background: uploads.add.bind(uploads),
       })
       if (id !== serial.current) return
-      const { saved, failures, remaining } = result
+      const { saved, queued, failures, remaining } = result
+      const notes = []
       if (files.length > 1)
-        reportUpload(
+        notes.push(
           saved +
             ' of ' +
             files.length +
             ' uploads confirmed.' +
             (remaining ? ' ' + remaining + ' not attempted.' : ''),
         )
+      if (queued)
+        notes.push(
+          (queued === 1 ? 'A large file uploads' : queued + ' large files upload') +
+            ' in the background. Follow it on the Files page.',
+        )
+      if (notes.length) reportUpload(notes.join(' '))
       if (previous && saved) setRelease(undefined)
       if (previous && saved && scope?.versionSaved?.(previous.id)) show(false)
       fail(failures.join('\n'))
@@ -348,7 +356,7 @@ export function useResearchFiles(
   async function save(f: Entry, v: Version) {
     fail('')
     try {
-      download(f.name, await libraryFile(v, f.name))
+      await saveFile(v, f.name)
     } catch (e) {
       fail((e as Error).message)
     }
@@ -479,8 +487,7 @@ export function useResearchFiles(
         {data && (
           <>
             <small>
-              {size(current.reduce((n, f) => n + f.versions.reduce((n, v) => n + v.size, 0), 0))} of{' '}
-              {size(data.quota)} ·{' '}
+              {size(usedBytes(data, folder))} of {size(spaceLimit(data, folder))} used ·{' '}
               {data.write
                 ? 'Upload files up to ' + size(data.maxSize) + '.'
                 : 'Read-only access.'}{' '}

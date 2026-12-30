@@ -12,7 +12,7 @@ Choose a space at the top of the **Files** page.
 | **Lab files**, in a lab | Every member of the lab | `@lab/codebook.csv` |
 | A project | You, or the lab members with access to that project | `@project/sleep.csv` |
 
-- **Upload.** Choose **Upload** or drop files on the page. A file can have up to 256 MiB.
+- **Upload.** Choose **Upload** or drop files on the page. A file can have up to 10 GiB, or the limit that your administrator set. [Large files](#upload-a-large-file) continue after an interruption.
 - **Folders.** Choose **New folder** to sort the files of a space. The folder becomes part of the reference, as in `@lab/baseline/sleep.csv`. Folders can be five levels deep.
 - **Look inside.** Choose a filename to see the first rows of a CSV, TSV or Excel file, the first lines of a text file, or an image. The panel also shows the columns, the description and every version.
 - **Find.** Search by name, description or column. The search covers all folders of the space.
@@ -21,6 +21,20 @@ Choose a space at the top of the **Files** page.
 - **Delete.** Deleted files stay under **Recently deleted** for 30 days, or for the time that your administrator set. Choose **Restore** to get one back. **Delete forever** removes every version at once and can’t be undone. Deleted files still count toward the space.
 
 The **Files** button beside the message box opens a smaller list of the same files, so that you can pick one while you write.
+
+### Upload a large file
+
+A file over 16 MiB goes up in parts, in the background. You can use the rest of Solvio meanwhile. The sidebar shows how much has arrived, and the **Files** page shows each upload with the time left.
+
+- **Pause and resume.** Choose **Pause** to free your connection, and **Resume** to go on.
+- **Lost connection.** Solvio keeps trying and sends only the parts that are missing.
+- **Closed browser.** Open the **Files** page again, choose **Choose the file** and select the same file. It must not have changed. You have 7 days after the last part arrived.
+- **Checking.** When everything has arrived, Solvio reads the file once to compute its checksum. That can take a few minutes for a file of several gigabytes. You can close the page during this step. Open **Files** again to finish.
+- **Someone saved the same name meanwhile.** Choose **Save as newer version** to keep both, or cancel yours.
+
+An unfinished upload reserves its full size in the space. Choose the cross to cancel it and free the space.
+
+Storing a file and analyzing it have different limits. Built-in analyses read files of up to 256 MiB, and programs that a model writes read up to 50 MB. See the [limits for each format](#what-solvio-can-do-with-each-format). A larger file can be kept, shared, copied and downloaded.
 
 ### Who can change a file
 
@@ -340,7 +354,7 @@ At least two shared groups are required for reweighting. A warning flags groups 
 
 ## What Solvio can do with each format
 
-Solvio keeps each file in its original format. **Upload up to 256 MiB per file** with a name up to 120 characters including the extension. The analysis limits depend on the task.
+Solvio keeps each file in its original format. **Upload up to 10 GiB per file** with a name up to 120 characters including the extension. The analysis limits are lower and depend on the task.
 
 | File | Available in chat |
 | --- | --- |
@@ -1204,12 +1218,85 @@ Back up the database and existing storage before upgrading. Apply all pending mi
 
 If files uploaded before an upgrade can’t be found by column name, an operator with database maintenance and object access can run `uv run manage.py index_library`. It verifies current objects in the configured store and fills missing column metadata. This optional backfill reads full objects and can incur transfer charges. The command skips previously indexed versions and can retry failures.
 
-- **Local development** uses `.solvio/library` by default. Set `SOLVIO_LIBRARY_ROOT` to a private, persistent directory outside any static or public document root. Only Solvio should manage that directory. Objects use opaque IDs and extensions. Copying files into it does not register them.
-- **S3-compatible storage** uses a private bucket selected by `SOLVIO_LIBRARY_BUCKET`. Set `SOLVIO_LIBRARY_REGION` as needed. For a compatible service, set `SOLVIO_LIBRARY_ENDPOINT` to its HTTPS service URL. With no custom endpoint, boto3 uses its normal AWS endpoint. Custom endpoints use path-style addressing. Configure credentials through the runtime's boto3 credential chain. Limit access to reading, writing and deleting objects under `solvio/files/`. Keep credentials out of chat, the browser and source control.
-- **Capacity** defaults to 512 MiB for each person, lab and project, including previous versions and recently deleted files. Override with `SOLVIO_LIBRARY_QUOTA_MIB`. Each space accepts 1,000 files with up to 50 versions each, and 200 folders. Uploads use a single multipart request. Set a reverse proxy limit that allows for multipart overhead. Allow private temporary disk space for concurrent uploads and downloads. Solvio verifies length and SHA-256 in a temporary copy before serving download bytes.
-- **Recently deleted files** are kept for 30 days. Set `SOLVIO_KEEP_DELETED_DAYS` to a number from 1 to 365 to change this. The worker removes files whose time is over. An upload to a full space also removes that space's expired files first. With the [restricted PostgreSQL profile](postgres.md), the worker can't read files, so schedule `uv run manage.py clean_library` with a maintenance role.
+Files are kept in a folder on the server or in one private S3 bucket. The features are the same.
 
-Use consistent storage settings across web instances and the cleanup job. Changing the configured location does not migrate data. Restore the matching settings to read old objects. Back up the database and objects together. If object removal fails, restore access and run `uv run manage.py clean_library` to retry pending deletions. Check bucket versioning, lifecycle and backups separately for physical retention. Before deploying, exercise upload, download, replacement, replay, revocation and deletion using public fixtures against the intended bucket.
+| | Folder on the server | S3 bucket |
+| --- | --- | --- |
+| Suits | One server and a small lab | Several servers, large data, institutional backups |
+| Set up | Nothing. It’s the default | The name and region of a bucket |
+| When space runs out | Uploads stop while some of the disk is still free | Only the limits below apply |
+
+- **Folder.** Solvio uses `.solvio/library`. To choose another place, set `SOLVIO_LIBRARY_ROOT` to a private, persistent directory outside any static or public document root. Only Solvio should manage that directory. The files in it have random names, and a file that you copy into it doesn’t appear in Solvio. Uploads stop when less than 10% of the disk or 10 GiB is free, whichever is smaller.
+- **Sizes.** A file can have 10 GiB, the files of one person 20 GiB, and those of a lab or a project 100 GiB each. Change this with `SOLVIO_MAX_FILE_GIB`, `SOLVIO_PERSONAL_SPACE_GIB` and `SOLVIO_SHARED_SPACE_GIB`. Earlier versions, recently deleted files and unfinished uploads count too. `SOLVIO_LIBRARY_QUOTA_MIB` sets one limit for every space and replaces the last two.
+- **Numbers.** Each space accepts 1,000 files with up to 50 versions each, and 200 folders. A person can have 20 unfinished uploads in each space.
+- **Proxies.** A proxy in front of Solvio must accept requests of 32 MB, or of 60 MB if people attach files of up to 50 MB directly to a chat.
+- **Recently deleted files** are kept for 30 days. Set `SOLVIO_KEEP_DELETED_DAYS` to a number from 1 to 365 to change this. The worker removes files whose time is over, and unfinished uploads after 7 days. An upload also clears its space of expired files first. With the [restricted PostgreSQL profile](postgres.md), the worker can't read files, so schedule `uv run manage.py clean_library` with a maintenance role.
+
+Use the same settings for every web server and for the cleanup job. **Back up the database and the files together.** The database holds the names, folders and owners, and the folder or bucket holds only the contents. If the removal of a file fails, restore access and run `uv run manage.py clean_library` to try again.
+
+### Use an S3 bucket
+
+One bucket serves the whole installation. Solvio decides who can see which file, so researchers need no AWS account and never get a link to the bucket.
+
+1. Create a private bucket. Block all public access and turn on default encryption, with a key that your institution manages if it requires one.
+2. Give the account that runs Solvio the permissions below, through a role where possible. A key that your institution manages also needs `kms:GenerateDataKey` and `kms:Decrypt`.
+3. Set the bucket in the environment of the web server and the worker. Solvio finds the credentials in the usual places for AWS, such as a role or `AWS_PROFILE`. For another S3-compatible service, also set `SOLVIO_LIBRARY_ENDPOINT` to its HTTPS address.
+4. [Check the storage](#check-the-storage), then restart Solvio.
+
+```sh
+SOLVIO_LIBRARY_BUCKET=your-bucket
+SOLVIO_LIBRARY_REGION=us-west-2
+```
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:DeleteObject",
+        "s3:AbortMultipartUpload"
+      ],
+      "Resource": "arn:aws:s3:::your-bucket/solvio/files/*"
+    }
+  ]
+}
+```
+
+Three more settings of the bucket are worth a decision.
+
+- **Unfinished uploads.** Add a lifecycle rule that aborts incomplete multipart uploads after 14 days. Solvio removes them itself, but not if it is switched off for good.
+- **Versioning.** If it’s on, the contents of deleted files stay in old versions. Set how long to keep those, and tell researchers.
+- **Encrypted connections.** Solvio always uses HTTPS with AWS. A bucket policy that denies `aws:SecureTransport` = `false` refuses anything else.
+
+### Check the storage
+
+```sh
+uv run manage.py check_storage
+```
+
+The command stores, reads, copies and removes small test files, whole and in parts. For a folder it reports the free space. For a bucket it also looks at public access, encryption, cleanup rules and versioning. Then it checks that the files which people already have are where these settings point. Each line says OK, NOTE or PROBLEM, with what to do. Run it after every change of the storage settings. With the [restricted PostgreSQL profile](postgres.md), use a maintenance role for this command and for `move_files`.
+
+If the account may not read the settings of the bucket, the command says so. Solvio works without that permission. Ask the person who manages the bucket.
+
+### Move from a folder to a bucket
+
+1. Back up the database and the folder.
+2. Set the bucket as above, keep `SOLVIO_LIBRARY_ROOT` as it is, and run `check_storage`.
+3. Restart Solvio. New files now go to the bucket. Existing files are still read from the folder.
+4. Move the existing files. People can keep working.
+
+```sh
+uv run manage.py move_files --dry-run
+uv run manage.py move_files
+```
+
+The first command only shows how much there is to move. The second copies each file, reads the copy back to compare its checksum, and only then uses it. You can stop it at any time and start it again. A file that can’t be copied stays in the folder, and the command names it.
+
+The folder is not deleted. When the command says that nothing in it is needed any more, open a few files in Solvio before you remove it.
 
 ### Test your own bucket
 
@@ -1220,11 +1307,12 @@ export SOLVIO_CLOUD_ONLY=1
 export SOLVIO_TEST_S3_BUCKET=your-test-bucket
 export AWS_PROFILE=your-profile AWS_REGION=us-west-2
 uv run pytest -q tests/test_file_spaces.py
+uv run pytest -q tests/test_large_uploads.py
 uv run pytest -q tests/test_research_files.py -k s3
 unset SOLVIO_TEST_S3_BUCKET
 ```
 
-One test stores a 16 MiB file, so a slow connection can take several minutes. Keep the bucket private, block public access and turn on encryption. Solvio needs permission to read, write and delete objects under `solvio/files/`. The tests also list the objects they created.
+The tests send about 300 MB in total, so they can take ten minutes or more on a slow connection. They need the [permissions above](#use-an-s3-bucket), and also list the objects and unfinished uploads that they created.
 
 ### Repeat the live S3 check
 

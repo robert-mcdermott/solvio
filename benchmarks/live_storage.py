@@ -93,12 +93,19 @@ def use_bucket(request, settings, monkeypatch):
         objects.made.add(params["Key"])
 
     # Registered before anything is sent, so that a failed test also cleans up.
-    client.meta.events.register("provide-client-params.s3.PutObject", put)
+    for action in ("PutObject", "CreateMultipartUpload", "CopyObject"):
+        client.meta.events.register("provide-client-params.s3." + action, put)
     monkeypatch.setattr(library_storage, "client", lambda: client)
 
     def clean():
         for name in objects:
             client.delete_object(Bucket=objects.bucket, Key=name)
+        for name in objects.made:
+            begun = client.list_multipart_uploads(Bucket=objects.bucket, Prefix=name)
+            for upload in begun.get("Uploads", []):
+                client.abort_multipart_upload(
+                    Bucket=objects.bucket, Key=name, UploadId=upload["UploadId"]
+                )
         assert not objects, "Objects remain in the test bucket"
 
     request.addfinalizer(clean)

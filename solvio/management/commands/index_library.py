@@ -4,6 +4,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db.models import OuterRef, Subquery
 
 from solvio import library_storage as storage
+from solvio.library_contract import MAX_SIZE
 from solvio.library_metadata import column_names
 from solvio.models import LibraryVersion
 
@@ -12,9 +13,13 @@ class Command(BaseCommand):
     help = "Index missing column metadata for current versions in the configured library."
 
     def handle(self, **options):
+        # A larger file was indexed when it was uploaded.
         latest = LibraryVersion.objects.filter(file_id=OuterRef("file_id")).order_by("-number")
         pending = LibraryVersion.objects.filter(
-            store=storage.store_id(), columns__isnull=True, pk=Subquery(latest.values("pk")[:1])
+            store__in=storage.stores(),
+            columns__isnull=True,
+            size__lte=MAX_SIZE,
+            pk=Subquery(latest.values("pk")[:1]),
         )
         count = failed = 0
         for version in pending.select_related("file").iterator(chunk_size=50):

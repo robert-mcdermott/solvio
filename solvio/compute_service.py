@@ -89,7 +89,7 @@ def eligible(run, lab):
         if (
             target.file.deleted
             or target.file.project_id != run.source.file.project_id
-            or target.store != library_storage.store_id()
+            or target.store not in library_storage.stores()
             or str(target.pk) != confirmation.get("version")
             or target.sha256 != confirmation.get("source")
         ):
@@ -102,7 +102,7 @@ def eligible(run, lab):
         if (
             other.file.deleted
             or other.file.project_id != run.source.file.project_id
-            or other.store != library_storage.store_id()
+            or other.store not in library_storage.stores()
             or str(other.pk) != comparison.get("version")
             or other.sha256 != comparison.get("source")
         ):
@@ -112,7 +112,7 @@ def eligible(run, lab):
         and not is_guest(user)
         and role_for(lab, user.pk) in ("owner", "editor")
         and not run.source.file.deleted
-        and run.source.store == library_storage.store_id()
+        and run.source.store in library_storage.stores()
         and run.source.sha256 == run.plan["source"]
         and str(run.source.file.project_id) == run.plan["project"]
         and projects_for(user, lab).filter(pk=run.source.file.project_id).exists()
