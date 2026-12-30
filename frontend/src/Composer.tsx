@@ -20,6 +20,7 @@ import {
   ListChecks,
   ListTree,
   Route,
+  Server,
   Square,
   X,
   CodeXml,
@@ -171,6 +172,7 @@ export function Composer({
   anndataPilot,
   bootstrapPilot,
   code,
+  manageWorkers,
   researchTable,
   methods,
   openSkills,
@@ -254,6 +256,7 @@ export function Composer({
     change: (enabled: boolean) => void
     refresh: () => Promise<unknown>
   }
+  manageWorkers?: () => void
   methods?: { count: number; waiting: number; open: () => void }
   browsePipelines?: (query: string) => void
   measurement?: () => void
@@ -832,6 +835,17 @@ export function Composer({
             </button>
           )}
           {code?.enabled && <WorkerStatus workers={code.workers} refresh={code.refresh} />}
+          {manageWorkers && (
+            <button type="button" onClick={manageWorkers}>
+              <Server size={17} />
+              <span>
+                Workers
+                <small>
+                  {code ? 'Add or change the servers that run code' : 'Add a server so Solvio can run code'}
+                </small>
+              </span>
+            </button>
+          )}
           {plan && (
             <button
               type="button"

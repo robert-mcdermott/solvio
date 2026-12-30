@@ -9,6 +9,7 @@ import {
   ExternalLink,
   LogOut,
   Search,
+  Server,
   Trash2,
   X,
 } from 'lucide-react'
@@ -20,6 +21,7 @@ import { prompts, pipelinePrompts, searchOptions } from './prompts'
 export type Panel =
   | 'skills'
   | 'methods'
+  | 'workers'
   | 'context'
   | 'compact'
   | 'runs'
@@ -79,7 +81,11 @@ export function Modal({
   )
 }
 
-export function Account({ ws, failed }: { ws: Workspace; failed: boolean }) {
+export function Account({ ws, failed, workers }: {
+  ws: Workspace
+  failed: boolean
+  workers: () => void
+}) {
   const [signup, setSignup] = useState(ws.signups && ws.guest && !failed)
   const [error, setError] = useState(
     failed
@@ -128,6 +134,13 @@ export function Account({ ws, failed }: { ws: Workspace; failed: boolean }) {
             <a href="/admin/" target="_blank" rel="noreferrer">
               Administration <ExternalLink size={15} />
             </a>
+          </p>
+        )}
+        {ws.canManageWorkers && (
+          <p>
+            <button className="link" onClick={workers}>
+              Workers <Server size={15} />
+            </button>
           </p>
         )}
         {ws.canManageRunners && (

@@ -90,7 +90,7 @@ The check compares words, not meaning. It can stop on harmless phrasing it doesn
 
 ## Write code for a question
 
-When no built-in method covers a question, Solvio can have the model write a Python or R program, run it on a worker server and bring the answer back to the chat. It is available wherever your administrator has [set up a worker](lab-compute.md#allow-generated-code-on-a-worker). To turn it off or on for yourself, use **Tools → Write and run code**. Use public data only.
+When no built-in method covers a question, Solvio can have the model write a Python or R program, run it on a worker server and bring the answer back to the chat. It is available wherever your administrator has [set up a worker](workers.md#add-a-worker). To turn it off or on for yourself, use **Tools → Write and run code**. Use public data only.
 
 > Fit a four-parameter logistic curve of viability on dose for each compound and report the IC50 with a 95% confidence interval. Show the fitted curves with the data.
 
@@ -113,7 +113,7 @@ To repeat or extend the analysis outside Solvio, select **Download code and resu
 
 ### See which workers are connected
 
-Open **Tools**. Under **Write and run code**, Solvio lists each worker and whether it is ready, running a job or not connected. The card you approve shows the same list. It updates every ten seconds while it is open, and a worker that drops out shows as not connected after about a minute. A question waits for up to 30 minutes if every worker is busy or none is connected. Solvio picks the worker, and the checks on one answer can run on several.
+Open **Tools**. Under **Write and run code**, Solvio lists each worker and whether it is ready, running a job, paused or not connected. Administrators can [add and manage workers](workers.md) there. The card you approve shows the same list. It updates every ten seconds while it is open, and a worker that drops out shows as not connected after about a minute. A question waits for up to 30 minutes if every worker is busy or none is connected. Solvio picks the worker, and the checks on one answer can run on several.
 
 **Many genes, proteins or cells.** Attach a table with up to 60,000 columns, within the 50 MB limit, and ask in your own words:
 
@@ -159,7 +159,7 @@ To skip these tests, clear **Check the answer** on the card. The label is then *
 
 ## Research a question in several steps
 
-Some questions need more than one analysis. Ask an open question about a table, and Solvio plans the work, runs steps that don’t need each other at the same time, adapts to what it finds and ends with a report. It needs the same [worker](lab-compute.md#allow-generated-code-on-a-worker) as generated code. Use public data only.
+Some questions need more than one analysis. Ask an open question about a table, and Solvio plans the work, runs steps that don’t need each other at the same time, adapts to what it finds and ends with a report. It needs the same [worker](workers.md#add-a-worker) as generated code. Use public data only.
 
 > Look into whether the combination shrank tumors by week 12, and in whom.
 

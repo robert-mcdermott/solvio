@@ -38,7 +38,8 @@ GROUPS = {
     "System guide": {
         "system": "Install Solvio",
         "models": "Models and reasoning",
-        "lab-compute": "Workers and pipelines",
+        "workers": "Workers",
+        "lab-compute": "Shared pipelines",
         "code-isolation": "How generated code is contained",
         "architecture": "Services and labs",
         "oidc": "OpenID Connect",
@@ -101,6 +102,7 @@ FEATURES = {
     "workers": Feature(
         "See which workers are connected", "see-which-workers-are-connected", "Workspace"
     ),
+    "fleet": Feature("Add and manage workers", "add-a-worker", "Workspace"),
     "record": Feature(
         "Build on what you already found",
         "continue-a-study-over-several-chats",

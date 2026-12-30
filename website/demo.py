@@ -86,6 +86,7 @@ levels=["low","medium","high"]
     from solvio.study_review import candidates, sample, snapshot
     from solvio.visit_contract import digest
     from solvio.watches import POLICY
+    from solvio.worker_setup import bundle
 
     if Path(settings.DATABASES["default"]["NAME"]) != root / ".solvio/solvio.sqlite3":
         raise RuntimeError("Only disposable SQLite is supported")
@@ -791,13 +792,31 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
     )
     assert result.status_code == 200
     workers = Lab.objects.create(id=WORKERS, owner=lead, name="Analysis workers")
+    setup = dict(
+        code=True,
+        builtin=False,
+        limits=dict(cpus=4, memoryMB=8192, seconds=600),
+        connection="network",
+        server="https://solvio.example.org",
+        host="",
+    )
     ComputeAgent.objects.create(
         lab=workers,
         alias="analysis-worker",
         token_hash="0" * 64,
-        image="sha256:" + "a" * 64,
         code_image=CODE_IMAGE,
         multipart=True,
+        managed=True,
+        setup=setup,
+        ready=timezone.now(),
+        facts=dict(
+            code=True,
+            builtin=False,
+            limits=setup["limits"],
+            code_image=CODE_IMAGE,
+            release=bundle()[1],
+            machine=dict(engine="docker", arch="x86_64", cpus=32, memoryMB=131072),
+        ),
         # Keep the worker online for as long as the captures take.
         seen=timezone.now() + timedelta(hours=12),
     )
@@ -809,6 +828,15 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
         code_image=CODE_IMAGE,
         multipart=True,
         seen=timezone.now() - timedelta(hours=2),
+    )
+    ComputeAgent.objects.create(
+        lab=workers,
+        alias="lab-server",
+        token_hash="2" * 64,
+        managed=True,
+        setup=setup,
+        step="Checking containment with hostile and ordinary programs.",
+        step_at=timezone.now() + timedelta(hours=12),
     )
     client = Client(HTTP_HOST="localhost")
     client.force_login(user)

@@ -1,6 +1,6 @@
 # Container engines and browser Python
 
-Solvio uses Podman by default for its optional local container pilots. The same image can run on a local rootless Docker Engine on Linux. In the browser, Solvio runs fixed bootstrap and line-fit routines on demand. A standalone benchmark measures browser Python separately. None of these options runs arbitrary Python. Programs that a model writes run only on [remote workers](lab-compute.md#allow-generated-code-on-a-worker). Keep the options on this page on loopback with public or synthetic data.
+Solvio uses Podman by default for its optional local container pilots. The same image can run on a local rootless Docker Engine on Linux. In the browser, Solvio runs fixed bootstrap and line-fit routines on demand. A standalone benchmark measures browser Python separately. None of these options runs arbitrary Python. Programs that a model writes run only on [remote workers](workers.md#add-a-worker). Keep the options on this page on loopback with public or synthetic data.
 
 For [research computing and HPC](hpc-testing.md), compare the same synthetic bootstrap analysis under Nextflow’s local and Slurm executors. Solvio can’t submit jobs to an institution’s cluster from chat.
 

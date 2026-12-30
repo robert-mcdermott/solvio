@@ -2,7 +2,6 @@
 
 from pathlib import Path
 
-from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
@@ -10,7 +9,7 @@ from django.core.management.base import BaseCommand, CommandError
 from solvio import code_runs
 from solvio.compute_backend import PolicyError
 from solvio.models import CodeRun, Lab
-from solvio.worker_pool import load
+from solvio.worker_pool import current
 
 
 class Command(BaseCommand):
@@ -27,7 +26,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         try:
-            config = load(settings.WORKER_CONFIG)
+            config = current()
             lab = Lab.objects.filter(pk=config.lab).first()
             if not lab:
                 raise CommandError("Create the configured lab first.")

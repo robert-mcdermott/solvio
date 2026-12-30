@@ -851,10 +851,28 @@ class ComputeAgent(models.Model):
     key = models.CharField(max_length=32, blank=True)
     phase = models.CharField(max_length=16, blank=True)
     output = models.BinaryField(default=bytes)
+    # Workers added on the Workers page. Others are registered with a policy file.
+    managed = models.BooleanField(default=False)
+    paused = models.BooleanField(default=False)
+    # An update is ready to install, so the worker finishes its job and takes no other.
+    draining = models.BooleanField(default=False)
+    code_hash = models.CharField(max_length=64, blank=True)
+    code_expires = models.DateTimeField(null=True)
+    step = models.CharField(max_length=200, blank=True)
+    step_at = models.DateTimeField(null=True)
+    failed = models.BooleanField(default=False)
+    ready = models.DateTimeField(null=True)
+    # What the administrator chose, and what the machine reported about itself.
+    setup = models.JSONField(default=dict)
+    facts = models.JSONField(default=dict)
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=("lab", "alias"), name="unique_lab_agent"),
+            models.UniqueConstraint(
+                fields=("lab", "alias"),
+                condition=models.Q(enabled=True),
+                name="unique_lab_agent",
+            ),
             models.CheckConstraint(
                 condition=models.Q(run=None) | models.Q(code_run=None), name="one_agent_job"
             ),

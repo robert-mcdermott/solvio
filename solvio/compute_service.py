@@ -6,7 +6,6 @@ from datetime import timedelta
 
 import httpx
 from asgiref.sync import async_to_sync
-from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -19,6 +18,7 @@ from . import (
     library_storage,
     stream_clinical,
     stream_jobs,
+    worker_pool,
 )
 from .access import is_guest, projects_for, role_for
 from .accounting import record_calls
@@ -457,7 +457,7 @@ def locked_tick(pk, lab_id, reply=None, usage=None, trial=None, stream=None):
         return
     bind_workspace(run.author_id, lab.pk)
     if (
-        str(lab.pk) not in settings.COMPUTE_LABS
+        str(lab.pk) not in worker_pool.labs()
         or run.plan["lab"] != str(lab.pk)
         or not eligible(run, lab)
     ):

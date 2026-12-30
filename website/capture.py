@@ -41,6 +41,11 @@ SCENES = {
         "The Tools menu lists two workers. One is ready and the other is not connected.",
         "See whether a server can run your question before you ask. The list updates while it is open.",
     ),
+    "fleet": (
+        "workers",
+        "The Workers page lists three workers. One is ready, one is being set up and one is not connected.",
+        "Administrators add a worker with one command and follow its setup on this page. These workers are examples.",
+    ),
     "checks": (
         "chat-analysis",
         "The list of checks on the trial answer, and a table comparing its estimates with a second program.",
@@ -667,6 +672,16 @@ def scene(page, name):
     def start(selector):
         page.locator(selector).first.evaluate("el=>el.scrollIntoView({block:'start'})")
 
+    if name == "fleet":
+        page.get_by_role("button", name="New chat").first.click()
+        page.get_by_text("What are you researching?").wait_for()
+        button("Tools").click()
+        page.get_by_role("button", name="Add or change the servers").click()
+        dialog = page.get_by_role("dialog", name="Workers")
+        dialog.get_by_text("Checking containment", exact=False).wait_for()
+        for state in ("Ready", "Setting up", "Not connected"):
+            assert dialog.get_by_text(state, exact=True).count() == 1
+        return
     if name == "branding":
         page.get_by_role("button", name="Appearance").click()
         with page.expect_popup() as popup:
@@ -1870,7 +1885,9 @@ def capture(names):
                                 {
                                     "url": origin,
                                     "name": "solvio_session",
-                                    "value": admin_session if name == "branding" else session,
+                                    "value": admin_session
+                                    if name in ("branding", "fleet")
+                                    else session,
                                 }
                             ]
                         )

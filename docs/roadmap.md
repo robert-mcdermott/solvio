@@ -24,7 +24,7 @@ Repeat these checks on the revision selected for release.
 - [ ] Repeat the [cohort checks against R](chat-analysis.md#check-cohort-results-against-r) on the release candidate, including missing values, repeated identifiers and zero variance.
 - [ ] Synchronize the app, analysis environment, lockfile and notebook versions.
 - [ ] Run [verification](../README.md#verification), [PostgreSQL checks](postgres.md#verify-without-an-existing-database) and a fresh install and upgrade from v0.15.0.
-- [ ] Rebuild and test the analysis image. Build both [worker images](lab-compute.md#build-the-worker-images) with the script on x86 and Arm, which includes containment. Exercise the workflow in a browser with synthetic data and check saved results and exports.
+- [ ] Rebuild and test the analysis image. Build both [worker images](workers.md#1-build-the-images) with the script on x86 and Arm, which includes containment. Exercise the workflow in a browser with synthetic data and check saved results and exports.
 - [ ] Document changes, limitations and [upgrade steps](system.md#back-up-and-upgrade). Publish and verify the GitHub tag and notes.
 - [ ] Regenerate [desktop screenshots and guides](../website/README.md) from the released revision. Verify the preview, publish to `gh-pages` and confirm live navigation, search and gallery behavior.
 
@@ -160,7 +160,8 @@ Start with public, precomputed research tables. Preserve study design, units and
 | [Use OpenAI models](models.md#configure-multiple-providers) | Turn on GPT-6 models with one setting. |
 | [See which workers are connected](chat-analysis.md#see-which-workers-are-connected) | The Tools menu and the approval card show whether each worker is ready, busy or not connected. |
 | [Measure a model’s answers](accuracy.md#question-set) | Ask 48 questions with known answers and score any model, or add your own questions. |
-| [Build worker images with one script](lab-compute.md#build-the-worker-images) | Build, check and install the images on one or more nodes. |
+| [Add and manage workers in Solvio](workers.md) | Choose **Add a worker**, copy one command and run it. The page shows each setup step, and lets you pause, update, change or remove a worker. |
+| [Build worker images with one script](workers.md#1-build-the-images) | Build, check and install the images on one or more servers by hand. |
 
 ## Released in v0.9.0
 
@@ -184,7 +185,7 @@ Start with public, precomputed research tables. Preserve study design, units and
 | [Analyze thousands of genes, proteins or cells](chat-analysis.md#write-code-for-a-question) | Ask for a PCA, UMAP, clusters, a heatmap or a comparison. Compare RNA-seq counts with edgeR, DESeq2 or limma-voom and look for enriched processes. |
 | [Save an analysis as a method](chat-analysis.md#save-a-method-and-use-it-again) | Run it on new files without a model. Share it with your lab after a second person approves it. |
 | [Keep files in a library](data-library.md) | Find datasets by what they measure, link participants and visits, check data quality and monitor new study releases. |
-| [Use your own servers](lab-compute.md#solvio-remote-workers) | Workers connect out to Solvio over HTTPS. The server needs no SSH access to them. |
+| [Use your own servers](workers.md) | Workers call Solvio over HTTPS, or through an SSH connection if Solvio runs on your own computer. |
 | [Explore genetic associations](research.md#explore-variant-associations) | Inspect up to two million GWAS rows, compare two studies and follow a variant to genes, pathways and papers. |
 
 ## Released in alpha.4

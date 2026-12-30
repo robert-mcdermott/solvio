@@ -1,0 +1,155 @@
+dialog:has(.worker-panel) {
+  width: min(680px, 95vw);
+  max-height: 90dvh;
+}
+.worker-panel small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.worker-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.worker-row {
+  display: grid;
+  gap: 5px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.worker-row strong,
+.worker-setup h3 {
+  overflow-wrap: anywhere;
+}
+.worker-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  text-align: right;
+}
+.worker-state::before {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  content: '';
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+}
+.worker-row:is([data-state='ready'], [data-state='busy']) .worker-state::before {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.worker-row[data-state='busy'] .worker-state::before {
+  background: linear-gradient(90deg, var(--accent) 50%, transparent 50%);
+}
+.worker-step {
+  color: var(--body-text);
+}
+.worker-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-top: 4px;
+  font-size: 13px;
+}
+.worker-command {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 8px 0;
+  padding: 10px 12px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.worker-command code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.5;
+  user-select: all;
+}
+.worker-command button {
+  flex: none;
+}
+.worker-form fieldset {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.worker-form legend {
+  padding: 0 5px;
+  font-size: 13px;
+}
+.worker-form .worker-choice {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+}
+.worker-choice input {
+  flex: none;
+  width: auto;
+  margin: 3px 0 0;
+}
+.worker-form input:not([type='checkbox'], [type='radio']) {
+  background: var(--panel);
+}
+.worker-limits {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+}
+details .worker-limits {
+  margin-top: 12px;
+}
+.worker-buttons {
+  justify-content: flex-end;
+  gap: 10px;
+}
+.worker-setup ol {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0;
+  padding-left: 22px;
+  line-height: 1.5;
+}
+.worker-now {
+  display: grid;
+  gap: 3px;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+}
+.worker-now[data-state='ready'] {
+  border-color: var(--accent);
+}
+.worker-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 26px 16px;
+  text-align: center;
+  color: var(--body-text);
+  background: var(--soft);
+  border-radius: 10px;
+}
+@media (max-width: 520px) {
+  .worker-limits {
+    grid-template-columns: 1fr;
+  }
+  .worker-command {
+    flex-direction: column;
+  }
+}

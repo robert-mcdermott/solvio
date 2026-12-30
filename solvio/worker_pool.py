@@ -39,13 +39,13 @@ RESOURCES = dict(cpus=1, memory="768 MiB", disk="128 MiB tmpfs", time_limit="120
 HexImage = Annotated[str, Field(pattern=r"^sha256:[0-9a-f]{64}$")]
 
 
-class Config(Contract):
+class Policy(Contract):
     lab: str
-    public_sources: list[Hex] = Field(min_length=1)
+    # Files that built-in analyses may use. Without a list, the person who approves a run
+    # confirms that its files are public, as with generated programs.
+    public_sources: list[Hex] | None = None
     r_version: str = Field(pattern=r"^\d+\.\d+\.\d+$")
-    images: list[Annotated[str, Field(pattern=r"^sha256:[0-9a-f]{64}$")]] = Field(
-        min_length=1, max_length=32
-    )
+    images: list[HexImage] = Field(default_factory=list, max_length=32)
     trajectory_images: list[HexImage] = Field(default_factory=list, max_length=32)
     model_images: list[HexImage] = Field(default_factory=list, max_length=32)
     stream_images: list[HexImage] = Field(default_factory=list, max_length=32)
@@ -66,6 +66,29 @@ class Config(Contract):
         ]
         | None
     ) = Field(default=None, max_length=500)
+    # Images of workers added on the Workers page. They are left out of a run's environment,
+    # so that adding or updating a worker doesn't disturb a run that is under way.
+    added: list[HexImage] = Field(default_factory=list, exclude=True)
+    added_code: list[HexImage] = Field(default_factory=list, exclude=True)
+
+    def permits(self, sha256):
+        return self.public_sources is None or sha256 in self.public_sources
+
+    @property
+    def approved(self):
+        return self.images + self.added
+
+    @property
+    def programs(self):
+        """Images that may run generated programs."""
+        return (self.code_images if self.lab in settings.COMPUTE_LABS else []) + self.added_code
+
+
+class Config(Policy):
+    """The private policy file."""
+
+    public_sources: list[Hex] = Field(min_length=1)
+    images: list[HexImage] = Field(min_length=1, max_length=32)
 
 
 class Usage(Contract):
@@ -84,6 +107,8 @@ def load(path):
             str(UUID(c.lab)) != c.lab
             or set(c.stream_images + c.model_images + c.trajectory_images) - set(c.images)
             or set(c.code_images) & set(c.images)
+            or c.added
+            or c.added_code
         ):
             raise ValueError
         return c
@@ -91,6 +116,50 @@ def load(path):
         raise PolicyError(
             "Check the private Solvio worker configuration and permissions."
         ) from None
+
+
+def policy():
+    """The policy file, if there is one, together with workers added on the Workers page."""
+    from .code_runs import supported
+
+    config = load(settings.WORKER_CONFIG) if settings.WORKER_CONFIG else None
+    agents = []
+    if supported():
+        agents = list(
+            ComputeAgent.objects.filter(managed=True, enabled=True, ready__isnull=False)
+            .order_by("-ready")
+            .values("lab_id", "image", "code_image", "facts")
+        )
+    if not agents:
+        return config
+    lab = config.lab if config else str(agents[0]["lab_id"])
+    agents = [a for a in agents if str(a["lab_id"]) == lab]
+    builtin = [a for a in agents if a["image"]]
+    if not config:
+        # Results have to come from one version of R, so the latest worker decides.
+        version = builtin[0]["facts"]["r_version"] if builtin else "0.0.0"
+        config = Policy(lab=lab, r_version=version)
+    config.added = sorted(
+        {a["image"] for a in builtin if a["facts"]["r_version"] == config.r_version}
+    )
+    config.added_code = sorted({a["code_image"] for a in agents if a["code_image"]})
+    return config
+
+
+def current():
+    config = policy()
+    if not config:
+        raise PolicyError("No Solvio worker is set up.")
+    return config
+
+
+def labs():
+    """Labs whose projects can run the built-in analyses."""
+    try:
+        config = policy()
+    except PolicyError:
+        config = None
+    return settings.COMPUTE_LABS | ({config.lab} if config and config.added else set())
 
 
 class Pool:
@@ -130,7 +199,7 @@ class Pool:
         )
 
     def projection(self, spec, data):
-        if spec.table not in self.config.public_sources or not spec.verify_r:
+        if not self.config.permits(spec.table) or not spec.verify_r:
             raise PolicyError("Only approved public file versions can run on this worker pool.")
         rows = spec.rows(data)
         if len(rows) < 6:
@@ -162,7 +231,7 @@ class Pool:
                 job.profile != self.profile
                 or target["gpu"]
                 or target["image"] not in job.images(self.config)
-                or job.table not in self.config.public_sources
+                or not self.config.permits(job.table)
             ):
                 raise PolicyError(
                     "Clinical stage needs a reviewed public source and compatible agent."
@@ -196,7 +265,7 @@ class Pool:
         if (
             job.profile != self.profile
             or digest(job.data) != job.sha256
-            or target["image"] not in self.config.images
+            or target["image"] not in self.config.approved
         ):
             raise ValueError
         body = self.projection(job.selection, job.data)
@@ -223,8 +292,10 @@ class Pool:
     def available(self):
         return ComputeAgent.objects.filter(
             lab_id=self.config.lab,
-            image__in=self.config.images,
+            image__in=self.config.approved,
             enabled=True,
+            paused=False,
+            draining=False,
             run=None,
             code_run=None,
             seen__gte=timezone.now() - timedelta(seconds=20),
@@ -395,8 +466,9 @@ def poll(request):
     ):
         return HttpResponse(status=403)
     query = ComputeAgent.objects.filter(enabled=True, token_hash=digest(token[7:]))
-    lab_id = query.values_list("lab_id", flat=True).first()
-    if not lab_id or str(lab_id) not in settings.COMPUTE_LABS or not settings.WORKER_CONFIG:
+    lab_id, managed = query.values_list("lab_id", "managed").first() or (None, False)
+    listed = settings.WORKER_CONFIG and str(lab_id) in settings.COMPUTE_LABS
+    if not lab_id or not (managed or listed):
         return HttpResponse(status=403)
     lab = Lab.objects.select_for_update().filter(pk=lab_id).first()
     if not lab:
@@ -405,7 +477,8 @@ def poll(request):
     if (
         not agent
         or agent.installation not in ("", install)
-        or agent.image != request.headers.get("X-Solvio-Image")
+        or agent.image != request.headers.get("X-Solvio-Image", "")
+        or (managed and not agent.ready)
     ):
         return HttpResponse(status=403)
     agent.multipart = request.headers.get("X-Solvio-Parts") == "1"
@@ -413,7 +486,8 @@ def poll(request):
     agent.seen = timezone.now()
     agent.gpu_free = request.headers.get("X-Solvio-Free") == "yes" and agent.gpu
     image = request.headers.get("X-Solvio-Code", "")
-    agent.code_image = image if re.fullmatch(r"sha256:[0-9a-f]{64}", image) else ""
+    known = not managed or image == agent.facts.get("code_image")
+    agent.code_image = image if known and re.fullmatch(r"sha256:[0-9a-f]{64}", image) else ""
     agent.save(update_fields=["installation", "seen", "gpu_free", "multipart", "code_image"])
     code = exchange(request, agent, lab)
     if code:
@@ -456,7 +530,7 @@ def poll(request):
         return reply("idle")
     bind_workspace(run.author_id, lab.pk)
     try:
-        pool = Pool(load(settings.WORKER_CONFIG))
+        pool = Pool(current())
     except PolicyError:
         return HttpResponse(status=503)
     if (

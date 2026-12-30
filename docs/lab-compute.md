@@ -1,6 +1,6 @@
 # Shared R and Python pipelines
 
-A lab can opt into background computation for its projects. Use public, non-sensitive tables. For repeated observations, use the [longitudinal workflows](#compare-trajectories-across-project-files) with one to three visit files. Other comparisons assume independent observations. The current service fits group comparisons and linear versus quadratic models from a saved [descriptive workflow](data-library.md#run-several-steps-in-one-message). It also verifies adjusted cohort comparisons, including interactions, quadratic terms and multiple imputation. Labs with [Solvio remote workers](#solvio-remote-workers) can also verify Kaplan–Meier curves. The service uses reviewed program generators. It cannot install packages on demand or submit jobs to Slurm. For questions these methods don’t cover, a remote worker can also run [programs that a model writes](#allow-generated-code-on-a-worker), each in a container with no network.
+A lab can opt into background computation for its projects. Use public, non-sensitive tables. For repeated observations, use the [longitudinal workflows](#compare-trajectories-across-project-files) with one to three visit files. Other comparisons assume independent observations. The current service fits group comparisons and linear versus quadratic models from a saved [descriptive workflow](data-library.md#run-several-steps-in-one-message). It also verifies adjusted cohort comparisons, including interactions, quadratic terms and multiple imputation. Labs with [Solvio remote workers](#solvio-remote-workers) can also verify Kaplan–Meier curves. The service uses reviewed program generators. It cannot install packages on demand or submit jobs to Slurm. For questions these methods don’t cover, a remote worker can also run [programs that a model writes](workers.md#add-a-worker), each in a container with no network.
 
 For adjusted regression, survival or repeated measurements on stored files, see [library investigations](#enable-library-investigations). These run while the chat is open and can use repeated records.
 
@@ -180,7 +180,7 @@ The coordinator reads verified bytes in 50,000-row batches and retains a signed 
 
 **Optional distributed stages**
 
-By default all clinical stages run on the project coordinator. To opt in, [enroll Solvio agents](#enroll-on-the-solvio-server) using a worker image and Go agent built from the same revision as the server. Add `stream_images` to the private worker policy. Set it to a list of compatible image IDs already in `images`. Include every selected file hash in `public_sources`. A free compatible agent at review time enables the remote proposal. An approved plan stays on that destination. The coordinator retains the file scan and sends only the grouped predictor values and counts, event-time counts or participant slope summaries. No source path, chat text or generated command is sent.
+By default all clinical stages run on the project coordinator. To opt in, [set up workers by hand](workers.md#set-up-a-worker-by-hand) from the same release as the server. Add `stream_images` to the private worker policy. Set it to a list of compatible image IDs already in `images`. Include every selected file hash in `public_sources`. A free compatible agent at review time enables the remote proposal. An approved plan stays on that destination. The coordinator retains the file scan and sends only the grouped predictor values and counts, event-time counts or participant slope summaries. No source path, chat text or generated command is sent.
 
 Stages run sequentially. After each checkpoint the scheduler can select a different eligible CPU agent. An offline agent that has received a job retains its job key. Solvio waits for reconnection and stops on unknown status. After each result, the coordinator repeats the fixed calculation, checks agreement and records the job key, image, input digest, output digest and resource usage. This consistency check uses the same program on both sides. The test suite compares the methods with R independently. The Go driver labels its private job input on SELinux hosts and mounts it read-only.
 
@@ -456,163 +456,18 @@ Use a dedicated lab with **public, non-sensitive files**. Solvio includes the sc
 
 Researchers use [project chat](#in-project-chat). For example, ask “Verify survival at 60 days by group on the remote worker using @project2/followup.csv.” Review the data, endpoint and program in chat. **Approve and run in project** shares the calculation with the project. See [required columns](#check-survival-in-project-chat). The same workers handle group comparisons, curves and adjusted linear and logistic models. No worker name or device flag is needed.
 
-### Build on each node
+### Set them up
 
-Use the same Solvio revision as the web service. Use a dedicated account with Bash, flock, gzip, coreutils, Python 3.9 or later, Go 1.22 or later and a working Linux Docker or Podman CLI. Anyone with access to the container engine may see job inputs. Keep that access restricted.
+An administrator [adds a worker](workers.md#add-a-worker) on the Workers page and chooses **Built-in lab analyses** and the lab. Nothing else has to be enabled for that lab. With a [policy file](workers.md#set-up-a-worker-by-hand), only the files that it lists can be used.
 
-Build the images with [one script](#build-the-worker-images), then build the agent:
-
-```sh
-python3 deploy/build_images.py worker
-install -d -m 700 "$HOME/.config/solvio" "$HOME/.local/bin"
-(cd deploy/worker && CGO_ENABLED=0 go build -o "$HOME/.local/bin/solvio-agent" .)
-```
-
-The script prints the image ID and the R version for the worker policy. An ID belongs to one build, so expect a different one on each node. The R version has to be the same on all of them. The agent needs the preloaded image and its private enrollment file at runtime. It does not need a source checkout, database password or model credentials.
-
-### Build the worker images
-
-[`deploy/build_images.py`](../deploy/build_images.py) builds, checks and installs the images that a worker needs. There are two:
-
-| Image | What it runs | Checks before it is installed |
-| --- | --- | --- |
-| `worker` | Built-in analyses verified in R and Python | A survival analysis with a known answer, sent through the worker driver |
-| `code` | [Generated programs](#allow-generated-code-on-a-worker) and Solvio's tested methods | The containment check, then the method tests inside the image |
-
-On the node, from a Solvio checkout:
-
-```sh
-python3 deploy/build_images.py worker code
-```
-
-To build on several nodes at once from another computer, name each one. Nothing has to be installed on them beyond the [worker requirements](#build-on-each-node), and no checkout.
-
-```sh
-uv run deploy/build_images.py worker code --host USER@NODE --host USER@OTHER
-```
-
-This connects with SSH keys, sends the tracked files under `deploy/` and `solvio/methods/` from your checkout, builds there and removes the copy. Uncommitted edits to tracked files are included, so check out the release you want first. Solvio itself never uses SSH.
-
-- **Podman.** Add `--engine podman`.
-- **Security updates.** Builds reuse cached layers. Add `--fresh` to download the operating system packages again. Python packages stay at the versions in the lockfiles.
-- **Network.** Building downloads packages from Debian and PyPI, and the method tests download pytest into a temporary container. Programs that run in the finished images have no network.
-- **If a check fails.** The script stops with an error and `:local` still points at the image you had. The failed one is tagged `:new` so you can look into it.
-- **After it succeeds.** The new image becomes `:local` and the one it replaces becomes `:previous`. The image before that loses its tag, so a cleanup such as `docker image prune` can remove it.
-
-**Point Solvio at the new images.** Workers run an image by its full ID, never by its tag. A rebuild therefore changes nothing until you update the settings, and the script prints the lines to use. It never edits them itself.
-
-1. Add the new IDs to the worker policy on the Solvio server, under `images` for `worker` and `code_images` for `code`. If the policy also has `stream_images`, `model_images` or `trajectory_images`, add the new `worker` ID there too. Leave the old IDs in place.
-2. Wait until the worker is idle, then update it:
-   - **`code`.** Put that node's own ID under `code` in its private agent file and restart the agent.
-   - **`worker`.** A worker is enrolled for one image, and Solvio refuses it if that ID changes. Stop the agent, revoke the old enrollment and [enroll the node again](#enroll-on-the-solvio-server) with the new ID and a new name. If it also runs generated code, include `--code-image`.
-3. Once every worker has moved, remove the old IDs from the policy.
-
-To go back to an earlier `code` image, use the ID of `:previous` in the same places.
-
-Other images have their own steps. The local preview [builds the analysis image itself](bootstrap-pilot.md#managed-local-startup). See also the [Seaborn extension](analysis-environments.md), the [CompuFab image](#configure-a-dedicated-lab) and the [Nextflow and Slurm images](hpc-testing.md).
-
-### Enroll on the Solvio server
-
-1. [Enable the lab](#enable-a-lab) and set `SOLVIO_WORKER_CONFIG=/etc/solvio/workers.json` for the web service, management commands and coordinator. The policy covers one lab. Use a private file with permissions 0600. Replace each placeholder below. Include the SHA-256 of the exact public CSV or TSV bytes before upload. Use the R version reported by the image.
-2. Use an HTTPS origin that reaches Solvio's `/api/worker` endpoint. Forward Authorization and the X-Solvio headers, disable caching, and allow binary requests up to 17 MB if a worker runs [generated code](#allow-generated-code-on-a-worker), or 2 MB otherwise. Responses stay around 2 MB. Solvio must see a secure request in production. HTTP is restricted by the agent to loopback development.
-3. Register each node separately. Use an alias suitable for project reports. The command writes a new private file and stores only a hash of the bearer token on the server.
-
-```json
-{
-  "lab": "<lab UUID>",
-  "public_sources": ["<64 hex digits>"],
-  "images": ["sha256:<64 hex digits>"],
-  "r_version": "4.2.2"
-}
-```
-
-```sh
-uv run manage.py compute_agent register --name worker-a \
-  --server https://solvio.example.org --engine docker \
-  --image 'sha256:<64 hex digits>' --output /private/path/worker-a.json
-uv run manage.py compute_agent list
-```
-
-Transfer the file securely to `~/.config/solvio/agent.json` on that node. Remove the transfer copy. Keep the file private, with mode 0600. Never reuse an enrollment file or copy an installation identity between nodes. The first authenticated poll binds the credential to the installation in the state directory.
-
-On the node, run the following command as the worker account. Use a private persistent state directory on the host with a simple path containing no spaces. The agent embeds the local driver.
-
-```sh
-"$HOME/.local/bin/solvio-agent" -config "$HOME/.config/solvio/agent.json" \
-  -state "$HOME/.local/state/solvio-agent"
-```
-
-For a persistent systemd user service, stop the foreground agent, install [solvio-agent.service](../deploy/worker/solvio-agent.service) in `~/.config/systemd/user/`, then run `systemctl --user daemon-reload` and `systemctl --user enable --now solvio-agent`. Ensure the user manager stays active after logout and can reach the intended container engine. On the server, run a single `uv run manage.py lab_compute` coordinator alongside the web service. The development launcher starts this coordinator automatically for an enabled pool unless the runner is explicitly disabled.
-
-### Allow generated code on a worker
-
-This is off by default. It lets a worker run Python and R programs, from the command line or [from chat](#offer-it-in-chat). See the [design](generated-analysis.md) for how it works. Use public, non-sensitive data.
-
-1. On the node, [build the second image](#build-the-worker-images). The script prints its full ID.
-
-   ```sh
-   python3 deploy/build_images.py code
-   ```
-
-2. The script also checks containment, and installs the image only if every check passes. It runs network, memory, disk, process, timer and file attacks through the real driver, along with ordinary Python and R programs. To see each result, or to check again after changing the container engine, run the check on its own. Every line should start with `ok`.
-
-   ```sh
-   python3 deploy/code/check_containment.py --image 'sha256:<64 hex digits>'
-   ```
-
-3. On the Solvio server, add `"code_images": ["sha256:<64 hex digits>"]` to the private worker policy. For the command line, input files must also be listed in `public_sources`.
-4. Enroll the worker with `--code-image 'sha256:<64 hex digits>'`, or add this section to the private file of an enrolled worker and restart its agent. A worker without it refuses generated code, whatever the server sends. The server can shorten the time limit. It can’t change anything else here.
-
-   ```json
-   "code": {"image": "sha256:<64 hex digits>", "cpus": 4, "memoryMB": 8192, "seconds": 600}
-   ```
-
-5. Submit a program as a lab owner or editor. Read inputs from `in/` and write results to `out/`.
-
-   ```sh
-   uv run manage.py code_run submit --user analyst --program fit.py --input dose.csv
-   uv run manage.py code_run show RUN_ID --output results
-   uv run manage.py code_run cancel RUN_ID
-   ```
-
-**Updating the image.** [Rebuild it](#build-the-worker-images) when `deploy/code` changes, then update the settings with the new ID. The image takes about 3 GB. It includes UMAP, limma, edgeR, DESeq2, sva and human gene annotation. A worker whose image lacks them still runs, but it uses t-SNE in place of UMAP, compares sequencing counts on a log scale, can’t test Gene Ontology sets, and says so. Update every worker, because a question goes to whichever one is free.
-
-#### Offer it in chat
-
-Once a worker can run generated code, the option appears in chat for everyone who is signed in. There is nothing more to turn on. It covers personal workspaces and every lab, where owners and editors can ask using a model the lab has approved. Readers and guests never have access. If no worker has connected for a day, the option disappears until one does.
-
-- **Personal switch.** Anyone can turn it off or on for themselves under **Tools → Write and run code**. The choice follows their account.
-- **Worker status.** Everyone who is offered generated code sees the names of its workers and [whether each is connected](chat-analysis.md#see-which-workers-are-connected). Choose names at enrollment that are fine to show. A worker that hasn’t connected for a day leaves the list.
-- **Limiting it.** To offer it only in some workspaces, list them in the private worker policy. Solvio rereads the file, so no restart is needed. An empty list turns it off for everyone.
-
-  ```json
-  "code_workspaces": ["users", "lab:<lab ID>"]
-  ```
-
-  `users` covers every signed-in person’s own workspace, `user:<name>` covers one person and `lab:<lab ID>` covers one lab.
-- **Approval.** Researchers approve each question and confirm that the data is public. That approval replaces the `public_sources` list, so limit the option to workspaces whose members can make that judgment.
-- **What leaves the browser.** The files go to Solvio and the worker. The configured model receives the question, column names and types, and whatever the program prints, reports or [draws](generated-analysis.md#figures).
-- **Limits.** A question can use five files, up to 50 MB in total (10 MB after compression), and four runs of ten minutes. Checking an answer adds up to four more runs. Each person can have three questions in progress at once, across all their chats. When one finishes they can ask another, with no limit on the total. A question that finds no free worker within 30 minutes stops.
-- **Research tasks and saved methods.** The same switch and worker cover [research in several steps](chat-analysis.md#research-a-question-in-several-steps) and [saved methods](chat-analysis.md#save-a-method-and-use-it-again). A task runs up to eight steps, at most three of them at the same time, and counts as one question in progress. The limits above apply to each step. Unless the researcher clears **Search public databases when it helps**, public services also receive search terms that the model writes, which can include gene or drug names from the results. They are PubMed, ClinicalTrials.gov, GEO, UniProt, NCBI Gene, Ensembl, Reactome, Open Targets and ChEMBL. They never receive the file.
-- **Capacity.** An agent runs one program at a time. On a larger server, enroll several agents, each with its own folder and private file, so that checks don’t queue behind each other.
-- **Worker images.** Built-in analyses and generated code use separate images. Every agent needs the `worker` image to start, and one that runs generated code needs the `code` image as well. Solvio rejects a policy that lists one image for both.
-
-#### Limits and recovery
-
-**Limits.** Each program gets its own container with no network, a read-only root and an unprivileged user. A run accepts up to 20 inputs of 50 MB in total (10 MB after compression) and returns up to 20 files and 12 MB from the top level of `out/`. Links, folders and unusual names are listed and left behind. The last 20,000 characters of output and errors are kept.
-
-**Stopping.** The container stops the program at its limit. The agent also removes any container that runs a minute past it, including after an agent restart. If a worker loses a run, Solvio reports it and never starts the program again.
-
-**Stronger isolation.** [gVisor](code-isolation.md#gvisor-strongly-recommended) is strongly recommended and not required. After installing it, add `"runtime": "runsc"` to the `code` section and repeat step 2 with `--runtime runsc`. If the named runtime is missing, the job stops.
-
-**Upgrading.** Deploy the matching agent on a node before enabling generated code there.
+On a shared server, run one coordinator beside the web service with `uv run manage.py lab_compute`. It moves each run from step to step. The local launcher starts it for you.
 
 ### Scheduling, recovery and limits
 
-**Upgrading existing services.** Drain assigned jobs, back up the database and keep the same `SOLVIO_SECRET_KEY` for the web service and coordinator across restarts. Run `uv run manage.py migrate`, restart both services and update the local runner if enabled. For remote runs, rebuild the worker image, update the approved image IDs and deploy the matching Go agent and driver. An agent left on an earlier build cannot take a step above 50,000 included rows or 1.8 MB of numeric input.
+**Upgrading existing services.** Drain assigned jobs, back up the database and keep the same `SOLVIO_SECRET_KEY` for the web service and coordinator across restarts. Run `uv run manage.py migrate`, restart both services and update the local runner if enabled. Then [update each worker](workers.md#look-after-your-workers). An agent left on an earlier build cannot take a step above 50,000 included rows or 1.8 MB of numeric input.
 
 - Each agent handles one step at a time. Solvio selects a recently connected, eligible worker by least recent assignment. It can release a reservation if no offer has been issued. Once offered, a step stays tied to its worker and job ID. A lost response can repeat delivery. The driver checks the existing container or cached result before launching. Keep the state directory intact across restarts.
-- **Pause pipeline** holds further work. **Cancel computation** requests a stop and waits for the worker’s acknowledgement. A completed step can win that race. A disconnection alone cannot confirm cancellation. Resume or cancel paused runs to release their slots. To retire a worker, finish or cancel assigned work first and run `uv run manage.py compute_agent revoke --name worker-a`. Immediate revocation prevents further polling and may leave an accepted job running locally with an unknown outcome. Inspect the node before resubmitting. Drain jobs before changing the approved images or policy.
+- **Pause pipeline** holds further work. **Cancel computation** requests a stop and waits for the worker’s acknowledgement. A completed step can win that race. A disconnection alone cannot confirm cancellation. Resume or cancel paused runs to release their slots. To retire a worker, [pause it](workers.md#look-after-your-workers), let it finish and then remove it. Removing it at once prevents further polling and may leave an accepted job running locally with an unknown outcome. Inspect the node before resubmitting. Drain jobs before changing the approved images or policy.
 - Jobs receive compressed numeric projections, a job identifier and program settings. They exclude chat messages, filenames, participant IDs from survival inputs and column labels. Numeric observations can still be identifying. Keep the host and state volume private. Clean up abandoned job directories and stopped containers after confirming they have no outstanding work.
 - Survival input allows up to 16 MiB, 50,000 rows, one million cells, 10,000 group/time combinations and 1.8 MB of serialized numeric observations. Single-file group and curve checks use the same file, row, cell and numeric size limits. Two-file adjusted comparisons retain their 10,000-row limit per file. See [single-file adjusted investigations](#investigate-one-adjusted-model) for the larger storage limits. Remote requests must fit in 14 MB for adjusted models or 2 MB for other jobs before compression.
 - Agents receive larger compressed requests in 256 KiB chunks. The coordinator keeps a temporary snapshot for the assignment and checks authorization on every request. The agent syncs each chunk to a private `input.partial` in its state directory. On reconnect, the coordinator verifies the job ID, byte count and digest of the saved prefix. A mismatch restarts delivery at byte zero. The agent checks the compressed file and the driver checks the expanded request before submission. The chat shows transfer progress. This covers the coordinator-to-agent transfer only. An interrupted library upload or storage read must restart.

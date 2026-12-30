@@ -18,6 +18,7 @@ from django.utils.text import slugify
 from django.views.decorators.http import require_http_methods
 
 from . import library_storage as storage
+from . import worker_pool
 from .access import allowed, body, error, is_guest, projects, scope, writable
 from .audit import record
 from .db_scope import bind_workspace
@@ -134,7 +135,7 @@ def can_investigate(lab):
     return bool(
         lab
         and lab.role in {"owner", "editor"}
-        and str(lab.pk) in settings.COMPUTE_LABS
+        and str(lab.pk) in worker_pool.labs()
         and str(lab.pk) in settings.LIBRARY_COMPUTE_LABS
     )
 

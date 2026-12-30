@@ -144,8 +144,8 @@ class Stage:
 
 def authorized_images(config, model, trajectory):
     if trajectory:
-        return config.trajectory_images
-    return config.model_images if model else config.stream_images
+        return config.trajectory_images + config.added
+    return (config.model_images if model else config.stream_images) + config.added
 
 
 def job(run):
@@ -167,20 +167,13 @@ def job(run):
 
 
 def destination(lab, sources, pinned, *, kind=None):
-    from django.conf import settings
+    from .worker_pool import Pool, policy
 
-    if settings.WORKER_CONFIG and pinned != "stream":
-        from .worker_pool import Pool, load
-
-        config = load(settings.WORKER_CONFIG)
+    if pinned != "stream" and (config := policy()):
         images = authorized_images(
             config, kind in endpoint_scan.KINDS, kind in endpoint_scan.TRAJECTORIES
         )
-        if (
-            config.lab == str(lab.pk)
-            and images
-            and all(s.sha256 in config.public_sources for s in sources)
-        ):
+        if config.lab == str(lab.pk) and images and all(config.permits(s.sha256) for s in sources):
             pool = Pool(config)
             if pinned == "solvio" or pool.available().filter(image__in=images).exists():
                 return pool.environment()

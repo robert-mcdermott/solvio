@@ -20,7 +20,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         try:
-            if not settings.COMPUTE_LABS or any(str(UUID(v)) != v for v in settings.COMPUTE_LABS):
+            if any(str(UUID(v)) != v for v in settings.COMPUTE_LABS):
                 raise ValueError
         except ValueError:
             raise CommandError("Set SOLVIO_COMPUTE_LABS to comma-separated lab UUIDs.") from None

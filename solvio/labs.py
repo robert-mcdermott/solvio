@@ -222,6 +222,11 @@ def policy_for(selection):
     return result
 
 
+def new_lab(owner, name):
+    """Only the current default destination is approved initially."""
+    return Lab.objects.create(owner=owner, name=name, policy=policy_for({"default": []}))
+
+
 @require_POST
 @transaction.atomic
 def create_lab(request):
@@ -232,10 +237,7 @@ def create_lab(request):
     name = body(request).get("name")
     if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
         return error("Use a lab name of up to 80 characters.")
-    # Only the current default destination is approved initially.
-    lab = Lab.objects.create(
-        owner=request.user, name=name.strip(), policy=policy_for({"default": []})
-    )
+    lab = new_lab(request.user, name.strip())
     lab.role = "owner"
     bind_workspace(request.user.pk, lab.pk)
     record(lab, request.user, "Lab created", policy=lab.policy)

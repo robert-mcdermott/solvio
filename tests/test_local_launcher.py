@@ -7,8 +7,8 @@ import pytest
 from solvio import local
 
 
-def options(runner=None):
-    return Namespace(runner=runner, connection=None, port=8430)
+def options(runner=None, workers=False):
+    return Namespace(runner=runner, connection=None, port=8430, workers=workers)
 
 
 def test_default_preview_and_managed_runner(monkeypatch):
@@ -48,21 +48,18 @@ def test_default_preview_and_managed_runner(monkeypatch):
     assert local.launch(options()) == 0
     assert runner.call_args.args[1] == "personal"
     assert launches[-1]["SOLVIO_BOOTSTRAP_PILOT"] == launches[-1]["SOLVIO_ANNDATA_PILOT"] == "1"
-    assert not coordinators
-    config["SOLVIO_COMPUTE_LABS"] = "bb8a71ae-a460-4d94-a91f-eab212ba3313"
-    assert local.launch(options()) == 0
-    assert coordinators == [["lab_compute"]]
-    local.launch(options(False))
-    assert coordinators == [["lab_compute"]]
-    assert launches[-1]["SOLVIO_BOOTSTRAP_PILOT"] == "0"
-    config.update(SOLVIO_LOCAL_RUNNER="0", SOLVIO_COMPUFAB_CONFIG="/private/pool.json")
-    assert local.launch(options()) == 0
-    assert local.launch(options(False)) == 0
+    # A worker can be added while Solvio runs, so the coordinator is there from the start.
     assert coordinators == [["lab_compute"], ["lab_compute"]]
+    local.launch(options(False))
+    assert len(coordinators) == 2
+    assert launches[-1]["SOLVIO_BOOTSTRAP_PILOT"] == "0"
+    config.update(SOLVIO_LOCAL_RUNNER="0")
+    assert local.launch(options(workers=True)) == 0
+    assert coordinators[2:] == [["lab_compute"], ["connect_worker", "--port", "8430"]]
     config["SOLVIO_PRODUCTION"] = "1"
     with pytest.raises(ValueError, match="preview"):
         local.launch(options(True))
-    assert runner.call_count == 2
+    assert runner.call_count == 1
 
 
 def test_runner_minimal_environment_and_engine(monkeypatch):

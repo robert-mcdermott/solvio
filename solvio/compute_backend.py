@@ -78,13 +78,11 @@ class Local:
 
 
 def backend_for(lab) -> "Backend | Pool":
-    if settings.WORKER_CONFIG:
-        from .worker_pool import Pool
-        from .worker_pool import load as load_pool
+    from .worker_pool import Pool, policy
 
-        pool = load_pool(settings.WORKER_CONFIG)
-        if pool.lab == lab:
-            return Pool(pool)
+    pool = policy()
+    if pool and pool.lab == lab and pool.approved:
+        return Pool(pool)
     if settings.COMPUFAB_CONFIG:
         from .compufab import CompuFab, load
 
@@ -130,7 +128,7 @@ def choose_backend(lab, sources, *, survival, preference, pinned=None, stored_mo
     else:
         # With both services enabled, prefer a free remote slot for larger approved
         # files. Small and unlisted files stay on the local R/Python service.
-        eligible = all(s.sha256 in configured.config.public_sources for s in sources)
+        eligible = all(configured.config.permits(s.sha256) for s in sources)
         large = sum(s.size for s in sources) > 1024**2
         agents = configured.available()
         if stored_model:

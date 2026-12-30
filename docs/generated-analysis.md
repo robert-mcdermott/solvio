@@ -4,7 +4,7 @@ Ask a question about your files. When no [built-in method](chat-analysis.md#try-
 
 - **To use it,** see [Write code for a question](chat-analysis.md#write-code-for-a-question) and [Research a question in several steps](chat-analysis.md#research-a-question-in-several-steps).
 - **To see how often it is right,** see [How accurate it is](accuracy.md).
-- **To set it up,** an administrator [allows generated code on a worker](lab-compute.md#allow-generated-code-on-a-worker). [How generated code is contained](code-isolation.md) describes the containers.
+- **To set it up,** an administrator [adds a worker](workers.md#add-a-worker) on the Workers page. [How generated code is contained](code-isolation.md) describes the containers.
 
 Use public, non-sensitive data only. The original files go to the Solvio server and to a worker. The model receives the column names and what the program prints, which can include values from your files.
 
