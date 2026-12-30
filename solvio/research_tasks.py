@@ -1065,6 +1065,13 @@ async def plan_repeat(turn, call):
     repeat = task["repeat"]
     rules = task.get("study", {}).get("instructions", "")
     payload = await sync_to_async(repeats.payload)(repeat, files, rules)
+    before = await sync_to_async(repeats.values_of)(
+        await sync_to_async(repeats.first_files)(repeat["first"])
+    )
+    now, told = await sync_to_async(repeats.values_of)(files), []
+    strangers = partial(
+        repeats.strangers, before=before, now=now, outcome=repeat["first"].get("outcome", [])
+    )
     seen = len(task["notes"])
     if notes := [n["text"] for n in task["notes"]]:
         payload["guidance_from_the_researcher"] = notes
@@ -1078,6 +1085,21 @@ async def plan_repeat(turn, call):
         if gone := repeats.missing(found, files):
             raise BadReply(
                 "The new files have no column named " + ", ".join(f"“{n}”" for n in gone[:6]) + "."
+            )
+        if (words := repeats.undecided(found)) and not last:
+            raise BadReply(
+                f"“{words}” leaves the unit to the program, and two programs could decide differently. "
+                "Judge the unit by the quartiles and the first files. Write which unit each column has and "
+                "the exact factor, or that no conversion is needed. Ask if you can’t tell."
+            )
+        others = strangers(found)
+        if others and not told and not last:
+            told.append(True)
+            raise BadReply(
+                " ".join(map(repeats.stranger_text, others))
+                + " If these are people whom the first study didn’t include, such as another stage or age "
+                "group, write in the question which rows to leave out. If the column only has another unit "
+                "or coding, or a wider range among the same kind of people, send the plan again as it is."
             )
         return found
 
@@ -1095,13 +1117,15 @@ async def plan_repeat(turn, call):
     repeat.update(
         columns=[p.model_dump() for p in found.columns],
         differs=found.differs,
-        notes=repeats.data_text(repeat),
+        notes=[
+            *(
+                repeats.stranger_text(s) + " Check whether the plan should leave them out."
+                for s in strangers(found)
+            ),
+            *repeats.data_text(repeat),
+        ],
         rule=repeats.rule_text(repeat["first"]),
-        chance=repeats.chance_text(
-            repeats.power(repeat["first"], max(f["rows"] for f in files))
-            if len(files) == 1
-            else None
-        ),
+        chance=repeats.chance_text(repeat["first"], files[0]["rows"]) if len(files) == 1 else "",
     )
     step = Step(title=found.title, question=found.question, why="Repeats the first analysis")
     task.update(approach=found.approach, steps=[as_step(step, task)], state="ready")

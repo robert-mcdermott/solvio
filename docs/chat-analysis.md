@@ -212,7 +212,7 @@ A finding is more convincing if it shows up again in other people, samples or ex
 1. Open the project, select **Study record** and find the answer. Select **Repeat on new data**. The button appears if the answer has a clear result with a 95% interval.
 2. Choose the finding and attach the new files. The columns can have other names.
 3. Select **Plan the repeat**. The model you choose adapts the first analysis to the new files. It learns the direction of the first result, but not its size.
-4. Check the plan. It shows which columns and labels stand for which, what can’t be the same as before, and what will count as repeated. You can still edit the analysis.
+4. Check the plan. It shows which columns and labels stand for which, how units are converted, what can’t be the same as before, and what will count as repeated. You can still edit the analysis.
 5. Select **Fix the plan and run it**. From then on, neither you nor the model can change it.
 
 The report starts with the verdict and shows both results side by side.
@@ -227,9 +227,9 @@ The report starts with the verdict and shows both results side by side.
 
 Solvio reaches the verdict [by a fixed rule](generated-analysis.md#repeating-a-finding), not a model. The study record shows it below the first answer.
 
-**What is sent.** The files go to the server and the worker. The model receives the first question, method and program, the column names and types of both sets of files, the labels in new columns that hold up to eight different ones, and whatever the program prints or reports.
+**What is sent.** The files go to the server and the worker. The model receives the first question, method and program, the column names and types of both sets of files, the labels in columns that hold up to eight different ones, the typical values and range of numeric columns, and whatever the program prints or reports.
 
-**What to check.** Read the matched columns and labels before you fix the plan, because swapped groups turn the result around. Make sure that the new data really are other people or samples. Solvio refuses a file that is mostly the same, but it can’t compare tables whose columns have other names.
+**What to check.** Read the matched columns, labels and units before you fix the plan, because swapped groups turn the result around. If a file doesn’t state a unit, the model infers it from the values and says so. Check too that the plan keeps the same kind of people as the first study. Make sure that the new data really are other people or samples. Solvio refuses a file that is mostly the same, but it can’t compare tables whose columns have other names.
 
 ### Look up genes, drugs, trials and datasets
 

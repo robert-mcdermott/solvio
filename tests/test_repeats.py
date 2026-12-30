@@ -106,13 +106,92 @@ def test_units_that_are_written_differently_are_the_same():
 
 
 def test_the_chance_to_see_the_effect_grows_with_the_rows():
-    first = dict(FIRST, rows=100)
+    first = dict(FIRST, rows=100, read=100)
     small, same, large = (repeats.power(first, n) for n in (20, 100, 1000))
     assert small < same < large and 0.55 < same < 0.7
-    assert "about 60%" in repeats.chance_text(same) and "more than 95%" in repeats.chance_text(
-        large
+    said = repeats.chance_text(first, 100)
+    assert "about 60%" in said and "all 100 rows can be used" in said
+    assert "more than 95%" in repeats.chance_text(first, 1000)
+    assert repeats.power(dict(FIRST, rows=0), 100) is None
+    assert repeats.chance_text(dict(FIRST, rows=0, read=0), 100) == ""
+
+
+def test_the_chance_counts_only_the_rows_that_can_be_used():
+    # A survey of thousands, in which the finding is about the few with one disease.
+    first = dict(FIRST, rows=200, read=5000)
+    assert repeats.expected_rows(first, 5000) == 200
+    said = repeats.chance_text(first, 5000)
+    assert "about 60%" in said and "about 200 of the 5,000 rows" in said
+    # The rows come from the file that most of them were used from.
+    rows = [dict(used=20, read=900), dict(used=206, read=5719)]
+    assert repeats.used_of(dict(rows=rows)) == dict(rows=206, read=5719)
+    # Repeats that were planned before this was kept say nothing.
+    assert repeats.chance_text(dict(FIRST, rows=200), 5000) == ""
+
+
+@pytest.mark.parametrize(
+    "words, open_unit",
+    [
+        ("wt is the birth weight in grams; convert to grams first if it is not in grams.", True),
+        ("Birth weight, assumed to be in grams, convert first if it is in ounces.", True),
+        ("If wt is not in kilograms, convert it.", True),
+        ("If wt.1 isn’t in pounds, convert it to pounds.", True),
+        ("Convert the weight if needed.", True),
+        ("wt is in ounces. Multiply it by 28.3495 to get grams.", False),
+        ("Convert sleep_min to hours by dividing by 60, so the estimate is in hours.", False),
+        ("If the model does not converge, use a Poisson model.", False),
+        ("Drop rows if smoke is blank. Convert wt from ounces to grams (times 28.3495).", False),
+    ],
+)
+def test_a_plan_may_not_leave_a_unit_to_the_program(words, open_unit):
+    plan = repeats.RepeatPlan(
+        question="Compare the groups. " + words, columns=[dict(first="bwt", now="wt")]
     )
-    assert repeats.power(dict(FIRST, rows=0), 100) is None and repeats.chance_text(None) == ""
+    assert bool(repeats.undecided(plan)) == open_unit
+    noted = repeats.RepeatPlan(question=QUESTION, columns=[dict(now="wt", note=words)])
+    assert bool(repeats.undecided(noted)) == open_unit
+
+
+def nodes(question, **changes):
+    """Whether a plan leaves in the patients without affected nodes, whom the first study didn't have."""
+    pairs = [dict(first="nodes", now="nodes"), dict(first="time", now="rtime")]
+    plan = dict(question=question, columns=pairs, outcome=["rtime"], **changes)
+    before = dict(nodes=[1.0, 2.0, 5.0, 51.0], time=[8.0, 2600.0])
+    now = dict(nodes=[0.0, 0.0, 1.0, 3.0], rtime=[100.0, 5000.0])
+    return repeats.strangers(repeats.RepeatPlan(**plan), before, now)
+
+
+def test_people_whom_the_first_study_did_not_include_are_noticed():
+    [found] = nodes("Compare all women with a Cox model adjusted for nodes and age.")
+    assert repeats.stranger_text(found) == (
+        "50% of the new rows have a value of nodes outside the range of the first data (1 to 51)."
+    )
+    # A plan that limits the column has settled it. A longer follow-up is no other kind of people.
+    for kept in ("Keep only rows with nodes >= 1.", "Keep women whose nodes is at least 1."):
+        assert not nodes(kept)
+    pairs = [dict(first="bwt", now="wt")]
+    plan = repeats.RepeatPlan(question=QUESTION, columns=pairs, outcome=["other"])
+    # All values differ if the unit does, and a few always do.
+    assert not repeats.strangers(plan, dict(bwt=[2500.0, 3500.0]), dict(wt=[100.0, 120.0]))
+    few = dict(wt=[*[3000.0] * 95, *[4000.0] * 5])
+    assert not repeats.strangers(plan, dict(bwt=[2500.0, 3500.0]), few)
+    # Nobody may be left out for how they fared, so an unknown outcome stops the check.
+    unknown = repeats.RepeatPlan(question=QUESTION, columns=pairs)
+    assert not repeats.strangers(unknown, dict(bwt=[1.0, 2.0]), dict(wt=[1.0, 5.0]))
+
+
+def test_a_patient_number_says_nothing_about_who_was_included(monkeypatch):
+    rows = [[str(i), str(i % 3), str(i + 0.5)] for i in range(1, 30)]
+    monkeypatch.setattr(repeats, "contents", lambda files: dict(f=(["pid", "nodes", "bmi"], rows)))
+    columns = [dict(name=n, type="number") for n in ("pid", "nodes", "bmi")]
+    assert set(repeats.values_of([dict(input="f", columns=columns)])) == {"nodes", "bmi"}
+
+
+def test_typical_values_show_the_unit():
+    assert repeats.quartiles([str(v) for v in range(1, 100)]) == [25.0, 50.0, 75.0]
+    assert repeats.quartiles(["2523", "NA", "2551", "nan", "2557", *["3000"] * 6])[2] == 3000
+    assert repeats.quartiles(["1", "2", "3"]) is None
+    assert repeats.quartiles(["a", "b"] * 9 + ["4"] * 8) is None
 
 
 def test_shared_rows_are_counted_only_where_rows_can_be_told_apart():
@@ -223,6 +302,45 @@ def test_a_finding_is_repeated_with_a_plan_that_was_fixed_first(again):
     entries = d.study().json()["entries"]
     [before] = [e for e in entries if e["id"] == str(d.first_report.pk)]
     assert [(r["label"], r["files"]) for r in before["repeats"]] == [("Repeated", ["site2.csv"])]
+
+
+def test_a_plan_with_an_open_unit_is_written_again(again):
+    d = again
+    root = d.repeat(plan=False).json()["id"]
+    columns = [dict(first="change", now="delta")]
+    vague = dict(question=QUESTION + " Convert delta to kg if it is not in kg.", columns=columns)
+    settled = dict(question=QUESTION + " delta is in kg, as before.", columns=columns)
+    d.script = [block(**vague), block(**settled)]
+    d.step()
+    task = Turn.objects.get(pk=root).plan["task"]
+    assert task["state"] == "ready" and task["steps"][0]["question"].endswith("as before.")
+
+
+def test_a_plan_with_other_people_is_questioned_once_and_then_marked(again, monkeypatch):
+    d = again
+    monkeypatch.setattr(
+        repeats, "strangers", lambda plan, **_: [dict(name="age", low=60, high=90, share=0.4)]
+    )
+    root = d.repeat(plan=False).json()["id"]
+    plan = dict(question=QUESTION, columns=[dict(first="change", now="delta")])
+    d.script = [block(**plan), block(**plan)]
+    d.step()
+    task = Turn.objects.get(pk=root).plan["task"]
+    assert task["state"] == "ready" and not d.script
+    assert "40% of the new rows have a value of age" in d.sent[-1][-1]
+    assert "Check whether the plan should leave them out." in task["repeat"]["notes"][0]
+
+
+def test_the_planner_sees_typical_values_of_both_files(again):
+    d = again
+    rows = [f"q{i},{'AB'[i % 2]},{100 + i / 10}" for i in range(20)]
+    d.repeat(file=("person,group,delta\n" + "\n".join(rows)).encode())
+    planned = json.loads(d.sent[-1][0])
+    [new] = planned["files"]
+    [delta] = [c for c in new["columns"] if c["name"] == "delta"]
+    assert delta["quartiles"] == [100.0, 101.0, 101.0] and "entries" not in delta
+    [old] = planned["first_analysis"]["files"]
+    assert any("entries" in c for c in old["columns"])
 
 
 def test_the_program_gets_the_first_program_and_the_name_of_the_estimate(again):

@@ -109,8 +109,8 @@ export function RepeatFinding({
       <p>
         <strong>Public data only.</strong> The new files go to the server and the worker. The model
         receives the first question, method and program, the column names and types of both sets of
-        files, the labels in new columns that hold only a few, and later whatever the program prints
-        or reports.
+        files, the labels in columns that hold only a few, the typical values and range of numeric
+        columns, and later whatever the program prints or reports.
       </p>
       <WorkerStatus workers={worker.workers} refresh={refresh} />
       {!worker.online && (
@@ -253,8 +253,8 @@ export function RepeatPlan({
           />
           {setup}
           <p>
-            Check that the columns and labels match. Nothing has run yet. Once you fix the plan, it
-            can’t be changed.
+            Check that the columns, labels and units match. Nothing has run yet. Once you fix the
+            plan, it can’t be changed.
           </p>
           <div className="task-actions">
             <button className="primary" type="submit" disabled={busy || question.trim().length < 12}>
