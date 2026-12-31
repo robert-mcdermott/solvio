@@ -132,6 +132,11 @@ SCENES = {
         "The details of a single-cell file list 32,142 cells from 24 donors, with the cells and donors of each type.",
         "After an upload, Solvio lists what the file holds. This one is synthetic. Check the donor column first, because answers compare donors and not cells.",
     ),
+    "donors": (
+        "chat-analysis",
+        "A chart of nine cell types in the airways, with a dot for every donor. The answer says that smokers have more goblet cells and fewer ciliated cells.",
+        "The program compared 24 donors and not their 32,142 cells. The file is synthetic, and the two differences found are the two that were built into it.",
+    ),
     "picture": (
         "data-library",
         "A made-up micrograph in a chat. The answer counts 22 nuclei, 8 of them with the red marker.",
@@ -613,7 +618,7 @@ WORKERS = ("fleet", "addworker", "workercommand")
 
 
 # The scenes of the researcher who keeps files in Solvio.
-STORED = ("filespage", "bigupload", "cellfile", "picture", "origin", "suggested")
+STORED = ("filespage", "bigupload", "cellfile", "donors", "picture", "origin", "suggested")
 # Parts of 16 MiB that arrive before the upload in the picture is held.
 ARRIVED = 30
 
@@ -622,8 +627,9 @@ def stored(page, name, folder):
     def button(label):
         return page.get_by_role("button", name=label, exact=True)
 
-    if name in {"picture", "suggested"}:
-        saved = json.loads((HERE / f"answers/{name}.json").read_text())
+    if name in {"donors", "picture", "suggested"}:
+        chat = "smoking" if name == "donors" else name
+        saved = json.loads((HERE / f"answers/{chat}.json").read_text())
         button(saved["title"]).click()
         page.get_by_title("Model and reasoning").filter(
             has_text=saved["turns"][0]["model"]
@@ -633,6 +639,13 @@ def stored(page, name, folder):
             asked.get_by_text("Nothing has read these files yet.", exact=False).wait_for()
             assert asked.get_by_role("checkbox").count() == 2
             asked.get_by_role("button", name="Add and continue").wait_for()
+            return
+        if name == "donors":
+            answer = page.get_by_role("region", name="Result from generated code")
+            answer.locator(".code-figure img").evaluate_all(
+                "all => Promise.all(all.map(img => { img.loading = 'eager'; return img.decode() }))"
+            )
+            answer.evaluate("el => el.scrollIntoView({block: 'start'})")
             return
         page.wait_for_function(
             """() => {

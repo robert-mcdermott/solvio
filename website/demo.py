@@ -940,7 +940,7 @@ def file_spaces(root, lead, workers):
             description="Airway cells of 24 people, half of them smokers",
             **space,
         )
-        LibraryVersion.objects.create(
+        return LibraryVersion.objects.create(
             file=file,
             number=1,
             uploader=lead.pk if "lab" in space else owner.pk,
@@ -967,7 +967,7 @@ def file_spaces(root, lead, workers):
         put(client, name, table, note=note, space="lab")
     visits = b"visit,first_day,last_day\nenrolment,0,0\nweek 4,24,32\nweek 12,77,91\n"
     put(colleague, "visit_windows.csv", visits, "Protocols", "Days for each visit", space="lab")
-    cells_file(owner=owner)
+    versions["airway_cells.h5ad"] = str(cells_file(owner=owner).pk)
     cells_file(lab=lab)
     for name in answers.FILED:
         chat = answers.seed(root / "answers", name, owner, workers, versions=versions)

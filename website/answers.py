@@ -36,7 +36,7 @@ ORDER = (
 # These chats belong to one project, so its study record lists them.
 STUDY = ("quit", "sleep", "repeated")
 # Chats of the person whose files the Files scenes show.
-FILED = ("pain", "suggested", "picture")
+FILED = ("pain", "smoking", "suggested", "picture")
 # That person's files in website/files: the folder and description of each one.
 FILES = {
     "trial.csv": ("", "Pain at the start and at week 12 by arm"),

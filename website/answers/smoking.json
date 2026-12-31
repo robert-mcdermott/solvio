@@ -1,0 +1,661 @@
+{
+ "title": "Does the share of each cell type differ between current and never smoker…",
+ "turns": [
+  {
+   "id": "9c7e4a99-47fa-47c2-a7d2-508f24c3c6bb",
+   "question": "Does the share of each cell type differ between current and never smokers? Adjust for age and sex.",
+   "mode": "chat",
+   "provider": "anthropic",
+   "model": "claude-haiku-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "generated": {
+     "version": 1,
+     "language": "python",
+     "attempts": [
+      "f32227da-fbb5-450f-8738-7e73057024c3",
+      "4090d735-5de3-4c18-a87a-6d847599cb9d"
+     ],
+     "check": true,
+     "files": [
+      {
+       "input": "805228f2-9316-4ac2-9a59-dddc97375362",
+       "name": "airway_cells.h5ad",
+       "original": "airway_cells.h5ad",
+       "size": 307895520,
+       "sha256": "076fbda33c930cf46e8874949b9a5fc44e4569508aa1949815f73faa544a68b2",
+       "version": "{{airway_cells.h5ad}}",
+       "rows": 32142,
+       "columns": [
+        {
+         "name": "donor_id",
+         "type": "text",
+         "blank": 0,
+         "distinct": 24
+        },
+        {
+         "name": "smoking_status",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "sex",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "age",
+         "type": "number",
+         "blank": 0,
+         "distinct": 20
+        },
+        {
+         "name": "cell_type",
+         "type": "text",
+         "blank": 0,
+         "distinct": 9
+        }
+       ],
+       "cells": {
+        "genes": 14000,
+        "gene_ids": [
+         "GENE00000",
+         "GENE00001",
+         "GENE00002"
+        ],
+        "symbols": "",
+        "matrices": [
+         {
+          "path": "X",
+          "kind": "raw counts",
+          "genes": 14000,
+          "filled": 38118319
+         }
+        ],
+        "counts": "X",
+        "loads": 304946552,
+        "maps": [
+         "X_umap"
+        ],
+        "results": [],
+        "patient": "donor_id",
+        "patients": 24,
+        "of_patient": [
+         "smoking_status",
+         "sex",
+         "age"
+        ],
+        "labels": {
+         "smoking_status": [
+          [
+           "current smoker",
+           16184,
+           12
+          ],
+          [
+           "never smoker",
+           15958,
+           12
+          ]
+         ],
+         "sex": [
+          [
+           "male",
+           17216,
+           13
+          ],
+          [
+           "female",
+           14926,
+           11
+          ]
+         ],
+         "cell_type": [
+          [
+           "basal cell",
+           8283,
+           24
+          ],
+          [
+           "ciliated cell",
+           5617,
+           24
+          ],
+          [
+           "club cell",
+           5410,
+           24
+          ],
+          [
+           "secretory cell",
+           4207,
+           24
+          ],
+          [
+           "goblet cell",
+           4111,
+           24
+          ],
+          [
+           "macrophage",
+           2053,
+           24
+          ],
+          [
+           "fibroblast",
+           1410,
+           24
+          ],
+          [
+           "ionocyte",
+           725,
+           24
+          ],
+          [
+           "tuft cell",
+           326,
+           24
+          ]
+         ]
+        }
+       },
+       "mounted": true
+      }
+     ],
+     "requirements": [],
+     "steps": [
+      {
+       "text": "Checks found 1 problem",
+       "seconds": 3.885,
+       "problems": [
+        "requirements is empty. List each part of the question."
+       ]
+      },
+      {
+       "text": "Checks passed",
+       "seconds": 3.77,
+       "problems": []
+      }
+     ],
+     "passed": true,
+     "prose": "Current smokers had a larger share of goblet cells than never smokers, 7.51 percentage points higher (95% CI 4.66 to 10.36, adjusted for sex and age, corrected p = 0.0002), and a smaller share of ciliated cells, 6.62 points lower (95% CI -9.53 to -3.71, corrected p = 0.00056). For the other seven cell types, no clear difference was found: the intervals include zero, for example ionocyte -0.31 (95% CI -0.89 to 0.28) and basal cell -2.53 (95% CI -9.34 to 4.28). The comparison used 12 current and 12 never-smoking donors, so these are associations, and because the shares sum to 100%, a rise in one type lowers the others. Shares were compared per donor, not per cell, and no other adjustments were made.",
+     "removed": 0,
+     "checks": [
+      {
+       "name": "Rows read match the file",
+       "problems": []
+      },
+      {
+       "name": "Rows used and excluded add up",
+       "problems": []
+      },
+      {
+       "name": "Group sizes match the file",
+       "problems": []
+      },
+      {
+       "name": "Intervals contain their estimates and p-values are valid",
+       "problems": []
+      },
+      {
+       "name": "Estimates, statistics and intervals agree in direction",
+       "problems": []
+      },
+      {
+       "name": "Each part of the question is accounted for",
+       "problems": []
+      },
+      {
+       "name": "Reported numbers and files exist",
+       "problems": []
+      },
+      {
+       "name": "Every number in the answer comes from the result",
+       "problems": []
+      },
+      {
+       "name": "Donors are compared, not cells",
+       "problems": [],
+       "note": "Each group counts donors, and Solvio counted them again in the file."
+      },
+      {
+       "name": "The model looked at its figures",
+       "problems": [],
+       "note": "1 figure, before it answered."
+      },
+      {
+       "name": "Gives the same numbers when run again",
+       "problems": [],
+       "note": "Solvio ran the program again once."
+      },
+      {
+       "name": "Numbers come from the data",
+       "problems": [],
+       "note": "This needs altered copies, and Solvio doesn’t make them of single-cell files or very large ones.",
+       "skipped": true
+      },
+      {
+       "name": "Finds no effect when the outcome is shuffled",
+       "problems": [],
+       "note": "This needs altered copies, and Solvio doesn’t make them of single-cell files or very large ones.",
+       "skipped": true
+      },
+      {
+       "name": "Agrees with a second program",
+       "problems": [],
+       "note": "9 of 9 estimates compared."
+      }
+     ],
+     "result": {
+      "method": "The share of each cell_type was worked out for every donor_id. A linear model with one row for each donor_id and robust standard errors (HC3) compared the shares between current smoker and never smoker, adjusted for sex and age. Benjamini-Hochberg correction for the number of cell types.",
+      "rows": [
+       {
+        "file": "airway_cells.h5ad",
+        "read": 32142,
+        "used": 32142,
+        "excluded": []
+       }
+      ],
+      "groups": [
+       {
+        "label": "smoking_status: current smoker",
+        "file": "airway_cells.h5ad",
+        "where": {
+         "smoking_status": "current smoker"
+        },
+        "each": "donor_id",
+        "least": 1,
+        "without_blanks_in": [],
+        "n": 12
+       },
+       {
+        "label": "smoking_status: never smoker",
+        "file": "airway_cells.h5ad",
+        "where": {
+         "smoking_status": "never smoker"
+        },
+        "each": "donor_id",
+        "least": 1,
+        "without_blanks_in": [],
+        "n": 12
+       }
+      ],
+      "estimates": [
+       {
+        "name": "Share of goblet cell, current smoker minus never smoker, adjusted for sex and age",
+        "value": 7.51017368602332,
+        "low": 4.65683584562155,
+        "high": 10.36351152642509,
+        "level": 95.0,
+        "p": 2.250489576839804e-05,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": 5.490393590916914
+        },
+        "unit": "percentage points",
+        "shuffle": [
+         "smoking_status"
+        ],
+        "how": "Mean share of each donor_id's cells: 16.2% and 9.2%, before the adjustment. Corrected p = 0.0002 for 9 cell types."
+       },
+       {
+        "name": "Share of ciliated cell, current smoker minus never smoker, adjusted for sex and age",
+        "value": -6.62140287489729,
+        "low": -9.532597219109133,
+        "high": -3.7102085306854478,
+        "level": 95.0,
+        "p": 0.00012396735075257147,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": -4.744446001730684
+        },
+        "unit": "percentage points",
+        "shuffle": [
+         "smoking_status"
+        ],
+        "how": "Mean share of each donor_id's cells: 14.6% and 20.6%, before the adjustment. Corrected p = 0.00056 for 9 cell types."
+       },
+       {
+        "name": "Share of ionocyte, current smoker minus never smoker, adjusted for sex and age",
+        "value": -0.3072659465781009,
+        "low": -0.8929574814577848,
+        "high": 0.2784255883015829,
+        "level": 95.0,
+        "p": 0.28681110846686375,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": -1.0943397590390835
+        },
+        "unit": "percentage points",
+        "shuffle": [
+         "smoking_status"
+        ],
+        "how": "Mean share of each donor_id's cells: 2.1% and 2.4%, before the adjustment. Corrected p = 0.61 for 9 cell types."
+       },
+       {
+        "name": "Share of basal cell, current smoker minus never smoker, adjusted for sex and age",
+        "value": -2.526543070148655,
+        "low": -9.336410893179412,
+        "high": 4.283324752882102,
+        "level": 95.0,
+        "p": 0.44803179080967775,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": -0.7739175897730439
+        },
+        "unit": "percentage points",
+        "shuffle": [
+         "smoking_status"
+        ],
+        "how": "Mean share of each donor_id's cells: 25.7% and 25.9%, before the adjustment. Corrected p = 0.61 for 9 cell types."
+       },
+       {
+        "name": "Share of fibroblast, current smoker minus never smoker, adjusted for sex and age",
+        "value": -0.6229678046080278,
+        "low": -2.311015977802471,
+        "high": 1.0650803685864152,
+        "level": 95.0,
+        "p": 0.4504059532856202,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": -0.7698169340609947
+        },
+        "unit": "percentage points",
+        "shuffle": [
+         "smoking_status"
+        ],
+        "how": "Mean share of each donor_id's cells: 3.9% and 4.8%, before the adjustment. Corrected p = 0.61 for 9 cell types."
+       },
+       {
+        "name": "Share of club cell, current smoker minus never smoker, adjusted for sex and age",
+        "value": 1.5224512586796717,
+        "low": -2.684075722459516,
+        "high": 5.72897823981886,
+        "level": 95.0,
+        "p": 0.45906918197860447,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": 0.7549642947944806
+        },
+        "unit": "percentage points",
+        "shuffle": [
+         "smoking_status"
+        ],
+        "how": "Mean share of each donor_id's cells: 17.2% and 16.4%, before the adjustment. Corrected p = 0.61 for 9 cell types."
+       },
+       {
+        "name": "Share of tuft cell, current smoker minus never smoker, adjusted for sex and age",
+        "value": 0.17001334591654804,
+        "low": -0.313719491730197,
+        "high": 0.6537461835632931,
+        "level": 95.0,
+        "p": 0.47198237160392614,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": 0.7331353125715855
+        },
+        "unit": "percentage points",
+        "shuffle": [
+         "smoking_status"
+        ],
+        "how": "Mean share of each donor_id's cells: 1.1% and 0.9%, before the adjustment. Corrected p = 0.61 for 9 cell types."
+       },
+       {
+        "name": "Share of macrophage, current smoker minus never smoker, adjusted for sex and age",
+        "value": 0.2969005883056077,
+        "low": -1.4720106304184506,
+        "high": 2.0658118070296663,
+        "level": 95.0,
+        "p": 0.7299120059532762,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": 0.3501158046382656
+        },
+        "unit": "percentage points",
+        "shuffle": [
+         "smoking_status"
+        ],
+        "how": "Mean share of each donor_id's cells: 6.2% and 6.6%, before the adjustment. Corrected p = 0.75 for 9 cell types."
+       },
+       {
+        "name": "Share of secretory cell, current smoker minus never smoker, adjusted for sex and age",
+        "value": 0.5786408173069422,
+        "low": -3.0942459466394596,
+        "high": 4.2515275812533435,
+        "level": 95.0,
+        "p": 0.7458508658810588,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": 0.3286307669070138
+        },
+        "unit": "percentage points",
+        "shuffle": [
+         "smoking_status"
+        ],
+        "how": "Mean share of each donor_id's cells: 13.0% and 13.2%, before the adjustment. Corrected p = 0.75 for 9 cell types."
+       }
+      ],
+      "requirements": [
+       {
+        "asked": "Does the share of each cell type differ between current and never smokers?",
+        "done": true,
+        "how": "share of each cell type worked out per donor_id, compared between current smoker and never smoker donors, with a linear model (HC3 robust errors) and Benjamini-Hochberg correction across cell types"
+       },
+       {
+        "asked": "Adjust for age and sex.",
+        "done": true,
+        "how": "the model includes sex and age of each donor as covariates"
+       }
+      ],
+      "assumptions": [
+       "Shares add up to 100%, so a rise in one cell type lowers the others. How cells were collected and sorted also changes them."
+      ]
+     },
+     "outputs": [
+      {
+       "name": "shares.png",
+       "size": 71036,
+       "caption": "Share of each cell_type. Every dot is one donor, and bars show the means.",
+       "kind": "figure",
+       "width": 1483,
+       "height": 714
+      },
+      {
+       "name": "shares_adjusted.csv",
+       "size": 820,
+       "caption": "Mean share of each cell_type in %, and the difference, adjusted for sex and age.",
+       "kind": "table"
+      }
+     ],
+     "run": "4090d735-5de3-4c18-a87a-6d847599cb9d",
+     "tested": [
+      "shares of cell types"
+     ],
+     "image": "sha256:51133bccf131b287bbfed7413078724b62c66785d356efa75dc153c56d40fac4",
+     "runs": 2,
+     "seconds": 7.7,
+     "label": "Generated code · checks passed",
+     "second": {
+      "model": "claude-haiku-5-5",
+      "run": "5bf82d6a-3a6c-4fe5-9417-6ba08a9cec11",
+      "rows": [
+       {
+        "name": "Share of goblet cell, current smoker minus never smoker, adjusted for sex and age",
+        "first": "7.51 (4.657 to 10.36)",
+        "second": "7.51 (5.048 to 9.972)",
+        "differs": ""
+       },
+       {
+        "name": "Share of ciliated cell, current smoker minus never smoker, adjusted for sex and age",
+        "first": "-6.621 (-9.533 to -3.71)",
+        "second": "-6.621 (-9.272 to -3.97)",
+        "differs": ""
+       },
+       {
+        "name": "Share of ionocyte, current smoker minus never smoker, adjusted for sex and age",
+        "first": "-0.3073 (-0.893 to 0.2784)",
+        "second": "-0.3073 (-0.7945 to 0.18)",
+        "differs": ""
+       },
+       {
+        "name": "Share of basal cell, current smoker minus never smoker, adjusted for sex and age",
+        "first": "-2.527 (-9.336 to 4.283)",
+        "second": "-2.526 (-9.014 to 3.961)",
+        "differs": ""
+       },
+       {
+        "name": "Share of fibroblast, current smoker minus never smoker, adjusted for sex and age",
+        "first": "-0.623 (-2.311 to 1.065)",
+        "second": "-0.623 (-2.268 to 1.022)",
+        "differs": ""
+       },
+       {
+        "name": "Share of club cell, current smoker minus never smoker, adjusted for sex and age",
+        "first": "1.522 (-2.684 to 5.729)",
+        "second": "1.522 (-2.154 to 5.199)",
+        "differs": ""
+       },
+       {
+        "name": "Share of tuft cell, current smoker minus never smoker, adjusted for sex and age",
+        "first": "0.17 (-0.3137 to 0.6537)",
+        "second": "0.17 (-0.2873 to 0.6274)",
+        "differs": ""
+       },
+       {
+        "name": "Share of macrophage, current smoker minus never smoker, adjusted for sex and age",
+        "first": "0.2969 (-1.472 to 2.066)",
+        "second": "0.2969 (-1.434 to 2.028)",
+        "differs": ""
+       },
+       {
+        "name": "Share of secretory cell, current smoker minus never smoker, adjusted for sex and age",
+        "first": "0.5786 (-3.094 to 4.252)",
+        "second": "0.5786 (-2.433 to 3.59)",
+        "differs": ""
+       }
+      ]
+     }
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 7579,
+     "output": 356,
+     "usd": null
+    },
+    {
+     "stage": "code2",
+     "input": 13548,
+     "output": 545,
+     "usd": null
+    },
+    {
+     "stage": "code3",
+     "input": 13905,
+     "output": 1065,
+     "usd": null
+    },
+    {
+     "stage": "code4",
+     "input": 14245,
+     "output": 600,
+     "usd": null
+    },
+    {
+     "stage": "codeCheck5",
+     "input": 5787,
+     "output": 3688,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Answered with generated code",
+   "answer": "**Generated code · checks passed.** claude-haiku-5-5 wrote this program for the question. No person has reviewed it.\n\nCurrent smokers had a larger share of goblet cells than never smokers, 7.51 percentage points higher (95% CI 4.66 to 10.36, adjusted for sex and age, corrected p = 0.0002), and a smaller share of ciliated cells, 6.62 points lower (95% CI -9.53 to -3.71, corrected p = 0.00056). For the other seven cell types, no clear difference was found: the intervals include zero, for example ionocyte -0.31 (95% CI -0.89 to 0.28) and basal cell -2.53 (95% CI -9.34 to 4.28). The comparison used 12 current and 12 never-smoking donors, so these are associations, and because the shares sum to 100%, a rise in one type lowers the others. Shares were compared per donor, not per cell, and no other adjustments were made.\n\n| Estimate | Value | Interval | p |\n| --- | --- | --- | --- |\n| Share of goblet cell, current smoker minus never smoker, adjusted for sex and age | 7.51 percentage points | 4.657 to 10.36 | <0.0001 |\n| Share of ciliated cell, current smoker minus never smoker, adjusted for sex and age | -6.621 percentage points | -9.533 to -3.71 | 0.000124 |\n| Share of ionocyte, current smoker minus never smoker, adjusted for sex and age | -0.3073 percentage points | -0.893 to 0.2784 | 0.287 |\n| Share of basal cell, current smoker minus never smoker, adjusted for sex and age | -2.527 percentage points | -9.336 to 4.283 | 0.448 |\n| Share of fibroblast, current smoker minus never smoker, adjusted for sex and age | -0.623 percentage points | -2.311 to 1.065 | 0.45 |\n| Share of club cell, current smoker minus never smoker, adjusted for sex and age | 1.522 percentage points | -2.684 to 5.729 | 0.459 |\n| Share of tuft cell, current smoker minus never smoker, adjusted for sex and age | 0.17 percentage points | -0.3137 to 0.6537 | 0.472 |\n| Share of macrophage, current smoker minus never smoker, adjusted for sex and age | 0.2969 percentage points | -1.472 to 2.066 | 0.73 |\n| Share of secretory cell, current smoker minus never smoker, adjusted for sex and age | 0.5786 percentage points | -3.094 to 4.252 | 0.746 |\n\n**Figures, shown in the original chat** · Share of each cell_type. Every dot is one donor, and bars show the means.\n\n**Method** · The share of each cell_type was worked out for every donor_id. A linear model with one row for each donor_id and robust standard errors (HC3) compared the shares between current smoker and never smoker, adjusted for sex and age. Benjamini-Hochberg correction for the number of cell types.\n\n**Solvio’s tested methods** · shares of cell types.\n\n**What the estimates mean** · Share of goblet cell, current smoker minus never smoker, adjusted for sex and age: Mean share of each donor_id's cells: 16.2% and 9.2%, before the adjustment. Corrected p = 0.0002 for 9 cell types. Share of ciliated cell, current smoker minus never smoker, adjusted for sex and age: Mean share of each donor_id's cells: 14.6% and 20.6%, before the adjustment. Corrected p = 0.00056 for 9 cell types. Share of ionocyte, current smoker minus never smoker, adjusted for sex and age: Mean share of each donor_id's cells: 2.1% and 2.4%, before the adjustment. Corrected p = 0.61 for 9 cell types. Share of basal cell, current smoker minus never smoker, adjusted for sex and age: Mean share of each donor_id's cells: 25.7% and 25.9%, before the adjustment. Corrected p = 0.61 for 9 cell types. Share of fibroblast, current smoker minus never smoker, adjusted for sex and age: Mean share of each donor_id's cells: 3.9% and 4.8%, before the adjustment. Corrected p = 0.61 for 9 cell types. Share of club cell, current smoker minus never smoker, adjusted for sex and age: Mean share of each donor_id's cells: 17.2% and 16.4%, before the adjustment. Corrected p = 0.61 for 9 cell types. Share of tuft cell, current smoker minus never smoker, adjusted for sex and age: Mean share of each donor_id's cells: 1.1% and 0.9%, before the adjustment. Corrected p = 0.61 for 9 cell types. Share of macrophage, current smoker minus never smoker, adjusted for sex and age: Mean share of each donor_id's cells: 6.2% and 6.6%, before the adjustment. Corrected p = 0.75 for 9 cell types. Share of secretory cell, current smoker minus never smoker, adjusted for sex and age: Mean share of each donor_id's cells: 13.0% and 13.2%, before the adjustment. Corrected p = 0.75 for 9 cell types.\n\n**Group sizes** · smoking_status: current smoker 12, smoking_status: never smoker 12.\n\n**Rows** · airway_cells.h5ad: used 32,142 of 32,142.\n\n**Also checked** · Donors are compared, not cells. The model looked at its figures. Gives the same numbers when run again. Agrees with a second program.\n\n**Not tested** · Numbers come from the data: This needs altered copies, and Solvio doesn’t make them of single-cell files or very large ones. Finds no effect when the outcome is shuffled: This needs altered copies, and Solvio doesn’t make them of single-cell files or very large ones.",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": [
+    {
+     "id": "f32227da-fbb5-450f-8738-7e73057024c3",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import sys; sys.path.insert(0, \"in\")\nfrom solvio_v4 import Study\ns = Study()\nc = s.cells(\"in/airway_cells.h5ad\")\nprint(c[\"smoking_status\"].value_counts())\nprint(c[\"cell_type\"].value_counts())\ns.composition(c, \"donor_id\", \"cell_type\", \"smoking_status\", high=\"current smoker\", low=\"never smoker\", adjust=[\"sex\", \"age\"])\ns.save()\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 3.885,
+      "stdout": "smoking_status\ncurrent smoker    16184\nnever smoker      15958\nName: count, dtype: int64\ncell_type\nbasal cell        8283\nciliated cell     5617\nclub cell         5410\nsecretory cell    4207\ngoblet cell       4111\nmacrophage        2053\nfibroblast        1410\nionocyte           725\ntuft cell          326\nName: count, dtype: int64\nShare of goblet cell, current smoker minus never smoker, adjusted for sex and age: 7.51 (4.657 to 10.36), p = 2.25e-05. Mean share of each donor_id's cells: 16.2% and 9.2%, before the adjustment. Corrected p = 0.0002 for 9 cell types.\nShare of ciliated cell, current smoker minus never smoker, adjusted for sex and age: -6.621 (-9.533 to -3.71), p = 0.000124. Mean share of each donor_id's cells: 14.6% and 20.6%, before the adjustment. Corrected p = 0.00056 for 9 cell types.\nShare of ionocyte, current smoker minus never smoker, adjusted for sex and age: -0.3073 (-0.893 to 0.2784), p = 0.287. Mean share of each donor_id's cells: 2.1% and 2.4%, before the adjustment. Corrected p = 0.61 for 9 cell types.\nShare of basal cell, current smoker minus never smoker, adjusted for sex and age: -2.527 (-9.336 to 4.283), p = 0.448. Mean share of each donor_id's cells: 25.7% and 25.9%, before the adjustment. Corrected p = 0.61 for 9 cell types.\nShare of fibroblast, current smoker minus never smoker, adjusted for sex and age: -0.623 (-2.311 to 1.065), p = 0.45. Mean share of each donor_id's cells: 3.9% and 4.8%, before the adjustment. Corrected p = 0.61 for 9 cell types.\nShare of club cell, current smoker minus never smoker, adjusted for sex and age: 1.522 (-2.684 to 5.729), p = 0.459. Mean share of each donor_id's cells: 17.2% and 16.4%, before the adjustment. Corrected p = 0.61 for 9 cell types.\nShare of tuft cell, current smoker minus never smoker, adjusted for sex and age: 0.17 (-0.3137 to 0.6537), p = 0.472. Mean share of each donor_id's cells: 1.1% and 0.9%, before the adjustment. Corrected p = 0.61 for 9 cell types.\nShare of macrophage, current smoker minus never smoker, adjusted for sex and age: 0.2969 (-1.472 to 2.066), p = 0.73. Mean share of each donor_id's cells: 6.2% and 6.6%, before the adjustment. Corrected p = 0.75 for 9 cell types.\nShare of secretory cell, current smoker minus never smoker, adjusted for sex and age: 0.5786 (-3.094 to 4.252), p = 0.746. Mean share of each donor_id's cells: 13.0% and 13.2%, before the adjustment. Corrected p = 0.75 for 9 cell types.\nNote: Shares add up to 100%, so a rise in one cell type lowers the others. How cells were collected and sorted also changes them.\nTested methods that ran: composition\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "4090d735-5de3-4c18-a87a-6d847599cb9d",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import sys; sys.path.insert(0, \"in\")\nfrom solvio_v4 import Study\ns = Study()\nc = s.cells(\"in/airway_cells.h5ad\")\nprint(c[\"smoking_status\"].value_counts())\nprint(c[\"cell_type\"].value_counts())\ns.composition(c, \"donor_id\", \"cell_type\", \"smoking_status\", high=\"current smoker\", low=\"never smoker\", adjust=[\"sex\", \"age\"])\ns.covers(\"Does the share of each cell type differ between current and never smokers?\", \"share of each cell type worked out per donor_id, compared between current smoker and never smoker donors, with a linear model (HC3 robust errors) and Benjamini-Hochberg correction across cell types\")\ns.covers(\"Adjust for age and sex.\", \"the model includes sex and age of each donor as covariates\")\ns.save()\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 3.77,
+      "stdout": "smoking_status\ncurrent smoker    16184\nnever smoker      15958\nName: count, dtype: int64\ncell_type\nbasal cell        8283\nciliated cell     5617\nclub cell         5410\nsecretory cell    4207\ngoblet cell       4111\nmacrophage        2053\nfibroblast        1410\nionocyte           725\ntuft cell          326\nName: count, dtype: int64\nShare of goblet cell, current smoker minus never smoker, adjusted for sex and age: 7.51 (4.657 to 10.36), p = 2.25e-05. Mean share of each donor_id's cells: 16.2% and 9.2%, before the adjustment. Corrected p = 0.0002 for 9 cell types.\nShare of ciliated cell, current smoker minus never smoker, adjusted for sex and age: -6.621 (-9.533 to -3.71), p = 0.000124. Mean share of each donor_id's cells: 14.6% and 20.6%, before the adjustment. Corrected p = 0.00056 for 9 cell types.\nShare of ionocyte, current smoker minus never smoker, adjusted for sex and age: -0.3073 (-0.893 to 0.2784), p = 0.287. Mean share of each donor_id's cells: 2.1% and 2.4%, before the adjustment. Corrected p = 0.61 for 9 cell types.\nShare of basal cell, current smoker minus never smoker, adjusted for sex and age: -2.527 (-9.336 to 4.283), p = 0.448. Mean share of each donor_id's cells: 25.7% and 25.9%, before the adjustment. Corrected p = 0.61 for 9 cell types.\nShare of fibroblast, current smoker minus never smoker, adjusted for sex and age: -0.623 (-2.311 to 1.065), p = 0.45. Mean share of each donor_id's cells: 3.9% and 4.8%, before the adjustment. Corrected p = 0.61 for 9 cell types.\nShare of club cell, current smoker minus never smoker, adjusted for sex and age: 1.522 (-2.684 to 5.729), p = 0.459. Mean share of each donor_id's cells: 17.2% and 16.4%, before the adjustment. Corrected p = 0.61 for 9 cell types.\nShare of tuft cell, current smoker minus never smoker, adjusted for sex and age: 0.17 (-0.3137 to 0.6537), p = 0.472. Mean share of each donor_id's cells: 1.1% and 0.9%, before the adjustment. Corrected p = 0.61 for 9 cell types.\nShare of macrophage, current smoker minus never smoker, adjusted for sex and age: 0.2969 (-1.472 to 2.066), p = 0.73. Mean share of each donor_id's cells: 6.2% and 6.6%, before the adjustment. Corrected p = 0.75 for 9 cell types.\nShare of secretory cell, current smoker minus never smoker, adjusted for sex and age: 0.5786 (-3.094 to 4.252), p = 0.746. Mean share of each donor_id's cells: 13.0% and 13.2%, before the adjustment. Corrected p = 0.75 for 9 cell types.\nNote: Shares add up to 100%, so a rise in one cell type lowers the others. How cells were collected and sorted also changes them.\nTested methods that ran: composition\n",
+      "stderr": ""
+     },
+     "figures": [
+      "shares.png"
+     ]
+    },
+    {
+     "id": "8cb4254c-5876-4786-9e96-17a5016769ee",
+     "purpose": "repeat",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "\"\"\"Run one generated program again on the same, halved and shuffled data. Standard library only.\n\nSolvio sends this file to a worker as an ordinary program, in the same kind of container.\nIt starts the generated program in fresh folders and keeps only the numbers each run reports.\nThe generated program shares the container, so the server treats this report as untrusted.\n\"\"\"\n\nimport csv\nimport io\nimport json\nimport os\nimport random\nimport shutil\nimport signal\nimport subprocess\nimport time\nfrom concurrent.futures import ThreadPoolExecutor\nfrom pathlib import Path\n\nCOMMANDS = {\"python\": (\"program.py\", [\"python\"]), \"r\": (\"program.R\", [\"Rscript\", \"--vanilla\"])}\nKEPT = (\"name\", \"value\", \"low\", \"high\", \"p\")\nBLANK = {\"\", \"na\", \"n/a\", \"nan\", \"null\", \"none\"}\n\n\ndef opened(data, mark):\n    \"\"\"The rows above the data, the column names, the data and how the file is encoded.\"\"\"\n    encoding = \"utf-8-sig\" if data.startswith(b\"\\xef\\xbb\\xbf\") else \"utf-8\"\n    try:\n        text = data.decode(encoding)\n    except UnicodeDecodeError:\n        encoding = \"latin-1\"\n        text = data.decode(encoding)\n    rows = list(csv.reader(io.StringIO(text, newline=\"\"), delimiter=mark))\n    start = next(i for i, row in enumerate(rows) if any(c.strip() for c in row)) + 1\n    header = [\" \".join(label.split())[:120] for label in rows[start - 1]]\n    body = [r for r in rows[start:] if r and (len(r) > 1 or r[0].strip())]\n    return rows[:start], header, body, encoding\n\n\ndef keys(rows, at):\n    return [row[at].strip() if at < len(row) else \"\" for row in rows]\n\n\ndef left_out(files, seed):\n    \"\"\"Half of the IDs that link files, so that the same ones leave every file.\"\"\"\n    found = set()\n    for f in files:\n        if f.get(\"key\"):\n            _, header, body, _ = opened((Path(\"in\") / f[\"name\"]).read_bytes(), f[\"mark\"])\n            found.update(keys(body, header.index(f[\"key\"])))\n    return set(random.Random(seed).sample(sorted(found), len(found) // 2))\n\n\ndef changed(data, mark, kind, seed, together, key=None, without=(), samples=(), visits=()):\n    \"\"\"Return a table with half of its rows, or with each set of columns shuffled as one.\n\n    samples are the places of columns that swap their contents as a whole. The names stay in place,\n    so this also works for a program that finds its columns by position. visits are sets of columns\n    with one measurement at several times, which also change places within each row.\n    \"\"\"\n    head, header, body, encoding = opened(data, mark)\n    pick = random.Random(seed)\n    if kind == \"half\" and key:\n        known = keys(body, header.index(key))\n        body = [row for row, k in zip(body, known, strict=True) if k not in without]\n    elif kind == \"half\":\n        body = [body[i] for i in sorted(pick.sample(range(len(body)), (len(body) + 1) // 2))]\n    else:\n        body = [r + [\"\"] * (len(header) - len(r)) for r in body]\n        for columns in together:\n            places = [header.index(c) for c in columns]\n            moved = [[row[p] for p in places] for row in pick.sample(body, len(body))]\n            for row, cells in zip(body, moved, strict=True):\n                for p, cell in zip(places, cells, strict=True):\n                    row[p] = cell\n        for columns in visits:\n            places = [header.index(c) for c in columns]\n            for row in body:\n                # A blank keeps its place. Someone who left early has no later values.\n                kept = [p for p in places if row[p].strip().casefold() not in BLANK]\n                cells = pick.sample([row[p] for p in kept], len(kept))\n                for p, cell in zip(kept, cells, strict=True):\n                    row[p] = cell\n        if samples:\n            order = pick.sample(samples, len(samples))\n            for row in body:\n                cells = [row[p] for p in order]\n                for p, cell in zip(samples, cells, strict=True):\n                    row[p] = cell\n    out = io.StringIO(newline=\"\")\n    csv.writer(out, delimiter=mark, lineterminator=\"\\n\").writerows(head + body)\n    return out.getvalue().encode(encoding)\n\n\ndef numbers(path):\n    \"\"\"Read the estimates from one result.json, or nothing.\"\"\"\n    try:\n        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), \"rb\") as f:\n            data = json.loads(f.read(400_000), parse_constant=lambda _: None)\n        if data[\"status\"] != \"answered\":\n            return None\n        return [{k: e.get(k) for k in KEPT} for e in data[\"estimates\"][:80]]\n    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):\n        return None\n\n\ndef attempt(spec, kind, seed, end):\n    left = end - time.monotonic()\n    if left < 1:\n        return dict(kind=kind, seed=seed, state=\"skipped\", estimates=[])\n    name, command = COMMANDS[spec[\"language\"]]\n    folder = Path(f\"{kind}{seed}\")\n    (folder / \"in\").mkdir(parents=True)\n    (folder / \"out\").mkdir()\n    without = left_out(spec[\"files\"], seed) if kind == \"half\" else ()\n    for f in spec[\"files\"]:\n        if f.get(\"linked\"):\n            # Too large for a copy. The program can only read it.\n            os.symlink(os.path.realpath(Path(\"in\") / f[\"name\"]), folder / \"in\" / f[\"name\"])\n            continue\n        data = (Path(\"in\") / f[\"name\"]).read_bytes()\n        samples = f.get(\"samples\", [])\n        if (kind == \"half\" and not f.get(\"whole\")) or (\n            kind == \"shuffle\" and (f[\"shuffle\"] or samples)\n        ):\n            sets = f[\"shuffle\"], f.get(\"key\"), without, samples, f.get(\"visits\", [])\n            data = changed(data, f[\"mark\"], kind, seed, *sets)\n        (folder / \"in\" / f[\"name\"]).write_bytes(data)\n    for name_kept in spec.get(\"beside\", []):\n        shutil.copy(Path(\"in\") / name_kept, folder / \"in\" / name_kept)\n    (folder / name).write_text(spec[\"program\"])\n    child = subprocess.Popen(\n        [*command, name],\n        cwd=folder,\n        env=os.environ\n        if spec.get(\"threads\")\n        else {**os.environ, **{k: \"1\" for k in os.environ if k.endswith(\"_NUM_THREADS\")}},\n        stdin=subprocess.DEVNULL,\n        stdout=subprocess.DEVNULL,\n        stderr=subprocess.DEVNULL,\n        start_new_session=True,\n    )\n    try:\n        state = \"ok\" if child.wait(min(left, spec[\"each\"])) == 0 else \"error\"\n    except subprocess.TimeoutExpired:\n        state = \"timeout\"\n    child.kill()\n    try:\n        # Stop anything the program left running.\n        os.killpg(child.pid, signal.SIGKILL)\n    except (ProcessLookupError, PermissionError):\n        # Nothing is left. macOS reports a group of finished processes as not permitted.\n        pass\n    child.wait()\n    estimates = numbers(folder / \"out\" / \"result.json\") if state == \"ok\" else None\n    shutil.rmtree(folder, ignore_errors=True)\n    if state == \"ok\" and estimates is None:\n        state = \"error\"\n    return dict(kind=kind, seed=seed, state=state, estimates=estimates or [])\n\n\ndef main():\n    spec = json.loads((Path(\"in\") / \"solvio_checks.json\").read_text())\n    end = time.monotonic() + spec[\"seconds\"]\n    slots = max(1, min(4, int(os.environ.get(\"OMP_NUM_THREADS\", \"1\")), spec.get(\"slots\", 4)))\n    if spec.get(\"alone\"):\n        slots = 1\n    plan = [(kind, seed) for kind, count in spec[\"runs\"].items() for seed in range(count)]\n    with ThreadPoolExecutor(slots) as pool:\n        runs = list(pool.map(lambda item: attempt(spec, *item, end), plan))\n    Path(\"out/checks.json\").write_text(json.dumps(dict(runs=runs)))\n    print({k: sum(r[\"state\"] == k for r in runs) for k in (\"ok\", \"error\", \"timeout\", \"skipped\")})\n\n\nif __name__ == \"__main__\":\n    main()\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 2.827,
+      "stdout": "{'ok': 1, 'error': 0, 'timeout': 0, 'skipped': 0}\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "5bf82d6a-3a6c-4fe5-9417-6ba08a9cec11",
+     "purpose": "second",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import os, json\nimport anndata\nimport numpy as np\nimport pandas as pd\nimport statsmodels.formula.api as smf\nfrom statsmodels.stats.multitest import multipletests\n\nos.makedirs(\"out\", exist_ok=True)\na = anndata.read_h5ad(\"in/airway_cells.h5ad\")\no = a.obs[[\"donor_id\", \"smoking_status\", \"sex\", \"age\", \"cell_type\"]].copy()\nprint(\"shape\", o.shape, \"blanks\", int(o.isna().sum().sum()))\nprint(o.smoking_status.value_counts().to_dict())\nprint(o.sex.value_counts().to_dict())\nprint(o.cell_type.value_counts().to_dict())\nprint(o.age.describe().to_dict())\n\n# donor-level covariates must be constant within donor\nchk = o.groupby(\"donor_id\").agg(sm=(\"smoking_status\", \"nunique\"),\n                                sx=(\"sex\", \"nunique\"), ag=(\"age\", \"nunique\"))\nprint(\"max distinct per donor\", chk.max().to_dict())\n\nct = pd.crosstab(o.donor_id, o.cell_type)\ntot = ct.sum(axis=1)\nshare = ct.div(tot, axis=0) * 100.0\n\ndonor = o.groupby(\"donor_id\")[[\"smoking_status\", \"sex\", \"age\"]].first()\ndonor[\"n_cells\"] = tot\ndonor[\"male\"] = (donor.sex == \"male\").astype(int)\ndonor[\"smoker\"] = (donor.smoking_status == \"current smoker\").astype(int)\nprint(\"donors per smoking status\", donor.smoking_status.value_counts().to_dict())\nprint(\"cells per donor min/max\", int(tot.min()), int(tot.max()))\n\nestimates = []\nrows_p = []\nfor c in ct.columns:\n    d = donor.copy()\n    d[\"y\"] = share[c]\n    m = smf.ols(\"y ~ smoker + male + age\", data=d).fit()\n    est = float(m.params[\"smoker\"])\n    lo, hi = [float(x) for x in m.conf_int().loc[\"smoker\"]]\n    p = float(m.pvalues[\"smoker\"])\n    t = float(m.tvalues[\"smoker\"])\n    rows_p.append((c, p))\n    print(f\"{c}: diff={est:.3f} [{lo:.3f},{hi:.3f}] p={p:.4g} t={t:.3f}\")\n    estimates.append({\n        \"name\": f\"Share of {c}, current smoker minus never smoker, adjusted for sex and age\",\n        \"value\": round(est, 4), \"low\": round(lo, 4), \"high\": round(hi, 4),\n        \"level\": 95, \"p\": round(p, 6), \"null\": 0.0,\n        \"statistic\": {\"name\": \"t\", \"value\": round(t, 4)},\n        \"unit\": \"percentage points\"\n    })\n\nadj = multipletests([p for _, p in rows_p], method=\"fdr_bh\")[1]\nprint(\"BH adjusted p:\", {rows_p[i][0]: round(float(adj[i]), 4) for i in range(len(adj))})\n\nn_cur = int((donor.smoking_status == \"current smoker\").sum())\nn_nev = int((donor.smoking_status == \"never smoker\").sum())\nleast = int(tot.min())\ngroups = [\n    {\"label\": \"current smokers, donors\", \"file\": \"airway_cells.h5ad\",\n     \"where\": {\"smoking_status\": \"current smoker\"}, \"each\": \"donor_id\",\n     \"least\": least, \"n\": n_cur},\n    {\"label\": \"never smokers, donors\", \"file\": \"airway_cells.h5ad\",\n     \"where\": {\"smoking_status\": \"never smoker\"}, \"each\": \"donor_id\",\n     \"least\": least, \"n\": n_nev},\n]\n\nresult = {\n    \"status\": \"answered\",\n    \"method\": (\"Per donor, the share of each cell type was computed as its cells of that type divided by all \"\n               \"cells of that donor (raw-count cell totals, in percent). For each cell type, an ordinary least \"\n               \"squares model on the donor-level shares was fitted with current smoker (vs never smoker), male (vs female) \"\n               \"and age as predictors; the smoker coefficient is current minus never smoker in percentage points, \"\n               \"with 95% t-based confidence intervals from the model. Donors, not cells, are the unit. \"\n               \"Assumptions: one value per donor, independent donors, linear and approximately normal residuals \"\n               \"with 24 donors, no smoker-by-age or smoker-by-sex interaction. Nine cell-type tests were run; \"\n               \"Benjamini-Hochberg adjusted p-values were computed for reference (printed only).\"),\n    \"rows\": [{\"file\": \"airway_cells.h5ad\", \"read\": int(o.shape[0]), \"used\": int(o.shape[0]), \"excluded\": []}],\n    \"groups\": groups,\n    \"estimates\": estimates,\n    \"requirements\": [\n        {\"asked\": \"share of each cell type\", \"done\": True,\n         \"how\": \"donor-level percentage of cells in each of the 9 stored cell types\"},\n        {\"asked\": \"differ between current and never smokers\", \"done\": True,\n         \"how\": \"OLS coefficient for current smoker vs never smoker on donor shares, 24 donors\"},\n        {\"asked\": \"Adjust for age and sex\", \"done\": True,\n         \"how\": \"age and male indicator included as covariates in each model\"}\n    ],\n    \"assumptions\": [\n        \"one value per donor; donors independent\",\n        \"linear model on donor-level percentage shares, approximately normal residuals\",\n        \"smoking, sex and age are constant within donor (checked)\",\n        \"no cells were excluded; cell-type labels used as stored\"\n    ],\n    \"files\": []\n}\nwith open(\"out/result.json\", \"w\") as f:\n    json.dump(result, f, indent=1)\nprint(\"written\")\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 2.917,
+      "stdout": "shape (32142, 5) blanks 0\n{'current smoker': 16184, 'never smoker': 15958}\n{'male': 17216, 'female': 14926}\n{'basal cell': 8283, 'ciliated cell': 5617, 'club cell': 5410, 'secretory cell': 4207, 'goblet cell': 4111, 'macrophage': 2053, 'fibroblast': 1410, 'ionocyte': 725, 'tuft cell': 326}\n{'count': 32142.0, 'mean': 51.82396863916371, 'std': 12.386910432490785, 'min': 33.0, '25%': 40.0, '50%': 49.0, '75%': 64.0, 'max': 73.0}\nmax distinct per donor {'sm': 1, 'sx': 1, 'ag': 1}\ndonors per smoking status {'current smoker': 12, 'never smoker': 12}\ncells per donor min/max 939 1596\nbasal cell: diff=-2.527 [-9.014,3.961] p=0.4261 t=-0.812\nciliated cell: diff=-6.621 [-9.272,-3.970] p=4.249e-05 t=-5.210\nclub cell: diff=1.522 [-2.154,5.199] p=0.398 t=0.864\nfibroblast: diff=-0.623 [-2.268,1.022] p=0.4387 t=-0.790\ngoblet cell: diff=7.510 [5.048,9.972] p=3.296e-06 t=6.362\nionocyte: diff=-0.307 [-0.795,0.180] p=0.2032 t=-1.315\nmacrophage: diff=0.297 [-1.434,2.028] p=0.7242 t=0.358\nsecretory cell: diff=0.579 [-2.433,3.590] p=0.6928 t=0.401\ntuft cell: diff=0.170 [-0.287,0.627] p=0.4472 t=0.775\nBH adjusted p: {'basal cell': 0.5749, 'ciliated cell': 0.0002, 'club cell': 0.5749, 'fibroblast': 0.5749, 'goblet cell': 0.0, 'ionocyte': 0.5749, 'macrophage': 0.7242, 'secretory cell': 0.7242, 'tuft cell': 0.5749}\nwritten\n",
+      "stderr": "/work/program.py:18: FutureWarning: The default of observed=False is deprecated and will be changed to True in a future version of pandas. Pass observed=False to retain current behavior or observed=True to adopt the future default and silence this warning.\n  chk = o.groupby(\"donor_id\").agg(sm=(\"smoking_status\", \"nunique\"),\n/work/program.py:26: FutureWarning: The default of observed=False is deprecated and will be changed to True in a future version of pandas. Pass observed=False to retain current behavior or observed=True to adopt the future default and silence this warning.\n  donor = o.groupby(\"donor_id\")[[\"smoking_status\", \"sex\", \"age\"]].first()\n"
+     },
+     "figures": []
+    }
+   ]
+  }
+ ]
+}
