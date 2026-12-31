@@ -191,7 +191,8 @@ export function conversationRoute(
 
 export function resumeMode(turn?: Turn): Mode {
   if (
-    turn?.plan.noSearch ||
+    // A question about a picture never searches. That is no choice for the next one.
+    (turn?.plan.noSearch && !turn.plan.pictures) ||
     turn?.mode === 'collection' ||
     Object.keys(turn?.project_context ?? {}).length
   )

@@ -1,6 +1,7 @@
 import { matchesMetadata } from './libraryDiscovery.ts'
 import { isSavedTable } from './tableFiles.ts'
 import { isWorkbook } from './workbook.ts'
+import { isPicture, MOST } from './pictures.ts'
 import type { Entry, Inventory } from './libraryInput'
 
 export const sizeText = (n: number) =>
@@ -21,7 +22,7 @@ export function kindOf(name: string): Kind {
   const base = name.toLowerCase().replace(/\.gz$/, '')
   if (/\.(csv|tsv|xlsx|xlsm|xls|parquet|jsonl|ndjson)$/.test(base)) return 'table'
   if (/\.(h5ad|h5|hdf5|loom|mtx|rds)$/.test(base)) return 'cells'
-  if (/\.(png|jpe?g|gif|webp|svg|tiff?)$/.test(base)) return 'figure'
+  if (/\.(png|jpe?g|gif|webp|svg|tiff?|bmp)$/.test(base)) return 'figure'
   return 'other'
 }
 
@@ -82,6 +83,9 @@ export const otherFiles = (data: Inventory, project: string | undefined, version
 
 export const MAX_ASK = 5
 export function askProblem(files: Entry[]) {
+  const pictures = files.filter((f) => isPicture(f.name)).length
+  if (pictures && pictures < files.length) return 'Ask about pictures and other files in separate questions.'
+  if (pictures > MOST) return 'One question can use up to ' + MOST + ' pictures.'
   if (files.length > MAX_ASK) return 'One question can use up to ' + MAX_ASK + ' files.'
   if (new Set(files.map((f) => f.project).filter(Boolean)).size > 1)
     return 'Choose files from one project.'

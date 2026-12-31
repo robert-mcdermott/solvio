@@ -473,7 +473,7 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
       <p>
         {ws.provider === 'ollama' && ws.cloud ? 'This Ollama route uses a remote model. ' : ''}
         The model receives questions, recent context from this model route, attached text (including
-        PDF extracts), retrieved records, and the output and figures of the programs it writes. Use data that your organization allows in this Solvio and with this model. If you’re not
+        PDF extracts), pictures that you ask about, retrieved records, and the output and figures of the programs it writes. Use data that your organization allows in this Solvio and with this model. If you’re not
         sure, ask the person who runs it.
       </p>
       <p>
@@ -489,7 +489,7 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         forever. Deleting a chat leaves these files intact.
         An @ reference retrieves a file for browser inspection or calculation. The question,
         version, summary and any saved chart remain in chat. Asking a model about a result can
-        share the summary.
+        share the summary. A question about a picture sends the model a copy of it.
       </p>
       <h3>Analyze data</h3>
       <p>

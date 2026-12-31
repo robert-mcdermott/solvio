@@ -1759,6 +1759,20 @@ def restore(thread, files):
     return found
 
 
+def new_thread(request, lab, project, thread, question):
+    """The chat that gets the question. The first question starts one and gives it a title."""
+    if thread:
+        thread.save(update_fields=["updated"])
+        return thread
+    title = " ".join(question.split())
+    return Conversation.objects.create(
+        owner=request.user,
+        lab=lab,
+        project=project,
+        title=title[:72] + ("…" if len(title) > 72 else ""),
+    )
+
+
 def queue(request, lab, target, data, question, plan, project, thread, *, other=None, model=True):
     """Create the turn, and its chat if this is the first question."""
     waiting = Turn.objects.filter(
@@ -1771,18 +1785,8 @@ def queue(request, lab, target, data, question, plan, project, thread, *, other=
         )
     if model and (failure := reserve_request(lab, target, reviewer=other)):
         raise Refused(failure)
-    if thread:
-        thread.save(update_fields=["updated"])
-    else:
-        title = " ".join(question.split())
-        thread = Conversation.objects.create(
-            owner=request.user,
-            lab=lab,
-            project=project,
-            title=title[:72] + ("…" if len(title) > 72 else ""),
-        )
     return Turn.objects.create(
-        thread=thread,
+        thread=new_thread(request, lab, project, thread, question),
         project_origin=data.project,
         question=question,
         mode="chat",

@@ -21,6 +21,7 @@ from . import (
     finding_evidence,
     lab_methods,
     large_files,
+    pictures,
     pipeline_execution,
     pipeline_proposals,
     pipeline_readiness,
@@ -880,6 +881,14 @@ async def stream_job(turn, route, holds):
     last_write = 0
     last_stage = None
     saved = len(turn.usage)
+    if turn.plan.get("pictures"):
+        if not await update_job(turn, stage="Opening the picture"):
+            return
+        try:
+            turn._pictures = await pictures.load(turn)
+        except ProviderError as exc:
+            await update_job(turn, status="failed", stage="Stopped", notice=str(exc))
+            return
 
     async def save_batch(batch):
         # Keep partial records in the worker-only retrieval field. The UI gets counts.

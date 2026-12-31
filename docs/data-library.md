@@ -16,11 +16,35 @@ Choose a space at the top of the **Files** page.
 - **Folders.** Choose **New folder** to sort the files of a space. The folder becomes part of the reference, as in `@lab/baseline/sleep.csv`. Folders can be five levels deep.
 - **Look inside.** Choose a filename to see the first rows of a CSV, TSV or Excel file, the first lines of a text file, an image, or the cells, donors and labels of a [single-cell file](chat-analysis.md#ask-about-single-cell-data). The panel also shows the columns, the description and every version.
 - **Find.** Search by name, description or column. The search covers all folders of the space.
-- **Ask.** Choose **Ask about this file**, or check up to four files and ask about them together. A chat opens with the references filled in.
+- **Ask.** Choose **Ask about this file**, or check up to four files and ask about them together. A chat opens with the references filled in. You can also [ask about a picture](#ask-about-a-picture).
 - **Rename, move or copy.** Open the menu at the end of a row. A copy goes to another space where you can add files, and starts with version 1.
 - **Delete.** Deleted files stay under **Recently deleted** for 30 days, or for the time that your administrator set. Choose **Restore** to get one back. **Delete forever** removes every version at once and can’t be undone. Copies on workers go as soon as you delete the file, and are fetched again after a restore. Deleted files still count toward the space.
 
 The **Files** button beside the message box opens a smaller list of the same files, so that you can pick one while you write.
+
+### Ask about a picture
+
+Ask a model what it sees in a micrograph, gel, scan, photo or chart, for example `@me/tissue-001.png What does this image show?`
+
+1. Choose a picture on the **Files** page and select **Ask about this file**. Or type `@` in the message box and pick it.
+2. Read the line above the message box. It names the model that will see the picture. If your model can’t see pictures, the line offers up to three that can. Choose one to switch.
+3. Send the question. The chat shows the picture with the question and its version.
+
+- **Keep asking.** The next question in the chat is about the same picture. Select the × beside its name to leave it out. A request to search, such as “Find papers about this pattern”, never sends the picture.
+- **Compare.** One question can use up to four pictures. Name them all, or write “Compare it with” and add another one.
+
+| | Limits |
+| --- | --- |
+| Formats | PNG, JPEG, TIFF, GIF, WebP and BMP, up to 50 MiB and 64 million pixels. Whole-slide formats don’t work. Save a region as PNG or JPEG |
+| Fine detail | The model gets a copy with at most 2,000 pixels on the longer side. To ask about small features, crop the picture first |
+| Several images in a file | The model sees the first one. Save the others of a stack or a multichannel file as separate pictures |
+| Microscope images with more than 8 bits | Solvio spreads the brightness over the whole range, so don’t compare brightness between such pictures |
+
+The chat says when a copy was reduced, stretched or the first of several.
+
+**Treat the answer as a first look.** Models miscount and can misread faint features or fine lines. Use an image analysis program for counts, intensities and sizes that you report. An answer is not a diagnosis.
+
+**Where the picture goes.** The provider of the chosen model gets the copy. It has no hidden details, such as a camera name or a location, but text in the picture stays. Crop out names and numbers of patients. In a lab, the activity log records which picture was used, not the question. The chat stores no copy, so a deleted picture disappears from it and can’t be asked about again.
 
 ### Save results and see where they came from
 

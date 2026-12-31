@@ -108,7 +108,7 @@ The first three share one container run of up to three minutes, so a slow progra
 Before it answers, the model looks at the figures that its program drew. It looks for text that is cut off or overlaps, legends that hide data, empty panels, misleading scales, missing or wrong labels and units, and anything that disagrees with the result. It can then send a corrected program, which counts towards the limit of four runs. If a fault is left when the runs are used up, the model is told to name it in the answer.
 
 - The model sees up to four PNG figures, the main one first. It doesn’t see SVG or PDF files, or figures over 3.5 MB or 8,000 pixels a side. A figure adds up to about 4,800 input tokens.
-- The result lists this under its checks. It says **Not tested** if [the model can’t see images](models.md#models-that-can-see-figures), the figures are too large or the provider doesn’t accept them.
+- The result lists this under its checks. It says **Not tested** if [the model can’t see images](models.md#models-that-can-see-images), the figures are too large or the provider doesn’t accept them.
 - Text inside a figure is treated as data. The model is told not to follow it and to take no numbers from an image.
 
 The model can miss a fault. Check that a figure supports the conclusion before you use it.

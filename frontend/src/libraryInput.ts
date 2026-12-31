@@ -2,7 +2,7 @@ import { cohortGoal } from './cohortPlanning'
 import { asksPlanner, planningGoal } from './computationalPlan'
 import { previewFollowup, previewGoal, templateRequest, templateLimit, templateName } from './workflowTemplate'
 import { comparisonGoal, librarySteps, projectWorkflow } from './libraryWorkflow'
-import { reference, versionEntry } from './fileReferences'
+import { reference, unscoped, versionEntry } from './fileReferences'
 import { lockIntent } from './mappingTest'
 import { reviewRequest } from './dictionaryReview'
 import { validationFollowup, correctionFollowup } from './factorValidation'
@@ -64,9 +64,6 @@ export type Inventory = {
   keepDeleted?: number
 }
 
-// A filename fragment helps people find a file. A complete unscoped filename
-// must not become a model prompt or silently bind to another project's file.
-const unscoped = /(?:^|[\s(])@[^\s@/,;?!()]+\.(?:csv|tsv|xlsx|jsonl?|ndjson|txt|h5ad|h5|hdf5?|parquet|rda|rdata|rds|vcf|fa|fasta|faa|fna)(?:\.gz)?(?:#v\d+)?(?=$|[\s),;?!.:])/i
 export const hasMention = (text: string) => unscoped.test(text) || /(?:^|[\s(])@[^\s@]*\//.test(text)
 export const tableFile = (file: Entry) =>
   /\.(csv|tsv)$/i.test(file.name) && file.versions[0].size <= 1024 ** 2

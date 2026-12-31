@@ -166,6 +166,7 @@ import {
   X,
 } from 'lucide-react'
 import { ShareChat } from './SharedChats'
+import { isPicture, namesPicture, picturesFor, staysOnPicture, type Picture } from './pictures'
 import { KeepFiles } from './SaveToFiles'
 import { Labs, WorkspaceButton } from './Labs'
 import {
@@ -986,6 +987,33 @@ function App() {
     !lastResult.plan.reviewOf && !lastResult.plan.analysisRef
       ? lastResult
       : undefined
+  // A follow-up shows the model the same pictures, until the researcher leaves them out.
+  const [leftPictures, leavePictures] = useState('')
+  const keptPictures =
+    lastResult?.plan.pictures && lastResult.id !== leftPictures && ws.name && !ws.guest &&
+    !file && !selection && !memory && !tableDraft && (automatic || mode === 'chat') &&
+    (lastResult.project_origin ?? null) === (project?.id ?? null) &&
+    staysOnPicture(text, ws.tools.map((tool) => tool.name))
+      ? lastResult.plan.pictures
+      : undefined
+  const [seeing, setSeeing] = useState<string[]>()
+  const [picturesBlocked, blockPictures] = useState(false)
+  const wantsSight = !!ws.name && !ws.guest && (!!keptPictures || namesPicture(text))
+  useEffect(() => {
+    if (!wantsSight) return
+    let live = true
+    api<{ models: string[]; supported: boolean }>('pictures/models')
+      .then((found) => {
+        if (!live) return
+        setSeeing(found.models)
+        blockPictures(!found.supported)
+      })
+      // The server checks again when the question is sent.
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [wantsSight, route, ws.lab?.id])
   const linkIntent =
     canSuggest && lastResult && lastResult === info.basis[0] && automatic
       ? evidenceLink(text, lastResult)
@@ -1619,7 +1647,11 @@ function App() {
       return
     else navigate('')
     setText(empty && text.trim() ? text.trimEnd() + ' ' + names : names)
-    focus()
+    // The question goes after the names. A new text box would start in front of them.
+    requestAnimationFrame(() => {
+      input.current?.focus()
+      input.current?.setSelectionRange(names.length + text.length + 1, names.length + text.length + 1)
+    })
   }
   function updateProject(p: Project) {
     setDraft(undefined)
@@ -3939,6 +3971,23 @@ function App() {
     return true
   }
 
+  async function askPictures(question: string, pictures: Picture[]) {
+    if (!target?.version || busy || pending) throw Error('Wait for the current answer first.')
+    if (seeing && !picturesBlocked && !seeing.includes(route))
+      throw Error(target.model + ' can’t see pictures. Choose a model that can.')
+    const serial = generation.current
+    const current = () => serial === generation.current
+    const destination = pictures.find((p) => p.project)?.project ?? project?.id
+    const accepted = await api<AcceptedCode>('pictures/questions', 'POST', {
+      question, route, reasoning, modelVersion: target.version, thread: thread || null,
+      project: destination ?? null, pictures: pictures.map((p) => p.version),
+    })
+    if (showAccepted(accepted, destination, current)) {
+      setError('')
+      setText('')
+    }
+  }
+
   async function submitCode(work: (current: () => boolean) => Promise<AcceptedCode | undefined>, destination?: string, keepText = false) {
     const serial = generation.current
     const current = () => serial === generation.current
@@ -4579,8 +4628,27 @@ function App() {
           },
           run: (goal, entries, inspect, model, resolved) => runLibrary(goal, entries, inspect, model, undefined, resolved),
           code: codeForLibrary,
+          pictures: (question, entries) => askPictures(question, picturesFor(question, entries, keptPictures)),
           openPage: () => openFiles(),
         } : undefined}
+        pictures={target && {
+          kept: keptPictures,
+          model: target,
+          models: ws.models,
+          seeing,
+          blocked: picturesBlocked,
+          choose: (id: string) => {
+            changeMemory(undefined)
+            setRoute(id)
+            setReasoning('default')
+            focus()
+          },
+          leave: () => {
+            leavePictures(lastResult?.id ?? '')
+            focus()
+          },
+          ask: askPictures,
+        }}
         suggestion={storedEdit || pipelineFollowup || workflowExport || compareRuns || workflowChange ? undefined : suggestion}
         plan={
           canPlan
@@ -4688,11 +4756,11 @@ function App() {
               }
             : undefined : undefined}
         openSkills={() => show('skills')}
-        skill={pipelineFollowup || workflowExport || compareRuns || workflowChange ? undefined : matchedSkill}
+        skill={keptPictures || pipelineFollowup || workflowExport || compareRuns || workflowChange ? undefined : matchedSkill}
         shortcuts={allowSkill}
         allowInvestigation={allowInvestigation}
         autoQuestion={!pipelineFollowup && !workflowExport && !compareRuns && !workflowChange && !!autoQuestion}
-        inventoryPreview={linkPreview ? { ...linkPreview, review: true } : inventoryPreview}
+        inventoryPreview={keptPictures ? undefined : linkPreview ? { ...linkPreview, review: true } : inventoryPreview}
         chooseProject={project && !hasResult && !memory ? () => setContextOpen(true) : undefined}
         historyLabel={historyLabel}
         warning={warning && requestMode === 'chat'}
@@ -5159,6 +5227,8 @@ function App() {
           setDragging(false)
           if (blockTable || showFiles) return
           const dropped = [...e.dataTransfer.files]
+          if (dropped.some((f) => isPicture(f.name)))
+            return report('To ask about a picture, add it on the Files page first. Then type @ in the message box and choose it.')
           if (tableDraft) {
             if (!dropped.every(f => isTable(f.name))) return report('Drop a CSV, TSV or Excel table.')
             if (!tableDraft.opening && !calculating) void attachTables(dropped)

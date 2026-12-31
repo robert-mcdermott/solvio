@@ -22,7 +22,7 @@ import {
   UsersRound,
   X,
 } from 'lucide-react'
-import { api, type Workspace } from './api'
+import { api, request, type Workspace } from './api'
 import { Modal } from './Dialogs'
 import {
   askProblem,
@@ -37,6 +37,7 @@ import {
   type Sort,
   usedBytes,
 } from './fileSpaces'
+import { isPicture } from './pictures'
 import { CellsPreview, type CellsFile } from './CellsPreview'
 import { FileOrigin } from './FileOrigin'
 import { isCells, isKept, isSavedTable, keptProblem, MAX_BYTES } from './tableFiles'
@@ -836,6 +837,10 @@ function Deleted({ files, keep, title, write, busy, restore, erase }: {
 
 // Who can read a file that is not simply sent along with a question.
 function reading({ name }: Entry, size: number, worker?: { space: number; cells: number }) {
+  if (isPicture(name))
+    return size > 50 * MiB
+      ? 'Models get pictures up to 50 MiB. Save a smaller copy to ask about this one.'
+      : 'When you ask about this picture, the model that you choose gets a copy. It must be a model that can see pictures.'
   if (isSavedTable(name) && !isWorkbook(name) && isKept({ name, size }) && worker)
     return (
       keptProblem([{ name, size }], worker) ??
@@ -995,19 +1000,14 @@ type Shown =
   | { kind: 'reading'; stage: string }
   | { kind: 'unread' }
   | { kind: null; why?: string; again?: boolean }
-const IMAGE = /\.(png|jpe?g|gif|webp)$/i
 const MiB = 1024 ** 2
 
 async function look(file: Entry): Promise<Shown> {
   const version = file.versions[0]
-  if (IMAGE.test(file.name)) {
-    if (version.size > 20 * MiB) return { kind: null, why: 'This image is too large to show here.' }
-    const stored = await libraryFile(version, file.name)
-    try {
-      return { kind: 'image', image: await createImageBitmap(stored) }
-    } catch {
-      return { kind: null, why: 'This image could not be opened.' }
-    }
+  if (isPicture(file.name)) {
+    // The copy that a model would get. A browser can't open every format.
+    const copy = await request('files/versions/' + version.id + '/picture')
+    return { kind: 'image', image: await createImageBitmap(await copy.blob()) }
   }
   if (/\.xls[xm]$/i.test(file.name)) {
     if (version.size > 10 * MiB) return { kind: null, why: 'This workbook is too large to show here.' }

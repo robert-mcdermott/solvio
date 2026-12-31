@@ -75,9 +75,10 @@ test('files are sorted by the chosen column', () => {
 })
 
 test('one question uses a few files from one project', () => {
-  assert.equal(askProblem(files.slice(0, 5)), undefined)
-  assert.match(askProblem(files.slice(4)), /one project/)
-  assert.match(askProblem([...files.slice(0, 4), ...files.slice(0, 2)]), /up to 5/)
+  const tables = files.filter((f) => f.name !== 'b.png')
+  assert.equal(askProblem(tables.slice(0, 4)), undefined)
+  assert.match(askProblem(tables.slice(3)), /one project/)
+  assert.match(askProblem([...tables.slice(0, 4), ...tables.slice(0, 2)]), /up to 5/)
 })
 
 test('references keep their folder, and a bare name finds the file', () => {

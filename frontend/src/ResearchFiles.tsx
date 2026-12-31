@@ -19,6 +19,7 @@ import { templateName } from './workflowTemplate'
 import { uploadLibraryFiles } from './libraryUpload'
 import { uploads, useReceived } from './UploadList'
 import { sizeText as size, spaceLimit, usedBytes } from './fileSpaces'
+import { isPicture, pictureRequest, picturesIn } from './pictures'
 import './research-files.css'
 
 export type LibraryContext = {
@@ -45,6 +46,8 @@ export type LibraryContext = {
     model?: import('./storageSummary').StoragePlan,
     resolved?: string,
   ) => Promise<void>
+  // Ask a model that sees them about these pictures.
+  pictures?: (question: string, files: Entry[]) => Promise<void>
   // Offer to write code for a request that no built-in analysis accepts.
   code?: (question: string, goal: string, inputs: Entry[]) => boolean
   openPage?: () => void
@@ -64,6 +67,7 @@ function capability(file: Entry, available: boolean, labInvestigations?: boolean
       : available
         ? 'Excel · inspect sheets or analyze columns'
         : 'Excel · analysis requires the personal Podman runner'
+  if (isPicture(file.name)) return 'Picture · needs a model that can see it'
   if (templateName(file.name)) return 'Workflow template · checked before use'
   if (tableFile(file)) return 'Table analysis'
   const name = file.name.replace(/\.gz$/i, '')
@@ -211,6 +215,17 @@ export function useResearchFiles(
     const id = serial.current
     const next = await api<Inventory>('files')
     if (id !== serial.current) return
+    const shown = scope.pictures && pictureRequest(text, next, project?.id, scope.fresh)
+    if (shown) {
+      if (shown.some((f) => data && changedReference(data.files, f))) {
+        set(next)
+        throw Error('A file changed. Check the selected version in Files before sending again.')
+      }
+      show(false)
+      await scope.pictures!(text.trim(), shown)
+      chat.clear()
+      return
+    }
     let request = text
     let linked:
       | {
@@ -400,6 +415,8 @@ export function useResearchFiles(
     .filter((token) => token.startsWith('@'))
     .map((token) => reference(files, token.replace(/\.+$/, '')))
     .filter((f): f is Entry => !!f)
+  // A message about pictures only goes to a model. The composer says to which one.
+  const pictures = scope?.pictures && refs.every((f) => isPicture(f.name)) ? picturesIn(text, files) : []
   const selectedTemplate = selection.find((f) => templateName(f.name))
   const selectedTables = selection.filter(tableFile)
   const draftTemplate =
@@ -724,7 +741,7 @@ export function useResearchFiles(
       >
         Choose data for {scope.preview.name} v{scope.preview.number}
       </button>
-    ) : choosingInput && !disabled ? (
+    ) : pictures.length ? null : choosingInput && !disabled ? (
       <small role="status">
         {working
           ? 'Checking the library…'
@@ -779,6 +796,7 @@ export function useResearchFiles(
     choices,
     choose,
     mentioned,
+    pictures,
     submit,
     choosingInput,
   }

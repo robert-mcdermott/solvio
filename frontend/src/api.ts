@@ -841,6 +841,8 @@ export type Turn = {
   exactVariantMentions?: number[] | null
   plan: {
     generated?: import('./generatedCode').GeneratedPlan
+    // The pictures from the library that this question is about.
+    pictures?: import('./pictures').ShownPicture[]
     // The plan of a research task, or a link to it from one of its steps.
     task?: import('./taskSteps').ResearchTask | { root: string; step?: string }
     sharedContext?: {
@@ -1461,6 +1463,7 @@ export function chatMarkdown(title: string, turns: Turn[]) {
     .map((t) =>
       [
         '## ' + t.question,
+        ...(t.plan.pictures ?? []).map((p) => `Picture · ${p.name} v${p.number} · SHA-256 ${p.sha256}`),
         claimOrigin(t, turns),
         t.plan.cohortEvidence
           ? [

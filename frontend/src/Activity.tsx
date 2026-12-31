@@ -54,6 +54,7 @@ const fileEvents: Record<string, string> = {
   'library.move': 'File moved',
   'library.copy': 'File copied',
   'library.preview': 'File previewed',
+  'library.ask': 'Picture sent with a question',
   'library.download': 'File downloaded',
   'library.delete': 'File deleted',
   'library.restore': 'File restored',
