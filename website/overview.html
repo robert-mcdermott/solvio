@@ -15,7 +15,7 @@
   'repeated': 'Test a finding on a second study. You fix the plan before anyone knows the result, and a set rule decides whether the finding repeated.',
   'genes': 'Compare raw RNA-seq counts between conditions with edgeR, DESeq2 or limma-voom. This example has 8,441 simulated genes from six donors.',
   'method': 'Solvio tests a saved program on made-up data with a known answer. After that it runs on new files without a model.',
-  'files': 'Keep public tables on your own server. Find them by name, column or description, then use one in the chat.',
+  'files': 'Ask which files hold a measurement. Solvio finds them by name, column or description, and you can use one in the chat.',
   'noticed': 'Solvio looks at each table before anything is planned. It points out codes such as 999, values a person can’t have and blanks that pile up in one group.',
   'checks': 'Open the list to see each check, what wasn’t tested, and how the estimates compare with those of the second program.',
   'cells': 'These simulated cells come from six types. One program found seven groups and a second found four, so the answer is marked “checks failed”.',
@@ -26,7 +26,7 @@
   'regression': 'Compare adjusted and unadjusted estimates on the same rows. Check how much the result changes when you omit one variable or the most influential observation.',
   'forest': 'Plot reported estimates and confidence intervals side by side. Select a study to check its source and see which records were excluded.',
   'paired': 'Follow each participant from baseline to week 8. Estimate the mean change with a bootstrap interval and account for incomplete pairs.',
-  'donorchat': 'Check donor coverage and paired changes across visits in a public .h5ad file. Inspection requires the optional Podman runner.',
+  'donorchat': 'Check donor coverage and paired changes across visits in an .h5ad file. Inspection requires the optional Podman runner.',
   'fit': 'Inspect the fitted line alongside its residuals. Select an observation to see where the prediction differs from the measured value.',
   'comparison': 'Find studies reporting changes in opposite directions. Check population, timing and measurement differences before interpreting a disagreement.',
   'synthesis': 'Prepare a printable report with references, open questions and a record of citation checks. Follow a finding back to the passages behind it.',
@@ -55,7 +55,7 @@
 </div>
 </section>
 <nav class="topics wrap" aria-label="On this page">
-<a href="#generated">Your questions</a><a href="#accuracy">Accuracy</a><a href="#analysis">Statistics</a><a href="#evidence">Evidence</a><a href="#example">Guided example</a><a href="#workflows">Workflows</a><a href="#hpc">Computing</a><a href="#labs">Labs</a>
+<a href="#generated">Your questions</a><a href="#files">Files</a><a href="#accuracy">Accuracy</a><a href="#analysis">Statistics</a><a href="#evidence">Evidence</a><a href="#example">Guided example</a><a href="#workflows">Workflows</a><a href="#hpc">Computing</a><a href="#labs">Labs</a>
 <a href="gallery.html">All {{features|length}} screenshots →</a>
 </nav>
 
@@ -106,6 +106,18 @@
 </div>
 <div class="wrap pair">
 {% with names=checked %}{% include "tiles.html" %}{% endwith %}
+</div>
+</section>
+
+<section class="highlights" id="files">
+<div class="wrap">
+<div class="eyebrow">Files</div>
+<div class="section-head">
+<h2>Keep your data next to your questions</h2>
+<p>You, your lab and each project have a <a href="data-library.html#keep-files-in-one-place">space for files</a>. Type @ to use a file in any chat. Ask about <a href="chat-analysis.html#ask-about-a-large-file">tables of several gigabytes</a>, <a href="chat-analysis.html#ask-about-single-cell-data">single-cell data</a> and <a href="data-library.html#ask-about-a-picture">pictures</a>, such as a micrograph or a gel. When you save a figure, table or report, Solvio keeps <a href="data-library.html#save-results-and-see-where-they-came-from">the question, program and data behind it</a>. Files can have up to 10 GiB and stay in a folder on your server or in <a href="data-library.html#use-an-s3-bucket">your own S3 bucket</a>.</p>
+</div>
+<p class="sample-note">The files are made up, and the answers are shown as the models wrote them. Large tables and single-cell files need a <a href="workers.html#add-a-worker">worker server</a>.</p>
+{{collection('Files',6,'examples of files')}}
 </div>
 </section>
 
@@ -227,5 +239,5 @@
 
 <section class="paths"><div class="wrap">
 <div><div class="eyebrow">For researchers</div><h2>Try a synthetic cohort</h2><p>Run the paired fatigue example in your browser on a local installation. The calculation requires no model or account.</p><a href="research.html#measure-within-person-change">Follow the researcher guide →</a></div>
-<div><div class="eyebrow">For administrators</div><h2>Set up a workspace</h2><p>Start with SQLite and local accounts. Add a <a href="workers.html#add-a-worker">worker server</a> to run generated programs, and PostgreSQL or OpenID Connect sign-in if you need them.</p><a href="system.html">Read the system guide →</a></div>
+<div><div class="eyebrow">For administrators</div><h2>Set up a workspace</h2><p>Start with SQLite, local accounts and a folder for files. Add a <a href="workers.html#add-a-worker">worker server</a> to run generated programs, and PostgreSQL, an <a href="data-library.html#use-an-s3-bucket">S3 bucket</a> or OpenID Connect sign-in if you need them.</p><a href="system.html">Read the system guide →</a></div>
 </div></section>

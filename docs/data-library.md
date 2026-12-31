@@ -187,7 +187,7 @@ To [compare the same relationship in two independent datasets](chat-analysis.md#
 
 For [adjusted comparisons](chat-analysis.md#compare-adjusted-associations), name the adjustments or ask Solvio to investigate potential confounders. Use two independent samples from one personal or shared folder. The first file is A and the second is B. Both versions are pinned so a later upload cannot silently change the comparison.
 
-Choose a destination once, then select multiple files in **Upload files**. Solvio uploads them one at a time and reports how many were saved. If two selected files share a name, rename them before retrying. A file already in the library stays intact. Use **New version** to replace it explicitly while keeping its history.
+To add files while you write a question, choose **Files** beside the message box. Choose a destination once, then select multiple files in **Upload files**. Solvio uploads them one at a time and reports how many were saved. If two selected files share a name, rename them before retrying. A file already in the library stays intact. Use **New version** to replace it explicitly while keeping its history.
 
 **Stop after this file** leaves successful uploads in place. If a connection drops, refresh to see which files reached the server. Retry only the outstanding files. The server checks permissions and storage limits for each file.
 
@@ -197,7 +197,7 @@ You can select up to four files in a folder. The question determines how many in
 
 ### Use a particular version
 
-Open **Files → Versions and details → Use v2 in chat**, or type “Plot CRP by arm in `@project2/markers.csv#v2`”. Type `#` after a filename to see recent versions. The label beneath your question shows the selected version. A bare filename selects the latest version. If that changes while you compose the question, check it before resending.
+Choose **Files** beside the message box, then **Versions and details → Use v2 in chat**. Or type “Plot CRP by arm in `@project2/markers.csv#v2`”. Type `#` after a filename to see recent versions. The label beneath your question shows the selected version. A bare filename selects the latest version. If that changes while you compose the question, check it before resending.
 
 The version number belongs to the file currently at that name. Solvio checks your access on each request. An unavailable version stops the analysis. To reproduce an earlier result after renaming or replacing a file, use the saved result with its original version ID and checksum. Two versions of the same file cannot serve as independent validation cohorts.
 
@@ -412,6 +412,7 @@ Solvio keeps each file in its original format. **Upload up to 10 GiB per file** 
 | Parquet | Inspect columns, summarize a numeric field or fit a model using top-level columns. |
 | HDF5, H5, HDF | Inspect datasets and shapes, summarize a numeric vector or matrix, or analyze aligned numeric vectors. Ask for a header check to read the signature and superblock version byte in the browser. |
 | H5AD | Preview the cells and labels, and [ask any question](chat-analysis.md#ask-about-single-cell-data), with a [worker](workers.md). Check the HDF5 header in the browser or use the separate AnnData inventory below. |
+| PNG, JPEG, TIFF, GIF, WebP, BMP | [Ask a model what it sees](#ask-about-a-picture), with a model that can see images. |
 | RData, RDA, RDS | Identify common wrappers or serialization headers. Solvio does not deserialize R objects or run embedded code. |
 | Other extensions | File size, version history and native download. |
 

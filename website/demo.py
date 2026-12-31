@@ -38,6 +38,12 @@ id="sonnet"
 provider="anthropic"
 model="claude-sonnet-5-5"
 levels=["low","medium","high"]
+[[models]]
+id="bedrock"
+provider="bedrock"
+model="us.anthropic.claude-haiku-5-5"
+region="us-west-2"
+levels=["low","medium","high"]
 """)
     os.environ["SOLVIO_MODELS_FILE"] = str(models)
     policy = root / "demo-workers.json"
@@ -795,7 +801,7 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
     setup = dict(
         code=True,
         builtin=False,
-        limits=dict(cpus=4, memoryMB=8192, seconds=600),
+        limits=dict(cpus=4, memoryMB=8192, seconds=600, filesGB=50),
         connection="network",
         server="https://solvio.example.org",
         host="",
@@ -806,6 +812,8 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
         token_hash="0" * 64,
         code_image=CODE_IMAGE,
         multipart=True,
+        file_space=50 * 1024**3,
+        cells=True,
         managed=True,
         setup=setup,
         ready=timezone.now(),
@@ -857,6 +865,7 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
             content_type="application/json",
         )
         assert noted.status_code == 200, noted.content
+    analyst = file_spaces(root, lead, workers)
     operator = Client()
     operator.force_login(User.objects.create_superuser("demo-admin"))
     with socket.socket() as sock:
@@ -868,6 +877,8 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
                     str(thread.pk),
                     client.cookies[settings.SESSION_COOKIE_NAME].value,
                     operator.cookies[settings.SESSION_COOKIE_NAME].value,
+                    analyst.cookies[settings.SESSION_COOKIE_NAME].value,
+                    analyst.lab,
                 ]
             ),
             flush=True,
@@ -878,6 +889,100 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
             )
         )
         server.run(sockets=[sock])
+
+
+def file_spaces(root, lead, workers):
+    """Give a second researcher files, saved results and a lab that shares files."""
+    from django.contrib.auth.models import User
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from django.test import Client
+
+    from solvio import library_storage
+    from solvio.labs import policy_for
+    from solvio.models import Lab, LibraryFile, LibraryVersion, Membership, Project
+
+    owner = User.objects.create_user("noor")
+    approved = policy_for({"sonnet": []})
+    lab = Lab.objects.create(owner=lead, name="Prevention lab", policy=approved)
+    Membership.objects.create(lab=lab, user=owner, role="editor")
+    for title in ("Airway study", "Support trial"):
+        Project.objects.create(owner=lead, lab=lab, title=title)
+
+    def signed_in(user):
+        client = Client(HTTP_HOST="localhost")
+        client.force_login(user)
+        return client
+
+    def put(client, name, data, folder="", note="", space=None):
+        """Upload a file and describe it. Return the ID of its version."""
+        head = dict(HTTP_X_SOLVIO_LAB=str(lab.pk)) if space else {}
+        form = dict(file=SimpleUploadedFile(name, data), folder=folder)
+        saved = client.post("/api/files", form | (dict(project="lab") if space else {}), **head)
+        assert saved.status_code in (200, 201), saved.content
+        file = next(
+            f for f in saved.json()["files"] if (f["name"], f.get("folder", "")) == (name, folder)
+        )
+        version = file["versions"][0]["id"]
+        if note:
+            change = dict(previous=version, previousDescription="", description=note)
+            noted = client.patch(
+                "/api/files/" + file["id"], change, content_type="application/json", **head
+            )
+            assert noted.status_code == 200, noted.content
+        return version
+
+    # What a worker found in a synthetic file of 294 MiB. The file itself isn't kept here.
+    cells = json.loads((root / "files/airway_cells.json").read_text())
+
+    def cells_file(**space):
+        file = LibraryFile.objects.create(
+            name="airway_cells.h5ad",
+            description="Airway cells of 24 people, half of them smokers",
+            **space,
+        )
+        LibraryVersion.objects.create(
+            file=file,
+            number=1,
+            uploader=lead.pk if "lab" in space else owner.pk,
+            store=library_storage.store_id(),
+            suffix=".h5ad",
+            columns=[c["name"] for c in cells["profile"]["columns"]],
+            **cells,
+        )
+
+    client, colleague, versions = signed_in(owner), signed_in(lead), {}
+    for name, (folder, note) in answers.FILES.items():
+        data = (root / "files" / name).read_bytes()
+        versions[name] = put(client, name, data, folder, note)
+        put(colleague, name, data, folder, note, space="lab")
+    for name, example, note in (
+        (
+            "lung_function.csv",
+            "synthetic-spirometry.csv",
+            "Lung function before and after 3 months",
+        ),
+        ("crp_by_arm.csv", "synthetic-crp.csv", "CRP in mg/L by treatment arm, with age and BMI"),
+    ):
+        table = (root / "docs/examples" / example).read_bytes()
+        put(client, name, table, note=note, space="lab")
+    visits = b"visit,first_day,last_day\nenrolment,0,0\nweek 4,24,32\nweek 12,77,91\n"
+    put(colleague, "visit_windows.csv", visits, "Protocols", "Days for each visit", space="lab")
+    cells_file(owner=owner)
+    cells_file(lab=lab)
+    for name in answers.FILED:
+        chat = answers.seed(root / "answers", name, owner, workers, versions=versions)
+        if name == "pain":
+            # Save its figure as a researcher would.
+            step = chat.turns.get(plan__generated__label="Generated code · checks passed")
+            figure = "adjusted_week12_pain_by_arm.png"
+            saved = client.post(
+                "/api/files/results",
+                dict(turn=str(step.pk), file=figure, name="pain_by_arm.png", folder="Results"),
+                content_type="application/json",
+            )
+            assert saved.status_code == 200, saved.content
+    client.lab = str(lab.pk)
+    return client
 
 
 if __name__ == "__main__":

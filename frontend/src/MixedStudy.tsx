@@ -272,7 +272,7 @@ export function MixedStudy({
                   ? ' model equations and scores'
                   : ' cross-products by measurement count'}
                 , settings and fingerprints for independent checks. IDs stay here. Small cells can
-                reveal individual values. Use public data.
+                reveal individual values.
               </p>
               <div className="task-actions">
                 {save && (

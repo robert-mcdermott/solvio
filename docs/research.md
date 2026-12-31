@@ -19,6 +19,7 @@ Use the same chat for the question, analysis and follow-up. These guides describ
 | Which trials or awards match my question? | Check the scope of a [trial inventory](search.md#clinical-trial-inventories) or [funding search](search.md#research-funding) before interpreting a count. |
 | What if no built-in method covers my question? | [Ask Solvio to write a program](chat-analysis.md#write-code-for-a-question). Your administrator must connect a worker first. |
 | How do I work through an open question about my data? | [Research it in several steps](chat-analysis.md#research-a-question-in-several-steps). This uses the same worker. |
+| Where do I keep my data and results? | [Save files for yourself, your lab or a project](data-library.md#keep-files-in-one-place) and type `@` to use them in chat. They can be [large tables](chat-analysis.md#ask-about-a-large-file), [single-cell data](chat-analysis.md#ask-about-single-cell-data) or [pictures](data-library.md#ask-about-a-picture). |
 | Can I run a workflow again? | [Reuse a table workflow](chat-analysis.md#reuse-a-workflow-across-tables), [save a method](chat-analysis.md#save-a-method-and-use-it-again) or check [project pipeline requirements](hpc-testing.md#propose-a-run-in-project-chat) for a configured runner. |
 | How do I share the findings? | [Prepare a report from saved analyses](#prepare-a-report-in-chat), [export an investigation](search.md#investigation-report) or [share a project chat](search.md#shared-project-chats). |
 

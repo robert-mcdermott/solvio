@@ -121,6 +121,16 @@ FEATURES = {
         "See how an answer was checked", "what-the-checks-tell-you", "Generated analyses"
     ),
     "cells": Feature("Catch a doubtful result", "how-well-the-checks-work", "Generated analyses"),
+    "filespage": Feature("Keep files for your lab", "keep-files-in-one-place", "Files"),
+    "bigupload": Feature("Upload large files", "upload-a-large-file", "Files"),
+    "cellfile": Feature("Look inside single-cell data", "ask-about-single-cell-data", "Files"),
+    "picture": Feature("Ask about a picture", "ask-about-a-picture", "Files"),
+    "origin": Feature(
+        "See where a result came from", "save-results-and-see-where-they-came-from", "Files"
+    ),
+    "suggested": Feature(
+        "Let the model suggest files", "research-a-question-in-several-steps", "Files"
+    ),
     "genechat": Feature("Ask about a gene in chat", "explore-a-saved-chart", "Plots"),
     "expression": Feature(
         "Differential expression volcano plot", "explore-differential-expression", "Plots"

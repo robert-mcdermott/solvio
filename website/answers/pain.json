@@ -1,0 +1,907 @@
+{
+ "title": "Treatment effect on pain",
+ "turns": [
+  {
+   "id": "b72d4930-4129-4a2b-a269-56ed709b3750",
+   "question": "@me/trial.csv Did the treatment lower pain at week 12 once age and sex are taken into account?",
+   "mode": "chat",
+   "provider": "bedrock",
+   "model": "us.anthropic.claude-haiku-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "generated": {
+     "version": 1,
+     "kind": "task",
+     "language": "auto",
+     "attempts": [],
+     "check": true,
+     "requirements": [],
+     "files": [
+      {
+       "input": "14f5ba82-5038-4d99-aeda-4de8a893ed03",
+       "name": "trial.csv",
+       "original": "trial.csv",
+       "size": 2668,
+       "sha256": "bb922bef60493bf772efe5a3dc322e6d48f842dedcc1bb5cd13b031a65fcb44f",
+       "version": "{{trial.csv}}",
+       "rows": 120,
+       "columns": [
+        {
+         "name": "participant",
+         "type": "text",
+         "blank": 0,
+         "distinct": 120
+        },
+        {
+         "name": "arm",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "pain_start",
+         "type": "number",
+         "blank": 0,
+         "distinct": 44
+        },
+        {
+         "name": "pain_week12",
+         "type": "number",
+         "blank": 0,
+         "distinct": 58
+        }
+       ]
+      },
+      {
+       "input": "996ca41a-ed30-4fb5-84c5-3e50a6732d07",
+       "name": "demographics.csv",
+       "original": "demographics.csv",
+       "size": 1824,
+       "sha256": "d78331727cd8e3dd5420eeca08ed88c7ee0ebb2eadeefe4762f60ebbcde69905",
+       "version": "{{demographics.csv}}",
+       "rows": 120,
+       "columns": [
+        {
+         "name": "participant",
+         "type": "text",
+         "blank": 0,
+         "distinct": 120
+        },
+        {
+         "name": "age",
+         "type": "number",
+         "blank": 0,
+         "distinct": 40
+        },
+        {
+         "name": "sex",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "bmi",
+         "type": "number",
+         "blank": 0,
+         "distinct": 81
+        }
+       ]
+      }
+     ]
+    },
+    "task": {
+     "state": "done",
+     "review": false,
+     "literature": true,
+     "databases": [
+      "ClinicalTrials.gov",
+      "GEO",
+      "UniProt",
+      "NCBI Gene",
+      "Ensembl",
+      "Reactome",
+      "Open Targets",
+      "ChEMBL"
+     ],
+     "suggest": true,
+     "approach": "Join the two files on participant, then fit an ANCOVA of week-12 pain on arm, adjusted for baseline pain, age and sex. The arm coefficient, with its confidence interval, is the adjusted treatment effect.",
+     "steps": [
+      {
+       "id": "s1",
+       "title": "Treatment effect on week-12 pain, adjusted",
+       "kind": "analysis",
+       "question": "Join trial.csv and demographics.csv on the participant column, one row per participant, and check that all 120 participants match in both files. Fit a linear regression of pain_week12 on arm, adjusted for pain_start, age and sex, using ordinary least squares. Code arm as a two-level factor and report the adjusted difference in mean week-12 pain between the two arms, with its 95% confidence interval and p-value. Also report the unadjusted difference in means for comparison, and the same model without age and sex, in the same table. Finish with a plot of the adjusted week-12 pain by arm, with the model's fitted means and their intervals.",
+       "why": "Answers whether treatment lowered pain at week 12 once age and sex are taken into account",
+       "state": "done",
+       "alone": true,
+       "turn": "4a27414f-acf2-401b-abe6-2084bf1d05bb",
+       "outcome": "Generated code · checks passed",
+       "finding": "After adjustment for pain_start, age and sex, week-12 pain was lower in the treatment arm than in the control arm by about 1.2 points (treatment minus control -1.18, 95% CI -1.54 to -0.83, p < 0.001)."
+      }
+     ],
+     "notes": [],
+     "methods": [],
+     "offered": [
+      {
+       "version": "{{demographics.csv}}",
+       "name": "demographics.csv",
+       "mention": "@me/Baseline/demographics.csv",
+       "size": 1824,
+       "columns": 4,
+       "description": "Age, sex and BMI at enrolment",
+       "why": "It holds age and sex at enrolment for each participant, and its participant column matches the trial file's participant column.",
+       "added": true
+      }
+     ],
+     "made": 1,
+     "absent": [],
+     "look": [],
+     "promised": [],
+     "turn": "e707376f-12f4-4a56-adff-cacade4cf4fb",
+     "report": "e707376f-12f4-4a56-adff-cacade4cf4fb"
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 4303,
+     "output": 340,
+     "usd": null
+    },
+    {
+     "stage": "code2",
+     "input": 3826,
+     "output": 1100,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Plan ready",
+   "answer": "**Plan for this research task.** Join the two files on participant, then fit an ANCOVA of week-12 pain on arm, adjusted for baseline pain, age and sex. The arm coefficient, with its confidence interval, is the adjusted treatment effect.\n\n1. Treatment effect on week-12 pain, adjusted: Join trial.csv and demographics.csv on the participant column, one row per participant, and check that all 120 participants match in both files. Fit a linear regression of pain_week12 on arm, adjusted for pain_start, age and sex, using ordinary least squares. Code arm as a two-level factor and report the adjusted difference in mean week-12 pain between the two arms, with its 95% confidence interval and p-value. Also report the unadjusted difference in means for comparison, and the same model without age and sex, in the same table. Finish with a plot of the adjusted week-12 pain by arm, with the model's fitted means and their intervals.",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": []
+  },
+  {
+   "id": "4a27414f-acf2-401b-abe6-2084bf1d05bb",
+   "question": "Join trial.csv and demographics.csv on the participant column, one row per participant, and check that all 120 participants match in both files. Fit a linear regression of pain_week12 on arm, adjusted for pain_start, age and sex, using ordinary least squares. Code arm as a two-level factor and report the adjusted difference in mean week-12 pain between the two arms, with its 95% confidence interval and p-value. Also report the unadjusted difference in means for comparison, and the same model without age and sex, in the same table. Finish with a plot of the adjusted week-12 pain by arm, with the model's fitted means and their intervals.",
+   "mode": "chat",
+   "provider": "bedrock",
+   "model": "us.anthropic.claude-haiku-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "task": {
+     "root": "b72d4930-4129-4a2b-a269-56ed709b3750",
+     "step": "s1"
+    },
+    "generated": {
+     "version": 1,
+     "language": "auto",
+     "attempts": [
+      "10a6f1ad-0692-4cbe-a884-b5660be30bc9",
+      "882d89a8-6f79-4e7f-84fd-e75a7ea6df02"
+     ],
+     "requirements": [],
+     "check": true,
+     "files": [
+      {
+       "input": "14f5ba82-5038-4d99-aeda-4de8a893ed03",
+       "name": "trial.csv",
+       "original": "trial.csv",
+       "size": 2668,
+       "sha256": "bb922bef60493bf772efe5a3dc322e6d48f842dedcc1bb5cd13b031a65fcb44f",
+       "version": "{{trial.csv}}",
+       "rows": 120,
+       "columns": [
+        {
+         "name": "participant",
+         "type": "text",
+         "blank": 0,
+         "distinct": 120
+        },
+        {
+         "name": "arm",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "pain_start",
+         "type": "number",
+         "blank": 0,
+         "distinct": 44
+        },
+        {
+         "name": "pain_week12",
+         "type": "number",
+         "blank": 0,
+         "distinct": 58
+        }
+       ]
+      },
+      {
+       "input": "996ca41a-ed30-4fb5-84c5-3e50a6732d07",
+       "name": "demographics.csv",
+       "original": "demographics.csv",
+       "size": 1824,
+       "sha256": "d78331727cd8e3dd5420eeca08ed88c7ee0ebb2eadeefe4762f60ebbcde69905",
+       "version": "{{demographics.csv}}",
+       "rows": 120,
+       "columns": [
+        {
+         "name": "participant",
+         "type": "text",
+         "blank": 0,
+         "distinct": 120
+        },
+        {
+         "name": "age",
+         "type": "number",
+         "blank": 0,
+         "distinct": 40
+        },
+        {
+         "name": "sex",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "bmi",
+         "type": "number",
+         "blank": 0,
+         "distinct": 81
+        }
+       ]
+      }
+     ],
+     "background": {
+      "goal": "@me/trial.csv Did the treatment lower pain at week 12 once age and sex are taken into account?",
+      "earlier": []
+     },
+     "steps": [
+      {
+       "text": "Checks found 2 problems",
+       "seconds": 1.805,
+       "problems": [
+        "groups: “control arm” names no input file.",
+        "groups: “treatment arm” names no input file."
+       ]
+      },
+      {
+       "text": "Checks passed",
+       "seconds": 1.689,
+       "problems": []
+      }
+     ],
+     "passed": true,
+     "prose": "After adjustment for pain_start, age and sex, week-12 pain was lower in the treatment arm than in the control arm by about 1.2 points (treatment minus control -1.18, 95% CI -1.54 to -0.83, p < 0.001). The unadjusted difference in means was -1.21 (95% CI -1.77 to -0.64), and adjusting for pain_start alone gave -1.39, so the estimate is similar with or without age and sex. All 120 participants matched across the two files with no blanks in the analysis columns. The model assumes the arm effect is the same across ages and sexes; no interaction was fitted or tested, and these are associations from an observational-style regression rather than a causal proof beyond the trial design.",
+     "removed": 0,
+     "checks": [
+      {
+       "name": "Rows read match the file",
+       "problems": []
+      },
+      {
+       "name": "Rows used and excluded add up",
+       "problems": []
+      },
+      {
+       "name": "Group sizes match the file",
+       "problems": []
+      },
+      {
+       "name": "Intervals contain their estimates and p-values are valid",
+       "problems": []
+      },
+      {
+       "name": "Estimates, statistics and intervals agree in direction",
+       "problems": []
+      },
+      {
+       "name": "Each part of the question is accounted for",
+       "problems": []
+      },
+      {
+       "name": "Reported numbers and files exist",
+       "problems": []
+      },
+      {
+       "name": "Every number in the answer comes from the result",
+       "problems": []
+      },
+      {
+       "name": "The model looked at its figures",
+       "problems": [],
+       "note": "1 figure, before it answered."
+      },
+      {
+       "name": "Gives the same numbers when run again",
+       "problems": [],
+       "note": "Solvio ran the program again twice."
+      },
+      {
+       "name": "Numbers come from the data",
+       "problems": [],
+       "note": "They changed when Solvio removed half of the rows at random."
+      },
+      {
+       "name": "Finds no effect when the outcome is shuffled",
+       "problems": [],
+       "note": "4 of 40 shuffled copies showed an effect at most, across 3 estimates. Chance gives about 2."
+      },
+      {
+       "name": "Agrees with a second program",
+       "problems": [],
+       "note": "3 of 3 estimates compared."
+      }
+     ],
+     "result": {
+      "method": "Trial and demographics files were joined one row per participant on participant (inner match, after checking for unmatched and duplicate IDs). Ordinary least squares regression of pain_week12 on arm (two-level factor, reference = control, comparison = treatment), adjusted for pain_start, age and sex (sex as a factor). Also reported: unadjusted difference in means (OLS on arm alone, equal to the difference of means), and the model with arm and pain_start only (without age and sex). Confidence intervals and p-values are t-based from the OLS covariance matrix at 95% level. Plot shows model-fitted (marginal, averaged over the analysed rows) week-12 means by arm with 95% CIs from the same OLS fit.",
+      "rows": [
+       {
+        "file": "trial.csv",
+        "read": 120,
+        "used": 120,
+        "excluded": []
+       },
+       {
+        "file": "demographics.csv",
+        "read": 120,
+        "used": 120,
+        "excluded": []
+       }
+      ],
+      "groups": [
+       {
+        "label": "control",
+        "file": "trial.csv",
+        "where": {
+         "arm": "control"
+        },
+        "each": "",
+        "least": 1,
+        "without_blanks_in": [],
+        "n": 66
+       },
+       {
+        "label": "treatment",
+        "file": "trial.csv",
+        "where": {
+         "arm": "treatment"
+        },
+        "each": "",
+        "least": 1,
+        "without_blanks_in": [],
+        "n": 54
+       }
+      ],
+      "estimates": [
+       {
+        "name": "Adjusted mean difference in week-12 pain, treatment minus control (OLS adjusted for pain_start, age, sex)",
+        "value": -1.183122043943768,
+        "low": -1.5362138460128179,
+        "high": -0.8300302418747181,
+        "level": 95.0,
+        "p": 1.1010449059493186e-09,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": -6.637189118969658
+        },
+        "shuffle": [
+         "pain_week12"
+        ],
+        "how": ""
+       },
+       {
+        "name": "Unadjusted mean difference in week-12 pain, treatment minus control",
+        "value": -1.2069023569023545,
+        "low": -1.772317264751682,
+        "high": -0.6414874490530269,
+        "level": 95.0,
+        "p": 4.694126270231297e-05,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": -4.226975998999956
+        },
+        "shuffle": [
+         "pain_week12"
+        ],
+        "how": ""
+       },
+       {
+        "name": "Mean difference in week-12 pain, treatment minus control, adjusted for pain_start only (model without age and sex)",
+        "value": -1.3874752261654306,
+        "low": -1.7570334188916177,
+        "high": -1.0179170334392436,
+        "level": 95.0,
+        "p": 1.8820996981399483e-11,
+        "null": 0.0,
+        "statistic": {
+         "name": "t",
+         "value": -7.435424336345193
+        },
+        "shuffle": [
+         "pain_week12"
+        ],
+        "how": ""
+       }
+      ],
+      "requirements": [
+       {
+        "asked": "join on the participant column",
+        "done": true,
+        "how": "inner join on participant; 120 of 120 trial and 120 demographics participants matched"
+       },
+       {
+        "asked": "check that all 120 participants match in both files",
+        "done": true,
+        "how": "120 participants matched; 0 unmatched in trial, 0 unmatched in demographics"
+       },
+       {
+        "asked": "linear regression of pain_week12 on arm, adjusted for pain_start, age and sex, OLS",
+        "done": true,
+        "how": "statsmodels OLS with C(arm) + pain_start + age + C(sex)"
+       },
+       {
+        "asked": "arm as a two-level factor",
+        "done": true,
+        "how": "categorical with levels control (reference) and treatment"
+       },
+       {
+        "asked": "adjusted difference in mean week-12 pain with 95% CI and p-value",
+        "done": true,
+        "how": "C(arm) coefficient from the adjusted OLS model"
+       },
+       {
+        "asked": "unadjusted difference in means for comparison",
+        "done": true,
+        "how": "OLS on arm alone"
+       },
+       {
+        "asked": "same model without age and sex, in the same table",
+        "done": true,
+        "how": "OLS on arm + pain_start"
+       },
+       {
+        "asked": "plot of adjusted week-12 pain by arm with fitted means and intervals",
+        "done": true,
+        "how": "model-fitted means with 95% t-based intervals"
+       }
+      ],
+      "assumptions": [
+       "rows are independent, one per participant",
+       "linear mean structure; residuals approximately normal with constant variance (checked by residual skew and Shapiro test printed in the run)",
+       "arm effect is the same across ages and sexes (no interaction fitted)",
+       "pain_start is a baseline covariate measured before randomisation"
+      ]
+     },
+     "outputs": [
+      {
+       "name": "adjusted_week12_pain_by_arm.png",
+       "size": 48101,
+       "caption": "Model-fitted mean week-12 pain by arm with 95% confidence intervals from the OLS model adjusted for pain_start, age and sex",
+       "kind": "figure",
+       "width": 900,
+       "height": 750
+      }
+     ],
+     "run": "882d89a8-6f79-4e7f-84fd-e75a7ea6df02",
+     "tested": [],
+     "image": "sha256:fe856803d2d72090d4072bbf4c20e0309388eb338d1d606397f46bb511a6d017",
+     "runs": 2,
+     "seconds": 3.5,
+     "label": "Generated code · checks passed",
+     "second": {
+      "model": "us.anthropic.claude-haiku-5-5",
+      "run": "1ab95856-e22a-462f-88d2-c0fefe854c41",
+      "rows": [
+       {
+        "name": "Adjusted mean difference in week-12 pain, treatment minus control (OLS adjusted for pain_start, age, sex)",
+        "first": "-1.183 (-1.536 to -0.83)",
+        "second": "-1.183 (-1.536 to -0.83)",
+        "differs": ""
+       },
+       {
+        "name": "Unadjusted mean difference in week-12 pain, treatment minus control",
+        "first": "-1.207 (-1.772 to -0.6415)",
+        "second": "-1.207 (-1.772 to -0.6415)",
+        "differs": ""
+       },
+       {
+        "name": "Mean difference in week-12 pain, treatment minus control, adjusted for pain_start only (model without age and sex)",
+        "first": "-1.387 (-1.757 to -1.018)",
+        "second": "-1.387 (-1.757 to -1.018)",
+        "differs": ""
+       }
+      ]
+     }
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 6405,
+     "output": 7001,
+     "usd": null
+    },
+    {
+     "stage": "code2",
+     "input": 14221,
+     "output": 3998,
+     "usd": null
+    },
+    {
+     "stage": "code3",
+     "input": 13338,
+     "output": 961,
+     "usd": null
+    },
+    {
+     "stage": "codeCheck4",
+     "input": 5091,
+     "output": 4107,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Answered with generated code",
+   "answer": "**Generated code · checks passed.** us.anthropic.claude-haiku-5-5 wrote this program for the question. No person has reviewed it.\n\nAfter adjustment for pain_start, age and sex, week-12 pain was lower in the treatment arm than in the control arm by about 1.2 points (treatment minus control -1.18, 95% CI -1.54 to -0.83, p < 0.001). The unadjusted difference in means was -1.21 (95% CI -1.77 to -0.64), and adjusting for pain_start alone gave -1.39, so the estimate is similar with or without age and sex. All 120 participants matched across the two files with no blanks in the analysis columns. The model assumes the arm effect is the same across ages and sexes; no interaction was fitted or tested, and these are associations from an observational-style regression rather than a causal proof beyond the trial design.\n\n| Estimate | Value | Interval | p |\n| --- | --- | --- | --- |\n| Adjusted mean difference in week-12 pain, treatment minus control (OLS adjusted for pain_start, age, sex) | -1.183 | -1.536 to -0.83 | <0.0001 |\n| Unadjusted mean difference in week-12 pain, treatment minus control | -1.207 | -1.772 to -0.6415 | <0.0001 |\n| Mean difference in week-12 pain, treatment minus control, adjusted for pain_start only (model without age and sex) | -1.387 | -1.757 to -1.018 | <0.0001 |\n\n**Figures, shown in the original chat** · Model-fitted mean week-12 pain by arm with 95% confidence intervals from the OLS model adjusted for pain_start, age and sex\n\n**Method** · Trial and demographics files were joined one row per participant on participant (inner match, after checking for unmatched and duplicate IDs). Ordinary least squares regression of pain_week12 on arm (two-level factor, reference = control, comparison = treatment), adjusted for pain_start, age and sex (sex as a factor). Also reported: unadjusted difference in means (OLS on arm alone, equal to the difference of means), and the model with arm and pain_start only (without age and sex). Confidence intervals and p-values are t-based from the OLS covariance matrix at 95% level. Plot shows model-fitted (marginal, averaged over the analysed rows) week-12 means by arm with 95% CIs from the same OLS fit.\n\n**Group sizes** · control 66, treatment 54.\n\n**Rows** · trial.csv: used 120 of 120.\n\n**Rows** · demographics.csv: used 120 of 120.\n\n**Also checked** · The model looked at its figures. Gives the same numbers when run again. Numbers come from the data. Finds no effect when the outcome is shuffled. Agrees with a second program.",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": [
+    {
+     "id": "10a6f1ad-0692-4cbe-a884-b5660be30bc9",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import json, os\nimport numpy as np\nimport pandas as pd\nimport patsy\nimport statsmodels.formula.api as smf\nfrom scipy import stats\nimport matplotlib\nmatplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\n\nos.makedirs(\"out\", exist_ok=True)\n\nt = pd.read_csv(\"in/trial.csv\")\ndm = pd.read_csv(\"in/demographics.csv\")\nprint(\"trial shape\", t.shape, \"demographics shape\", dm.shape)\nprint(\"trial dtypes:\\n\", t.dtypes.to_string())\nprint(\"demographics dtypes:\\n\", dm.dtypes.to_string())\n\nfor df in (t, dm):\n    df[\"participant\"] = df[\"participant\"].astype(str).str.strip()\nprint(\"duplicate participant IDs trial:\", int(t[\"participant\"].duplicated().sum()),\n      \"demographics:\", int(dm[\"participant\"].duplicated().sum()))\n\nm = t.merge(dm, on=\"participant\", how=\"outer\", indicator=True)\nprint(\"merge status:\\n\", m[\"_merge\"].value_counts().to_string())\nn_trial_unmatched = int((m[\"_merge\"] == \"left_only\").sum())\nn_demo_unmatched = int((m[\"_merge\"] == \"right_only\").sum())\nn_matched = int((m[\"_merge\"] == \"both\").sum())\nprint(\"matched participants:\", n_matched, \"of\", len(t), \"trial and\", len(dm), \"demographics\")\n\nd = m[m[\"_merge\"] == \"both\"].drop(columns=\"_merge\").copy()\nneed = [\"arm\", \"pain_start\", \"pain_week12\", \"age\", \"sex\"]\nblank_mask = d[need].isna().any(axis=1)\nn_missing = int(blank_mask.sum())\nprint(\"matched rows with blanks in analysis columns:\", n_missing)\nd = d[~blank_mask].copy()\nprint(\"rows analysed:\", len(d))\n\nprint(\"arm levels:\", sorted(d[\"arm\"].unique()))\nprint(\"sex levels:\", sorted(d[\"sex\"].unique()))\nlevels = sorted(d[\"arm\"].unique())\nif len(levels) != 2:\n    raise SystemExit(\"arm does not have exactly two levels\")\nlow, high = levels[0], levels[1]\nfor lv in levels:\n    if any(k in str(lv).lower() for k in [\"treat\", \"active\", \"drug\", \"intervention\"]):\n        high = lv\n        low = [x for x in levels if x != lv][0]\nprint(\"reference (control) arm:\", low, \"; comparison (treated) arm:\", high)\n\nd[\"arm\"] = pd.Categorical(d[\"arm\"], categories=[low, high])\nd[\"sex\"] = d[\"sex\"].astype(\"category\")\nprint(\"pain_week12 range:\", d[\"pain_week12\"].min(), d[\"pain_week12\"].max())\nprint(\"pain_start range:\", d[\"pain_start\"].min(), d[\"pain_start\"].max())\nprint(\"age range:\", d[\"age\"].min(), d[\"age\"].max())\n\nkey = f\"C(arm)[T.{high}]\"\n\ndef fit(f):\n    return smf.ols(f, data=d).fit()\n\nm_adj = fit(\"pain_week12 ~ C(arm) + pain_start + age + C(sex)\")\nm_ps = fit(\"pain_week12 ~ C(arm) + pain_start\")\nm_un = fit(\"pain_week12 ~ C(arm)\")\n\nprint(m_adj.summary().tables[1])\nprint(m_ps.summary().tables[1])\nprint(m_un.summary().tables[1])\n\nmeans = d.groupby(\"arm\", observed=True)[\"pain_week12\"].agg([\"mean\", \"count\"])\nprint(\"raw means by arm:\\n\", means.to_string())\nraw_diff = means.loc[high, \"mean\"] - means.loc[low, \"mean\"]\nprint(\"raw difference of means:\", raw_diff)\n\nresid = m_adj.resid\nprint(\"adjusted model residual skew:\", round(float(stats.skew(resid)), 3),\n      \"Shapiro p:\", round(float(stats.shapiro(resid).pvalue), 4))\nprint(\"adjusted model R2:\", round(m_adj.rsquared, 3), \"residual df:\", m_adj.df_resid)\n\ndef entry(res, name, how=None):\n    ci = res.conf_int().loc[key]\n    return {\n        \"name\": name,\n        \"value\": float(res.params[key]),\n        \"low\": float(ci[0]),\n        \"high\": float(ci[1]),\n        \"level\": 95,\n        \"p\": float(res.pvalues[key]),\n        \"null\": 0,\n        \"statistic\": {\"name\": \"t\", \"value\": float(res.tvalues[key])},\n        \"unit\": None,\n        \"shuffle\": [\"pain_week12\"],\n    }\n\nestimates = []\ne1 = entry(m_adj, f\"Adjusted mean difference in week-12 pain, {high} minus {low} (OLS adjusted for pain_start, age, sex)\")\nestimates.append(e1)\ne2 = entry(m_un, f\"Unadjusted mean difference in week-12 pain, {high} minus {low}\")\nestimates.append(e2)\ne3 = entry(m_ps, f\"Mean difference in week-12 pain, {high} minus {low}, adjusted for pain_start only (model without age and sex)\")\nestimates.append(e3)\nfor e in estimates:\n    e[\"unit\"] = None\n\ndef fitted(res, a):\n    nd = d.copy()\n    nd[\"arm\"] = pd.Categorical([a] * len(nd), categories=[low, high])\n    X = patsy.build_design_matrices([res.model.data.design_info], nd, return_type=\"dataframe\")[0]\n    L = X.mean(axis=0).values\n    est = float(L @ res.params.values)\n    se = float(np.sqrt(L @ res.cov_params().values @ L))\n    tq = stats.t.ppf(0.975, res.df_resid)\n    return est, est - tq * se, est + tq * se\n\nfm = {a: fitted(m_adj, a) for a in [low, high]}\nprint(\"adjusted fitted means:\", fm)\n\nfig, ax = plt.subplots(figsize=(6, 5))\nxs = [0, 1]\nfor i, a in enumerate([low, high]):\n    est, lo, hi = fm[a]\n    ax.errorbar(i, est, yerr=[[est - lo], [hi - est]], fmt=\"o\", color=[\"#0072B2\", \"#D55E00\"][i],\n                capsize=6, markersize=8)\nax.set_xticks(xs)\nax.set_xticklabels([str(low), str(high)], fontsize=12)\nax.set_xlabel(\"Arm\", fontsize=12)\nax.set_ylabel(\"Adjusted week-12 pain (score as recorded)\", fontsize=12)\nax.set_title(\"Model-fitted week-12 pain by arm, with 95% CI\\n(adjusted for pain_start, age, sex)\", fontsize=11)\nax.set_xlim(-0.5, 1.5)\nfig.tight_layout()\nfig.savefig(\"out/adjusted_week12_pain_by_arm.png\", dpi=150)\nplt.close(fig)\n\ngroups = []\nfor a in [low, high]:\n    groups.append({\"label\": f\"{a} arm\", \"file\": \"trial.csv + demographics.csv\",\n                   \"where\": {\"arm\": str(a)}, \"n\": int((d[\"arm\"] == a).sum())})\n\nresult = {\n    \"status\": \"answered\",\n    \"method\": (\"Trial and demographics files were joined one row per participant on participant (inner match, \"\n               \"after checking for unmatched and duplicate IDs). Ordinary least squares regression of pain_week12 \"\n               \"on arm (two-level factor, reference = \" + str(low) + \", comparison = \" + str(high) + \"), \"\n               \"adjusted for pain_start, age and sex (sex as a factor). Also reported: unadjusted difference in means \"\n               \"(OLS on arm alone, equal to the difference of means), and the model with arm and pain_start only \"\n               \"(without age and sex). Confidence intervals and p-values are t-based from the OLS covariance matrix at \"\n               \"95% level. Plot shows model-fitted (standardised over the analysed rows) week-12 means by arm with 95% \"\n               \"CIs from the same OLS fit.\"),\n    \"rows\": [\n        {\"file\": \"trial.csv\", \"read\": int(len(t)), \"used\": int(len(d)),\n         \"excluded\": [{\"reason\": \"no matching participant in demographics\", \"n\": n_trial_unmatched},\n                      {\"reason\": \"missing arm, pain_start or pain_week12 among matched rows\", \"n\": int(n_missing)}]},\n        {\"file\": \"demographics.csv\", \"read\": int(len(dm)), \"used\": int(len(d)),\n         \"excluded\": [{\"reason\": \"no matching participant in trial\", \"n\": n_demo_unmatched},\n                      {\"reason\": \"missing age or sex among matched rows\", \"n\": 0}]},\n    ],\n    \"groups\": groups,\n    \"estimates\": estimates,\n    \"requirements\": [\n        {\"asked\": \"join on the participant column\", \"done\": True,\n         \"how\": f\"inner join on participant; {n_matched} of {len(t)} trial and {len(dm)} demographics participants matched\"},\n        {\"asked\": \"check that all 120 participants match in both files\", \"done\": bool(n_matched == 120),\n         \"how\": f\"{n_matched} participants matched; {n_trial_unmatched} unmatched in trial, {n_demo_unmatched} unmatched in demographics\"},\n        {\"asked\": \"linear regression of pain_week12 on arm, adjusted for pain_start, age and sex, OLS\", \"done\": True,\n         \"how\": \"statsmodels OLS with C(arm) + pain_start + age + C(sex)\"},\n        {\"asked\": \"arm as a two-level factor\", \"done\": True, \"how\": f\"categorical with levels {low} (reference) and {high}\"},\n        {\"asked\": \"adjusted difference in mean week-12 pain with 95% CI and p-value\", \"done\": True,\n         \"how\": \"C(arm) coefficient from the adjusted OLS model\"},\n        {\"asked\": \"unadjusted difference in means for comparison\", \"done\": True, \"how\": \"OLS on arm alone\"},\n        {\"asked\": \"same model without age and sex, in the same table\", \"done\": True,\n         \"how\": \"OLS on arm + pain_start\"},\n        {\"asked\": \"plot of adjusted week-12 pain by arm with fitted means and intervals\", \"done\": True,\n         \"how\": \"model-fitted means with 95% t-based intervals\"},\n    ],\n    \"assumptions\": [\n        \"rows are independent, one per participant\",\n        \"linear mean structure; residuals approximately normal with constant variance (checked by residual skew and Shapiro test printed in the run)\",\n        \"arm effect is the same across ages and sexes (no interaction fitted)\",\n        \"pain_start is a baseline covariate measured before randomisation\",\n    ],\n    \"files\": [{\"path\": \"adjusted_week12_pain_by_arm.png\",\n               \"caption\": \"Model-fitted mean week-12 pain by arm with 95% confidence intervals from the OLS model adjusted for pain_start, age and sex\"}],\n}\n\nwith open(\"out/result.json\", \"w\") as f:\n    json.dump(result, f, indent=1, default=float)\nprint(\"written\")\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 1.805,
+      "stdout": "trial shape (120, 4) demographics shape (120, 4)\ntrial dtypes:\n participant     object\narm             object\npain_start     float64\npain_week12    float64\ndemographics dtypes:\n participant     object\nage              int64\nsex             object\nbmi            float64\nduplicate participant IDs trial: 0 demographics: 0\nmerge status:\n _merge\nboth          120\nleft_only       0\nright_only      0\nmatched participants: 120 of 120 trial and 120 demographics\nmatched rows with blanks in analysis columns: 0\nrows analysed: 120\narm levels: ['control', 'treatment']\nsex levels: ['F', 'M']\nreference (control) arm: control ; comparison (treated) arm: treatment\npain_week12 range: 1.7 10.0\npain_start range: 3.0 9.1\nage range: 36 80\n=======================================================================================\n                          coef    std err          t      P>|t|      [0.025      0.975]\n---------------------------------------------------------------------------------------\nIntercept              -2.2199      0.618     -3.590      0.000      -3.445      -0.995\nC(arm)[T.treatment]    -1.1831      0.178     -6.637      0.000      -1.536      -0.830\nC(sex)[T.M]            -0.2177      0.177     -1.228      0.222      -0.569       0.133\npain_start              1.0114      0.076     13.222      0.000       0.860       1.163\nage                     0.0337      0.007      4.709      0.000       0.020       0.048\n=======================================================================================\n=======================================================================================\n                          coef    std err          t      P>|t|      [0.025      0.975]\n---------------------------------------------------------------------------------------\nIntercept              -0.4643      0.508     -0.915      0.362      -1.470       0.541\nC(arm)[T.treatment]    -1.3875      0.187     -7.435      0.000      -1.757      -1.018\npain_start              1.0424      0.082     12.684      0.000       0.880       1.205\n=======================================================================================\n=======================================================================================\n                          coef    std err          t      P>|t|      [0.025      0.975]\n---------------------------------------------------------------------------------------\nIntercept               5.7773      0.192     30.163      0.000       5.398       6.157\nC(arm)[T.treatment]    -1.2069      0.286     -4.227      0.000      -1.772      -0.641\n=======================================================================================\nraw means by arm:\n                mean  count\narm                       \ncontrol    5.777273     66\ntreatment  4.570370     54\nraw difference of means: -1.206902356902357\nadjusted model residual skew: -0.266 Shapiro p: 0.7376\nadjusted model R2: 0.694 residual df: 115.0\nadjusted fitted means: {'control': (5.7665715864413025, np.float64(5.5345146390681865), np.float64(5.9986285338144185)), 'treatment': (4.583449542497535, np.float64(4.325927099023251), np.float64(4.8409719859718185))}\nwritten\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "882d89a8-6f79-4e7f-84fd-e75a7ea6df02",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import json, os\nimport numpy as np\nimport pandas as pd\nimport patsy\nimport statsmodels.formula.api as smf\nfrom scipy import stats\nimport matplotlib\nmatplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\n\nos.makedirs(\"out\", exist_ok=True)\n\nt = pd.read_csv(\"in/trial.csv\")\ndm = pd.read_csv(\"in/demographics.csv\")\nprint(\"trial shape\", t.shape, \"demographics shape\", dm.shape)\n\nfor df in (t, dm):\n    df[\"participant\"] = df[\"participant\"].astype(str).str.strip()\nprint(\"duplicate participant IDs trial:\", int(t[\"participant\"].duplicated().sum()),\n      \"demographics:\", int(dm[\"participant\"].duplicated().sum()))\n\nm = t.merge(dm, on=\"participant\", how=\"outer\", indicator=True)\nprint(\"merge status:\\n\", m[\"_merge\"].value_counts().to_string())\nn_trial_unmatched = int((m[\"_merge\"] == \"left_only\").sum())\nn_demo_unmatched = int((m[\"_merge\"] == \"right_only\").sum())\nn_matched = int((m[\"_merge\"] == \"both\").sum())\nprint(\"matched participants:\", n_matched, \"of\", len(t), \"trial and\", len(dm), \"demographics\")\n\nd = m[m[\"_merge\"] == \"both\"].drop(columns=\"_merge\").copy()\nneed = [\"arm\", \"pain_start\", \"pain_week12\", \"age\", \"sex\"]\nblank_mask = d[need].isna().any(axis=1)\nn_missing = int(blank_mask.sum())\nprint(\"matched rows with blanks in analysis columns:\", n_missing)\nd = d[~blank_mask].copy()\nprint(\"rows analysed:\", len(d))\n\nlevels = sorted(d[\"arm\"].unique())\nif len(levels) != 2:\n    raise SystemExit(\"arm does not have exactly two levels\")\nlow, high = levels[0], levels[1]\nfor lv in levels:\n    if any(k in str(lv).lower() for k in [\"treat\", \"active\", \"drug\", \"intervention\"]):\n        high = lv\n        low = [x for x in levels if x != lv][0]\nprint(\"reference (control) arm:\", low, \"; comparison (treated) arm:\", high)\n\nd[\"arm\"] = pd.Categorical(d[\"arm\"], categories=[low, high])\nd[\"sex\"] = d[\"sex\"].astype(\"category\")\nprint(\"pain_week12 range:\", d[\"pain_week12\"].min(), d[\"pain_week12\"].max())\nprint(\"pain_start range:\", d[\"pain_start\"].min(), d[\"pain_start\"].max())\nprint(\"age range:\", d[\"age\"].min(), d[\"age\"].max())\n\nkey = f\"C(arm)[T.{high}]\"\n\ndef fit(f):\n    return smf.ols(f, data=d).fit()\n\nm_adj = fit(\"pain_week12 ~ C(arm) + pain_start + age + C(sex)\")\nm_ps = fit(\"pain_week12 ~ C(arm) + pain_start\")\nm_un = fit(\"pain_week12 ~ C(arm)\")\n\nmeans = d.groupby(\"arm\", observed=True)[\"pain_week12\"].agg([\"mean\", \"count\"])\nprint(\"raw means by arm:\\n\", means.to_string())\n\nresid = m_adj.resid\nprint(\"adjusted model residual skew:\", round(float(stats.skew(resid)), 3),\n      \"Shapiro p:\", round(float(stats.shapiro(resid).pvalue), 4))\nprint(\"adjusted model R2:\", round(m_adj.rsquared, 3), \"residual df:\", m_adj.df_resid)\n\ndef entry(res, name):\n    ci = res.conf_int().loc[key]\n    return {\n        \"name\": name,\n        \"value\": float(res.params[key]),\n        \"low\": float(ci[0]),\n        \"high\": float(ci[1]),\n        \"level\": 95,\n        \"p\": float(res.pvalues[key]),\n        \"null\": 0,\n        \"statistic\": {\"name\": \"t\", \"value\": float(res.tvalues[key])},\n        \"shuffle\": [\"pain_week12\"],\n    }\n\nestimates = [\n    entry(m_adj, f\"Adjusted mean difference in week-12 pain, {high} minus {low} (OLS adjusted for pain_start, age, sex)\"),\n    entry(m_un, f\"Unadjusted mean difference in week-12 pain, {high} minus {low}\"),\n    entry(m_ps, f\"Mean difference in week-12 pain, {high} minus {low}, adjusted for pain_start only (model without age and sex)\"),\n]\n\ndef fitted(res, a):\n    nd = d.copy()\n    nd[\"arm\"] = pd.Categorical([a] * len(nd), categories=[low, high])\n    X = patsy.build_design_matrices([res.model.data.design_info], nd, return_type=\"dataframe\")[0]\n    L = X.mean(axis=0).values\n    est = float(L @ res.params.values)\n    se = float(np.sqrt(L @ res.cov_params().values @ L))\n    tq = stats.t.ppf(0.975, res.df_resid)\n    return est, est - tq * se, est + tq * se\n\nfm = {a: fitted(m_adj, a) for a in [low, high]}\nprint(\"adjusted fitted means:\", fm)\n\nfig, ax = plt.subplots(figsize=(6, 5))\nfor i, a in enumerate([low, high]):\n    est, lo, hi = fm[a]\n    ax.errorbar(i, est, yerr=[[est - lo], [hi - est]], fmt=\"o\", color=[\"#0072B2\", \"#D55E00\"][i],\n                capsize=6, markersize=8)\nax.set_xticks([0, 1])\nax.set_xticklabels([str(low), str(high)], fontsize=12)\nax.set_xlabel(\"Arm\", fontsize=12)\nax.set_ylabel(\"Adjusted week-12 pain (score as recorded)\", fontsize=12)\nax.set_title(\"Model-fitted week-12 pain by arm, with 95% CI\\n(adjusted for pain_start, age, sex)\", fontsize=11)\nax.set_xlim(-0.5, 1.5)\nfig.tight_layout()\nfig.savefig(\"out/adjusted_week12_pain_by_arm.png\", dpi=150)\nplt.close(fig)\n\ngroups = []\nfor a in [low, high]:\n    groups.append({\"label\": str(a), \"file\": \"trial.csv\",\n                   \"where\": {\"arm\": str(a)}, \"n\": int((d[\"arm\"] == a).sum())})\n\nresult = {\n    \"status\": \"answered\",\n    \"method\": (\"Trial and demographics files were joined one row per participant on participant (inner match, \"\n               \"after checking for unmatched and duplicate IDs). Ordinary least squares regression of pain_week12 \"\n               \"on arm (two-level factor, reference = \" + str(low) + \", comparison = \" + str(high) + \"), \"\n               \"adjusted for pain_start, age and sex (sex as a factor). Also reported: unadjusted difference in means \"\n               \"(OLS on arm alone, equal to the difference of means), and the model with arm and pain_start only \"\n               \"(without age and sex). Confidence intervals and p-values are t-based from the OLS covariance matrix at \"\n               \"95% level. Plot shows model-fitted (marginal, averaged over the analysed rows) week-12 means by arm with \"\n               \"95% CIs from the same OLS fit.\"),\n    \"rows\": [\n        {\"file\": \"trial.csv\", \"read\": int(len(t)), \"used\": int(len(d)),\n         \"excluded\": [{\"reason\": \"no matching participant in demographics\", \"n\": n_trial_unmatched},\n                      {\"reason\": \"missing arm, pain_start or pain_week12 among matched rows\", \"n\": int(n_missing)}]},\n        {\"file\": \"demographics.csv\", \"read\": int(len(dm)), \"used\": int(len(d)),\n         \"excluded\": [{\"reason\": \"no matching participant in trial\", \"n\": n_demo_unmatched},\n                      {\"reason\": \"missing age or sex among matched rows\", \"n\": 0}]},\n    ],\n    \"groups\": groups,\n    \"estimates\": estimates,\n    \"requirements\": [\n        {\"asked\": \"join on the participant column\", \"done\": True,\n         \"how\": f\"inner join on participant; {n_matched} of {len(t)} trial and {len(dm)} demographics participants matched\"},\n        {\"asked\": \"check that all 120 participants match in both files\", \"done\": bool(n_matched == 120),\n         \"how\": f\"{n_matched} participants matched; {n_trial_unmatched} unmatched in trial, {n_demo_unmatched} unmatched in demographics\"},\n        {\"asked\": \"linear regression of pain_week12 on arm, adjusted for pain_start, age and sex, OLS\", \"done\": True,\n         \"how\": \"statsmodels OLS with C(arm) + pain_start + age + C(sex)\"},\n        {\"asked\": \"arm as a two-level factor\", \"done\": True, \"how\": f\"categorical with levels {low} (reference) and {high}\"},\n        {\"asked\": \"adjusted difference in mean week-12 pain with 95% CI and p-value\", \"done\": True,\n         \"how\": \"C(arm) coefficient from the adjusted OLS model\"},\n        {\"asked\": \"unadjusted difference in means for comparison\", \"done\": True, \"how\": \"OLS on arm alone\"},\n        {\"asked\": \"same model without age and sex, in the same table\", \"done\": True,\n         \"how\": \"OLS on arm + pain_start\"},\n        {\"asked\": \"plot of adjusted week-12 pain by arm with fitted means and intervals\", \"done\": True,\n         \"how\": \"model-fitted means with 95% t-based intervals\"},\n    ],\n    \"assumptions\": [\n        \"rows are independent, one per participant\",\n        \"linear mean structure; residuals approximately normal with constant variance (checked by residual skew and Shapiro test printed in the run)\",\n        \"arm effect is the same across ages and sexes (no interaction fitted)\",\n        \"pain_start is a baseline covariate measured before randomisation\",\n    ],\n    \"files\": [{\"path\": \"adjusted_week12_pain_by_arm.png\",\n               \"caption\": \"Model-fitted mean week-12 pain by arm with 95% confidence intervals from the OLS model adjusted for pain_start, age and sex\"}],\n}\n\nwith open(\"out/result.json\", \"w\") as f:\n    json.dump(result, f, indent=1, default=float)\nprint(\"written\")\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 1.689,
+      "stdout": "trial shape (120, 4) demographics shape (120, 4)\nduplicate participant IDs trial: 0 demographics: 0\nmerge status:\n _merge\nboth          120\nleft_only       0\nright_only      0\nmatched participants: 120 of 120 trial and 120 demographics\nmatched rows with blanks in analysis columns: 0\nrows analysed: 120\nreference (control) arm: control ; comparison (treated) arm: treatment\npain_week12 range: 1.7 10.0\npain_start range: 3.0 9.1\nage range: 36 80\nraw means by arm:\n                mean  count\narm                       \ncontrol    5.777273     66\ntreatment  4.570370     54\nadjusted model residual skew: -0.266 Shapiro p: 0.7376\nadjusted model R2: 0.694 residual df: 115.0\nadjusted fitted means: {'control': (5.7665715864413025, np.float64(5.5345146390681865), np.float64(5.9986285338144185)), 'treatment': (4.583449542497535, np.float64(4.325927099023251), np.float64(4.8409719859718185))}\nwritten\n",
+      "stderr": ""
+     },
+     "figures": [
+      "adjusted_week12_pain_by_arm.png"
+     ]
+    },
+    {
+     "id": "79d54490-9824-4551-a018-5ac495aaae9a",
+     "purpose": "repeat",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "\"\"\"Run one generated program again on the same, halved and shuffled data. Standard library only.\n\nSolvio sends this file to a worker as an ordinary program, in the same kind of container.\nIt starts the generated program in fresh folders and keeps only the numbers each run reports.\nThe generated program shares the container, so the server treats this report as untrusted.\n\"\"\"\n\nimport csv\nimport io\nimport json\nimport os\nimport random\nimport shutil\nimport signal\nimport subprocess\nimport time\nfrom concurrent.futures import ThreadPoolExecutor\nfrom pathlib import Path\n\nCOMMANDS = {\"python\": (\"program.py\", [\"python\"]), \"r\": (\"program.R\", [\"Rscript\", \"--vanilla\"])}\nKEPT = (\"name\", \"value\", \"low\", \"high\", \"p\")\nBLANK = {\"\", \"na\", \"n/a\", \"nan\", \"null\", \"none\"}\n\n\ndef opened(data, mark):\n    \"\"\"The rows above the data, the column names, the data and how the file is encoded.\"\"\"\n    encoding = \"utf-8-sig\" if data.startswith(b\"\\xef\\xbb\\xbf\") else \"utf-8\"\n    try:\n        text = data.decode(encoding)\n    except UnicodeDecodeError:\n        encoding = \"latin-1\"\n        text = data.decode(encoding)\n    rows = list(csv.reader(io.StringIO(text, newline=\"\"), delimiter=mark))\n    start = next(i for i, row in enumerate(rows) if any(c.strip() for c in row)) + 1\n    header = [\" \".join(label.split())[:120] for label in rows[start - 1]]\n    body = [r for r in rows[start:] if r and (len(r) > 1 or r[0].strip())]\n    return rows[:start], header, body, encoding\n\n\ndef keys(rows, at):\n    return [row[at].strip() if at < len(row) else \"\" for row in rows]\n\n\ndef left_out(files, seed):\n    \"\"\"Half of the IDs that link files, so that the same ones leave every file.\"\"\"\n    found = set()\n    for f in files:\n        if f.get(\"key\"):\n            _, header, body, _ = opened((Path(\"in\") / f[\"name\"]).read_bytes(), f[\"mark\"])\n            found.update(keys(body, header.index(f[\"key\"])))\n    return set(random.Random(seed).sample(sorted(found), len(found) // 2))\n\n\ndef changed(data, mark, kind, seed, together, key=None, without=(), samples=(), visits=()):\n    \"\"\"Return a table with half of its rows, or with each set of columns shuffled as one.\n\n    samples are the places of columns that swap their contents as a whole. The names stay in place,\n    so this also works for a program that finds its columns by position. visits are sets of columns\n    with one measurement at several times, which also change places within each row.\n    \"\"\"\n    head, header, body, encoding = opened(data, mark)\n    pick = random.Random(seed)\n    if kind == \"half\" and key:\n        known = keys(body, header.index(key))\n        body = [row for row, k in zip(body, known, strict=True) if k not in without]\n    elif kind == \"half\":\n        body = [body[i] for i in sorted(pick.sample(range(len(body)), (len(body) + 1) // 2))]\n    else:\n        body = [r + [\"\"] * (len(header) - len(r)) for r in body]\n        for columns in together:\n            places = [header.index(c) for c in columns]\n            moved = [[row[p] for p in places] for row in pick.sample(body, len(body))]\n            for row, cells in zip(body, moved, strict=True):\n                for p, cell in zip(places, cells, strict=True):\n                    row[p] = cell\n        for columns in visits:\n            places = [header.index(c) for c in columns]\n            for row in body:\n                # A blank keeps its place. Someone who left early has no later values.\n                kept = [p for p in places if row[p].strip().casefold() not in BLANK]\n                cells = pick.sample([row[p] for p in kept], len(kept))\n                for p, cell in zip(kept, cells, strict=True):\n                    row[p] = cell\n        if samples:\n            order = pick.sample(samples, len(samples))\n            for row in body:\n                cells = [row[p] for p in order]\n                for p, cell in zip(samples, cells, strict=True):\n                    row[p] = cell\n    out = io.StringIO(newline=\"\")\n    csv.writer(out, delimiter=mark, lineterminator=\"\\n\").writerows(head + body)\n    return out.getvalue().encode(encoding)\n\n\ndef numbers(path):\n    \"\"\"Read the estimates from one result.json, or nothing.\"\"\"\n    try:\n        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), \"rb\") as f:\n            data = json.loads(f.read(400_000), parse_constant=lambda _: None)\n        if data[\"status\"] != \"answered\":\n            return None\n        return [{k: e.get(k) for k in KEPT} for e in data[\"estimates\"][:80]]\n    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):\n        return None\n\n\ndef attempt(spec, kind, seed, end):\n    left = end - time.monotonic()\n    if left < 1:\n        return dict(kind=kind, seed=seed, state=\"skipped\", estimates=[])\n    name, command = COMMANDS[spec[\"language\"]]\n    folder = Path(f\"{kind}{seed}\")\n    (folder / \"in\").mkdir(parents=True)\n    (folder / \"out\").mkdir()\n    without = left_out(spec[\"files\"], seed) if kind == \"half\" else ()\n    for f in spec[\"files\"]:\n        if f.get(\"linked\"):\n            # Too large for a copy. The program can only read it.\n            os.symlink(os.path.realpath(Path(\"in\") / f[\"name\"]), folder / \"in\" / f[\"name\"])\n            continue\n        data = (Path(\"in\") / f[\"name\"]).read_bytes()\n        samples = f.get(\"samples\", [])\n        if (kind == \"half\" and not f.get(\"whole\")) or (\n            kind == \"shuffle\" and (f[\"shuffle\"] or samples)\n        ):\n            sets = f[\"shuffle\"], f.get(\"key\"), without, samples, f.get(\"visits\", [])\n            data = changed(data, f[\"mark\"], kind, seed, *sets)\n        (folder / \"in\" / f[\"name\"]).write_bytes(data)\n    for name_kept in spec.get(\"beside\", []):\n        shutil.copy(Path(\"in\") / name_kept, folder / \"in\" / name_kept)\n    (folder / name).write_text(spec[\"program\"])\n    child = subprocess.Popen(\n        [*command, name],\n        cwd=folder,\n        env=os.environ\n        if spec.get(\"threads\")\n        else {**os.environ, **{k: \"1\" for k in os.environ if k.endswith(\"_NUM_THREADS\")}},\n        stdin=subprocess.DEVNULL,\n        stdout=subprocess.DEVNULL,\n        stderr=subprocess.DEVNULL,\n        start_new_session=True,\n    )\n    try:\n        state = \"ok\" if child.wait(min(left, spec[\"each\"])) == 0 else \"error\"\n    except subprocess.TimeoutExpired:\n        state = \"timeout\"\n    child.kill()\n    try:\n        # Stop anything the program left running.\n        os.killpg(child.pid, signal.SIGKILL)\n    except (ProcessLookupError, PermissionError):\n        # Nothing is left. macOS reports a group of finished processes as not permitted.\n        pass\n    child.wait()\n    estimates = numbers(folder / \"out\" / \"result.json\") if state == \"ok\" else None\n    shutil.rmtree(folder, ignore_errors=True)\n    if state == \"ok\" and estimates is None:\n        state = \"error\"\n    return dict(kind=kind, seed=seed, state=state, estimates=estimates or [])\n\n\ndef main():\n    spec = json.loads((Path(\"in\") / \"solvio_checks.json\").read_text())\n    end = time.monotonic() + spec[\"seconds\"]\n    slots = max(1, min(4, int(os.environ.get(\"OMP_NUM_THREADS\", \"1\")), spec.get(\"slots\", 4)))\n    if spec.get(\"alone\"):\n        slots = 1\n    plan = [(kind, seed) for kind, count in spec[\"runs\"].items() for seed in range(count)]\n    with ThreadPoolExecutor(slots) as pool:\n        runs = list(pool.map(lambda item: attempt(spec, *item, end), plan))\n    Path(\"out/checks.json\").write_text(json.dumps(dict(runs=runs)))\n    print({k: sum(r[\"state\"] == k for r in runs) for k in (\"ok\", \"error\", \"timeout\", \"skipped\")})\n\n\nif __name__ == \"__main__\":\n    main()\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 19.901,
+      "stdout": "{'ok': 45, 'error': 0, 'timeout': 0, 'skipped': 0}\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "1ab95856-e22a-462f-88d2-c0fefe854c41",
+     "purpose": "second",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import re, json, os\nimport numpy as np, pandas as pd\nimport statsmodels.formula.api as smf\nfrom scipy import stats\n\nos.makedirs('out', exist_ok=True)\nt = pd.read_csv('in/trial.csv')\nd = pd.read_csv('in/demographics.csv')\nfor df in (t, d):\n    df['participant'] = df['participant'].astype(str).str.strip()\n\nprint(\"trial rows\", len(t), \"unique\", t.participant.nunique())\nprint(\"demo rows\", len(d), \"unique\", d.participant.nunique())\nm = t.merge(d, on='participant', how='outer', indicator=True)\nprint(m['_merge'].value_counts().to_string())\nboth = m[m['_merge'] == 'both'].copy()\nprint(\"matched\", len(both))\n\nlevels = sorted(both['arm'].astype(str).unique())\nprint(\"arm levels:\", levels)\nctrl = [l for l in levels if re.search(r'control|placebo|usual|standard', l, re.I)]\nctrl = ctrl[0] if ctrl else levels[0]\ntrt = [l for l in levels if l != ctrl][0]\nprint(\"control =\", ctrl, \" treatment =\", trt)\nboth['arm'] = both['arm'].astype(str)\nboth['trt'] = (both['arm'] == trt).astype(int)\nboth['sex'] = both['sex'].astype(str)\nprint(\"sex levels:\", sorted(both['sex'].unique()))\nprint(\"pain_week12 range\", both.pain_week12.min(), both.pain_week12.max())\nprint(\"pain_start range\", both.pain_start.min(), both.pain_start.max())\nprint(\"age range\", both.age.min(), both.age.max())\n\nfull = smf.ols('pain_week12 ~ trt + pain_start + age + C(sex)', data=both).fit()\nstart = smf.ols('pain_week12 ~ trt + pain_start', data=both).fit()\nunadj = smf.ols('pain_week12 ~ trt', data=both).fit()\nprint(full.summary().tables[1])\nprint(start.summary().tables[1])\nprint(unadj.summary().tables[1])\n\n# residual diagnostics\nres = full.resid\nprint(\"resid skew\", stats.skew(res), \"kurtosis\", stats.kurtosis(res))\nprint(\"Shapiro p\", stats.shapiro(res).pvalue)\n\ndef est(model, name):\n    b = model.params['trt']; ci = model.conf_int(0.05).loc['trt']\n    return {\"name\": name, \"value\": float(b), \"low\": float(ci[0]), \"high\": float(ci[1]),\n            \"level\": 95.0, \"p\": float(model.pvalues['trt']), \"null\": 0.0,\n            \"statistic\": {\"name\": \"t\", \"value\": float(model.tvalues['trt'])}}\n\nestimates = [\n    est(full, \"Adjusted mean difference in week-12 pain, treatment minus control (OLS adjusted for pain_start, age, sex)\"),\n    est(unadj, \"Unadjusted mean difference in week-12 pain, treatment minus control\"),\n    est(start, \"Mean difference in week-12 pain, treatment minus control, adjusted for pain_start only (model without age and sex)\"),\n]\nfor e in estimates:\n    e[\"shuffle\"] = [\"pain_week12\"]\n\nn_t = int(both.trt.sum()); n_c = int(len(both) - n_t)\nresult = {\n    \"status\": \"answered\",\n    \"method\": (\"Trial and demographics joined one row per participant on participant (inner match, outer join checked). \"\n                \"Three ordinary least squares models of pain_week12: full model adjusted for pain_start, age and sex (sex as a factor); \"\n                \"model adjusted for pain_start only; unadjusted difference in means (equivalent to regression on arm alone). \"\n                \"Arm coded as a two-level indicator, treatment minus control (control = the arm matching control/placebo/usual/standard, \"\n                \"otherwise the first level). Intervals are 95% t-based confidence intervals from OLS. \"\n                \"Residual normality checked by skew, kurtosis and Shapiro test; no figure drawn in this step.\"),\n    \"rows\": [\n        {\"file\": \"trial.csv\", \"read\": int(len(t)), \"used\": int(len(both)),\n         \"excluded\": [{\"reason\": \"no match in demographics.csv\", \"n\": int((m['_merge'] == 'left_only').sum())}]},\n        {\"file\": \"demographics.csv\", \"read\": int(len(d)), \"used\": int(len(both)),\n         \"excluded\": [{\"reason\": \"no match in trial.csv\", \"n\": int((m['_merge'] == 'right_only').sum())}]}\n    ],\n    \"groups\": [\n        {\"label\": \"control arm\", \"file\": \"trial.csv\", \"where\": {\"arm\": ctrl}, \"n\": n_c},\n        {\"label\": \"treatment arm\", \"file\": \"trial.csv\", \"where\": {\"arm\": trt}, \"n\": n_t}\n    ],\n    \"estimates\": estimates,\n    \"requirements\": [\n        {\"asked\": \"Join trial.csv and demographics.csv on the participant column\", \"done\": True,\n         \"how\": \"merged on participant; matched rows reported in rows\"},\n        {\"asked\": \"check that all 120 participants match in both files\", \"done\": bool(len(both) == 120),\n         \"how\": f\"{len(both)} participants matched\"},\n        {\"asked\": \"Fit a linear regression of pain_week12 on arm, adjusted for pain_start, age and sex, using ordinary least squares\", \"done\": True,\n         \"how\": \"OLS full model in estimates\"},\n        {\"asked\": \"Code arm as a two-level factor\", \"done\": True, \"how\": \"two-level indicator for treatment vs control\"},\n        {\"asked\": \"report the adjusted difference in mean week-12 pain between the two arms, with its 95% confidence interval and p-value\", \"done\": True,\n         \"how\": \"first estimate\"},\n        {\"asked\": \"Also report the unadjusted difference in means for comparison\", \"done\": True, \"how\": \"second estimate\"},\n        {\"asked\": \"the same model without age and sex, in the same table\", \"done\": True, \"how\": \"third estimate\"},\n        {\"asked\": \"Finish with a plot of the adjusted week-12 pain by arm\", \"done\": False,\n         \"how\": \"no figure drawn in this step, as instructed\"}\n    ],\n    \"assumptions\": [\n        \"participants are independent, one row each\",\n        \"linear model: mean of pain_week12 is linear in arm, pain_start, age and sex with constant residual variance\",\n        \"pain_week12 has no unit stated in the files\"\n    ]\n}\n\ndef clean(o):\n    if isinstance(o, dict): return {k: clean(v) for k, v in o.items()}\n    if isinstance(o, list): return [clean(v) for v in o]\n    if isinstance(o, (np.floating,)): return float(o)\n    if isinstance(o, (np.integer,)): return int(o)\n    return o\n\nwith open('out/result.json', 'w') as f:\n    json.dump(clean(result), f, indent=1)\nprint(json.dumps(clean(estimates), indent=1))\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 1.161,
+      "stdout": "trial rows 120 unique 120\ndemo rows 120 unique 120\n_merge\nboth          120\nleft_only       0\nright_only      0\nmatched 120\narm levels: ['control', 'treatment']\ncontrol = control  treatment = treatment\nsex levels: ['F', 'M']\npain_week12 range 1.7 10.0\npain_start range 3.0 9.1\nage range 36 80\n===============================================================================\n                  coef    std err          t      P>|t|      [0.025      0.975]\n-------------------------------------------------------------------------------\nIntercept      -2.2199      0.618     -3.590      0.000      -3.445      -0.995\nC(sex)[T.M]    -0.2177      0.177     -1.228      0.222      -0.569       0.133\ntrt            -1.1831      0.178     -6.637      0.000      -1.536      -0.830\npain_start      1.0114      0.076     13.222      0.000       0.860       1.163\nage             0.0337      0.007      4.709      0.000       0.020       0.048\n===============================================================================\n==============================================================================\n                 coef    std err          t      P>|t|      [0.025      0.975]\n------------------------------------------------------------------------------\nIntercept     -0.4643      0.508     -0.915      0.362      -1.470       0.541\ntrt           -1.3875      0.187     -7.435      0.000      -1.757      -1.018\npain_start     1.0424      0.082     12.684      0.000       0.880       1.205\n==============================================================================\n==============================================================================\n                 coef    std err          t      P>|t|      [0.025      0.975]\n------------------------------------------------------------------------------\nIntercept      5.7773      0.192     30.163      0.000       5.398       6.157\ntrt           -1.2069      0.286     -4.227      0.000      -1.772      -0.641\n==============================================================================\nresid skew -0.2660230547685605 kurtosis 0.14492789703857945\nShapiro p 0.7375936102997468\n[\n {\n  \"name\": \"Adjusted mean difference in week-12 pain, treatment minus control (OLS adjusted for pain_start, age, sex)\",\n  \"value\": -1.183122043943771,\n  \"low\": -1.5362138460128212,\n  \"high\": -0.8300302418747211,\n  \"level\": 95.0,\n  \"p\": 1.1010449059492402e-09,\n  \"null\": 0.0,\n  \"statistic\": {\n   \"name\": \"t\",\n   \"value\": -6.6371891189696735\n  },\n  \"shuffle\": [\n   \"pain_week12\"\n  ]\n },\n {\n  \"name\": \"Unadjusted mean difference in week-12 pain, treatment minus control\",\n  \"value\": -1.2069023569023545,\n  \"low\": -1.772317264751682,\n  \"high\": -0.6414874490530269,\n  \"level\": 95.0,\n  \"p\": 4.694126270231297e-05,\n  \"null\": 0.0,\n  \"statistic\": {\n   \"name\": \"t\",\n   \"value\": -4.226975998999956\n  },\n  \"shuffle\": [\n   \"pain_week12\"\n  ]\n },\n {\n  \"name\": \"Mean difference in week-12 pain, treatment minus control, adjusted for pain_start only (model without age and sex)\",\n  \"value\": -1.3874752261654306,\n  \"low\": -1.7570334188916177,\n  \"high\": -1.0179170334392436,\n  \"level\": 95.0,\n  \"p\": 1.8820996981399483e-11,\n  \"null\": 0.0,\n  \"statistic\": {\n   \"name\": \"t\",\n   \"value\": -7.435424336345193\n  },\n  \"shuffle\": [\n   \"pain_week12\"\n  ]\n }\n]\n",
+      "stderr": ""
+     },
+     "figures": []
+    }
+   ]
+  },
+  {
+   "id": "e707376f-12f4-4a56-adff-cacade4cf4fb",
+   "question": "Report on @me/trial.csv Did the treatment lower pain at week 12 once age and sex are taken into account?",
+   "mode": "chat",
+   "provider": "bedrock",
+   "model": "us.anthropic.claude-haiku-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "task": {
+     "root": "b72d4930-4129-4a2b-a269-56ed709b3750",
+     "step": "report"
+    },
+    "generated": {
+     "version": 1,
+     "language": "auto",
+     "attempts": [],
+     "requirements": [],
+     "check": true,
+     "files": [
+      {
+       "input": "14f5ba82-5038-4d99-aeda-4de8a893ed03",
+       "name": "trial.csv",
+       "original": "trial.csv",
+       "size": 2668,
+       "sha256": "bb922bef60493bf772efe5a3dc322e6d48f842dedcc1bb5cd13b031a65fcb44f",
+       "version": "{{trial.csv}}",
+       "rows": 120,
+       "columns": [
+        {
+         "name": "participant",
+         "type": "text",
+         "blank": 0,
+         "distinct": 120
+        },
+        {
+         "name": "arm",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "pain_start",
+         "type": "number",
+         "blank": 0,
+         "distinct": 44
+        },
+        {
+         "name": "pain_week12",
+         "type": "number",
+         "blank": 0,
+         "distinct": 58
+        }
+       ]
+      },
+      {
+       "input": "996ca41a-ed30-4fb5-84c5-3e50a6732d07",
+       "name": "demographics.csv",
+       "original": "demographics.csv",
+       "size": 1824,
+       "sha256": "d78331727cd8e3dd5420eeca08ed88c7ee0ebb2eadeefe4762f60ebbcde69905",
+       "version": "{{demographics.csv}}",
+       "rows": 120,
+       "columns": [
+        {
+         "name": "participant",
+         "type": "text",
+         "blank": 0,
+         "distinct": 120
+        },
+        {
+         "name": "age",
+         "type": "number",
+         "blank": 0,
+         "distinct": 40
+        },
+        {
+         "name": "sex",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "bmi",
+         "type": "number",
+         "blank": 0,
+         "distinct": 81
+        }
+       ]
+      }
+     ],
+     "kind": "report",
+     "report": {
+      "title": "Treatment effect on week-12 pain after adjusting for baseline pain, age and sex",
+      "answer": "Treatment lowered week-12 pain compared with control by about 1.2 points on the pain scale after adjusting for baseline pain, age and sex (difference -1.18, 95% CI -1.54 to -0.83). Lower pain is the benefit, so the whole interval points to a reduction. The estimate barely changed with or without age and sex.",
+      "figures": [
+       {
+        "step": 1,
+        "turn": "4a27414f-acf2-401b-abe6-2084bf1d05bb",
+        "name": "adjusted_week12_pain_by_arm.png",
+        "caption": "Model-fitted mean week-12 pain by arm with 95% confidence intervals from the OLS model adjusted for pain_start, age and sex",
+        "width": 900,
+        "height": 750
+       }
+      ],
+      "chart": {
+       "rows": [
+        {
+         "step": 1,
+         "name": "Adjusted mean difference in week-12 pain, treatment minus control (OLS adjusted for pain_start, age, sex)",
+         "value": -1.183122043943768,
+         "low": -1.5362138460128179,
+         "high": -0.8300302418747181,
+         "level": 95.0,
+         "null": 0.0
+        },
+        {
+         "step": 1,
+         "name": "Unadjusted mean difference in week-12 pain, treatment minus control",
+         "value": -1.2069023569023545,
+         "low": -1.772317264751682,
+         "high": -0.6414874490530269,
+         "level": 95.0,
+         "null": 0.0
+        },
+        {
+         "step": 1,
+         "name": "Mean difference in week-12 pain, treatment minus control, adjusted for pain_start only (model without age and sex)",
+         "value": -1.3874752261654306,
+         "low": -1.7570334188916177,
+         "high": -1.0179170334392436,
+         "level": 95.0,
+         "null": 0.0
+        }
+       ],
+       "caption": "Main estimates. Each line is the 95% interval, and the dashed line at 0 means no difference."
+      },
+      "findings": [
+       {
+        "text": "The adjusted difference was -1.18 (95% CI -1.54 to -0.83, p < 0.001) in 120 participants: 66 control and 54 treatment. It holds up after correction for the number of tests.",
+        "steps": [
+         1
+        ]
+       },
+       {
+        "text": "Adjusting for age and sex changed little. The unadjusted difference was -1.21 (95% CI -1.77 to -0.64), and the model with baseline pain only gave -1.39 (95% CI -1.76 to -1.02). The unadjusted interval is wider because it omits baseline pain.",
+        "steps": [
+         1
+        ]
+       },
+       {
+        "text": "All 120 IDs matched across the files with no blanks, and the residual checks were reported as passed. No arm-by-age or arm-by-sex interaction was fitted, so whether the effect differs between groups was not tested.",
+        "steps": [
+         1
+        ]
+       }
+      ],
+      "unsettled": [
+       "The files do not say how arms were assigned. If treatment was not randomised, the adjusted estimate still depends on measured covariates only, and unmeasured differences between arms could remain.",
+       "Step 1 describes the regression as observational-style, which does not match the trial label. The design needs confirming before the estimate is read as a treatment effect.",
+       "The model assumes the same arm effect at every age and sex. Step 1 did not test this, so the effect could differ across subgroups."
+      ],
+      "next": [
+       "Does the treatment effect on week-12 pain differ between men and women?",
+       "Does the treatment lower week-12 pain more in participants with higher baseline pain?"
+      ],
+      "earlier": [],
+      "removed": 0,
+      "tests": 3,
+      "look": [],
+      "absent": [],
+      "allowance": {
+       "rows": [
+        {
+         "asks": "Does treatment change week-12 pain compared with control, once age and sex are accounted for?",
+         "main": true,
+         "steps": [
+          1
+         ],
+         "p": 1.1010449059493186e-09,
+         "ways": 3,
+         "corrected": 1.1010449059493186e-09,
+         "result": "holds",
+         "verdict": "Holds up",
+         "shown": [
+          "< 0.0001",
+          "< 0.0001"
+         ]
+        }
+       ],
+       "checks": 0,
+       "summary": "The main question stands on its own, so its p-value isn’t corrected for the others."
+      },
+      "certainty": {
+       "level": "moderate",
+       "why": "The interval is narrow and the checks passed, but the files do not show how arms were assigned, so a non-random link cannot be ruled out."
+      },
+      "record": {
+       "steps": [
+        {
+         "step": 1,
+         "title": "Treatment effect on week-12 pain, adjusted",
+         "method": "Trial and demographics files were joined one row per participant on participant (inner match, after checking for unmatched and duplicate IDs). Ordinary least squares regression of pain_week12 on arm (two-level factor, reference = control, comparison = treatment), adjusted for pain_start, age and sex (sex as a factor). Also reported: unadjusted difference in means (OLS on arm alone, equal to the difference of means), and the model with arm and pain_start only (without age and sex). Confidence intervals and p-values are t-based from the OLS covariance matrix at 95% level. Plot shows model-fitted (marginal, averaged over the analysed rows) week-12 means by arm with 95% CIs from the same OLS fit.",
+         "assumes": [
+          "rows are independent, one per participant",
+          "linear mean structure; residuals approximately normal with constant variance (checked by residual skew and Shapiro test printed in the run)",
+          "arm effect is the same across ages and sexes (no interaction fitted)",
+          "pain_start is a baseline covariate measured before randomisation"
+         ],
+         "rows": [
+          {
+           "file": "trial.csv",
+           "read": 120,
+           "used": 120,
+           "excluded": []
+          },
+          {
+           "file": "demographics.csv",
+           "read": 120,
+           "used": 120,
+           "excluded": []
+          }
+         ],
+         "groups": [
+          {
+           "label": "control",
+           "n": 66
+          },
+          {
+           "label": "treatment",
+           "n": 54
+          }
+         ]
+        }
+       ],
+       "summary": "Solvio 0.16.0 ran one analysis. us.anthropic.claude-haiku-5-5 wrote the programs. Software: Python 3.12, numpy 2.5.5, pandas 2.3.3, scipy 1.18.1, statsmodels 0.14.6, matplotlib 3.11.2. For step 1, a second program was written without seeing the first, and the results were compared.",
+       "sources": []
+      }
+     },
+     "label": "Research report"
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 4018,
+     "output": 138,
+     "usd": null
+    },
+    {
+     "stage": "code2",
+     "input": 1606,
+     "output": 295,
+     "usd": null
+    },
+    {
+     "stage": "code3",
+     "input": 4424,
+     "output": 2858,
+     "usd": null
+    },
+    {
+     "stage": "code4",
+     "input": 2079,
+     "output": 1431,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Report ready",
+   "answer": "**Research report.** us.anthropic.claude-haiku-5-5 planned the steps and wrote this summary. No person has reviewed it.\n\nTreatment lowered week-12 pain compared with control by about 1.2 points on the pain scale after adjusting for baseline pain, age and sex (difference -1.18, 95% CI -1.54 to -0.83). Lower pain is the benefit, so the whole interval points to a reduction. The estimate barely changed with or without age and sex.\n\n**Certainty: moderate.** The interval is narrow and the checks passed, but the files do not show how arms were assigned, so a non-random link cannot be ruled out. This is about these data. It doesn’t say whether other studies agree.\n\n**Figure 1** · Main estimates. Each line is the 95% interval, and the dashed line at 0 means no difference.\n\n**Figure 2** · Model-fitted mean week-12 pain by arm with 95% confidence intervals from the OLS model adjusted for pain_start, age and sex. From step 1.\n\n**Findings**\n\n- The adjusted difference was -1.18 (95% CI -1.54 to -0.83, p < 0.001) in 120 participants: 66 control and 54 treatment. It holds up after correction for the number of tests. (step 1)\n- Adjusting for age and sex changed little. The unadjusted difference was -1.21 (95% CI -1.77 to -0.64), and the model with baseline pain only gave -1.39 (95% CI -1.76 to -1.02). The unadjusted interval is wider because it omits baseline pain. (step 1)\n- All 120 IDs matched across the files with no blanks, and the residual checks were reported as passed. No arm-by-age or arm-by-sex interaction was fitted, so whether the effect differs between groups was not tested. (step 1)\n\n**Not settled**\n\n- The files do not say how arms were assigned. If treatment was not randomised, the adjusted estimate still depends on measured covariates only, and unmeasured differences between arms could remain.\n- Step 1 describes the regression as observational-style, which does not match the trial label. The design needs confirming before the estimate is read as a treatment effect.\n- The model assumes the same arm effect at every age and sex. Step 1 did not test this, so the effect could differ across subgroups.\n\n**What was analysed**\n\n| Step | Rows used | Left out | Groups |\n| --- | --- | --- | --- |\n| 1 · trial.csv | 120 of 120 | None | control: 66; treatment: 54 |\n| 1 · demographics.csv | 120 of 120 | None |  |\n\n**Methods**\n\nSolvio 0.16.0 ran one analysis. us.anthropic.claude-haiku-5-5 wrote the programs. Software: Python 3.12, numpy 2.5.5, pandas 2.3.3, scipy 1.18.1, statsmodels 0.14.6, matplotlib 3.11.2. For step 1, a second program was written without seeing the first, and the results were compared.\n\n**Step 1. Treatment effect on week-12 pain, adjusted.** Trial and demographics files were joined one row per participant on participant (inner match, after checking for unmatched and duplicate IDs). Ordinary least squares regression of pain_week12 on arm (two-level factor, reference = control, comparison = treatment), adjusted for pain_start, age and sex (sex as a factor). Also reported: unadjusted difference in means (OLS on arm alone, equal to the difference of means), and the model with arm and pain_start only (without age and sex). Confidence intervals and p-values are t-based from the OLS covariance matrix at 95% level. Plot shows model-fitted (marginal, averaged over the analysed rows) week-12 means by arm with 95% CIs from the same OLS fit. Assumptions: rows are independent, one per participant; linear mean structure; residuals approximately normal with constant variance (checked by residual skew and Shapiro test printed in the run); arm effect is the same across ages and sexes (no interaction fitted); pain_start is a baseline covariate measured before randomisation.\n\n**Allowing for the number of tests**\n\nThe main question stands on its own, so its p-value isn’t corrected for the others.\n\n| Question | Step | p | Corrected p | After correction |\n| --- | --- | --- | --- | --- |\n| Does treatment change week-12 pain compared with control, once age and sex are accounted for? (main) | 1 | < 0.0001 | < 0.0001 | Holds up |\n\n**Everything that was run**\n\n| Step | Origin | Outcome |\n| --- | --- | --- |\n| 1. Treatment effect on week-12 pain, adjusted | planned | Generated code · checks passed |",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": []
+  }
+ ]
+}

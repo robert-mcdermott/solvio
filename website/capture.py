@@ -117,6 +117,36 @@ SCENES = {
         "A warning above an answer about blood cells says that one program found seven groups and a second found four.",
         "The simulated table holds six cell types. One program found seven groups and a second found four, so the answer carries a warning and a failed label.",
     ),
+    "filespage": (
+        "data-library",
+        "The Files page of a lab, with folders, tables, a single-cell file and the space in use.",
+        "Everyone in the lab can use these files, and owners and editors can add more. All of them are made up.",
+    ),
+    "bigupload": (
+        "data-library",
+        "A file of 1.1 GiB is partly uploaded, with a button to pause it.",
+        "Large files go up in the background while you work. After a lost connection or a restart, the upload goes on from where it stopped.",
+    ),
+    "cellfile": (
+        "chat-analysis",
+        "The details of a single-cell file list 32,142 cells from 24 donors, with the cells and donors of each type.",
+        "After an upload, Solvio lists what the file holds. This one is synthetic. Check the donor column first, because answers compare donors and not cells.",
+    ),
+    "picture": (
+        "data-library",
+        "A made-up micrograph in a chat. The answer counts 22 nuclei, 8 of them with the red marker.",
+        "Claude Haiku 5.5 counted the nuclei in this made-up picture, and both numbers are right. Counts by eye are rough, so check the ones you need.",
+    ),
+    "origin": (
+        "data-library",
+        "The details of a saved figure name the question, the step, the versions of two tables and the model that wrote the program.",
+        "Months later, you can still see what a saved figure answers, which data it used and which program drew it. The trial is made up.",
+    ),
+    "suggested": (
+        "chat-analysis",
+        "A research task waits. The model suggests two other files, one with ages and one with CRP, and gives a reason for each.",
+        "Claude Sonnet 5.5 chose these from the names, descriptions and column names. Nothing reads them before you add them.",
+    ),
     "files": (
         "data-library",
         "Asking which datasets we have lists five files with their descriptions and columns.",
@@ -469,6 +499,7 @@ def stamp():
     saved = sorted(str(f.relative_to(ROOT)) for f in (HERE / "answers").iterdir())
     fixed = ["website/demo.py", "website/answers.py", "website/capture.py", "uv.lock"]
     fixed += ["docs/examples/synthetic-dose-response.csv", "docs/examples/synthetic-trial.xlsx"]
+    fixed += sorted(str(f.relative_to(ROOT)) for f in (HERE / "files").iterdir())
     for name in [*sources(), *saved, *fixed]:
         digest.update(name.encode())
         digest.update((ROOT / name).read_bytes())
@@ -581,6 +612,87 @@ def compare_workflow_runs(page, button, start):
 WORKERS = ("fleet", "addworker", "workercommand")
 
 
+# The scenes of the researcher who keeps files in Solvio.
+STORED = ("filespage", "bigupload", "cellfile", "picture", "origin", "suggested")
+# Parts of 16 MiB that arrive before the upload in the picture is held.
+ARRIVED = 30
+
+
+def stored(page, name, folder):
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True)
+
+    if name in {"picture", "suggested"}:
+        saved = json.loads((HERE / f"answers/{name}.json").read_text())
+        button(saved["title"]).click()
+        page.get_by_title("Model and reasoning").filter(
+            has_text=saved["turns"][0]["model"]
+        ).wait_for()
+        if name == "suggested":
+            asked = page.get_by_role("region", name="Suggested files")
+            asked.get_by_text("Nothing has read these files yet.", exact=False).wait_for()
+            assert asked.get_by_role("checkbox").count() == 2
+            asked.get_by_role("button", name="Add and continue").wait_for()
+            return
+        page.wait_for_function(
+            """() => {
+                const shown = [...document.querySelectorAll('.question img')]
+                return shown.length && shown.every((img) => img.complete && img.naturalWidth)
+            }"""
+        )
+        page.locator(".question").first.evaluate("el => el.scrollIntoView({block: 'start'})")
+        return
+
+    def entry(label):
+        """A file or folder in the list. Its button also holds the description."""
+        return page.locator(".file-name").filter(has_text=label)
+
+    button("Files").first.click()
+    page.get_by_role("heading", name="Files", exact=True).wait_for()
+    entry("trial.csv").wait_for()
+    if name == "filespage":
+        page.get_by_text("Everyone in Prevention lab can use these.", exact=False).wait_for()
+        assert page.locator(".file-name").count() == 7
+        return
+    if name == "bigupload":
+        # A sparse file, so that it takes no space here. Its last parts are never sent.
+        large = folder / "activity_monitors.parquet"
+        with large.open("wb") as file:
+            file.truncate(1_200_000_000)
+        sent = []
+
+        def part(route):
+            sent.append(route)
+            if len(sent) <= ARRIVED:
+                route.continue_()
+
+        page.route(re.compile(r"/api/files/uploads/[^/]+/\d+"), part)
+        page.get_by_label("Upload files").set_input_files(large)
+        bar = page.get_by_role("progressbar", name=large.name)
+        # The bar moves in steps, so it can stop one or two parts short.
+        share = (ARRIVED - 2) * (16 << 20) * 100 // large.stat().st_size
+        page.wait_for_function(
+            "([bar, share]) => +bar.getAttribute('aria-valuenow') >= share",
+            arg=[bar.element_handle(), share],
+            timeout=60000,
+        )
+        return
+    if name == "cellfile":
+        entry("airway_cells.h5ad").click()
+        details = page.get_by_role("dialog", name="airway_cells.h5ad")
+        details.get_by_text("donors or samples in", exact=False).wait_for()
+        details.get_by_role("combobox").select_option("cell_type")
+        details.get_by_role("cell", name="basal cell").wait_for()
+        return
+    entry("Results").click()
+    entry("pain_by_arm.png").click()
+    details = page.get_by_role("dialog", name="pain_by_arm.png")
+    origin = details.get_by_role("heading", name="Where it came from")
+    details.get_by_text("Python program by", exact=False).wait_for()
+    assert details.get_by_role("button", name="demographics.csv").count() == 1
+    origin.evaluate("el => el.scrollIntoView({block: 'center'})")
+
+
 def around(dialog):
     """Show only the dialog, so that its text can be read at the width of a guide."""
     box = dialog.bounding_box()
@@ -688,7 +800,10 @@ def saved_answer(page, name):
         page.locator(".question").first.evaluate("el => el.scrollIntoView({block: 'start'})")
 
 
-def scene(page, name):
+def scene(page, name, folder):
+    if name in STORED:
+        return stored(page, name, folder)
+
     def button(label):
         return page.get_by_role("button", name=label, exact=True)
 
@@ -1857,6 +1972,7 @@ def capture(names):
         shutil.copyfile(HERE / "demo.py", root / "demo.py")
         shutil.copyfile(HERE / "answers.py", root / "answers.py")
         shutil.copytree(HERE / "answers", root / "answers")
+        shutil.copytree(HERE / "files", root / "files")
         (root / "frontend/node_modules").symlink_to(
             ROOT / "frontend/node_modules", target_is_directory=True
         )
@@ -1887,11 +2003,12 @@ def capture(names):
             first = process.stdout.readline()
             if not first:
                 raise RuntimeError("Demo application failed to start")
-            port, thread, session, admin_session = json.loads(first)
+            port, thread, session, admin_session, analyst, lab = json.loads(first)
             origin = f"http://127.0.0.1:{port}"
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
-                # Save new project records, submit screening and change defaults after other scenes.
+                # Save new project records, submit screening and change defaults after other
+                # scenes. An unfinished upload stays in the list of files, so it comes last.
                 order = {
                     "expression": 8,
                     "cox": 8,
@@ -1902,6 +2019,7 @@ def capture(names):
                     "screening": 4,
                     "watches": 5,
                     "sitecontext": 6,
+                    "bigupload": 7,
                     "branding": 9,
                     "workercommand": 10,
                 }
@@ -1928,7 +2046,9 @@ def capture(names):
                                 {
                                     "url": origin,
                                     "name": "solvio_session",
-                                    "value": admin_session
+                                    "value": analyst
+                                    if name in STORED
+                                    else admin_session
                                     if name in ("branding", *WORKERS)
                                     else session,
                                 }
@@ -1937,9 +2057,13 @@ def capture(names):
                         page = context.new_page()
                         page.set_default_timeout(10000)
                         page.on("pageerror", lambda err: print(err, file=sys.stderr))
-                        page.goto(origin + "/#" + thread)
+                        if name in STORED:
+                            # The page of a lab, or the researcher's own workspace.
+                            page.goto(origin + (f"/?lab={lab}" if name == "filespage" else "/"))
+                        else:
+                            page.goto(origin + "/#" + thread)
                         try:
-                            editor = scene(page, name)
+                            editor = scene(page, name, root)
                         except Exception:
                             print(page.locator("body").inner_text()[-900:], file=sys.stderr)
                             raise
@@ -2210,7 +2334,7 @@ def capture(names):
                         if name in {"expression", "cox"}:
                             page.goto(origin + "/#" + thread)
                             page.reload()
-                            scene(page, name)
+                            scene(page, name, root)
                             check_skill_workflow(page, name)
                         if name == "survival":
                             check_survival(page)

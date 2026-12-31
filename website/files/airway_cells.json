@@ -1,0 +1,142 @@
+{
+ "sha256": "076fbda33c930cf46e8874949b9a5fc44e4569508aa1949815f73faa544a68b2",
+ "size": 307895520,
+ "profile": {
+  "rows": 32142,
+  "columns": [
+   {
+    "name": "donor_id",
+    "type": "text",
+    "blank": 0,
+    "distinct": 24
+   },
+   {
+    "name": "smoking_status",
+    "type": "text",
+    "blank": 0,
+    "distinct": 2
+   },
+   {
+    "name": "sex",
+    "type": "text",
+    "blank": 0,
+    "distinct": 2
+   },
+   {
+    "name": "age",
+    "type": "number",
+    "blank": 0,
+    "distinct": 20
+   },
+   {
+    "name": "cell_type",
+    "type": "text",
+    "blank": 0,
+    "distinct": 9
+   }
+  ],
+  "cells": {
+   "genes": 14000,
+   "gene_ids": [
+    "GENE00000",
+    "GENE00001",
+    "GENE00002"
+   ],
+   "symbols": "",
+   "matrices": [
+    {
+     "path": "X",
+     "kind": "raw counts",
+     "genes": 14000,
+     "filled": 38118319
+    }
+   ],
+   "counts": "X",
+   "loads": 304946552,
+   "maps": [
+    "X_umap"
+   ],
+   "results": [],
+   "patient": "donor_id",
+   "patients": 24,
+   "of_patient": [
+    "smoking_status",
+    "sex",
+    "age"
+   ],
+   "labels": {
+    "smoking_status": [
+     [
+      "current smoker",
+      16184,
+      12
+     ],
+     [
+      "never smoker",
+      15958,
+      12
+     ]
+    ],
+    "sex": [
+     [
+      "male",
+      17216,
+      13
+     ],
+     [
+      "female",
+      14926,
+      11
+     ]
+    ],
+    "cell_type": [
+     [
+      "basal cell",
+      8283,
+      24
+     ],
+     [
+      "ciliated cell",
+      5617,
+      24
+     ],
+     [
+      "club cell",
+      5410,
+      24
+     ],
+     [
+      "secretory cell",
+      4207,
+      24
+     ],
+     [
+      "goblet cell",
+      4111,
+      24
+     ],
+     [
+      "macrophage",
+      2053,
+      24
+     ],
+     [
+      "fibroblast",
+      1410,
+      24
+     ],
+     [
+      "ionocyte",
+      725,
+      24
+     ],
+     [
+      "tuft cell",
+      326,
+      24
+     ]
+    ]
+   }
+  }
+ }
+}

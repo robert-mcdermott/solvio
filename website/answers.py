@@ -35,6 +35,15 @@ ORDER = (
 )
 # These chats belong to one project, so its study record lists them.
 STUDY = ("quit", "sleep", "repeated")
+# Chats of the person whose files the Files scenes show.
+FILED = ("pain", "suggested", "picture")
+# That person's files in website/files: the folder and description of each one.
+FILES = {
+    "trial.csv": ("", "Pain at the start and at week 12 by arm"),
+    "demographics.csv": ("Baseline", "Age, sex and BMI at enrolment"),
+    "labs.csv": ("Baseline", "CRP and hemoglobin at enrolment"),
+    "nuclei.png": ("Microscopy", "Cells stained for nuclei and a marker"),
+}
 # Files in the demo's library, from docs/examples.
 LIBRARY = {
     "synthetic-air-quality.csv": "Ozone in parts per billion and temperature in °C at 16 stations",
@@ -53,7 +62,7 @@ RUN = "state note language program".split()
 def export(thread, name):
     """Save a chat with its programs, printed output and figures. Server details stay out."""
     from solvio.code_runs import result
-    from solvio.models import Conversation
+    from solvio.models import Conversation, LibraryVersion
 
     chat = Conversation.objects.get(pk=thread)
     turns = []
@@ -81,17 +90,25 @@ def export(thread, name):
             dict(id=str(turn.pk), **{field: getattr(turn, field) for field in TURN}, runs=runs)
         )
     text = json.dumps(dict(title=chat.title, turns=turns), indent=1, ensure_ascii=False)
+    # The demo has its own copies of library files, so name each one instead of its version.
+    for version in LibraryVersion.objects.select_related("file"):
+        text = text.replace(str(version.pk), "{{" + version.file.name + "}}")
     (FOLDER / f"{name}.json").write_text(text + "\n")
     print("Saved", FOLDER / f"{name}.json", len(turns), "turns")
 
 
-def seed(folder, name, owner, lab, project=None):
-    """Put a saved chat in the demo database."""
+def seed(folder, name, owner, lab, project=None, versions=None):
+    """Put a saved chat in the demo database. Give the version of each library file it names."""
+    from django.utils import timezone
+
     from solvio.catalog import routes
     from solvio.code_runs import Output, Reply
     from solvio.models import CodeRun, Conversation, Turn
 
-    chat = json.loads((folder / f"{name}.json").read_text())
+    text = (folder / f"{name}.json").read_text()
+    for file, version in (versions or {}).items():
+        text = text.replace("{{" + file + "}}", version)
+    chat = json.loads(text)
     thread = Conversation.objects.create(owner=owner, title=chat["title"], project=project)
     lanes = count()
     for saved in chat["turns"]:
@@ -126,6 +143,7 @@ def seed(folder, name, owner, lab, project=None):
                 turn=turn,
                 author=owner,
                 plan=dict(files=[], seconds=600, purpose=run["purpose"]),
+                finished=timezone.now() if reply else None,
                 output=gzip.compress(reply.model_dump_json().encode()) if reply else b"",
                 **{field: run[field] for field in RUN},
             )
