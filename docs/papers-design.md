@@ -1,0 +1,134 @@
+# Design: Whole papers
+
+This is a proposal. Nothing here is built yet. Open the [clickable mockup](papers-mockup.html) in a browser to try it.
+
+## Goal
+
+Solvio reads whole papers, both open-access articles and the PDFs in your Files. Every statement in an answer links to the exact passage or table row it comes from, and you can open the paper there to check it.
+
+## What changes
+
+| Gap | Today | With this design |
+| --- | --- | --- |
+| Papers in a research task | PubMed abstracts | The whole paper where it’s available, up to six per step |
+| Open-access papers in chat | Excerpts from up to two, about a tenth of the text | All sections, tables, figure captions and the data statement |
+| Your PDFs | A copy of the first 40,000 characters, without a page view | A file in Files, read to the end, with its pages |
+| Citations | Point to an abstract or excerpt | Point to a passage, table row or page |
+| “Not reported” | Can only mean “not in the abstract” | Says whether the whole paper was read |
+| Comparing papers | Five papers, from saved excerpts | Twenty papers, from the whole text |
+| When Europe PMC is down | No full text | NCBI is asked first, Europe PMC second |
+
+## What a small trial showed
+
+Measured on December 30, 2026, with public papers on quitting smoking, kidney transplants, airway cells, bowel cancer screening and exercise.
+
+| Question | Result | What it means for the design |
+| --- | --- | --- |
+| How many papers can be read freely? | Of 146 top PubMed results, 58 (40%) were open access. At least 8 more had an author manuscript | Your own PDFs belong in the first release |
+| How much do we miss today? | A typical paper had 36,000 characters. The longest excerpt that Solvio can keep covers 9% of that | Read everything, then choose |
+| Are tables usable? | All 76 tables in 24 papers came as rows and cells. Cells with several lines ran together when read simply | Keep each line of a cell apart, or numbers merge |
+| Can a model quote exactly? | Claude Haiku 5.5 answered 43 of 48 questions from six whole papers, and 30 from their abstracts. All 73 quotes matched word for word | Check every quote by program |
+| Is a true quote enough? | No. For one paper, the quote was real but gave a different result from the one in the title | Collect every result that bears on the question, and keep the review of each statement |
+| Can we rely on one service? | No. Europe PMC’s full-text service failed for all 18 papers tried that day. NCBI returned every paper asked for | Use two services |
+
+A person hasn’t graded these answers yet. [Step 4](#order-of-work) does that with more papers.
+
+## How Solvio reads
+
+```mermaid
+flowchart LR
+    accTitle: From a question to a checked answer
+    accDescr: A search finds papers. Solvio gets the text of the best ones from NCBI, Europe PMC or the researcher's Files. The model reads each paper separately and takes notes with quotes. Solvio checks the quotes against the paper. The answer uses only checked notes.
+    Q[Question] --> F[Find papers]
+    F --> G[Get the text]
+    G --> R[Read each paper]
+    R --> C{Quote in the paper?}
+    C -->|yes| A[Answer with links]
+    C -->|no| X[Left out]
+```
+
+1. **Find.** The search works as today. The model picks up to six papers whose abstracts fit the question.
+2. **Get.** Solvio looks in your Files first, by DOI, then asks NCBI and then Europe PMC. If none has the text, it uses the abstract and says so.
+3. **Read.** Each paper gets its own model call with numbered passages and table rows. The model returns notes: what the paper says, the passage and the exact words. It lists every result that bears on the question, including results that disagree.
+4. **Check.** Solvio compares each quote with the passage, word for word, and each number in the note with the quote. A note that fails is left out.
+5. **Answer.** The model writes from the checked notes. The present [review of statements](search.md#check-the-conclusion-in-chat) then runs against the passages instead of the abstracts.
+
+Reading papers separately keeps each call small, so it also works with models that can’t hold several papers at once. In the trial, a paper took about 22,000 tokens and 7 to 9 seconds, and several can be read at the same time.
+
+**A matching quote shows that the words are in the paper. It doesn’t show that they answer the question.** The interface says “Quote matches the paper”, never “Verified”.
+
+## What the researcher sees
+
+- **While it reads.** One line per paper, with what is being read and where the text came from.
+- **The answer.** Citations open the paper beside the chat, at the passage. A citation that rests on an abstract looks different.
+- **Papers behind this answer.** Which papers were read whole, which only as abstracts, and which were left out. **Add PDF** next to an abstract reads your copy and offers to update the answer. **Read more papers** continues with the next ones.
+- **The paper.** Sections, text and tables, with the passages used marked. Your PDFs also show the original page.
+- **Ask about a paper.** Mention a PDF with `@`, or choose **Ask about this paper**. Up to five papers fit in one question.
+- **Compare papers.** The [evidence table](research.md#build-an-evidence-table) opens from an answer and fills each field from the whole text. Each cell shows its passage and can be marked as checked. An empty cell says “Not in the paper” or “Only the abstract was read”.
+
+In a [research task](generated-analysis.md#research-tasks), literature steps read whole papers in the same way. Later steps can use what was found, such as a dose or how a group was defined.
+
+## Your PDFs
+
+- They are normal [files](data-library.md#keep-files-in-one-place), with the same spaces, sharing, versions and deletion.
+- After the upload, Solvio reads the title, the DOI and the text, and shows the number of pages. If public search is on, it looks up the DOI in PubMed for the citation and for retraction notices. A manuscript without a DOI isn’t looked up.
+- A separate process with limits on time and memory, and without a network, opens the PDF, because a damaged file could harm the program that reads it. No worker is needed.
+- Tables in a PDF have no rows, only words at positions. If Solvio can’t tell the rows apart, it marks the values “Check on the page” and shows the page.
+- A scan has no text. Solvio says so and suggests a copy with text.
+
+## Where the text goes
+
+| What | Goes to |
+| --- | --- |
+| Search terms and article numbers | NCBI, or Europe PMC as backup |
+| The DOI of your PDF | NCBI, if public search is on |
+| The text of papers and PDFs | The model you chose, as for any file you ask about |
+| Your PDFs | Nowhere else. They stay in your Files |
+
+The note under the question names the model. Some journal subscriptions have rules about AI services, so the guide will suggest asking your library.
+
+**Kept text.** The text of an open paper is stored once, with its license and date, and removed after 30 days without use. The text of a PDF is deleted with the file. An answer keeps the passages it cites, as it does with excerpts today. Exports contain those passages and links, not whole papers.
+
+**Rules of the services.** PMC allows automated reading of its open-access articles and author manuscripts [through NCBI’s E-utilities](https://pmc.ncbi.nlm.nih.gov/tools/developers/), which Solvio already uses for PubMed. Solvio asks only for papers that a question needs, at the present pace. It never signs in to a publisher or works around a paywall.
+
+## Limits
+
+- Six papers per question or step, and 20 in a comparison. An administrator can change both.
+- Very long documents, such as a thesis, are read in the parts that fit the question. The answer names the parts.
+- Figure captions are read, but not the figures.
+- Not in this design: supplementary files, scans, and copies on other websites.
+
+If a paper names a dataset, such as a GEO number, the paper view shows it as a link. Bringing that dataset into Files is the next project.
+
+## Changes in the code
+
+| Part | Change |
+| --- | --- |
+| Search | NCBI as a second route for PubMed Central. A lab that approved only Europe PMC must approve NCBI too |
+| Papers | A new table for text in numbered passages, with source, license and date |
+| Reading | One reader for structured articles and one for PDFs. Both give the same passages |
+| Sources in an answer | A citation can name a passage. Saved answers keep working with their excerpts |
+| Files | PDF details, page view and `@` in questions about papers |
+| Research tasks | Literature steps read, and pass on what they found |
+
+The [restricted PostgreSQL profile](postgres.md) can’t read Files, so it gets open-access papers but not PDFs.
+
+## Order of work
+
+Each step is useful alone and gets its own review.
+
+| Step | What you get | Done when |
+| --- | --- | --- |
+| **1. Open-access papers** | Whole papers in chat research, and the paper beside the answer | In 50 papers, every section and table row matches the source. Changed words or numbers in a quote are caught. One service can fail without stopping a question |
+| **2. Your PDFs** | Upload, page view, questions with `@`, **Add PDF** | For 30 papers that exist in both forms, the PDF gives at least 98% of the words in order, and every table value is right or marked. Damaged files fail with a clear message |
+| **3. Tasks and comparisons** | Whole papers in research tasks, and tables of up to 20 papers | A task uses a value from a paper in a later step and links to it. A comparison of 20 papers survives a restart |
+| **4. Accuracy** | Published results | Questions and answers written before the test, for 20 papers. Some questions have no answer in the paper, and in some the abstract and tables differ. The results are published whatever they are |
+| **5. Guides and release** | Version 0.18.0 | Guides, website and screenshots show the feature |
+
+## Choices to confirm
+
+| Choice | Proposed |
+| --- | --- |
+| Papers read per question | Six to start. Step 4 tests whether reading more changes the answers |
+| PDFs and the model | The text goes to the model you chose, with a note and no extra approval |
+| How long open papers are kept | 30 days after the last use |
