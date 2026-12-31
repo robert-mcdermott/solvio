@@ -176,3 +176,15 @@ def test_limits_on_size():
     table = f"<table-wrap><table>{row * (MAX_CELLS // 100 + 1)}</table></table-wrap>"
     with pytest.raises(NotReadable):
         read(table)
+
+
+def test_text_before_the_first_heading_is_not_part_of_the_abstract():
+    first = "<p>Hearts of zebrafish can regrow.</p>"
+    methods = "<sec><title>Methods</title><p>We cut 20% of the ventricle.</p></sec>"
+    for body, names in (
+        (first + methods, ["Abstract", "Article", "Methods"]),
+        (methods, ["Abstract", "Methods"]),
+        ("<sec>" + first + "</sec>" + methods, ["Abstract", "Article", "Methods"]),
+    ):
+        content = articles(wrap(f"<body>{body}</body>"))["PMC1234"]
+        assert [b["t"] for b in content["blocks"] if b["k"] == "h"] == names

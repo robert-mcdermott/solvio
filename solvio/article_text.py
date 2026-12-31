@@ -481,9 +481,9 @@ def read(article, uid, ids):
         title = first(abstract, "title")
         reader.heading(title or ("Summary" if kind else "Abstract"), 1)
         reader.flow(abstract, 2)
-    # Some short articles have no sections. Their text still needs a heading in the view.
-    if body.find("sec") is None:
-        reader.heading("Article", 1)
+    # Some articles have no sections, or start without one. That text isn't part of the abstract.
+    # The heading goes if a section follows at once.
+    reader.heading("Article", 1)
     reader.flow(body, 1)
     back = article.find("back")
     if back is not None:

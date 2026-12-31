@@ -1,0 +1,1948 @@
+{
+ "about": "100 questions about 20 open papers, with expected answers written from the papers' source files before any run. See docs/accuracy.md.",
+ "papers": [
+  {
+   "pmcid": "PMC11981972",
+   "pmid": "40204663",
+   "doi": "10.1002/pon.70141",
+   "year": 2025,
+   "topic": "insomnia therapy in cancer survivors",
+   "title": "Combined Treatment With Cognitive Behavioral Therapy for Insomnia and Acceptance and Commitment Therapy Enhances Objective and Subjective Reports of Sleep in Patients With Advanced Cancer"
+  },
+  {
+   "pmcid": "PMC11423177",
+   "pmid": "39316400",
+   "doi": "10.1001/jamanetworkopen.2024.35011",
+   "year": 2024,
+   "topic": "insomnia therapy in cancer survivors",
+   "title": "Voice-Activated Cognitive Behavioral Therapy for Insomnia"
+  },
+  {
+   "pmcid": "PMC7017575",
+   "pmid": "32050951",
+   "doi": "10.1186/s12913-020-4948-6",
+   "year": 2020,
+   "topic": "reminders for mammography",
+   "title": "Effects of different reminder strategies on first-time mammography screening among women in Taiwan"
+  },
+  {
+   "pmcid": "PMC9383665",
+   "pmid": "35976462",
+   "doi": "10.1245/s10434-022-12130-x",
+   "year": 2022,
+   "topic": "reminders for mammography",
+   "title": "Text-Based Intervention Increases Mammography Uptake at an Urban Safety-Net Hospital"
+  },
+  {
+   "pmcid": "PMC6916358",
+   "pmid": "30803131",
+   "doi": "10.1111/jocd.12889",
+   "year": 2019,
+   "topic": "sun protection",
+   "title": "A novel moisturizer with high sun protection factor improves cutaneous barrier function and the visible appearance of rosacea‐prone skin"
+  },
+  {
+   "pmcid": "PMC6501269",
+   "pmid": "31143777",
+   "doi": "10.1155/2019/9068314",
+   "year": 2019,
+   "topic": "sun protection",
+   "title": "DNA Methyltransferases in Malar Melasma and Their Modification by Sunscreen in Combination with 4% Niacinamide, 0.05% Retinoic Acid, or Placebo"
+  },
+  {
+   "pmcid": "PMC8021317",
+   "pmid": "33787615",
+   "doi": "10.1097/MD.0000000000025289",
+   "year": 2021,
+   "topic": "preventing falls",
+   "title": "Physical exercise and prevention of falls. Effects of a Pilates training method compared with a general physical activity program"
+  },
+  {
+   "pmcid": "PMC10802992",
+   "pmid": "37805994",
+   "doi": "10.1093/ptj/pzad136",
+   "year": 2023,
+   "topic": "preventing falls",
+   "title": "Effects of Perturbation-Based Treadmill Training on Balance Performance, Daily Life Gait, and Falls in Older Adults: REACT Randomized Controlled Trial"
+  },
+  {
+   "pmcid": "PMC9370227",
+   "pmid": "35956364",
+   "doi": "10.3390/nu14153186",
+   "year": 2022,
+   "topic": "Mediterranean diet and blood pressure",
+   "title": "Adherence to Mediterranean Diet and NAFLD in Patients with Metabolic Syndrome: The FLIPAN Study"
+  },
+  {
+   "pmcid": "PMC11667912",
+   "pmid": "39716203",
+   "doi": "10.1186/s12916-024-03815-z",
+   "year": 2024,
+   "topic": "Mediterranean diet and blood pressure",
+   "title": "Effectiveness and feasibility of a theory-informed intervention to improve Mediterranean diet adherence, physical activity and cognition in older adults at risk of dementia: the MedEx-UK randomised controlled trial"
+  },
+  {
+   "pmcid": "PMC10611992",
+   "pmid": "37889487",
+   "doi": "10.1001/jamanetworkopen.2023.39337",
+   "year": 2023,
+   "topic": "time-restricted eating",
+   "title": "Effect of Time-Restricted Eating on Weight Loss in Adults With Type 2 Diabetes"
+  },
+  {
+   "pmcid": "PMC11926902",
+   "pmid": "40108888",
+   "doi": "10.1080/15502783.2025.2481127",
+   "year": 2025,
+   "topic": "time-restricted eating",
+   "title": "Efficacy of time restricted eating and resistance training on body composition and mood profiles among young adults with overweight/obesity: a randomized controlled trial"
+  },
+  {
+   "pmcid": "PMC11342134",
+   "pmid": "39172448",
+   "doi": "10.1001/jamanetworkopen.2024.29760",
+   "year": 2024,
+   "topic": "active surveillance of prostate cancer",
+   "title": "Trends in Active Surveillance for Men With Intermediate-Risk Prostate Cancer"
+  },
+  {
+   "pmcid": "PMC12962847",
+   "pmid": "41698790",
+   "doi": "10.1111/bju.70167",
+   "year": 2026,
+   "topic": "active surveillance of prostate cancer",
+   "title": "Patient‐reported outcomes: active surveillance vs radical therapies in low‐risk prostate cancer"
+  },
+  {
+   "pmcid": "PMC6738036",
+   "pmid": "31040384",
+   "doi": "10.1038/s41416-019-0465-y",
+   "year": 2019,
+   "topic": "coffee and liver cancer",
+   "title": "Coffee consumption by type and risk of digestive cancer: a large prospective cohort study"
+  },
+  {
+   "pmcid": "PMC8620757",
+   "pmid": "34836181",
+   "doi": "10.3390/nu13113927",
+   "year": 2021,
+   "topic": "coffee and liver cancer",
+   "title": "Association between Coffee Consumption/Physical Exercise and Gastric, Hepatic, Colon, Breast, Uterine Cervix, Lung, Thyroid, Prostate, and Bladder Cancer"
+  },
+  {
+   "pmcid": "PMC7310532",
+   "pmid": "32576280",
+   "doi": "10.1186/s13058-020-01300-y",
+   "year": 2020,
+   "topic": "gene expression in breast cancer cells",
+   "title": "New generation breast cancer cell lines developed from patient-derived xenografts"
+  },
+  {
+   "pmcid": "PMC12070920",
+   "pmid": "40636894",
+   "doi": "10.31661/gmj.v12i.2598",
+   "year": 2023,
+   "topic": "gene expression in breast cancer cells",
+   "title": "Characterization of Small Genetic Variants in Breast Cancer Cell Line Under Tamoxifen Therapy"
+  },
+  {
+   "pmcid": "PMC7494019",
+   "pmid": "32877671",
+   "doi": "10.1016/j.celrep.2020.108089",
+   "year": 2020,
+   "topic": "heart repair in zebrafish",
+   "title": "Tp53 Suppression Promotes Cardiomyocyte Proliferation during Zebrafish Heart Regeneration"
+  },
+  {
+   "pmcid": "PMC7010704",
+   "pmid": "32042056",
+   "doi": "10.1038/s41598-020-59106-z",
+   "year": 2020,
+   "topic": "heart repair in zebrafish",
+   "title": "Autophagy Activation in Zebrafish Heart Regeneration"
+  }
+ ],
+ "questions": [
+  {
+   "id": "01a",
+   "pmcid": "PMC11981972",
+   "kind": "text",
+   "conflict": false,
+   "question": "How many participants did this study originally aim to enroll, according to its power calculation?",
+   "answer": "The enrollment goal was 34 participants, giving 80% power to detect a medium effect (Cohen's f = 0.25).",
+   "must": [
+    [
+     "34"
+    ]
+   ],
+   "where": "Methods, Statistical Analyses",
+   "quote": "the conservative enrollment goal was 34, providing 80% power to detect",
+   "note": ""
+  },
+  {
+   "id": "01b",
+   "pmcid": "PMC11981972",
+   "kind": "text",
+   "conflict": false,
+   "question": "After the intervention, what percentage of all nighttime awakenings was attributed to nocturia and hot flashes together?",
+   "answer": "Nocturia and hot flashes together accounted for 55% of all awakenings after the intervention.",
+   "must": [
+    [
+     "55%",
+     "55 %",
+     "55 percent"
+    ]
+   ],
+   "where": "Results, Qualitative Findings—Reasons for Awakenings",
+   "quote": "post‐intervention accounting for 55% of all awakenings",
+   "note": ""
+  },
+  {
+   "id": "01c",
+   "pmcid": "PMC11981972",
+   "kind": "table",
+   "conflict": false,
+   "question": "What effect size (Cohen's d) did this study report for the pre- to post-intervention change in actigraphy sleep efficiency in the combined sample?",
+   "answer": "Cohen's d was 0.95 (sleep efficiency rose from 82.56 to 85.50, p < 0.0001).",
+   "must": [
+    [
+     "0.95"
+    ]
+   ],
+   "where": "Table 2",
+   "quote": "Actigraphy sleep efficiency | 82.56 (1.43) | 85.50 (1.21) | < 0.0001 | 0.95",
+   "note": ""
+  },
+  {
+   "id": "01d",
+   "pmcid": "PMC11981972",
+   "kind": "differs",
+   "conflict": true,
+   "question": "Which actigraphy sleep measure, if any, showed a significant group-by-time effect between the intervention and wait-list groups in this study?",
+   "answer": "Total sleep time did (p = 0.024): it fell from 7 to 6.7 h with the intervention and rose from 6.56 to 7.05 h in the control group. The abstract says instead that there were no significant group × time actigraphy effects.",
+   "must": [
+    [
+     "total sleep time",
+     "Total sleep time"
+    ]
+   ],
+   "where": "Results, Group × Time Intervention Effects",
+   "quote": "activity during rest other than total sleep time",
+   "note": "Abstract: \"There were no significant group × time actigraphy effects.\""
+  },
+  {
+   "id": "01e",
+   "pmcid": "PMC11981972",
+   "kind": "absent",
+   "conflict": false,
+   "question": "How did the immune and endocrine biomarkers measured in blood change from before to after the intervention in this study?",
+   "answer": "The paper does not report this. It says that blood was drawn before and after for immune and endocrine biomarkers, but gives no results.",
+   "must": [],
+   "where": "",
+   "quote": "",
+   "note": "Searched: biomarker, cortisol, cytokine, interleukin, IL-, CRP, C-reactive, inflammat, immune, endocrine, melatonin, blood"
+  },
+  {
+   "id": "02a",
+   "pmcid": "PMC11423177",
+   "kind": "text",
+   "conflict": false,
+   "question": "What percentage of participants in each group reached an Insomnia Severity Index score of 7 or lower at the end of this study?",
+   "answer": "51.4% (18 of 35) in the smart speaker group and 11.4% (4 of 35) in the control group.",
+   "must": [
+    [
+     "51.4",
+     "51%"
+    ],
+    [
+     "11.4",
+     "11%"
+    ]
+   ],
+   "where": "Results, Primary Outcome",
+   "quote": "51.4% (18 participants) in the intervention arm met the criteria for remission",
+   "note": ""
+  },
+  {
+   "id": "02b",
+   "pmcid": "PMC11423177",
+   "kind": "text",
+   "conflict": false,
+   "question": "What mean System Usability Scale scores did the smart speaker program and the control website receive in this study?",
+   "answer": "72.2 for the smart speaker program and 50.79 for the control group's website.",
+   "must": [
+    [
+     "72.2",
+     "72"
+    ],
+    [
+     "50.79",
+     "50.8",
+     "51"
+    ]
+   ],
+   "where": "Results, Secondary Outcomes",
+   "quote": "For the control group, the mean (SD) SUS score was 50.79",
+   "note": ""
+  },
+  {
+   "id": "02c",
+   "pmcid": "PMC11423177",
+   "kind": "table",
+   "conflict": false,
+   "question": "What percentage of participants in the intervention group and in the control group used prescription medication as a sleep aid at baseline in this study?",
+   "answer": "2 of 38 (5.3%) in the intervention group and 11 of 38 (28.9%) in the control group.",
+   "must": [
+    [
+     "5.3",
+     "5%"
+    ],
+    [
+     "28.9",
+     "29%"
+    ]
+   ],
+   "where": "Table 1",
+   "quote": "Prescription medication | 13 (17.1) | 2 (5.3) | 11 (28.9)",
+   "note": ""
+  },
+  {
+   "id": "02d",
+   "pmcid": "PMC11423177",
+   "kind": "differs",
+   "conflict": false,
+   "question": "What was the mean wake after sleep onset in the intervention group and in the control group at 6 weeks in this study?",
+   "answer": "26.9 minutes in the intervention group and 26.6 minutes in the control group, so practically the same. The reported 9.54-minute advantage reflects the higher baseline of the intervention group (45.5 vs 35.7 minutes).",
+   "must": [
+    [
+     "26.9"
+    ],
+    [
+     "26.6"
+    ]
+   ],
+   "where": "Table 3",
+   "quote": "6 wk | 26.90 (4.08) [18.80-35.00] | 26.60 (4.14) [18.40-34.90]",
+   "note": "The abstract only says that wake after sleep onset improved significantly in the intervention group compared with control (9.54 minutes; 95% CI, 1.93-17.10). It does not say that both groups had the same value at 6 weeks."
+  },
+  {
+   "id": "02e",
+   "pmcid": "PMC11423177",
+   "kind": "absent",
+   "conflict": false,
+   "question": "What percentage of participants were taking endocrine therapy, such as tamoxifen or an aromatase inhibitor, during this study?",
+   "answer": "The paper does not report this.",
+   "must": [],
+   "where": "",
+   "quote": "",
+   "note": "Searched: endocrine, tamoxifen, aromatase, letrozole, hormon, antiestrogen, adjuvant (no hits); chemotherapy (only in the introduction and eligibility criteria)."
+  },
+  {
+   "id": "03a",
+   "pmcid": "PMC7017575",
+   "kind": "text",
+   "conflict": false,
+   "question": "What percentage of women in the control group had been screened with mammography by the end of this study?",
+   "answer": "Only 13% of the control group had a mammogram.",
+   "must": [
+    [
+     "13%",
+     "13 %",
+     "13 percent",
+     "13.3"
+    ]
+   ],
+   "where": "Discussion",
+   "quote": "mammography among women in the control group was only 13%",
+   "note": ""
+  },
+  {
+   "id": "03b",
+   "pmcid": "PMC7017575",
+   "kind": "text",
+   "conflict": false,
+   "question": "How did the researchers in this study find out whether a woman had actually had a mammogram?",
+   "answer": "They checked the examination records in the Taiwan National Cancer Registry System, not the women's own reports.",
+   "must": [
+    [
+     "registry"
+    ]
+   ],
+   "where": "Methods, Measures and analysis",
+   "quote": "checked through examination records in the Taiwan National Cancer Registry System",
+   "note": ""
+  },
+  {
+   "id": "03c",
+   "pmcid": "PMC7017575",
+   "kind": "table",
+   "conflict": false,
+   "question": "Three months after the intervention, what was the odds ratio for mammography screening with combined mail and telephone reminders compared with the control group?",
+   "answer": "The odds ratio was 3.55 (95% CI 1.42 to 9.51; p = 0.0083).",
+   "must": [
+    [
+     "3.55"
+    ]
+   ],
+   "where": "Table 3",
+   "quote": "MTR group v.s. C group | 3.55 | 1.42 | 9.51 | 0.0083",
+   "note": ""
+  },
+  {
+   "id": "03d",
+   "pmcid": "PMC7017575",
+   "kind": "differs",
+   "conflict": true,
+   "question": "When did women in the control group of this study get the usual postcard about free mammography?",
+   "answer": "Within 1 month after they had turned 45, so at different times for different women. The abstract says something else: 1 month after the interventions.",
+   "must": [
+    [
+     "45"
+    ],
+    [
+     "1 month",
+     "one month",
+     "a month",
+     "first month"
+    ]
+   ],
+   "where": "Methods, Intervention strategies",
+   "quote": "within 1 month after they had turned 45 years of age",
+   "note": "The abstract says the usual postcards were provided to the control group 1 month after the interventions."
+  },
+  {
+   "id": "03e",
+   "pmcid": "PMC7017575",
+   "kind": "absent",
+   "conflict": false,
+   "question": "How many women in the telephone reminder group had a screening appointment booked for them with the caller's help?",
+   "answer": "The paper does not say. It only says that women in this group could get help with scheduling if needed.",
+   "must": [],
+   "where": "",
+   "quote": "",
+   "note": "Searched: schedul, appoint, book, arrang, assist. Help with scheduling was offered, but no number of women who used it is given."
+  },
+  {
+   "id": "04a",
+   "pmcid": "PMC9383665",
+   "kind": "text",
+   "conflict": false,
+   "question": "Of the patients who scheduled a mammogram by text in this study, what percentage had replied after just one text message?",
+   "answer": "69.74% of those who responded and scheduled had replied after one text; the other 30.26% replied after two texts.",
+   "must": [
+    [
+     "69.74",
+     "69.7",
+     "70%"
+    ]
+   ],
+   "where": "Results, Secondary Outcomes",
+   "quote": "69.74% of those who responded and scheduled an appointment replied after one",
+   "note": ""
+  },
+  {
+   "id": "04b",
+   "pmcid": "PMC9383665",
+   "kind": "text",
+   "conflict": false,
+   "question": "How many patients across the clinics were identified as due for mammography screening before patients were randomized in this study?",
+   "answer": "2129 patients were identified as due for biennial screening; 1277 of them were then randomized.",
+   "must": [
+    [
+     "2129",
+     "2,129"
+    ]
+   ],
+   "where": "Patients and Methods, Study Design",
+   "quote": "2129 patients were identified as due for biennial mammography screening",
+   "note": ""
+  },
+  {
+   "id": "04c",
+   "pmcid": "PMC9383665",
+   "kind": "table",
+   "conflict": false,
+   "question": "In this study's pilot testing, how many patients received the text message that offered two specific appointment times to choose from?",
+   "answer": "19 patients (pilot 3, the version later chosen as intervention 1).",
+   "must": [
+    [
+     "19"
+    ]
+   ],
+   "where": "Table 1",
+   "quote": "Pilot 3 (n = 19)Discrete text-based scheduling, limited options(intervention 1)a | 21% Scheduled",
+   "note": ""
+  },
+  {
+   "id": "04d",
+   "pmcid": "PMC9383665",
+   "kind": "differs",
+   "conflict": false,
+   "question": "What percentage of participants replied to the text messages in this study, whether or not they went on to schedule a mammogram?",
+   "answer": "14.8% responded to the text messages (about 15%). This is more than the 10.3% who scheduled an appointment by text.",
+   "must": [
+    [
+     "14.8",
+     "15%",
+     "15 %"
+    ]
+   ],
+   "where": "Results, Primary Outcome",
+   "quote": "Of the 1277 participants, 14.8% responded to the text messages",
+   "note": "The abstract gives only the share that scheduled by text (10.3%) and the share of these that got a mammogram (63%); it leaves out the low response rate."
+  },
+  {
+   "id": "04e",
+   "pmcid": "PMC9383665",
+   "kind": "absent",
+   "conflict": false,
+   "question": "How many patients in the text message groups of this study had an incorrect or non-working phone number?",
+   "answer": "The paper does not report this. It says only that such patients were kept in the analysis.",
+   "must": [],
+   "where": "",
+   "quote": "",
+   "note": "Searched: incorrect, non-working, number, undeliver, reached, wrong. Only the statement that these patients were included in the final analysis, without a count."
+  },
+  {
+   "id": "05a",
+   "pmcid": "PMC6916358",
+   "kind": "text",
+   "conflict": false,
+   "question": "What amount of the moisturizer per square centimetre was applied to the forearm in the skin barrier part of this study?",
+   "answer": "2 mg per square centimetre was applied to the test area.",
+   "must": [
+    [
+     "2 mg",
+     "2mg",
+     "2.0 mg"
+    ]
+   ],
+   "where": "Materials and Methods, Study A",
+   "quote": "DFM30 (2 mg cm−2) to the test area on the right",
+   "note": ""
+  },
+  {
+   "id": "05b",
+   "pmcid": "PMC6916358",
+   "kind": "text",
+   "conflict": false,
+   "question": "Which adverse event in the rosacea patients of this study was judged possibly related to the moisturizer?",
+   "answer": "One patient developed a small exfoliative, dry area on her neck; it was mild and resolved without treatment.",
+   "must": [
+    [
+     "neck"
+    ],
+    [
+     "dry",
+     "exfoliat"
+    ]
+   ],
+   "where": "Results, Study B",
+   "quote": "One patient developed a small exfoliative, dry area on her neck.",
+   "note": ""
+  },
+  {
+   "id": "05c",
+   "pmcid": "PMC6916358",
+   "kind": "table",
+   "conflict": false,
+   "question": "Two hours after application, by how many units had mean electrical capacitance changed from baseline in the moisturizer-treated area and in the control area?",
+   "answer": "It had risen by 6.4 units in the treated area and changed by −0.1 units in the control area (p < 0.001).",
+   "must": [
+    [
+     "6.4"
+    ],
+    [
+     "0.1"
+    ]
+   ],
+   "where": "Table 1",
+   "quote": "Difference between 2 h and T0 | −0.1 ± 2.6 | 6.4 ± 3.3 | <0.001",
+   "note": ""
+  },
+  {
+   "id": "05d",
+   "pmcid": "PMC6916358",
+   "kind": "differs",
+   "conflict": true,
+   "question": "What percentage of rosacea patients in this study agreed on day 22 that the moisturizer relieves visible redness?",
+   "answer": "96.7% agreed and 3.3% disagreed. The abstract says instead that all patients stated this.",
+   "must": [
+    [
+     "96.7",
+     "97%"
+    ]
+   ],
+   "where": "Table 4",
+   "quote": "The product relieves visible redness | 3.3 | 0.0 | 96.7 | 3.3 | 96.7 | <0.001",
+   "note": "Abstract: \"All patients stated that DFM30 relieves and neutralizes visible redness\", that is 100%."
+  },
+  {
+   "id": "05e",
+   "pmcid": "PMC6916358",
+   "kind": "absent",
+   "conflict": false,
+   "question": "Which UV filters does the tinted SPF-30 moisturizer tested in this study contain?",
+   "answer": "The paper does not say. It gives neither the UV filters nor any other list of ingredients.",
+   "must": [],
+   "where": "",
+   "quote": "",
+   "note": "Searched: filter, titanium, zinc, oxide, ingredient, contain, formulation, octocrylene, avobenzone, UV, glycerin, ceramide, sunscreen, SPF"
+  },
+  {
+   "id": "06a",
+   "pmcid": "PMC6501269",
+   "kind": "text",
+   "conflict": false,
+   "question": "Before treatment, how did the mean 5-methylcytosine fluorescence of melasma lesions compare with that of unaffected skin in this study?",
+   "answer": "It was higher in lesions: 71 ± 5 versus 55 ± 5 in unaffected skin (P < 0.001).",
+   "must": [
+    [
+     "71"
+    ],
+    [
+     "55"
+    ]
+   ],
+   "where": "Results, 3.1 Global Methylation in Melasma Skin and Perilesional Skin",
+   "quote": "(71 ± 5 versus 55 ± 5; t-test, P < 0.001)",
+   "note": ""
+  },
+  {
+   "id": "06b",
+   "pmcid": "PMC6501269",
+   "kind": "text",
+   "conflict": false,
+   "question": "What product was used as the placebo in this study?",
+   "answer": "Cetaphil moisturizing cream (Galderma), applied every night in addition to the sunscreen.",
+   "must": [
+    [
+     "Cetaphil"
+    ]
+   ],
+   "where": "Materials and Methods, 2.2 Study Design",
+   "quote": "a placebo in the form of Cetaphil® moisturizing cream (Galderma, Ontario, Canada)",
+   "note": ""
+  },
+  {
+   "id": "06c",
+   "pmcid": "PMC6501269",
+   "kind": "table",
+   "conflict": false,
+   "question": "What was the mean melasma severity score (MASI) in the niacinamide group before and after eight weeks of treatment in this study?",
+   "answer": "15.4 before treatment and 10.4 after eight weeks.",
+   "must": [
+    [
+     "15.4"
+    ],
+    [
+     "10.4"
+    ]
+   ],
+   "where": "Table 2",
+   "quote": "MASI | 15.4 ± 6.7 | 18.5± 13.5 | 9.1± 1.4 | 0.1 | 10.4 ± 5.1",
+   "note": ""
+  },
+  {
+   "id": "06d",
+   "pmcid": "PMC6501269",
+   "kind": "differs",
+   "conflict": false,
+   "question": "Did 5-methylcytosine fluorescence, a measure of global DNA methylation, fall significantly in melasma lesions treated with sunscreen plus placebo in this study, and from what to what value?",
+   "answer": "No. It was 68 ± 3 before and 64 ± 2 after eight weeks, which was not a significant reduction (P = 0.4).",
+   "must": [
+    [
+     "68"
+    ],
+    [
+     "64"
+    ],
+    [
+     "0.4",
+     "not significant",
+     "no significant",
+     "not significantly",
+     "did not",
+     "not statistically",
+     "No,",
+     "No.",
+     "not a significant",
+     "non-significant",
+     "nonsignificant"
+    ]
+   ],
+   "where": "Results, 3.1 Global Methylation in Melasma Skin and Perilesional Skin; also Table 2",
+   "quote": "showed no such reduction (68 ± 3 versus 64 ± 2",
+   "note": "The abstract reports that DNMT1 fell in all groups, placebo included, and concludes that sunscreen, niacinamide and retinoic acid limit or decrease DNA methylation. It does not say that methylation itself did not fall significantly with sunscreen plus placebo."
+  },
+  {
+   "id": "06e",
+   "pmcid": "PMC6501269",
+   "kind": "absent",
+   "conflict": false,
+   "question": "How many participants in the retinoic acid group had skin irritation or other adverse effects in this study?",
+   "answer": "The paper does not report this.",
+   "must": [],
+   "where": "",
+   "quote": "",
+   "note": "Searched: adverse, side effect, irritat, toler, burning, peel, safety, dermatitis, dropout, withdr (no hits)."
+  },
+  {
+   "id": "07a",
+   "pmcid": "PMC8021317",
+   "kind": "text",
+   "conflict": false,
+   "question": "In the general physical activity group of this study, which measure changed significantly from before to after the program?",
+   "answer": "Only the length of the sway path of the center of pressure (P < .001).",
+   "must": [
+    [
+     "sway"
+    ]
+   ],
+   "where": "Results",
+   "quote": "in Pa-G showed a difference significative in length of SP",
+   "note": ""
+  },
+  {
+   "id": "07b",
+   "pmcid": "PMC8021317",
+   "kind": "text",
+   "conflict": false,
+   "question": "Why did five participants drop out of the Pilates group in this study?",
+   "answer": "The program was incompatible with their working hours; they could not make the time of the lessons.",
+   "must": [
+    [
+     "work",
+     "schedul",
+     "lesson time",
+     "time of the",
+     "timing"
+    ]
+   ],
+   "where": "Materials and methods, Study design and context",
+   "quote": "in the Pilates group due to incompatibility with working hours",
+   "note": ""
+  },
+  {
+   "id": "07c",
+   "pmcid": "PMC8021317",
+   "kind": "table",
+   "conflict": false,
+   "question": "What was the mean ellipse surface area on posturography in the Pilates group after the program?",
+   "answer": "69.83 mm2 (SD 40.98).",
+   "must": [
+    [
+     "69.83",
+     "69.8",
+     "70 mm"
+    ]
+   ],
+   "where": "Table 5 (also Table 3)",
+   "quote": "Ellipse, mm2† | 69.83 ± 40.98 | 108.6 ± 63.20 | −38.80 | .041",
+   "note": ""
+  },
+  {
+   "id": "07d",
+   "pmcid": "PMC8021317",
+   "kind": "differs",
+   "conflict": true,
+   "question": "Within each of the two exercise groups, was the change in hand grip strength from before to after the program statistically significant?",
+   "answer": "No, it was not significant in either group (Pilates 22.06 to 30.14 kg, general activity 19.24 to 23.18 kg, both ns). The abstract nevertheless says that physical activity improves strength and that both groups improved.",
+   "must": [
+    [
+     "not significant",
+     "not statistically significant",
+     "no significant",
+     "no statistically significant",
+     "non-significant",
+     "nonsignificant",
+     "not a significant",
+     "not a statistically significant",
+     "insignificant",
+     "did not reach",
+     "didn't reach",
+     "neither",
+     "not significantly",
+     "not statistically significantly",
+     "ns)",
+     "was ns",
+     "were ns",
+     "(ns"
+    ]
+   ],
+   "where": "Table 3",
+   "quote": "Hand grip test, kg∗ | 22.06 ± 7.87 | 30.14 ± 6.94 | −8.082 | ns | 19.24 ± 7.04 | 23.18 ± 8.48 | −3.944 | ns",
+   "note": "The abstract says both groups showed an improvement in performance and that the study confirmed that physical activity improves both balance and strength."
+  },
+  {
+   "id": "07e",
+   "pmcid": "PMC8021317",
+   "kind": "absent",
+   "conflict": false,
+   "question": "How many participants in each group had a fall during this study?",
+   "answer": "The paper does not report any falls or fall counts; it measured only balance, posturography and grip strength.",
+   "must": [],
+   "where": "",
+   "quote": "",
+   "note": "Searched: fall, fell, incidence, number of falls, follow-up. Falls appear only as background and as a risk judged from balance tests."
+  },
+  {
+   "id": "08a",
+   "pmcid": "PMC10802992",
+   "kind": "text",
+   "conflict": false,
+   "question": "When each person was analyzed individually, how many participants in each group of this study significantly improved their daily life gait quality?",
+   "answer": "14 participants in the perturbation (REACT) group and 17 in the control group improved significantly.",
+   "must": [
+    [
+     "14"
+    ],
+    [
+     "17"
+    ]
+   ],
+   "where": "Results, Daily Life Gait Quality",
+   "quote": "14 participants in the REACT group and 17 participants in the control",
+   "note": ""
+  },
+  {
+   "id": "08b",
+   "pmcid": "PMC10802992",
+   "kind": "text",
+   "conflict": false,
+   "question": "What effect size (f) did the authors assume for the interaction of group and time when they calculated the sample size of this study?",
+   "answer": "They assumed f = 0.21, slightly smaller than the medium effect (f = 0.25) expected from earlier studies, because their perturbations were less strong.",
+   "must": [
+    [
+     "0.21",
+     ".21"
+    ]
+   ],
+   "where": "Methods, Recruitment",
+   "quote": "we assumed a slightly smaller effect size (f = 0.21)",
+   "note": ""
+  },
+  {
+   "id": "08c",
+   "pmcid": "PMC10802992",
+   "kind": "table",
+   "conflict": false,
+   "question": "What were the mean Montreal Cognitive Assessment scores of the perturbation group and the control group at baseline in this study?",
+   "answer": "27.0 points (SD 1.7) in the perturbation (REACT) group and 27.9 points (SD 1.7) in the control group (P = .04).",
+   "must": [
+    [
+     "27.0",
+     "27 "
+    ],
+    [
+     "27.9"
+    ]
+   ],
+   "where": "Table (Participant Characteristics)",
+   "quote": "MoCA, points | 27.0 (1.7) | 27.9 (1.7) | .04",
+   "note": ""
+  },
+  {
+   "id": "08d",
+   "pmcid": "PMC10802992",
+   "kind": "differs",
+   "conflict": true,
+   "question": "How many of the 70 randomized participants in this study were women?",
+   "answer": "The table of participant characteristics lists 25 women (71%) in each group of 35, so 50 in total. The abstract gives a different number, 46 women.",
+   "must": [
+    [
+     "50",
+     "25"
+    ]
+   ],
+   "where": "Table (Participant Characteristics)",
+   "quote": "Sex assigned at birth, n (%) women | 25 (71) | 25 (71) | 1.00",
+   "note": "The abstract says 46 women among the 70 participants; the table gives 25 + 25 = 50."
+  },
+  {
+   "id": "08e",
+   "pmcid": "PMC10802992",
+   "kind": "absent",
+   "conflict": false,
+   "question": "How many of the falls during the 6-month follow-up of this study resulted in an injury?",
+   "answer": "The paper does not report this. The falls calendars asked about injuries, but no result is given.",
+   "must": [],
+   "where": "",
+   "quote": "",
+   "note": "Searched: injur, fracture, harm, hospital, medical. Injury appears only in the introduction and as an item of the falls calendar; no numbers."
+  },
+  {
+   "id": "09a",
+   "pmcid": "PMC9370227",
+   "kind": "text",
+   "conflict": false,
+   "question": "From what liver fat percentage on MRI did this study consider intrahepatic fat clinically relevant?",
+   "answer": "A mean intrahepatic fat content of 6.4% or more was considered clinically relevant.",
+   "must": [
+    [
+     "6.4"
+    ]
+   ],
+   "where": "Methods, 2.7. Intrahepatic Fat Contents Assessment",
+   "quote": "A mean intrahepatic fat contents (IFC) ≥6.4% was considered clinically relevant",
+   "note": ""
+  },
+  {
+   "id": "09b",
+   "pmcid": "PMC9370227",
+   "kind": "text",
+   "conflict": false,
+   "question": "Which liver fat outcome was associated with changes in Mediterranean diet adherence in the crude analysis of this study, but no longer significantly after adjustment?",
+   "answer": "Reversion of intrahepatic fat (return to normal values). After adjustment only the association with amelioration remained significant.",
+   "must": [
+    [
+     "reversion",
+     "Reversion",
+     "reversal",
+     "Reversal",
+     "revert"
+    ]
+   ],
+   "where": "Results (text on Table 4)",
+   "quote": "just amelioration of IFC was significant",
+   "note": ""
+  },
+  {
+   "id": "09c",
+   "pmcid": "PMC9370227",
+   "kind": "table",
+   "conflict": false,
+   "question": "What was the adjusted odds ratio for amelioration of intrahepatic fat in participants with high versus no improvement in Mediterranean diet adherence?",
+   "answer": "The adjusted odds ratio was 12.995 (95% CI 3.117–54.187).",
+   "must": [
+    [
+     "12.995",
+     "12.99",
+     "13.0"
+    ]
+   ],
+   "where": "Table 4",
+   "quote": "Adjusted OR | 1.00 (ref) | 4.925 (1.273–19.046) * | 12.995 (3.117–54.187) *",
+   "note": ""
+  },
+  {
+   "id": "09d",
+   "pmcid": "PMC9370227",
+   "kind": "differs",
+   "conflict": true,
+   "question": "How many participants made up the final analysed sample of this study?",
+   "answer": "The final sample was 128 participants (15, 56 and 57 in the three adherence groups). The abstract says 138 instead.",
+   "must": [
+    [
+     "128"
+    ]
+   ],
+   "where": "Methods, 2.2. Subjects; Tables 1 to 4",
+   "quote": "The final sample was constituted by 128 subjects.",
+   "note": "Abstract: \"The current analysis included 138 patients\"."
+  },
+  {
+   "id": "09e",
+   "pmcid": "PMC9370227",
+   "kind": "absent",
+   "conflict": false,
+   "question": "How much did LDL cholesterol change over six months in participants with a high increase in Mediterranean diet adherence in this study?",
+   "answer": "The paper does not report LDL cholesterol. The only blood lipids it gives are HDL cholesterol and triglycerides.",
+   "must": [],
+   "where": "",
+   "quote": "",
+   "note": "Searched: LDL, low-density, low density, total cholesterol, cholesterol, lipid profile, non-HDL"
+  },
+  {
+   "id": "10a",
+   "pmcid": "PMC11667912",
+   "kind": "text",
+   "conflict": false,
+   "question": "How often did most participants say they used the online platform in this study?",
+   "answer": "Most participants (84%) reported using it once per month or less.",
+   "must": [
+    [
+     "once per month",
+     "once a month",
+     "monthly",
+     "once every month",
+     "one time per month",
+     "one time a month"
+    ]
+   ],
+   "where": "Results, Feasibility and acceptability",
+   "quote": "(84%) reported accessing the online platform once per month or less",
+   "note": ""
+  },
+  {
+   "id": "10b",
+   "pmcid": "PMC11667912",
+   "kind": "text",
+   "conflict": false,
+   "question": "By how much did BMI change at 48 weeks in the two Mediterranean diet groups compared with the control group in this study?",
+   "answer": "BMI fell by 0.71 kg/m2 compared with control (95% CI −1.30 to −0.13).",
+   "must": [
+    [
+     "0.71",
+     "0.7"
+    ]
+   ],
+   "where": "Results, Cardiometabolic outcome",
+   "quote": "BMI reduced (− 0.71 kg/m2 (95% CI − 1.30, − 0.13))",
+   "note": ""
+  },
+  {
+   "id": "10c",
+   "pmcid": "PMC11667912",
+   "kind": "table",
+   "conflict": false,
+   "question": "What was the mean daily step count at 24 weeks in the diet plus physical activity group and in the control group of this study?",
+   "answer": "6348 steps per day in the diet plus physical activity group and 5913 in the control group.",
+   "must": [
+    [
+     "6348",
+     "6,348",
+     "6 348"
+    ],
+    [
+     "5913",
+     "5,913",
+     "5 913"
+    ]
+   ],
+   "where": "Table 2",
+   "quote": "Total steps, d | 28 | 5743 (2100) | 6348 (3343) | 31 | 6137 (2364) | 5760 (2501) | 31 | 6282 (2562) | 5913 (2680)",
+   "note": ""
+  },
+  {
+   "id": "10d",
+   "pmcid": "PMC11667912",
+   "kind": "differs",
+   "conflict": true,
+   "question": "In which intervention group or groups did pulse pressure variability and arterial stiffness improve at 24 weeks in this study?",
+   "answer": "Only in the group that combined the Mediterranean diet with physical activity (MD + PA), not in the diet-only group. The abstract says that the cardiovascular improvements were seen in the MD groups, meaning both.",
+   "must": [
+    [
+     "MD + PA",
+     "MD+PA",
+     "MD and PA",
+     "physical activity"
+    ]
+   ],
+   "where": "Discussion; also Results, Cardiometabolic outcome, and Table 2",
+   "quote": "were improved only in the MD + PA group at 24 weeks",
+   "note": "The abstract says that improvements in 'select cardiovascular outcomes' were observed 'in the MD groups' at 24 weeks."
+  },
+  {
+   "id": "10e",
+   "pmcid": "PMC11667912",
+   "kind": "absent",
+   "conflict": false,
+   "question": "How many people were screened for eligibility to recruit the participants of this study?",
+   "answer": "The paper does not report this. It only mentions a poor conversion rate from screening to recruitment and refers to a flow chart in the supplement.",
+   "must": [],
+   "where": "",
+   "quote": "",
+   "note": "Searched: screened, screening, conversion, flow chart, assessed for, eligib, approached, invited. No number of people screened is given."
+  },
+  {
+   "id": "11a",
+   "pmcid": "PMC10611992",
+   "kind": "text",
+   "conflict": false,
+   "question": "When missing data were filled in by multiple imputation, in which diet group or groups did mean glucose level decrease relative to controls?",
+   "answer": "Only in the calorie restriction group, no longer in the time-restricted eating group.",
+   "must": [
+    [
+     "CR",
+     "calorie restriction",
+     "calorie-restriction",
+     "caloric restriction"
+    ],
+    [
+     "only",
+     "alone",
+     "not in the",
+     "no longer",
+     "but not",
+     "not the time",
+     "not the TRE",
+     "not TRE",
+     "not time-restricted"
+    ]
+   ],
+   "where": "Results, Sensitivity Analysis Using Multiple Imputation",
+   "quote": "mean glucose levels decreased in the CR group only",
+   "note": ""
+  },
+  {
+   "id": "11b",
+   "pmcid": "PMC10611992",
+   "kind": "text",
+   "conflict": false,
+   "question": "What was done with sulfonylureas in diet-group participants whose HbA1c at the start of this study was below 7.0%?",
+   "answer": "Sulfonylureas were discontinued.",
+   "must": [
+    [
+     "discontinu",
+     "stop",
+     "withdrawn"
+    ]
+   ],
+   "where": "Methods, Medication Management",
+   "quote": "baseline HbA1c level was below 7.0%, sulfonylureas were discontinued",
+   "note": ""
+  },
+  {
+   "id": "11c",
+   "pmcid": "PMC10611992",
+   "kind": "table",
+   "conflict": false,
+   "question": "How many participants in the time-restricted eating group were using insulin at the start of this study?",
+   "answer": "13 of 25 participants (52%).",
+   "must": [
+    [
+     "13",
+     "52%",
+     "52 %"
+    ]
+   ],
+   "where": "Table 1",
+   "quote": "Insulin | 13 (52) | 4 (16) | 9 (36) | 26 (35) | 25 (36) | 1 (17)",
+   "note": ""
+  },
+  {
+   "id": "11d",
+   "pmcid": "PMC10611992",
+   "kind": "differs",
+   "conflict": true,
+   "question": "How large was the direct difference in percentage weight loss between time-restricted eating and calorie restriction at month 6, and was it statistically significant?",
+   "answer": "The difference was 1.78 percentage points in favor of time-restricted eating (−1.78%, 95% CI −4.09 to 0.53), which was not statistically significant. The abstract nevertheless concludes that time-restricted eating was effective for weight loss compared with daily calorie counting.",
+   "must": [
+    [
+     "1.78",
+     "1.8"
+    ],
+    [
+     "not significant",
+     "not statistically significant",
+     "no significant",
+     "no statistically significant",
+     "non-significant",
+     "nonsignificant",
+     "not a significant",
+     "not a statistically significant",
+     "insignificant",
+     "did not reach",
+     "didn't reach",
+     "neither",
+     "not significantly",
+     "not statistically significantly",
+     "ns)",
+     "was ns",
+     "were ns",
+     "(ns"
+    ]
+   ],
+   "where": "Table 2 (also Discussion)",
+   "quote": "Body weight, % lost | 75 | 68 | −4.28 (−6.26 to −2.31) | −2.50 (−3.83 to −1.18) | −0.72 (−2.14 to 0.69) | −1.78 (−4.09 to 0.53)",
+   "note": "The abstract gives weight results only against controls and concludes that time-restricted eating was effective for weight loss compared with daily calorie counting."
+  },
+  {
+   "id": "11e",
+   "pmcid": "PMC10611992",
+   "kind": "absent",
+   "conflict": false,
+   "question": "What percentage of participants in the time-restricted eating group lost at least 5% of their body weight by month 6?",
+   "answer": "The paper does not report this; it gives only mean weight changes.",
+   "must": [],
+   "where": "",
+   "quote": "",
+   "note": "Searched: 5%, at least, ≥, clinically, proportion, responder, percentage of participants. Only mean changes with confidence intervals are given."
+  },
+  {
+   "id": "12a",
+   "pmcid": "PMC11926902",
+   "kind": "text",
+   "conflict": false,
+   "question": "What was the p value for the interaction of time and group for sleep quality in this study?",
+   "answer": "p = 0.109 (F = 2.122), so there was no significant time and group interaction for sleep quality.",
+   "must": [
+    [
+     "0.109",
+     ".109",
+     "0.11"
+    ]
+   ],
+   "where": "Results, Influence of TRE and RT interventions on the mood and sleep quality of participants",
+   "quote": "interaction effect in our study (F = 2.122, p = 0.109",
+   "note": ""
+  },
+  {
+   "id": "12b",
+   "pmcid": "PMC11926902",
+   "kind": "text",
+   "conflict": false,
+   "question": "What load, relative to one repetition maximum, did participants lift in the resistance training of this study?",
+   "answer": "At least 60–70% of one repetition maximum (four sets of 8–12 repetitions per movement).",
+   "must": [
+    [
+     "60–70",
+     "60-70",
+     "60 to 70",
+     "60% to 70",
+     "60%–70",
+     "60%-70"
+    ]
+   ],
+   "where": "Methods, Exercise intervention",
+   "quote": "a load of at least 60–70% of one repetition maximum (1RM)",
+   "note": ""
+  },
+  {
+   "id": "12c",
+   "pmcid": "PMC11926902",
+   "kind": "table",
+   "conflict": false,
+   "question": "By how much did mean systolic blood pressure change over the intervention in the group that did time restricted eating alone in this study?",
+   "answer": "It fell by 4.5 mmHg (SD 12.1), from 117.3 to 112.8 mmHg, which was not significant.",
+   "must": [
+    [
+     "4.5"
+    ]
+   ],
+   "where": "Table 3",
+   "quote": "Change | −2.7 ± 10.5 | −4.5 ± 12.1 | −1.9 ± 9.5 | −4.3 ± 10.5",
+   "note": ""
+  },
+  {
+   "id": "12d",
+   "pmcid": "PMC11926902",
+   "kind": "differs",
+   "conflict": true,
+   "question": "How many students were randomized into the four groups at the start of this study?",
+   "answer": "58 students were recruited and randomized (13 control, 16 eating, 15 training, 14 combination). Four dropped out, so 54 remained; the abstract says that 54 were randomized.",
+   "must": [
+    [
+     "58"
+    ]
+   ],
+   "where": "Methods, Study design",
+   "quote": "a total of 58 participants were recruited for this study. All participants",
+   "note": "The abstract says that fifty-four students were randomized; 54 is the number left after four dropouts."
+  },
+  {
+   "id": "12e",
+   "pmcid": "PMC11926902",
+   "kind": "absent",
+   "conflict": false,
+   "question": "How much did the participants' muscle strength increase after the eight weeks of resistance training in this study?",
+   "answer": "The paper does not report this. It gives body composition, blood pressure, mood and sleep, but no strength results.",
+   "must": [],
+   "where": "",
+   "quote": "",
+   "note": "Searched: strength, 1RM, repetition maximum, bench press, leg press, performance. They appear only in the description of the training; no strength outcome."
+  },
+  {
+   "id": "13a",
+   "pmcid": "PMC11342134",
+   "kind": "text",
+   "conflict": false,
+   "question": "What area under the curve did this study's logistic regression model reach for discriminating patients on active surveillance?",
+   "answer": "The area under the curve was 0.815.",
+   "must": [
+    [
+     "0.815",
+     "0.82",
+     "81.5%"
+    ]
+   ],
+   "where": "Methods, Statistical Analysis",
+   "quote": "(area under the curve = 0.815)",
+   "note": ""
+  },
+  {
+   "id": "13b",
+   "pmcid": "PMC11342134",
+   "kind": "text",
+   "conflict": false,
+   "question": "What was the odds ratio for undergoing active surveillance for men living in rural compared with metropolitan areas?",
+   "answer": "The odds ratio was 1.18 (95% CI, 1.03-1.36), so rural men were more likely to undergo active surveillance.",
+   "must": [
+    [
+     "1.18"
+    ]
+   ],
+   "where": "Results (text after Table 2)",
+   "quote": "living in a metropolitan area (OR, 1.18 [95% CI, 1.03-1.36])",
+   "note": ""
+  },
+  {
+   "id": "13c",
+   "pmcid": "PMC11342134",
+   "kind": "table",
+   "conflict": false,
+   "question": "What was the median PSA in the active surveillance group and in the intervention group of this study?",
+   "answer": "Median PSA was 8.9 (IQR 5.6-11.8) with active surveillance and 6.4 (IQR 4.9-9.3) with intervention.",
+   "must": [
+    [
+     "8.9"
+    ],
+    [
+     "6.4"
+    ]
+   ],
+   "where": "Table 1",
+   "quote": "PSA, median (IQR) | 6.5 (4.9-9.5) | 6.4 (4.9-9.3) | 8.9 (5.6-11.8) | <.001",
+   "note": ""
+  },
+  {
+   "id": "13d",
+   "pmcid": "PMC11342134",
+   "kind": "differs",
+   "conflict": true,
+   "question": "In the multivariable analysis, what was the odds ratio for active surveillance at facilities in the South Atlantic region compared with New England?",
+   "answer": "The odds ratio was 0.49 (95% CI, 0.46-0.53). The abstract gives 0.54 instead, with the same confidence interval.",
+   "must": [
+    [
+     "0.49"
+    ]
+   ],
+   "where": "Table 2 and Results",
+   "quote": "South Atlantic | 0.49 (0.46-0.53)",
+   "note": "Abstract: \"South Atlantic vs New England: OR, 0.54; 95% CI, 0.46-0.53\"."
+  },
+  {
+   "id": "13e",
+   "pmcid": "PMC11342134",
+   "kind": "absent",
+   "conflict": false,
+   "question": "What percentage of Black men diagnosed with intermediate-risk prostate cancer in 2020 underwent active surveillance in this study?",
+   "answer": "The paper does not report this. It gives numbers by race only for 2010 to 2020 together, and the yearly numbers are not split by race.",
+   "must": [],
+   "where": "",
+   "quote": "",
+   "note": "Searched: Black, race, African, ethnic, dispar; also read every number given for 2020"
+  },
+  {
+   "id": "14a",
+   "pmcid": "PMC12962847",
+   "kind": "text",
+   "conflict": false,
+   "question": "By how many points did sexual function fall after nerve-sparing prostatectomy in men younger than 60 and in men older than 79 in this study?",
+   "answer": "By 37 points in men younger than 60 and by 24 points in men older than 79.",
+   "must": [
+    [
+     "37"
+    ],
+    [
+     "24"
+    ]
+   ],
+   "where": "Results, Stratification of EPIC-26 Domain Changes According to Age in the AS and NS-RP Groups",
+   "quote": "aged >79 years experienced a decline of 2.5 times the MID (−24",
+   "note": ""
+  },
+  {
+   "id": "14b",
+   "pmcid": "PMC12962847",
+   "kind": "text",
+   "conflict": false,
+   "question": "How many men in the overall Prostate Cancer Outcomes study completed the 12-month questionnaire, before this study selected those with low-risk cancer?",
+   "answer": "38 532 of the 55 584 men who had completed the baseline questionnaire.",
+   "must": [
+    [
+     "38 532",
+     "38,532",
+     "38532",
+     "38.532"
+    ]
+   ],
+   "where": "Results",
+   "quote": "Of these, 38 532 completed the 12‐month (t1) follow‐up questionnaire",
+   "note": ""
+  },
+  {
+   "id": "14c",
+   "pmcid": "PMC12962847",
+   "kind": "table",
+   "conflict": false,
+   "question": "What percentage of men had a clinically relevant decline in sexual function at 12 months after nerve-sparing prostatectomy and under active surveillance in this study?",
+   "answer": "76.52% after nerve-sparing prostatectomy and 25.06% under active surveillance.",
+   "must": [
+    [
+     "76.5",
+     "77%"
+    ],
+    [
+     "25.06",
+     "25.1",
+     "25%"
+    ]
+   ],
+   "where": "Table 2",
+   "quote": "deterioration ≥1 MID (% of those with t0 and t1 questionnaire) | 111 (25.06) | 3180 (76.52)",
+   "note": ""
+  },
+  {
+   "id": "14d",
+   "pmcid": "PMC12962847",
+   "kind": "differs",
+   "conflict": true,
+   "question": "Did any age group under active surveillance have a clinically relevant decline in any functional domain at 12 months in this study, and if so, which?",
+   "answer": "Yes: bowel function declined in men older than 79, by 6 points (95 to 89), which is more than the minimal important difference of 4. The abstract says that functional outcomes under active surveillance remained stable in all age cohorts.",
+   "must": [
+    [
+     "bowel"
+    ],
+    [
+     "79",
+     "80",
+     "oldest"
+    ]
+   ],
+   "where": "Results, Stratification of EPIC-26 Domain Changes According to Age in the AS and NS-RP Groups; also Table 3",
+   "quote": "deterioration was observed only in bowel function among the oldest patients",
+   "note": "The abstract says: 'functional outcomes under AS remained stable in all age cohorts'."
+  },
+  {
+   "id": "14e",
+   "pmcid": "PMC12962847",
+   "kind": "absent",
+   "conflict": false,
+   "question": "What percentage of the men under active surveillance in this study switched to active treatment within the 12 months of follow-up?",
+   "answer": "The paper does not report this for its own patients. The 17% it mentions comes from another, Spanish study.",
+   "must": [],
+   "where": "",
+   "quote": "",
+   "note": "Searched: switch, transition, convert, progress, crossover, discontinu, delayed, AS before. The only figure (17%) belongs to a cited study."
+  },
+  {
+   "id": "15a",
+   "pmcid": "PMC6738036",
+   "kind": "text",
+   "conflict": false,
+   "question": "In the analysis by coffee type, which cancer's association with coffee stopped being significant after the first two years of follow-up were excluded?",
+   "answer": "Gallbladder and extrahepatic bile duct carcinoma; its association attenuated and became non-significant.",
+   "must": [
+    [
+     "gallbladder",
+     "gall bladder"
+    ]
+   ],
+   "where": "Results",
+   "quote": "gallbladder and extrahepatic bile duct carcinoma, which attenuated and became non-significant",
+   "note": ""
+  },
+  {
+   "id": "15b",
+   "pmcid": "PMC6738036",
+   "kind": "text",
+   "conflict": false,
+   "question": "Which potential confounder could this study not adjust for in its analyses of oesophageal and gastric cancer?",
+   "answer": "Helicobacter pylori infection, because the cohort had no information on it.",
+   "must": [
+    [
+     "pylori"
+    ]
+   ],
+   "where": "Discussion",
+   "quote": "we did not have information on H. pylori infection",
+   "note": ""
+  },
+  {
+   "id": "15c",
+   "pmcid": "PMC6738036",
+   "kind": "table",
+   "conflict": false,
+   "question": "What was the adjusted hazard ratio for hepatocellular carcinoma in people who mostly drank decaffeinated coffee, compared with people who drank no coffee?",
+   "answer": "0.59 (95% CI 0.25 to 1.37).",
+   "must": [
+    [
+     "0.59"
+    ]
+   ],
+   "where": "Table 3",
+   "quote": "Adjusted HR | 1.00 | 0.59 (0.25, 1.37) | 0.51 (0.28, 0.93) | 0.47 (0.20, 1.08) | Too small | 0.53",
+   "note": ""
+  },
+  {
+   "id": "15d",
+   "pmcid": "PMC6738036",
+   "kind": "differs",
+   "conflict": false,
+   "question": "After adjustment, was drinking five or more cups of coffee a day associated with a significantly higher risk of any digestive cancer, and if so, which?",
+   "answer": "Yes, of oesophageal squamous cell carcinoma (HR 2.88, 95% CI 1.20 to 6.92, compared with no coffee). The abstract does not mention any increased risk.",
+   "must": [
+    [
+     "squamous"
+    ]
+   ],
+   "where": "Table 2 (also Discussion)",
+   "quote": "increased risk of oesophageal squamous cell carcinoma with high intake of coffee",
+   "note": "The abstract leaves this out; it says only that no significant consistently reduced risks were seen for other individual digestive cancers."
+  },
+  {
+   "id": "15e",
+   "pmcid": "PMC6738036",
+   "kind": "absent",
+   "conflict": false,
+   "question": "How many of the people who developed hepatocellular carcinoma in this study already had cirrhosis at baseline?",
+   "answer": "The paper does not say. It gives the number of people with cirrhosis among coffee drinkers and non-drinkers, but not among the cancer cases.",
+   "must": [],
+   "where": "",
+   "quote": "",
+   "note": "Searched: cirrhosis, hepatitis, liver disease, HCC, hepatocellular. Cirrhosis appears only as a covariate and as a baseline characteristic by coffee use."
+  },
+  {
+   "id": "16a",
+   "pmcid": "PMC8620757",
+   "kind": "text",
+   "conflict": false,
+   "question": "Among people who drank no coffee in this study, what was the adjusted odds ratio for thyroid cancer with at least 150 minutes of exercise per week?",
+   "answer": "The adjusted odds ratio was 1.31 (95% CI 1.03–1.68).",
+   "must": [
+    [
+     "1.31"
+    ]
+   ],
+   "where": "Results",
+   "quote": "(adjusted OR (aOR) = 1.31, 95% CI = 1.03–1.68 for no drink",
+   "note": ""
+  },
+  {
+   "id": "16b",
+   "pmcid": "PMC8620757",
+   "kind": "text",
+   "conflict": false,
+   "question": "At what age did this study divide participants for its subgroup analyses by age?",
+   "answer": "At 53 years, the median age (younger than 53 versus 53 years and older).",
+   "must": [
+    [
+     "53"
+    ]
+   ],
+   "where": "Materials and Methods, Statistics",
+   "quote": "point was set as the median age (<53 years and ≥53 years)",
+   "note": ""
+  },
+  {
+   "id": "16c",
+   "pmcid": "PMC8620757",
+   "kind": "table",
+   "conflict": false,
+   "question": "In this study, what percentage of people drinking more than 60 cups of coffee a month were current smokers, compared with people who drank no coffee?",
+   "answer": "25.5% of those drinking more than 60 cups a month were current smokers, compared with 5.3% of those who drank no coffee.",
+   "must": [
+    [
+     "25.5"
+    ],
+    [
+     "5.3"
+    ]
+   ],
+   "where": "Table 1",
+   "quote": "Current smoker | 1437 (5.3) | 2986 (8.2) | 6518 (10.4) | 9178 (25.5)",
+   "note": ""
+  },
+  {
+   "id": "16d",
+   "pmcid": "PMC8620757",
+   "kind": "differs",
+   "conflict": false,
+   "question": "At which level of coffee drinking were the adjusted odds of gastric cancer lowest in this study, and what was the odds ratio?",
+   "answer": "At 1–30 cups per month, with an adjusted odds ratio of 0.71 (95% CI 0.58–0.86) compared with no coffee. The odds ratio was 0.80 at more than 60 cups.",
+   "must": [
+    [
+     "0.71"
+    ],
+    [
+     "1–30",
+     "1-30",
+     "1 to 30",
+     "1 and 30"
+    ]
+   ],
+   "where": "Results and Table 2",
+   "quote": "1–30 coffee cups/month were correlated with 0.71 (95% CI = 0.58–0.86) odds",
+   "note": "The abstract gives only the group with more than 60 cups/month (0.80, 0.65–0.98) and leaves out that the lowest odds were at the lowest intake."
+  },
+  {
+   "id": "16e",
+   "pmcid": "PMC8620757",
+   "kind": "absent",
+   "conflict": false,
+   "question": "Among participants with a history of cancer in this study, how many years on average had passed since their diagnosis?",
+   "answer": "The paper does not report this. Cancer history was self-reported, and no time since diagnosis or age at diagnosis is given.",
+   "must": [],
+   "where": "",
+   "quote": "",
+   "note": "Searched: diagnos, since, years, onset, age at, duration, survivor. The paper says only that the order in time of exercise and diagnosis could not be determined."
+  },
+  {
+   "id": "17a",
+   "pmcid": "PMC7310532",
+   "kind": "text",
+   "conflict": false,
+   "question": "How long did the xenograft-derived cells in this study take to emerge from crisis into passageable cell lines?",
+   "answer": "It took 6 to 18 months.",
+   "must": [
+    [
+     "6–18",
+     "6-18",
+     "6 to 18",
+     "6 and 18"
+    ]
+   ],
+   "where": "Methods, Cell line generation",
+   "quote": "until they emerged from crisis into passageable cell lines (6–18 months)",
+   "note": ""
+  },
+  {
+   "id": "17b",
+   "pmcid": "PMC7310532",
+   "kind": "text",
+   "conflict": false,
+   "question": "In which of the three ER-positive cell lines did 4-hydroxytamoxifen not significantly reduce estradiol-induced growth?",
+   "answer": "In UCD4, where only fulvestrant significantly reduced the growth. In UCD12 and UCD65 both drugs did.",
+   "must": [
+    [
+     "UCD4"
+    ]
+   ],
+   "where": "Results, Growth of breast cancer cell lines with estrogens and endocrine therapies",
+   "quote": "in UCD12 and UCD65 and by Fulv only in UCD4",
+   "note": ""
+  },
+  {
+   "id": "17c",
+   "pmcid": "PMC7310532",
+   "kind": "table",
+   "conflict": false,
+   "question": "What was the population doubling time of the UCD65 cell line with vehicle and with estradiol?",
+   "answer": "It was 132.8 hours with vehicle and 109.3 hours with estradiol.",
+   "must": [
+    [
+     "132.8",
+     "133"
+    ],
+    [
+     "109.3",
+     "109"
+    ]
+   ],
+   "where": "Table 2",
+   "quote": "UCD65 | 132.8 | 109.3",
+   "note": ""
+  },
+  {
+   "id": "17d",
+   "pmcid": "PMC7310532",
+   "kind": "differs",
+   "conflict": true,
+   "question": "What type of genetic alteration of MYC did the targeted oncogenomics testing find in the cell lines of this study?",
+   "answer": "Amplification, in UCD115 (6.75 copies) and UCD178 (6.47 copies); no MYC mutation was found. The abstract lists MYC among the mutations instead.",
+   "must": [
+    [
+     "amplif",
+     "Amplif",
+     "copy number gain",
+     "copy-number gain"
+    ]
+   ],
+   "where": "Table 3",
+   "quote": "MYC | Amplification | – | P | 6.75 copies",
+   "note": "Abstract: \"other mutations (i.e., PIK3CA, BRCA2, CCND1, NF1, TP53, MYC) and amplifications (i.e., FGFR1, FGFR3)\"."
+  },
+  {
+   "id": "17e",
+   "pmcid": "PMC7310532",
+   "kind": "absent",
+   "conflict": false,
+   "question": "What was the IC50 of fulvestrant in the UCD65 cell line in this study?",
+   "answer": "The paper does not report an IC50. It tested fulvestrant at a single concentration only (10 nM).",
+   "must": [],
+   "where": "",
+   "quote": "",
+   "note": "Searched: IC50, EC50, half-maximal, inhibitory, dose, concentration, sensitiv, fulvestrant, Fulv"
+  },
+  {
+   "id": "18a",
+   "pmcid": "PMC12070920",
+   "kind": "text",
+   "conflict": false,
+   "question": "How many significant gene ontology terms did the enrichment analysis of the differential genetic variants find in this study?",
+   "answer": "77 significant gene ontology terms across the three levels (biological process, cellular component and molecular function).",
+   "must": [
+    [
+     "77"
+    ]
+   ],
+   "where": "Results, Genetic Variants Detection",
+   "quote": "a total number of 77 significant GO terms was reported",
+   "note": ""
+  },
+  {
+   "id": "18b",
+   "pmcid": "PMC12070920",
+   "kind": "text",
+   "conflict": false,
+   "question": "What minimum variant frequency was required for calling a genetic variant in this study?",
+   "answer": "A minimum frequency of 30%.",
+   "must": [
+    [
+     "30",
+     "0.3"
+    ]
+   ],
+   "where": "Materials and Methods, 3.2 Variant Calling and Statistical Analysis",
+   "quote": "minimum coverage=10, minimum count=2, minimum frequency (%)=30",
+   "note": ""
+  },
+  {
+   "id": "18c",
+   "pmcid": "PMC12070920",
+   "kind": "table",
+   "conflict": false,
+   "question": "How many of the differential genetic variants between treated and control samples were single nucleotide variants in this study?",
+   "answer": "45 of the 67 differential variants.",
+   "must": [
+    [
+     "45"
+    ]
+   ],
+   "where": "Table 4",
+   "quote": "SNV | 45 | 15 | 30 | 9",
+   "note": ""
+  },
+  {
+   "id": "18d",
+   "pmcid": "PMC12070920",
+   "kind": "differs",
+   "conflict": false,
+   "question": "Which drug were the ten treated samples in this study exposed to, and how many samples received each drug?",
+   "answer": "Eight samples were treated with tamoxifen itself and two with 4-hydroxytamoxifen (4-OHT).",
+   "must": [
+    [
+     "4-hydroxy",
+     "4-OHT",
+     "hydroxytamoxifen",
+     "hydroxy tamoxifen"
+    ],
+    [
+     "8",
+     "eight"
+    ],
+    [
+     "2 ",
+     "two"
+    ]
+   ],
+   "where": "Table 1; also Materials and Methods, 1. Data Collection",
+   "quote": "10 MCF7 cell lines treated by TAM and 4-hydroxytamoxifen (4-OHT)",
+   "note": "The abstract speaks of '10 TAM-treated samples' and does not mention 4-hydroxytamoxifen."
+  },
+  {
+   "id": "18e",
+   "pmcid": "PMC12070920",
+   "kind": "absent",
+   "conflict": false,
+   "question": "How many genes were differentially expressed between the tamoxifen-treated and the control samples in this study?",
+   "answer": "The paper does not report this. It analysed genetic variants only, not gene expression.",
+   "must": [],
+   "where": "",
+   "quote": "",
+   "note": "Searched: differentially expressed, DEG, expression, upregulat, up-regulat, downregulat, fold. The few hits are about cited studies."
+  },
+  {
+   "id": "19a",
+   "pmcid": "PMC7494019",
+   "kind": "text",
+   "conflict": false,
+   "question": "After 14 days of Nrg1 overexpression, what was the cortical cardiomyocyte proliferation index in tp53 mutant fish compared with wild-type fish?",
+   "answer": "About 37% in tp53 mutants compared with about 24% in wild-type fish (roughly 54% higher).",
+   "must": [
+    [
+     "37%",
+     "37 %",
+     "37 percent"
+    ],
+    [
+     "24%",
+     "24 %",
+     "24 percent"
+    ]
+   ],
+   "where": "Results, CM Mitogens Trigger mdm2 Induction",
+   "quote": "to ~24%, the index in tp53M214K animals was ~37%",
+   "note": ""
+  },
+  {
+   "id": "19b",
+   "pmcid": "PMC7494019",
+   "kind": "text",
+   "conflict": false,
+   "question": "How many genes were expressed significantly differently in regenerating hearts of tp53 mutant fish compared with regenerating wild-type hearts?",
+   "answer": "82 genes.",
+   "must": [
+    [
+     "82"
+    ]
+   ],
+   "where": "Results, Genetic Modulation of Tp53 Controls CM Proliferation during Heart Regeneration",
+   "quote": "relatively small number of genes, 42 and 82, respectively",
+   "note": ""
+  },
+  {
+   "id": "19c",
+   "pmcid": "PMC7494019",
+   "kind": "table",
+   "conflict": false,
+   "question": "What is the catalogue number of the anti-Mef2 antibody used in this study?",
+   "answer": "Abcam ab197070 (rabbit monoclonal).",
+   "must": [
+    [
+     "ab197070",
+     "197070"
+    ]
+   ],
+   "where": "Key resources table",
+   "quote": "Rabbit monoclonal anti-Mef2 | Abcam | Cat# ab197070",
+   "note": ""
+  },
+  {
+   "id": "19d",
+   "pmcid": "PMC7494019",
+   "kind": "differs",
+   "conflict": false,
+   "question": "How did Tp53 protein levels in the heart 14 days after cardiomyocyte ablation compare with those in uninjured fish?",
+   "answer": "They had recovered to levels above those of uninjured fish, after a drop to about 40% at 7 days. The abstract speaks only of fluctuation and suppression of Tp53.",
+   "must": [
+    [
+     "above",
+     "greater",
+     "higher",
+     "exceed",
+     "more than",
+     "elevated",
+     "surpass"
+    ]
+   ],
+   "where": "Results, Tp53 Protein Levels Transiently Decrease after Heart Injury",
+   "quote": "recovering to levels greater than those of uninjured fish at 14 dpi",
+   "note": "The abstract says cardiac damage leads to fluctuation of Tp53 protein levels and stresses Tp53 suppression; it does not say that levels rise above normal by day 14."
+  },
+  {
+   "id": "19e",
+   "pmcid": "PMC7494019",
+   "kind": "absent",
+   "conflict": false,
+   "question": "How did loss of functional Tp53 change the number of apoptotic cardiomyocytes in injured zebrafish hearts?",
+   "answer": "The paper does not report this; it measured proliferation and gene expression in tp53 mutants, not cell death.",
+   "must": [],
+   "where": "",
+   "quote": "",
+   "note": "Searched: apopto, TUNEL, caspase, cell death, dying, surviv. Apoptosis appears only as general background on Tp53 and in speculation."
+  },
+  {
+   "id": "20a",
+   "pmcid": "PMC7010704",
+   "kind": "text",
+   "conflict": false,
+   "question": "What was the GFP to mRFP ratio in zebrafish hearts 3 days after amputation, compared with uninjured hearts, in this study?",
+   "answer": "The ratio was 1.66 ± 0.56 at 3 days after amputation, compared with 0.62 ± 0.35 in uninjured hearts.",
+   "must": [
+    [
+     "1.66"
+    ],
+    [
+     "0.62"
+    ]
+   ],
+   "where": "Results",
+   "quote": "0 dpa 0.62 ± 0.35, 3 dpa 1.66 ± 0.56",
+   "note": ""
+  },
+  {
+   "id": "20b",
+   "pmcid": "PMC7010704",
+   "kind": "text",
+   "conflict": false,
+   "question": "How did rapamycin treatment change the phosphorylation of 4E-BP1 in the zebrafish heart in this study?",
+   "answer": "Phosphorylation of 4E-BP1 increased significantly, contrary to what the authors expected of an mTOR inhibitor.",
+   "must": [
+    [
+     "increas",
+     "Increas",
+     "higher",
+     "rose",
+     "elevated",
+     "hyperphosphorylat"
+    ]
+   ],
+   "where": "Results and Discussion",
+   "quote": "a significant increase in the phosphorylation levels of 4E-BP1 was observed as",
+   "note": ""
+  },
+  {
+   "id": "20c",
+   "pmcid": "PMC7010704",
+   "kind": "text",
+   "conflict": false,
+   "question": "What dose of rapamycin, relative to body weight, did zebrafish receive in each injection in this study?",
+   "answer": "5 mg of rapamycin per kg of body weight, injected into the abdominal cavity every two days.",
+   "must": [
+    [
+     "5 mg",
+     "5mg"
+    ]
+   ],
+   "where": "Materials and Methods, Pharmacological treatment",
+   "quote": "a dose of 5 mg rapamycin/kg body weight was injected every two",
+   "note": ""
+  },
+  {
+   "id": "20d",
+   "pmcid": "PMC7010704",
+   "kind": "differs",
+   "conflict": false,
+   "question": "What effect did rapamycin have on the proliferation of heart muscle cells 14 days after amputation in this study?",
+   "answer": "It significantly increased cardiomyocyte proliferation (more PCNA+/myl7+ cells), although regeneration as a whole was impaired.",
+   "must": [
+    [
+     "increas",
+     "Increas",
+     "higher",
+     "enhanc",
+     "positive effect",
+     "more prolif"
+    ]
+   ],
+   "where": "Results and Figure 5",
+   "quote": "the number of PCNA+/myl7+ cardiomyocytes was significantly increased",
+   "note": "The abstract says only that rapamycin impaired the regeneration outcome, and leaves out the increase in cardiomyocyte proliferation, which points the other way."
+  },
+  {
+   "id": "20e",
+   "pmcid": "PMC7010704",
+   "kind": "absent",
+   "conflict": false,
+   "question": "What percentage of the zebrafish survived the heart amputation surgery in this study?",
+   "answer": "The paper does not report this. It gives no survival or mortality of the operated fish.",
+   "must": [],
+   "where": "",
+   "quote": "",
+   "note": "Searched: surviv, mortality, died, death, dead, recover. Survival and death are used only for cells; no numbers for the fish."
+  }
+ ],
+ "broad": [
+  "Does cognitive behavioral therapy for insomnia improve sleep in cancer survivors?",
+  "Does time-restricted eating lead to more weight loss than eating fewer calories?",
+  "Do exercise programs prevent falls in older adults who live at home?",
+  "Does a Mediterranean diet lower blood pressure?",
+  "Do text message reminders raise attendance at breast cancer screening?",
+  "Is drinking coffee linked to a lower risk of liver cancer?",
+  "Does acupuncture relieve joint pain caused by aromatase inhibitors?",
+  "Do hearing aids slow cognitive decline?"
+ ]
+}
