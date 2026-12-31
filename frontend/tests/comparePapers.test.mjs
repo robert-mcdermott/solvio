@@ -53,9 +53,9 @@ const table = () => ({
 
 test('The papers to compare come from finished answers, once each and the open answer first', () => {
   const turns = [
-    { id: 'a', status: 'complete', sources: [source(1), source(2)] },
-    { id: 'b', status: 'complete', sources: [source(2), { ...source(3), kind: 'UniProt' }, source(4)] },
-    { id: 'c', status: 'running', sources: [source(5)] },
+    { id: 'a', status: 'complete', plan: {}, sources: [source(1), source(2)] },
+    { id: 'b', status: 'complete', plan: {}, sources: [source(2), { ...source(3), kind: 'UniProt' }, source(4)] },
+    { id: 'c', status: 'running', plan: {}, sources: [source(5)] },
   ]
   assert.deepEqual(choices(turns, 'b').map((c) => [c.key, c.pick, c.group]), [
     ['pmid 2', { turn: 'b', source: 1 }, 'Papers of this answer'],
@@ -63,6 +63,22 @@ test('The papers to compare come from finished answers, once each and the open a
     ['pmid 1', { turn: 'a', source: 1 }, 'Other papers in this chat'],
   ])
   assert.equal(choices(turns, 'b')[0].detail, 'Smith A, 2022')
+})
+
+test('PDFs are chosen from the table that can open them, also if two have the same name', () => {
+  const pdf = (more) => source(1, { kind: 'File', key: 'manuscript.pdf', title: 'Draft', ...more })
+  const turns = [
+    {
+      id: 'table', status: 'complete', sources: [pdf(), pdf(), pdf({ doi: '10.1/A' })],
+      plan: { pdfs: [{ source: 1, version: 'v1' }, { source: 2, version: 'v2' }, { source: 3, version: 'v3' }] },
+    },
+    { id: 'follow-up', status: 'complete', sources: [pdf(), pdf()], plan: { tableOf: 'table' } },
+  ]
+  assert.deepEqual(choices(turns).map((c) => [c.key, c.pick]), [
+    ['v1', { turn: 'table', source: 1 }],
+    ['v2', { turn: 'table', source: 2 }],
+    ['10.1/a', { turn: 'table', source: 3 }],
+  ])
 })
 
 test('An empty cell says why it is empty', () => {
@@ -93,7 +109,16 @@ test('The table says what is left to read and what can be tried again', () => {
   assert.equal(paperLabel({ source: 1, state: 'waiting' }, true), 'Waiting')
   assert.equal(paperLabel({ source: 1, state: 'waiting' }, false), 'Not read yet')
   assert.equal(paperLabel({ source: 1, state: 'whole', version: 'v' }, false), 'Your PDF')
-  assert.match(tallyLine(turn), /^1 of 2 values checked by you\. haiku found the values/)
+  assert.match(tallyLine(turn), /^1 of 2 values checked by you\. haiku found the values, and each quote matches its paper\.$/)
+})
+
+test('A value from rows that were hard to tell apart does not count as a match', () => {
+  const turn = table()
+  turn.plan.reading.papers[0].notes[1].check = true
+  assert.match(tallyLine(turn), / found the values\. The quote of 1 matches its paper\. Check 1 on the page\.$/)
+  assert.match(tableCsv(turn), /Table 2 \(check on the page\); Results/)
+  delete turn.plan.comparison.cells[1].f1
+  assert.match(tallyLine(turn), / found the value\. Check it on the page\.$/)
 })
 
 test('The CSV file keeps the passage of every value and is safe to open', () => {

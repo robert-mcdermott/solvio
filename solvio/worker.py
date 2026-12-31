@@ -923,8 +923,13 @@ async def stream_job(turn, route, holds):
             return
         try:
             await paper_questions.load(turn)
+            # A long PDF can take minutes. The answer gets its full time after that.
+            await beat(turn, "Opening the PDF")
         except ProviderError as exc:
             await update_job(turn, status="failed", stage="Stopped", notice=str(exc))
+            return
+        except AccessChanged:
+            # The question was stopped in the meantime.
             return
         if "updateOf" not in turn.plan:
             turn._earlier_reading = paper_questions.noted(turn, history)
@@ -936,6 +941,9 @@ async def stream_job(turn, route, holds):
         except (ProviderError, httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
             notice = str(exc) if isinstance(exc, ProviderError) else paper_questions.NO_MORE
             await update_job(turn, status="failed", stage="Stopped", notice=notice)
+            return
+        except AccessChanged:
+            await update_job(turn, status="stopped", notice="Workspace access changed.")
             return
     if "updateOf" in turn.plan:
         history = paper_questions.before(turn, history)

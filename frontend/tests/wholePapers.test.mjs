@@ -106,7 +106,7 @@ test('copies and exports name each cited passage', () => {
     '[1] Results · “quote 1”',
     '[3] Results · “quote 1”',
   ])
-  assert.match(passageExport(turn).join('\n'), /### Cited passages\nFrom papers that Haiku read whole\.\n> \[1\]/)
+  assert.match(passageExport(turn).join('\n'), /### Cited passages\nNoted by Haiku\. Papers: 1 read whole.*\.\n> \[1\]/)
   assert.deepEqual(passageExport({ model: 'Haiku', plan: {} }), [])
 })
 

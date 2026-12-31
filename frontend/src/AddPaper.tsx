@@ -78,6 +78,8 @@ export function useCopies(turn: Turn, add?: AddPapers) {
         send: (form) => api<Inventory>('files', 'POST', form),
         background: (f, place) => uploads.add(f, place),
         received: uploads.received,
+        unfinished: uploads.snapshot,
+        subscribe: uploads.subscribe,
       })
       change(source, { state: 'reading', version })
       const path = 'papers/files/' + version + '?turn=' + turn.id + '&source=' + source

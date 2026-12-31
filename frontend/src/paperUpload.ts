@@ -1,5 +1,5 @@
 import type { Inventory } from './libraryInput'
-import type { Place as UploadPlace } from './backgroundUploads'
+import type { Place as UploadPlace, Upload } from './backgroundUploads'
 import { PART } from './backgroundUploads.ts'
 import { FOLDER, isPdf } from './paperFiles.ts'
 import { fileAt, fileName, freeName } from './savedResult.ts'
@@ -14,10 +14,13 @@ type Options = {
   // Takes a file that needs more than one request, and says when a file has arrived.
   background: (file: File, place: UploadPlace) => void
   received: (receive: (next: Inventory, name: string) => void) => () => void
+  // The uploads that aren't finished, and a call after each change to them.
+  unfinished: () => Upload[]
+  subscribe: (read: () => void) => () => void
 }
 
 /** Keep a PDF in the folder for papers. Returns its version there. */
-export async function addPdf({ file, project, lab, files, send, background, received }: Options) {
+export async function addPdf({ file, project, lab, files, send, background, received, unfinished, subscribe }: Options) {
   if (!isPdf(file.name)) throw Error('Choose a PDF.')
   const place = { project, folder: FOLDER }
   const before = await files()
@@ -33,13 +36,29 @@ export async function addPdf({ file, project, lab, files, send, background, rece
   const copy = new File([file], name, { type: 'application/pdf', lastModified: file.lastModified })
   const space = project ?? (lab ? 'lab' : undefined)
   if (file.size > PART)
-    return new Promise<string>((done) => {
-      const stop = received((next) => {
-        const version = find(next)
-        if (!version) return
-        stop()
-        done(version)
-      })
+    return new Promise<string>((done, refuse) => {
+      let started = false
+      const stops = [
+        received((next) => {
+          const version = find(next)
+          if (version) end(() => done(version))
+        }),
+        subscribe(() => {
+          const item = unfinished().find(
+            (u) => u.name === name && u.size === file.size && u.folder === FOLDER && u.space === space,
+          )
+          if (item) started = true
+          if (item?.state === 'failed' || item?.state === 'changed')
+            end(() => refuse(Error(item.message || 'The upload failed.')))
+          // An upload also leaves the list when it is complete, just before the file is there.
+          else if (!item && started)
+            setTimeout(() => end(() => refuse(Error('The upload was canceled.'))))
+        }),
+      ]
+      function end(settle: () => void) {
+        stops.forEach((stop) => stop())
+        settle()
+      }
       background(copy, { space, folder: FOLDER })
     })
   const form = new FormData()

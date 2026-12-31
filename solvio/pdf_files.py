@@ -52,6 +52,8 @@ LEASE = timedelta(minutes=4)
 TRIES = 3
 # Notices such as a retraction can appear later, so ask again before a question uses old ones.
 NOTICES = timedelta(days=30)
+# After PubMed didn't answer, questions don't wait for it again before this time is over.
+PAUSE = timedelta(minutes=15)
 
 PROBLEMS = {
     "scan": "Solvio found no text in this PDF. It may be a scan, with only pictures of its pages. Add "
@@ -74,7 +76,8 @@ PROBLEMS = {
 PASSING = ("slow", "heavy", "storage")
 
 ROOT = Path(__file__).resolve().parent.parent
-READER = Path(__file__).with_name("pdf_reader.mjs")
+# Node follows links before it checks what it may read.
+READER = Path(__file__).resolve().with_name("pdf_reader.mjs")
 
 
 def is_pdf(name):
@@ -194,8 +197,8 @@ async def limited(command, data, *, seconds=None, most=None):
     if failed:
         raise NotReadable(failed[0])
     if process.returncode:
-        # The program ran out of its own memory, or the file made it fail.
-        raise NotReadable("heavy" if process.returncode in (-6, 134) else "damaged")
+        # The program ran out of memory or was stopped for it, or the file made it fail.
+        raise NotReadable("heavy" if process.returncode in (-6, 134, -9, 137) else "damaged")
     return bytes(said)
 
 
@@ -257,7 +260,9 @@ def due():
     """Papers to read: new ones, and those that an earlier program read."""
     free = Q(claimed=None) | Q(claimed__lt=timezone.now() - LEASE)
     older = Q(state="ready", reader__lt=VERSION)
-    return LibraryPaper.objects.filter(free, Q(state="waiting") | older)
+    # A file that was moved to the deleted ones waits until someone restores it.
+    kept = Q(version__file__deleted=None)
+    return LibraryPaper.objects.filter(free, kept, Q(state="waiting") | older)
 
 
 def claim(pk=None):
@@ -289,9 +294,13 @@ def released(row):
 
 
 def failed(row, problem):
-    if problem in PASSING and row.tries < TRIES:
-        # Leave it waiting. It is due again when this claim ends.
-        LibraryPaper.objects.filter(pk=row.pk, claimed=row.claimed).update(problem=problem)
+    away = problem == "storage"
+    if away or problem in PASSING and row.tries < TRIES:
+        # Leave it waiting. It is due again when this claim ends. Storage that is away says nothing
+        # about the file, so that doesn't count as a try.
+        LibraryPaper.objects.filter(pk=row.pk, claimed=row.claimed).update(
+            problem=problem, tries=0 if away else F("tries")
+        )
         return
     if row.state == "ready":
         # The text of the earlier program stays usable.
@@ -379,14 +388,18 @@ async def look_up(row):
     except (AccessChanged, ValueError, KeyError, TypeError, TimeoutError, httpx.HTTPError) as exc:
         # The file name and the DOI may be private, so they stay out of the log.
         log.info("Citation of a PDF unavailable (%s)", type(exc).__name__)
+        row.checked = timezone.now() - NOTICES + PAUSE
+        await sync_to_async(LibraryPaper.objects.filter(pk=row.pk, doi=row.doi).update)(
+            checked=row.checked
+        )
         return
-    citation = publication(found, flagged=True) if found else None
+    was, citation = row.doi, publication(found, flagged=True) if found else None
     if citation and not alike(citation["title"], row.title):
         # Some files name the DOI of another paper, such as the first reference.
-        citation = None
+        row.doi, citation = "", None
     row.citation, row.checked = citation, timezone.now()
-    await sync_to_async(LibraryPaper.objects.filter(pk=row.pk, doi=row.doi).update)(
-        citation=citation, checked=row.checked
+    await sync_to_async(LibraryPaper.objects.filter(pk=row.pk, doi=was).update)(
+        doi=row.doi, citation=citation, checked=row.checked
     )
 
 
@@ -400,6 +413,19 @@ def alike(one, other):
     if len(b) < 4 or len(a) < 3:
         return True
     return len(a & b) >= 0.6 * min(len(a), len(b))
+
+
+def is_paper(row, title):
+    """Whether a PDF with the DOI of a paper is that paper. It could also only cite it."""
+    wanted, first = words_of(title), row.title
+    if len(words_of(first)) >= 4:
+        if len(wanted) >= 3:
+            return alike(title, first)
+    else:
+        # The title wasn't found, so look for it at the beginning of the text.
+        content = LibraryPaper.objects.values_list("content", flat=True).get(pk=row.pk) or {}
+        first = " ".join(b.get("t", "") for b in content.get("blocks", ())[:30])
+    return bool(wanted) and f" {' '.join(wanted)} " in f" {' '.join(words_of(first))} "
 
 
 async def poll():

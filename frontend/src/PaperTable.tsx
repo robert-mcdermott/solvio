@@ -47,6 +47,8 @@ export function PaperTable({ turn, progress, busy, open, opened, change, most }:
   const [working, work] = useState(false)
   const left = unread(turn)
   const again = left.length ? [] : retriable(turn)
+  // Stopped before there was a column to fill in.
+  const early = ['stopped', 'failed'].includes(turn.status) && (!papers.length || !table.fields.length)
 
   // The table may be wider than the text of the chat.
   useLayoutEffect(() => {
@@ -219,20 +221,25 @@ export function PaperTable({ turn, progress, busy, open, opened, change, most }:
             </table>
           </div>
         )}
-        {!running && papers.length > 0 && (
+        {!running && (papers.length > 0 || early) && (
           <div className="table-actions">
             {change && !busy && table.fields.length > 0 && table.fields.length < most && (
               <button type="button" className="subtle" disabled={working} onClick={() => add(true)}>
                 <Plus /> Add a question
               </button>
             )}
-            {change && !busy && (left.length > 0 || again.length > 0) && (
+            {change && !busy && early && (
+              <button type="button" className="subtle" disabled={working} onClick={() => void act({ more: true })}>
+                <RefreshCw /> Continue
+              </button>
+            )}
+            {change && !busy && !early && (left.length > 0 || again.length > 0) && (
               <button type="button" className="subtle" disabled={working} onClick={() => void act({ more: true })}>
                 <RefreshCw /> {left.length ? 'Continue with ' : 'Try again to get '}
                 {counted((left.length ? left : again).length, 'paper')}
               </button>
             )}
-            {table.fields.length > 0 && (
+            {table.fields.length > 0 && papers.length > 0 && (
               <button type="button" className="subtle" onClick={() => download('paper-comparison.csv', '\ufeff' + tableCsv(turn), 'text/csv')}>
                 <Download /> CSV
               </button>

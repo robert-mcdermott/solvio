@@ -79,6 +79,23 @@ def lines_of(pieces):
     return found
 
 
+def above(title, pieces):
+    """Where the column titles start in lines above the first printed line, after the title.
+
+    Some journals print the first line of a table below its column titles.
+    """
+    starts = [p.x0 for p in pieces]
+    for i, line in enumerate(title[1:], 1):
+        apart = [
+            b
+            for a, b in pairwise(line.pieces)
+            if b.x0 - a.x1 > b.size and sum(abs(x - b.x0) <= 3 for x in starts) >= 2
+        ]
+        if len(apart) >= min(2, len(line.pieces) - 1) > 0:
+            return i
+    return len(title)
+
+
 # Printed lines
 
 
@@ -174,6 +191,16 @@ def letters(text):
 
 def is_value(text):
     return bool(NUMERIC.match(text)) and letters(text) < 0.34
+
+
+REFERENCE = re.compile(
+    r"\W*(?:1(?:\.0+)?)?\W*ref(?:erence|erent|\.)?(?: group| category)?\W*$", re.I
+)
+
+
+def is_result(text):
+    """A value, or the word that stands in place of one for the group that others are compared with."""
+    return is_value(text) or bool(REFERENCE.match(text))
 
 
 def goes_on(before, after):
@@ -444,7 +471,9 @@ class Grid:
             if values >= 2:
                 strong.append(line)
         if len(strong) < 2 or not sure:
-            return [(cells, sure)]
+            if not sure or not self.rivals(lines):
+                return [(cells, sure)]
+            return [(row, False) for row in self.single(lines) or [cells]]
         rows = [{} for _ in strong]
         named = False
         for first, cell in cells.items():
@@ -499,16 +528,45 @@ class Grid:
             cells, one = self.cells(group)
             self.add(cells, one and sure)
 
+    def rivals(self, lines):
+        """Whether some lines could be rows of their own: each has a name and something beside it."""
+        name = ""
+        for line in lines:
+            places = [self.place(p)[0] for p in line.pieces]
+            if 0 not in places:
+                continue
+            more = words([p for p, at in zip(line.pieces, places, strict=True) if at == 0])
+            if name and any(places) and not unfinished(name, more):
+                return True
+            name = f"{name} {more}".strip()
+        return False
+
+    def single(self, lines):
+        """One row for each line if all have a name and a complete value, or nothing."""
+        rows, before = [], None
+        for line in lines:
+            [cells, _] = self.cells([line])
+            results = [words(c.pieces) for c in cells.values() if c.first > 0]
+            if 0 not in cells or not any(map(is_result, results)):
+                return None
+            if before and (
+                unfinished(before, words(cells[0].pieces)) or any(goes_on("", r) for r in results)
+            ):
+                return None
+            before = words(cells[0].pieces)
+            rows.append(cells)
+        return rows
+
     def parts(self, group):
         """Close lines are one row, unless several of them have a name and values."""
         starts = [
             i
             for i, line in enumerate(group)
             if self.place(line.pieces[0])[0] == 0
-            and any(is_value(p.text) and self.place(p)[0] > 0 for p in line.pieces)
+            and any(is_result(p.text) and self.place(p)[0] > 0 for p in line.pieces)
         ]
         if len(starts) < 2:
-            return [(group, True)]
+            return [(group, not self.rivals(group))]
         if len(starts) == len(group):
             return [([line], True) for line in group]
         edges = [0, *starts[1:], len(group)]

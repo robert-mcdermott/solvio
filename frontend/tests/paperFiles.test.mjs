@@ -76,9 +76,11 @@ const blob = (name, size = 100) => new File([new Uint8Array(size)], name, { type
 function space(files, options = {}) {
   const sent = []
   const receivers = new Set()
+  const readers = new Set()
+  const uploads = []
   const state = { write: true, maxSize: 1e9, files }
   return {
-    sent, receivers, state,
+    sent, receivers, readers, uploads, state,
     options: {
       project: null,
       lab: false,
@@ -96,6 +98,11 @@ function space(files, options = {}) {
       received: (receive) => {
         receivers.add(receive)
         return () => receivers.delete(receive)
+      },
+      unfinished: () => uploads,
+      subscribe: (read) => {
+        readers.add(read)
+        return () => readers.delete(read)
       },
       ...options,
     },
@@ -135,6 +142,36 @@ test('a large PDF is sent in parts', async () => {
   receive({ ...mine.state, files: [saved] })
   assert.equal(await adding, saved.versions[0].id)
   assert.equal(mine.receivers.size, 0)
+})
+
+test('a large PDF that fails or is canceled says so', async () => {
+  const large = blob('large.pdf', 17 * 1024 ** 2)
+  const item = { name: 'large.pdf', size: large.size, folder: 'Papers', space: undefined, state: 'sending' }
+  const tell = (mine) => mine.readers.forEach((read) => read())
+  const start = async () => {
+    const mine = space([])
+    const adding = addPdf({ ...mine.options, file: large })
+    await new Promise((done) => setTimeout(done, 5))
+    mine.uploads.push({ ...item })
+    tell(mine)
+    return { mine, adding }
+  }
+  const full = await start()
+  full.mine.uploads[0] = { ...item, state: 'failed', message: 'Your space is full.' }
+  tell(full.mine)
+  await assert.rejects(full.adding, /space is full/)
+  assert.equal(full.mine.receivers.size + full.mine.readers.size, 0)
+  const canceled = await start()
+  canceled.mine.uploads.pop()
+  tell(canceled.mine)
+  await assert.rejects(canceled.adding, /canceled/)
+  // A complete upload leaves the list just before the file arrives.
+  const complete = await start()
+  complete.mine.uploads.pop()
+  tell(complete.mine)
+  const saved = file('@me/Papers/large.pdf')
+  complete.mine.receivers.forEach((receive) => receive({ ...complete.mine.state, files: [saved] }))
+  assert.equal(await complete.adding, saved.versions[0].id)
 })
 
 test('what can not be added says why', async () => {

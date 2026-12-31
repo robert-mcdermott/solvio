@@ -264,6 +264,7 @@ def filled(raw, fields, content, shown=None):
     found = papers.passages(content)
     wanted, cells, wrong = {f["id"] for f in fields}, {}, {}
     called = {f["name"].casefold(): f["id"] for f in fields}
+    asks = {f["id"]: f"{f['name']} {f.get('ask', '')}" for f in fields}
     for row in data["cells"]:
         if not isinstance(row, dict):
             continue
@@ -294,6 +295,10 @@ def filled(raw, fields, content, shown=None):
         value = " ".join(value.split())
         if strange := papers.strangers(value, known):
             wrong[key] = f"Not in the passages you named: {strange}"
+            continue
+        printed = " ; ".join(said_in(found[k["p"]]) for k in kept)
+        if turned := papers.turned(value, printed, asks[key]):
+            wrong[key] = f"Give the number with its sign, as the paper prints it: {turned}"
             continue
         cells[key] = dict(value=value[:VALUE], notes=kept)
     return cells, {f: wrong.get(f, "No usable reply") for f in wanted - set(cells)}
@@ -349,6 +354,14 @@ async def fill(turn, route, entry, content, calls):
     for field in left:
         cells[field["id"]] = dict(state="unchecked", notes=[])
     return cells, seen
+
+
+def forget(turn, entry):
+    """Leave out what an earlier text of this paper gave. Its passages have other numbers now."""
+    table, source = table_of(turn), str(entry["source"])
+    entry["notes"] = []
+    table["cells"].pop(source, None)
+    table["checked"] = {k: v for k, v in table["checked"].items() if k.partition(":")[0] != source}
 
 
 def place_cells(turn, entry, cells):
@@ -502,6 +515,11 @@ def settle(turn, entry, was, change, cells):
     if state != "stuck":
         if opened := change.pop("record", None):
             turn.sources[entry["source"] - 1] = opened
+        if entry.get("notes") and any(
+            change[k] != entry.get(k) for k in ("version", "passages", "tables") if k in change
+        ):
+            # The researcher's copy is gone or the archive has a new text. Every column is asked again.
+            forget(turn, entry)
         entry.update({k: v for k, v in change.items() if v is not None})
         for key in papers.COPY:
             if key in change and change[key] is None:
@@ -803,15 +821,20 @@ def gather(request, lab, data):
         found, known = paper_questions.chosen(request, lab, data.project, wanted)
         versions = {v.pk: v for v in found}
     allowed = enabled_services(lab)
-    sources, pdfs, seen = [], [], set()
+    sources, pdfs, seen = [], [], {}
     for record, version in rows:
         if version:
             record = paper_questions.source_of(versions[version], known.get(version))
         elif record["kind"] not in allowed:
             raise Refused(error("This workspace no longer allows a source of these papers.", 409))
-        if (key := same_paper(record)) in seen:
+        key = same_paper(record)
+        # Two manuscripts can have the same file name, or name the DOI of a paper that both cite.
+        unlike = key in seen and not pdf_files.alike(seen[key], record.get("title", ""))
+        if version and (unlike or not doi(record)):
+            key = versions[version].sha256
+        if key in seen:
             continue
-        seen.add(key)
+        seen[key] = record.get("title", "")
         # A notice about a paper stays with it. Tables that a search kept with it don't.
         sources.append(
             {k: v for k, v in record.items() if k not in ("estimateRows", "pathwayRows")}
@@ -931,13 +954,8 @@ def ready_again(turn, lab, again):
         entry.pop("late", None)
         if again and entry["state"] == "abstract" and entry.get("why") == "failed":
             # The archive may answer now. What the abstract gave is asked again of the whole text.
-            entry.update(state="waiting", notes=[])
-            table_of(turn)["cells"].pop(str(entry["source"]), None)
-            table_of(turn)["checked"] = {
-                k: v
-                for k, v in table_of(turn)["checked"].items()
-                if k.partition(":")[0] != str(entry["source"])
-            }
+            entry["state"] = "waiting"
+            forget(turn, entry)
 
 
 @require_POST

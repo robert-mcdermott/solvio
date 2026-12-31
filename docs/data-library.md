@@ -68,7 +68,7 @@ Keep papers and manuscripts in Files and ask about them, for example `@me/Papers
 | Passwords | Save a copy without a password |
 | Figures | The captions are read, but not the figures. To ask about a figure, [save it as a picture](#ask-about-a-picture) |
 
-**Where the text goes.** The provider of the chosen model gets the text of the PDF. If public search is on, NCBI or Europe PMC gets the DOI, to look up the citation and retraction notices. The file itself goes nowhere. In a lab, the activity log records which PDF was used, not the question. When you delete the file, its text goes too. Answers keep the passages they cite.
+**Where the text goes.** The provider of the chosen model gets the text of the PDF. If public search is on, NCBI or Europe PMC gets the DOI, to look up the citation and retraction notices. The file itself goes nowhere. In a lab, the activity log records which PDF was used, also when Solvio found it for a PubMed answer, but not the question. The text goes when the file is [deleted for good](#keep-files-in-one-place). Answers keep the passages they cite.
 
 **Check your library’s rules.** Some journal subscriptions limit what may be sent to AI services. Your library can tell you which.
 

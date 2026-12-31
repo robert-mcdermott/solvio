@@ -50,6 +50,7 @@ export function Modal({
   close: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const outside = useRef(false)
   useEffect(() => {
     const el = dialog.current!
     el.showModal()
@@ -63,8 +64,12 @@ export function Modal({
         event.preventDefault()
         close()
       }}
+      onPointerDown={(e) => {
+        outside.current = e.target === dialog.current
+      }}
+      // Selecting text can end beside the dialog. That doesn't close it.
       onClick={(e) => {
-        if (e.target === dialog.current) close()
+        if (e.target === dialog.current && outside.current) close()
       }}
       aria-label={title}
     >

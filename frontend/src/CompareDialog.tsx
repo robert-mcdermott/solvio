@@ -79,8 +79,12 @@ export function CompareDialog({ question: asked, papers, project, model, limit, 
       setBusy(false)
     }
   }
+  function leave() {
+    const typed = fields.trim() || question.trim() !== asked.trim()
+    if (!typed || busy || window.confirm('Close without comparing? Your questions will be cleared.')) close()
+  }
   return (
-    <Modal title="Compare papers" close={close}>
+    <Modal title="Compare papers" close={leave}>
       <form className="file-ask compare-form" onSubmit={send}>
         <p>
           {model} reads each paper and fills in one row. Every value links to the passage it comes from.

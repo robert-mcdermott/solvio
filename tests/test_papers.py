@@ -105,6 +105,12 @@ def test_rows_carry_their_columns_groups_and_title():
         ("1.4", "a value of 1.42", None),
         ("art", "party", None),
         ("12", "1 2", None),
+        # A quote never loses a minus sign. A range and a name have none.
+        ("3.2 mm Hg", "a change of −3.2 mm Hg", "−3.2 mm Hg"),
+        ("3.2 | 0.04", "SBP | -3.2 | 0.04", "-3.2 | 0.04"),
+        ("5.4 to -1.0", "(95% CI −5.4 to −1.0)", "(95% CI −5.4 to −1.0"[8:]),
+        ("10 mg", "5–10 mg a day", "10 mg"),
+        ("6 levels", "IL-6 levels", "6 levels"),
     ],
 )
 def test_quotes_match_word_for_word(quote, text, found):
@@ -193,6 +199,60 @@ def test_a_row_can_be_quoted_with_the_name_of_its_group():
     assert not kept("Men") and not kept("Women | Adjusted HR | 0.59 (0.25, 1.37)")
 
 
+def test_a_row_can_be_quoted_with_a_name_that_several_rows_share():
+    def row(*cells):
+        return "<tr>" + "".join(cells) + "</tr>"
+
+    table = (
+        "<sec><title>Results</title><table-wrap><label>Table 4</label><table><thead>"
+        + row("<th>Outcome</th>", "<th>Visit</th>", "<th>Calls</th>")
+        + "</thead><tbody>"
+        + row('<td rowspan="2">Smoke-free, %</td>', "<td>6 months</td>", "<td>39</td>")
+        + row("<td>12 months</td>", "<td>37</td>")
+        + "</tbody></table><table-wrap-foot><fn><p>Missing visits count as smoking.</p></fn>"
+        + "</table-wrap-foot></table-wrap></sec>"
+    )
+    content = paper(body=BODY.replace("</body>", table + "</body>"))
+    found = papers.passages(content)
+    last = next(n for n, x in found.items() if x["text"] == "12 months | 37")
+
+    def kept(quote, n=last, shown=None):
+        return papers.check(dict(p=f"P{n}", says="", quote=quote), found, shown)
+
+    assert kept("Smoke-free, % | 12 months | 37")["quote"] == "12 months | 37"
+    # The shared name alone isn't this row.
+    assert not kept("Smoke-free, %") and not kept("Smoke-free, % | 12 months | 39")
+
+    # A long paper is shown in part. The title and notes of a table come with its rows.
+    filler = "".join(f"<p>Sentence {i} about the weather and nothing else.</p>" for i in range(900))
+    long = paper(
+        body=BODY.replace("</body>", f"{table}<sec><title>Setting</title>{filler}</sec></body>")
+    )
+    shown = papers.choose(long, "Were people with calls smoke-free?", 4_000)
+    found = papers.passages(long)
+    below = next(n for n, x in found.items() if x["text"].startswith("Missing visits"))
+    assert "Missing visits" in papers.printed(long, shown)
+    assert kept("Missing visits count as smoking", below, shown)
+
+
+@pytest.mark.parametrize(
+    ("value", "text", "about", "wrong"),
+    [
+        ("+3.2 mm Hg", "changed by −3.2 mm Hg", "", "−3.2"),
+        ("3.2 mm Hg", "changed by −3.2 mm Hg", "Change in pressure", "−3.2"),
+        ("−1.8 kg", "a mean of +1.8 kg", "", "+1.8"),
+        ("3.2 mm Hg lower", "changed by −3.2 mm Hg", "", ""),
+        ("3.2 kg", "changed by −3.2 kg", "Weight loss", ""),
+        ("−3.2 mm Hg", "a reduction of 3.2 mm Hg", "", ""),
+        ("−3.2 (−5.4 to −1.0)", "−3.2 (−5.4 to −1.0)", "", ""),
+        ("5 to 10 weeks", "5-10 weeks", "", ""),
+        ("5 or 10", "5 | -10", "", "−10"),
+    ],
+)
+def test_a_value_keeps_the_sign_of_the_paper(value, text, about, wrong):
+    assert papers.turned(value, text, about) == wrong
+
+
 def test_the_answer_knows_that_notes_were_left_out():
     turn = reading((1, []))
     entry = turn.plan["reading"]["papers"][0]
@@ -227,7 +287,10 @@ def reading(*notes, state="whole"):
         for n, ids in notes
     ]
     return SimpleNamespace(
-        plan={"reading": {"step": 1, "papers": entries}}, answer="", status="complete"
+        plan={"reading": {"step": 1, "papers": entries}},
+        sources=[{}] * max(n for n, _ in notes),
+        answer="",
+        status="complete",
     )
 
 
@@ -252,6 +315,14 @@ def test_marks_become_plain_citations(size):
         "E [2], F [2], G [2] [2] and H [3]. A last [note"
     )
     assert cites == {"2": [1, 6, 1, 2, 3, None, None, 1, 6], "3": [1, None]}
+
+
+def test_a_paper_without_notes_can_stand_beside_a_note():
+    turn = reading((2, [1, 3, 4]), (5, [1]))
+    answer, cites = write(turn, "A [2:1, 3]. B [2:1; 4]. C [2:1, 5].", 5)
+    # Papers 3 and 4 have no notes, so they are meant themselves.
+    assert answer == "A [2] [3]. B [2] [4]. C [2] [5]."
+    assert cites == {"2": [1, 1, 1]}
 
 
 def test_a_count_that_is_off_drops_the_passages():
@@ -359,6 +430,12 @@ def test_stored_papers_are_reused_and_expire(monkeypatch):
     OpenArticle.objects.update(fetched=timezone.now() - timedelta(days=31))
     service.replies = {"NCBI": b"<html>", "EuropePMC": b"<html>"}
     assert obtain("PMC1", source)[0]["pmcid"] == "PMC1" and len(service.asked) == 3
+
+    # A lab that didn't approve the archives doesn't get what another lab stored.
+    monkeypatch.setattr(papers, "article_services", list)
+    for saved_only in (False, True):
+        with pytest.raises(papers.Unread, match="none"):
+            obtain("PMC1", source, saved_only=saved_only)
 
     monkeypatch.setattr(papers, "_cleaned", 0.0)
     papers.purge()
@@ -579,6 +656,18 @@ def test_follow_up_reads_stored_text_for_the_new_question(monkeypatch):
     ]
     assert papers.AGAIN in papers.guide(turn)
 
+    # Neither do they get lost when the model fails.
+    for problem in (ProviderError("down"), RateLimited(), BudgetDenied()):
+        failing = {f"read{n}{again}": problem for n in (1, 3) for again in ("", "again", "more")}
+        reader(monkeypatch, replies=failing)
+        turn = Turn(thread=first.thread, question=question, mode="research", plan={})
+        turn.sources, turn._papers = first.sources, 6
+        papers.carry(turn, first)
+        read(turn, route)
+        three = turn.plan["reading"]["papers"][2]
+        assert three["state"] == "whole" and three["service"] == NCBI
+        assert [n["quote"] for n in three["notes"]] == ["64 of 206 people"]
+
     # Without the stored text, the earlier notes still serve.
     OpenArticle.objects.all().delete()
     again = Turn(
@@ -588,6 +677,21 @@ def test_follow_up_reads_stored_text_for_the_new_question(monkeypatch):
     papers.carry(again, first)
     read(again, route)
     assert [e["state"] for e in again.plan["reading"]["papers"]] == ["whole", "abstract", "whole"]
+
+
+def test_earlier_notes_move_to_another_text_of_the_paper():
+    first = paper()
+    [old], _, _ = papers.notes_from(
+        json.dumps({"notes": [note(first, "64 of 206 people", says="31% stopped.")]}), first
+    )
+    gone = {**old, "id": 2, "quote": "64 of 206 people with letters", "p": 2}
+    # The researcher's own copy numbers its passages differently.
+    second = paper(body=BODY.replace("<body>", "<body><p>A line at the top of the page.</p>"))
+    kept = papers.joined([], [old, gone], second)
+    assert [n["quote"] for n in kept] == [old["quote"]] and kept[0]["says"] == old["says"]
+    assert kept[0]["p"] == passage(second, "64 of 206 people") != old["p"]
+    # A note that the last answer didn't cite has no text and isn't kept.
+    assert papers.joined([], [{k: v for k, v in old.items() if k != "text"}], first) == []
 
 
 @pytest.mark.django_db(transaction=True)

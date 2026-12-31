@@ -3,7 +3,9 @@
 import json
 import shutil
 import sys
+from collections import Counter
 from datetime import timedelta
+from time import monotonic
 from unittest.mock import patch
 
 import httpx
@@ -13,7 +15,8 @@ from django.utils import timezone
 
 from solvio import papers, pdf_files, worker
 from solvio.models import LibraryFile, LibraryPaper
-from solvio.pdf_text import NotReadable, doi_of
+from solvio.pdf_text import NotReadable, doi_of, joiner
+from solvio.pdf_text import read as read_text
 from solvio.search_http import EUROPE
 from solvio.search_policy import load_search
 from solvio.sources import PUBMED
@@ -110,6 +113,9 @@ def test_a_program_has_limits_and_gets_no_settings(monkeypatch):
         limited([*python, "import time; x = b'1' * 300_000_000; time.sleep(9)"], b"", most=10**8)
     with pytest.raises(NotReadable, match="damaged"):
         limited([*python, "raise SystemExit(3)"], b"")
+    # The system stops a program that uses up the memory.
+    with pytest.raises(NotReadable, match="heavy"):
+        limited([*python, "import os, signal; os.kill(os.getpid(), signal.SIGKILL)"], b"")
     # A program that stops reading doesn't leave the caller waiting.
     assert limited([*python, "print('done')"], b"1" * 5_000_000).strip() == b"done"
 
@@ -248,11 +254,15 @@ def test_a_passing_problem_is_tried_again(desk, offline, monkeypatch, article): 
         patch.setattr(pdf_files.storage, "read", unavailable)
         poll()
         row = LibraryPaper.objects.get()
-        assert (row.state, row.problem, row.tries) == ("waiting", "storage", 1)
+        assert (row.state, row.problem, row.tries) == ("waiting", "storage", 0)
+        assert listed(d)["problem"] == pdf_files.PROBLEMS["storage"]
         # Another worker waits until this claim is over.
         assert pdf_files.claim() is None
-        LibraryPaper.objects.update(claimed=timezone.now() - 2 * pdf_files.LEASE)
-        poll()
+        # However long the storage is away, the file stays in line.
+        for _ in range(pdf_files.TRIES + 1):
+            LibraryPaper.objects.update(claimed=timezone.now() - 2 * pdf_files.LEASE)
+            poll()
+        assert LibraryPaper.objects.get().state == "waiting"
     LibraryPaper.objects.update(claimed=timezone.now() - 2 * pdf_files.LEASE)
     poll()
     row.refresh_from_db()
@@ -381,6 +391,17 @@ def test_a_wrong_or_missing_record_is_not_used(desk, ask_pubmed, article, answer
     poll()
     row = LibraryPaper.objects.get()
     assert row.state == "ready" and row.citation is None
+    if isinstance(answer, bytes) and b"Kidney" in answer:
+        assert row.doi == ""  # It belongs to the paper that the file discusses.
+    if isinstance(answer, httpx.ConnectError):
+        # The next questions don't wait for PubMed again. A later one does.
+        asked = ask_pubmed(answer)
+        asked.clear()
+        async_to_sync(pdf_files.ready)(row.pk)
+        assert not asked
+        LibraryPaper.objects.update(checked=row.checked - pdf_files.PAUSE)
+        async_to_sync(pdf_files.ready)(row.pk)
+        assert asked
 
 
 @pytest.mark.django_db
@@ -453,6 +474,34 @@ def test_the_doi_is_read_from_the_first_pages(text, found):
     assert doi_of({"pages": [{"items": [[text]]}]}) == found
 
 
+def test_a_doi_alone_does_not_make_a_paper():
+    manuscript = LibraryPaper(
+        title="An unpublished trial of calls for night nurses", doi=samples.DOI
+    )
+    assert not pdf_files.is_paper(manuscript, samples.TITLE)
+    assert pdf_files.is_paper(LibraryPaper(title=samples.TITLE.upper()), samples.TITLE)
+    assert not pdf_files.is_paper(manuscript, "Smoking cessation")
+
+
+@pytest.mark.django_db
+def test_a_deleted_pdf_is_not_read(desk, offline, article):  # noqa: F811
+    desk.add("trial.pdf", article)
+    LibraryFile.objects.update(deleted=timezone.now())
+    poll()
+    assert LibraryPaper.objects.get().state == "waiting"
+    LibraryFile.objects.update(deleted=None)
+    poll()
+    row = LibraryPaper.objects.get()
+    assert row.state == "ready"
+    # Without a title of its own, the beginning of the text decides.
+    LibraryPaper.objects.update(title="")
+    row.refresh_from_db()
+    assert not pdf_files.is_paper(row, "Kidney function after transplantation in older adults")
+    row.content["blocks"].insert(0, dict(k="p", n=99, t=f"Research. {samples.TITLE} A. Example"))
+    row.save()
+    assert pdf_files.is_paper(row, samples.TITLE)
+
+
 @pytest.mark.django_db
 def test_versions_keep_their_own_text(desk, offline, article):  # noqa: F811
     first = desk.add("trial.pdf", article)
@@ -500,3 +549,142 @@ def test_the_page_view_gets_its_fonts_from_this_server(client, settings, tmp_pat
         "pdf-6.5.438/legacy/build/pdf.mjs",
     ):
         assert client.get("/assets/" + path).status_code == 404, path
+
+
+# Rows of tables that could be read in two ways
+
+
+def drawn(rows, at, rules=()):
+    """What Solvio reads in a table from the places of its words. Each row names its distance."""
+
+    def words(text, x, y, width=None, size=8, turn=0):
+        return [text, x, y, width or len(text) * size * 0.48, size, turn, 0]
+
+    y, items = 108, [words("Table 2. Results", 72, 86, turn=0)]
+    lines = [[72, 100, 520, 100.5]]
+    for i, (step, cells) in enumerate(rows):
+        y += step
+        items += [words(text, x, y) for x, text in zip(at, cells, strict=True) if text]
+        if i in (0, len(rows) - 1, *rules):
+            lines.append([72, y + 5, 520, y + 5.5])
+    text = "We assigned 412 shift workers at random to evening text messages or usual care."
+    items += [words(text, 72, 420 + 12 * i, 460, 10) for i in range(14)]
+    page = dict(size=[612, 792], lines=lines, items=items)
+    found = read_text(dict(count=1, title="", doi="", fonts=["T"], pages=[page]))
+    (table,) = [b for b in found["blocks"] if b["k"] == "t"]
+    return [("?" if r.get("u") else "") + " | ".join(c["t"] for c in r["c"]) for r in table["rows"]]
+
+
+def test_a_reference_group_keeps_its_own_row():
+    for word in ("1 [Reference]", "Reference"):
+        rows = [
+            (0, ["Variable", "HR (95% CI)", "P value"]),
+            (14, ["Female", word, ""]),
+            (9.5, ["Male", "1.25 (1.10-1.42)", ".001"]),
+            (15, ["Never smoked", word, ""]),
+            (9.5, ["Current smoker", "1.81 (1.40-2.33)", "<.001"]),
+        ]
+        assert drawn(rows, [72, 250, 420]) == [
+            f"Female | {word} | ",
+            "Male | 1.25 (1.10-1.42) | .001",
+            f"Never smoked | {word} | ",
+            "Current smoker | 1.81 (1.40-2.33) | <.001",
+        ]
+
+
+def test_rows_that_may_be_two_are_marked():
+    # Words alone don't show whether these are two studies or one that takes two lines.
+    rows = [
+        (0, ["Study", "Design", "Country"]),
+        (14, ["Smith 2019", "Cohort", "Norway"]),
+        (9.5, ["Jones 2020", "Randomized trial", "Japan"]),
+        (15, ["Lee 2021", "Cohort", "Korea"]),
+        (9.5, ["Diaz 2022", "Case-control", "Spain"]),
+    ]
+    assert [row[0] for row in drawn(rows, [72, 250, 420])] == ["?", "?"]
+    # Lines after every second row, and one value in each.
+    rows = [
+        (0, ["Outcome", "Risk ratio (95% CI)"]),
+        (14, ["Quit, self-report", "1.42 (1.02-1.98)"]),
+        (11, ["Quit, breath test", "1.15 (0.82-1.62)"]),
+        (14, ["Weight gain", "0.90 (0.71-1.14)"]),
+        (11, ["Low mood", "1.05 (0.80-1.38)"]),
+        (14, ["Dropout, 3 months", "1.10 (0.90-1.34)"]),
+        (11, ["Dropout, 6 months", "1.31 (1.05-1.63)"]),
+    ]
+    assert drawn(rows, [72, 300], rules=(2, 4))[:4] == [
+        "?Quit, self-report | 1.42 (1.02-1.98)",
+        "?Quit, breath test | 1.15 (0.82-1.62)",
+        "?Weight gain | 0.90 (0.71-1.14)",
+        "?Low mood | 1.05 (0.80-1.38)",
+    ]
+
+
+def test_a_name_that_takes_two_lines_is_still_one_row():
+    rows = [
+        (0, ["Outcome", "Risk ratio (95% CI)"]),
+        (14, ["No smoking in the seven days", "1.42 (1.02-1.98)"]),
+        (9.5, ["before the visit", ""]),
+        (15, ["Weight gain of more than", "0.90 (0.71-1.14)"]),
+        (9.5, ["two kilograms", ""]),
+    ]
+    assert drawn(rows, [72, 300]) == [
+        "No smoking in the seven days before the visit | 1.42 (1.02-1.98)",
+        "Weight gain of more than two kilograms | 0.90 (0.71-1.14)",
+    ]
+
+
+def printed(items, lines=()):
+    """What Solvio reads on one page. Items are texts with their place, width, size and font."""
+    text = "We assigned 412 shift workers at random to evening text messages or usual care."
+    items = [*items, *((text, 72, 420 + 12 * i, 460, 10, 0) for i in range(14))]
+    page = dict(size=[612, 792], lines=list(lines), items=[[*i[:5], 0, i[5]] for i in items])
+    return read_text(dict(count=1, title="", doi="", fonts=["T", "S"], pages=[page]))["blocks"]
+
+
+def test_titles_above_the_first_printed_line_belong_to_the_table():
+    rows = [
+        ["Therapy", "Cases", "HR (95% CI)"],
+        ["No use", "21,221", "Ref."],
+        ["Current, tablet", "140", "1.39 (1.18-1.64)"],
+        ["Current, patch", "127", "1.44 (1.21-1.72)"],
+    ]
+    items = [("Table 2. Therapy and the risk of disease in a made-up cohort.", 72, 86, 260, 8, 1)]
+    for i, row in enumerate(rows):
+        for x, cell in zip((72, 250, 400), row, strict=True):
+            items.append((cell, x, 104 + 14 * i, len(cell) * 3.8, 8, 1))
+    lines = [[72, y, 520, y + 0.5] for y in (109, 123, 137, 151)]
+    (table,) = [b for b in printed(items, lines) if b["k"] == "t"]
+    assert table["caption"] == "Therapy and the risk of disease in a made-up cohort."
+    assert [[c["t"] for c in row] for row in table["head"]] == rows[:1]
+    assert [[c["t"] for c in row["c"]] for row in table["rows"]] == rows[1:]
+
+
+def test_a_caption_in_two_columns_is_read_as_one():
+    left = [
+        "Fig. 1 Messages and smoking. a People who had stopped",
+        "smoking at each visit in both groups of the study, with",
+        "95% intervals. b Time to the first cigarette after the",
+    ]
+    right = [
+        "quit day. c Body weight in people who had stopped. The",
+        "dashed line shows the mean of both groups at the start",
+        "of the study. n = 206 people in each group.",
+    ]
+    items = [
+        (text, x, 300 + 9 * i, 225, 7, 1)
+        for x, part in ((72, left), (307, right))
+        for i, text in enumerate(part)
+    ]
+    blocks = printed(items)
+    (figure,) = [b for b in blocks if b["k"] == "f"]
+    assert figure["label"] == "Fig. 1"
+    assert "Fig. 1 " + figure["t"] == " ".join([*left, *right])
+    assert not any("dashed line" in b.get("t", "") for b in blocks if b["k"] == "p")
+
+
+def test_a_long_list_without_full_stops_is_read_quickly():
+    words = [f"item number {n} of a list that never ends" for n in range(6000)]
+    began = monotonic()
+    assert joiner(Counter())(words).endswith("5999 of a list that never ends")
+    assert monotonic() - began < 3

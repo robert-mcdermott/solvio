@@ -423,7 +423,6 @@ button.file-name:hover b {
 .file-detail section {
   margin-top: 22px;
 }
-.file-detail section p,
 .file-pages {
   display: flex;
   height: min(620px, 70vh);
@@ -443,6 +442,7 @@ button.file-name:hover b {
 .file-pages .pdf-problem {
   padding: 14px;
 }
+.file-detail section p,
 .file-detail code {
   overflow-wrap: anywhere;
 }

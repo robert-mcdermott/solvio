@@ -4,11 +4,13 @@ The question names versions of files. The worker checks access again when it run
 is still waiting, and gives the numbered passages to the model of the question.
 """
 
+import asyncio
 from uuid import UUID
 
 from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.db import DatabaseError, IntegrityError, transaction
+from django.db.models import F, Max
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET, require_POST
@@ -21,15 +23,17 @@ from .code_chat import Refused, accepted, model_for, new_thread, place, reply
 from .labs import permits, permits_reviewer, reserve_request
 from .models import LibraryPaper, LibraryVersion, Turn
 from .ncbi import NCBI
-from .outbound import required_reviews
 from .pdf_text import NotReadable
 from .providers import ProviderError
 from .publications import doi, pmid
 from .research_files import accessible, authorize, log, workspace_files
-from .search_policy import enabled_services, signature
-from .sources import FILE, PMC, PUBMED, record
+from .search_policy import enabled_services, search_access, signature
+from .sources import FILE, PMC, PUBMED, TOOLS, record
 
 MOST = 5
+# Seconds to open the PDFs of one question, and how many at a time.
+OPENING = 150
+AT_ONCE = 2
 GONE = "{name} is no longer available. It was removed, or your access to it ended."
 NOT_HERE = "Questions about PDFs aren’t available with the restricted database profile."
 
@@ -112,17 +116,29 @@ def still_open(turn, about):
 
 async def load(turn):
     """Open the PDFs of a question. The worker calls this when the question starts."""
-    named = turn.plan["pdfs"]
-    problems = []
+    named, versions = turn.plan["pdfs"], []
     for about in named:
-        version = await sync_to_async(still_open)(turn, about)
-        if not version:
+        versions.append(await sync_to_async(still_open)(turn, about))
+        if not versions[-1]:
             raise ProviderError(GONE.format(name=about["file"]))
+    end = asyncio.get_running_loop().time() + OPENING
+    gate = asyncio.Semaphore(AT_ONCE)
+
+    async def opened(version):
         try:
-            row = await pdf_files.ready(version.pk)
+            async with asyncio.timeout_at(end), gate:
+                return await pdf_files.ready(version.pk)
         except NotReadable as exc:
-            about["problem"] = str(exc)
-            problems.append(f"{about['file']}: {pdf_files.PROBLEMS[about['problem']]}")
+            return str(exc)
+        except TimeoutError:
+            return "slow"
+
+    problems = []
+    rows = await asyncio.gather(*map(opened, versions))
+    for about, version, row in zip(named, versions, rows, strict=True):
+        if isinstance(row, str):
+            about["problem"] = row
+            problems.append(f"{about['file']}: {pdf_files.PROBLEMS[row]}")
             continue
         about["pages"] = row.pages
         if "updateOf" not in turn.plan:
@@ -147,19 +163,22 @@ def in_library(turn):
     try:
         if not wanted or not pdf_files.supported():
             return {}
+        # An older version of a file can hold another paper, so only the newest one counts.
         rows = (
             LibraryPaper.objects.filter(
                 state="ready", doi__in=wanted, version__file__in=can_open(turn)
             )
+            .annotate(newest=Max("version__file__versions__number"))
+            .filter(version__number=F("newest"))
             .defer("content")
             .select_related("version__file")
             .order_by("version__created")
         )
-        newest = {row.version.file_id: row for row in rows}
         return {
             n: {**item(row.version, n), "pages": row.pages}
-            for row in newest.values()
+            for row in rows
             for n in wanted[row.doi]
+            if pdf_files.is_paper(row, turn.sources[n - 1].get("title", ""))
         }
     except DatabaseError:
         return {}
@@ -168,11 +187,15 @@ def in_library(turn):
 @sync_to_async
 def text_of(turn, entry):
     """The passages of a PDF, as long as the author of the question can open the file."""
-    if not still_open(turn, entry):
+    version = still_open(turn, entry)
+    if not version:
         raise papers.Unread("gone")
     row = LibraryPaper.objects.filter(pk=entry["version"], state="ready").first()
     if not row:
         raise papers.Unread("damaged")
+    if entry["version"] not in [p["version"] for p in turn.plan.get("pdfs", ())]:
+        # Solvio found this one itself. Those that a person named are in the record since then.
+        log(turn.thread.lab, turn.thread.owner, "ask", version.file, version)
     return row.content
 
 
@@ -329,7 +352,13 @@ def copies(request, pk):
     turn = answered(request, pk)
     left = lacking(turn)
     found = [
-        dict(source=n, version=c["version"], name=c["file"], number=c["number"], pages=c["pages"])
+        dict(
+            source=n,
+            version=c["version"],
+            name=c["file"],
+            number=c["number"],
+            pages=c.get("pages"),
+        )
         for n, c in sorted(own_copies(turn).items())
         if n in left
     ]
@@ -363,13 +392,14 @@ def status(request, pk):
 
 def same(source, row):
     """Whether a PDF is the paper of a source. None if the file doesn't say enough."""
-    ours = doi(source)
-    if ours and ours == row.doi:
-        return True
+    ours, title = doi(source), source.get("title", "")
     if len(pdf_files.words_of(row.title)) < 4:
-        return False if ours and row.doi else None
-    # A preprint has another DOI and usually the same title.
-    return pdf_files.alike(source.get("title", ""), row.title)
+        if not ours or not row.doi:
+            return None
+        return ours == row.doi and (pdf_files.is_paper(row, title) or None)
+    # A preprint has another DOI and usually the same title. A file with another title and the same
+    # DOI only cites the paper.
+    return pdf_files.alike(title, row.title)
 
 
 @require_POST
@@ -485,14 +515,14 @@ def more(request):
             thread = owned(request).select_for_update().get(pk=prior.thread_id)
             reviewer = reviewer_route(prior.reviewer) if prior.reviewer else None
             lab = enter(request, target, data.reasoning, reviewer)
-            services = enabled_services(lab)
+            services, review = search_access(lab)
             if thread.project_id != prior.project_origin:
                 raise Refused(error("The project of this chat changed. Ask again there.", 409))
             if not {s.get("kind") for s in prior.sources} <= services.keys() | {FILE}:
                 raise Refused(
                     error("This workspace no longer allows a source of this answer.", 409)
                 )
-            if required_reviews([PUBMED, PMC]) or papers.switched_off(request.user):
+            if review & {PUBMED, PMC} or papers.switched_off(request.user):
                 raise Refused(
                     error("Your settings don’t allow Solvio to read more papers here.", 409)
                 )
@@ -544,14 +574,17 @@ async def continue_search(turn):
     asked = turn.plan["more"]
     if not asked["pmids"]:
         return
-    trace, rows = await evidence.retrieve_link(PUBMED, asked["pmids"])
-    known = {pmid(s) for s in turn.sources}
-    rows = [r for r in rows if not r.get("publicationAlerts") and pmid(r) not in known]
-    first = len(turn.sources) + 1
-    turn.sources = [*turn.sources, *rows]
+    first, size = len(turn.sources) + 1, TOOLS[PUBMED].limit
+    for start in range(0, len(asked["pmids"]), size):
+        trace, rows = await evidence.retrieve_link(PUBMED, asked["pmids"][start : start + size])
+        known = {pmid(s) for s in turn.sources}
+        rows = [r for r in rows if not r.get("publicationAlerts") and pmid(r) not in known]
+        at = len(turn.sources) + 1
+        turn.sources = [*turn.sources, *rows]
+        citations = list(range(at, len(turn.sources) + 1))
+        trace.update(focus="More papers", kept=len(rows), citations=citations)
+        turn.searches = [*turn.searches, trace]
     added = list(range(first, len(turn.sources) + 1))
-    trace.update(focus="More papers", kept=len(rows), citations=added)
-    turn.searches = [*turn.searches, trace]
     if not added and not asked["sources"]:
         raise ProviderError(NO_MORE)
     turn.plan["readSaved"] = [*asked["sources"], *added]

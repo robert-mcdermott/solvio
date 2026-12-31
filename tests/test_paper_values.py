@@ -1,6 +1,7 @@
 """Values that a later step of a research task takes from papers."""
 
 import json
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -292,6 +293,40 @@ def test_numbers_are_read_as_words_and_figures():
     for wrong in ("2:1:2", "1:1:9", "1:3:1", "1:2", ""):
         with pytest.raises(BadReply, match="There is no passage"):
             paper_values.settled([paper_values.Taken(value="80%", passage=wrong)], {1: turn})
+
+
+def test_a_value_keeps_the_sign_that_the_paper_gives():
+    lower = note(1, "Pain changed by -3.2 points with exercise and by +1.4 points without")
+    reading = dict(READING, papers=[dict(source=1, state="whole", notes=[lower])])
+    turn = SimpleNamespace(pk="t", plan=dict(reading=reading), sources=SOURCES, answer="[1]")
+
+    def take(value):
+        taken = paper_values.Taken(what="Change in pain", value=value, passage="1:1:1")
+        return paper_values.settled([taken], {1: turn})[0]["value"]
+
+    for value in ("−3.2 points", "3.2 points lower", "1.4 points", "+1.4 points"):
+        assert take(value) == value
+    for value, right in (("3.2 points", "−3.2"), ("-1.4 points", "+1.4")):
+        with pytest.raises(BadReply, match=re.escape(f"has {right}. Give the value with the sign")):
+            take(value)
+
+
+def test_a_changed_question_can_drop_the_values_it_had(lead):  # noqa: F811
+    d = lead
+    root, search = ready(d)
+    root.refresh_from_db()
+    search.refresh_from_db()
+    taken = paper_values.Taken(what=NEED, value="80%", passage="2:1:2")
+    held = paper_values.settled([taken], {2: search})
+    root.plan["task"]["steps"][2]["values"] = held
+    root.save(update_fields=["plan"])
+    other = "In trial.csv, is adherence as a number linked to change? Use a linear model."
+    d.decide(
+        next=dict(step=3, question=other, from_papers=[], why="Step 2 found no clear cut-off.")
+    )
+    step = look(root)["steps"][2]
+    assert step["question"] == other and not step.get("values")
+    assert "paper_values" not in Turn.objects.get(pk=step["turn"]).plan["generated"]
 
 
 def test_long_papers_leave_room_for_every_paper():

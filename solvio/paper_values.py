@@ -10,7 +10,7 @@ from typing import Annotated
 from pydantic import Field
 
 from .code_contract import BadReply, Loose, cut, sentences_of
-from .papers import numbers, read_whole, strangers, words
+from .papers import numbers, read_whole, strangers, turned, words
 
 # Characters of passages from one step that the leading model and the report writer see.
 MOST = 14_000
@@ -169,6 +169,10 @@ def settled(items, turns):
             raise BadReply(
                 f"The passage {item.passage} doesn’t have the number {strange}. Give the value as the "
                 "passage has it, or name the passage that holds it."
+            )
+        if sign := turned(item.value, place["quote"], item.what):
+            raise BadReply(
+                f"The passage {item.passage} has {sign}. Give the value with the sign that it has there."
             )
         if "note" not in place:
             place["quote"] = nearest(place["quote"], item.value)

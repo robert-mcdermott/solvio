@@ -231,18 +231,20 @@ export function quotesLine(turn: Pick<Turn, 'plan'>) {
   return n === 1 ? 'The cited passage matches its paper' : 'All ' + n + ' cited passages match their papers'
 }
 
+const placeOf = (note: PaperNote) => note.where + (note.check ? ' (check on the page)' : '')
+
 /** The cited passages in plain text, for copies and exports. */
 export function passageLines(turn: Pick<Turn, 'plan'>) {
   const reading = turn.plan.reading
   if (!reading) return []
   if (turn.plan.comparison)
     return reading.papers.flatMap((p) =>
-      usedNotes(turn, p.source).map(({ note }) => '[' + p.source + '] ' + note.where + ' · “' + note.quote + '”'),
+      usedNotes(turn, p.source).map(({ note }) => '[' + p.source + '] ' + placeOf(note) + ' · “' + note.quote + '”'),
     )
   return reading.papers.flatMap((p) =>
     citedNotes(reading, p.source).map(
       ({ note }) =>
-        '[' + p.source + '] ' + note.where + ' · “' +
+        '[' + p.source + '] ' + placeOf(note) + ' · “' +
         (note.kind === 'row' && note.text ? note.text : note.quote) + '”',
     ),
   )
@@ -251,7 +253,7 @@ export function passageLines(turn: Pick<Turn, 'plan'>) {
 export function passageExport(turn: Pick<Turn, 'plan' | 'model'>) {
   const lines = passageLines(turn)
   return lines.length
-    ? ['### Cited passages', 'From papers that ' + turn.model + ' read whole.', ...lines.map((l) => '> ' + l)]
+    ? ['### Cited passages', 'Noted by ' + turn.model + '. Papers: ' + readingSummary(turn.plan.reading!) + '.', ...lines.map((l) => '> ' + l)]
     : []
 }
 

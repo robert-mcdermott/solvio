@@ -12,7 +12,7 @@ from django.contrib.auth.models import User
 from django.test import Client
 from django.utils import timezone
 
-from solvio import agent, paper_comparisons, papers, worker
+from solvio import agent, paper_comparisons, papers, pdf_files, worker
 from solvio.budget import BudgetDenied
 from solvio.catalog import routes
 from solvio.models import Conversation, OpenArticle, Paper, Project, Turn
@@ -22,7 +22,7 @@ from solvio.sources import FILE, GEO, PUBMED
 from tests import pdf_samples as samples
 from tests.test_file_spaces import store  # noqa: F401
 from tests.test_lab_compute import shared  # noqa: F401
-from tests.test_papers import Service, note, paper, record
+from tests.test_papers import BODY, Service, note, paper, record
 from tests.test_pictures import desk as pictures_desk  # noqa: F401
 
 pytestmark = pytest.mark.django_db
@@ -228,6 +228,15 @@ def test_a_value_needs_its_passage_and_its_numbers():
     assert cells["f1"]["value"] == "412 people" and cells["f7"]["value"].startswith("None of")
     assert cells["f4"] == cells["f5"] == dict(state="absent", notes=[])
     assert cells["f6"]["notes"][0]["kind"] == "row"
+
+    lower = paper(body=BODY.replace("We assigned 412 people", "Pressure changed by −412 units. We"))
+    p = note(lower, "Pressure changed by")["p"]
+    reply = [
+        row("f1", "412 units", (p, "changed by −412 units")),
+        row("f2", "−412 units", (p, "412 units")),
+    ]
+    cells, missed = paper_comparisons.filled(json.dumps(dict(cells=reply)), fields[:2], lower)
+    assert "−412" in missed["f1"] and cells["f2"]["notes"][0]["quote"] == "−412 units"
     with pytest.raises(ValueError):
         paper_comparisons.filled("[]", fields, content)
 
@@ -625,3 +634,79 @@ def test_a_lab_that_reviews_searches_uses_stored_texts_only(desk):
     turn = d.table(2)
     assert d.service.asked == []
     assert [e["state"] for e in turn.plan["reading"]["papers"]] == ["whole", "abstract"]
+
+
+def test_a_lab_that_did_not_approve_the_archives_gets_no_stored_text(desk):
+    d = desk
+    services = enabled_services(None)
+    d.lab.search_policy = {PUBMED: services[PUBMED]}
+    d.lab.save(update_fields=["search_policy"])
+    now = timezone.now()
+    for n in (1, 2):
+        OpenArticle.objects.create(
+            pmcid=f"PMC{n}", content=paper(f"PMC{n}"), service="NCBI", fetched=now, used=now
+        )
+    turn = d.table(2)
+    assert d.service.asked == []
+    assert [e["state"] for e in turn.plan["reading"]["papers"]] == ["abstract", "abstract"]
+
+
+def test_a_new_text_of_a_paper_gives_all_its_cells_again(desk):
+    d = desk
+    turn = d.table(2)
+    assert d.change(turn, cell="1:f2", checked=True).status_code == 200
+    assert d.change(turn, cell="2:f2", checked=True).status_code == 200
+    # The archive has a longer text now, so its passages have other numbers.
+    row = OpenArticle.objects.get(pk="PMC1")
+    row.content = paper("PMC1", BODY.replace("<body>", "<body><p>A new first paragraph.</p>"))
+    row.save()
+    before = [n["p"] for n in turn.plan["reading"]["papers"][0]["notes"]]
+    d.calls.clear()
+    assert d.change(turn, ask="Who paid for the study?").status_code == 202
+    turn = d.step()
+    assert turn.status == "complete", turn.notice
+    after = [n["p"] for n in turn.plan["reading"]["papers"][0]["notes"]]
+    assert after == [p + 1 for p in before]
+    assert cells(turn)["1"] == {**cells(turn)["2"]} and len(cells(turn)["1"]) == 3
+    # The second paper kept its text, so what a person checked there still holds.
+    assert set(turn.plan["comparison"]["checked"]) == {"2:f2"}
+
+
+def test_a_table_that_stopped_before_it_began_can_go_on(desk):
+    d = desk
+    assert d.compare(d.answer_with(2)).status_code == 202
+    turn = Turn.objects.get(plan__has_key="comparison")
+    turn.status = "stopped"
+    turn.save(update_fields=["status"])
+    assert d.change(turn, more=True).status_code == 202
+    turn = d.step()
+    assert turn.status == "complete" and set(cells(turn)) == {"1", "2"}
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="Needs Node.js")
+def test_two_manuscripts_with_one_name_or_doi_are_two_papers(desk):
+    d = desk
+    first = samples.paper(title="Evening messages for people who drive at night", doi=None)
+    second = samples.paper(title="Morning calls for nurses who work at night", doi=None)
+    # Both can name the DOI of the same paper first, one that they cite.
+    third = samples.paper(title="A survey of canteens that open after midnight")
+    fourth = samples.paper(title="How bakers sleep when their shift begins early")
+    chosen = [
+        d.add("draft.pdf", first, folder="Drivers"),
+        d.add("draft.pdf", second, folder="Nurses"),
+        d.add("canteens.pdf", third),
+        d.add("bakers.pdf", fourth),
+        d.add("again.pdf", fourth, folder="Copies"),
+    ]
+    for _ in chosen:
+        async_to_sync(pdf_files.poll)()
+    turn = d.answer_with(1, lab=None)
+    made = d.compare(turn, [dict(version=str(v.pk)) for v in chosen], sender=d.client)
+    assert made.status_code == 202, made.content
+    turn = Turn.objects.get(plan__has_key="comparison")
+    assert [p["file"] for p in turn.plan["pdfs"]] == [
+        "draft.pdf",
+        "draft.pdf",
+        "canteens.pdf",
+        "bakers.pdf",
+    ]

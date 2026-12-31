@@ -1465,7 +1465,9 @@ async def decide(turn, call):
             )
             if changed and not chosen.why:
                 raise BadReply("Say in “why” which result calls for the change.")
-            chosen._values = chosen._values or planned.get("values", [])
+            if not chosen._values and not (changed and "from_papers" in chosen.model_fields_set):
+                # An empty list for a changed question means that it does without them.
+                chosen._values = planned.get("values", [])
             if planned.get("needs") and not chosen._values and not changed:
                 raise BadReply(
                     f"Step {chosen.step} needs this from the papers: {'; '.join(planned['needs'])}. Give "

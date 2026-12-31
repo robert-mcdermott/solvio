@@ -49,6 +49,8 @@ function Page({ pdf, number, size, width, near, marks }: {
       canvas.height = Math.floor(viewport.height)
       task = page.render({ canvas, viewport })
       await task.promise
+      // The decoded pictures of a scan are large, and only this drawing needed them.
+      page.cleanup()
       // The old picture stays until the new one is complete.
       if (live) place!.replaceChildren(canvas)
     }
@@ -93,7 +95,7 @@ function Page({ pdf, number, size, width, near, marks }: {
 export function PdfPages({ version, marks = [], focus }: {
   version: string
   marks?: PageMark[]
-  // Changes when another passage should come into view.
+  // Changes when a passage should come into view. Nothing while the pages are hidden.
   focus?: unknown
 }) {
   const box = useRef<HTMLDivElement>(null)
@@ -179,7 +181,7 @@ export function PdfPages({ version, marks = [], focus }: {
   useEffect(() => {
     const element = box.current
     const mark = element?.querySelector<HTMLElement>('[data-now]')
-    if (!element || !mark || !space) return
+    if (!element || !mark || !space || !focus) return
     const at = mark.getBoundingClientRect()
     const frame = element.getBoundingClientRect()
     element.scrollTo({

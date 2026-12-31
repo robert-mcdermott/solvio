@@ -33,15 +33,18 @@ export const paperKey = (s: Pick<Source, 'key' | 'doi' | 'title'>) =>
   (s.doi || s.key || s.title).toLowerCase()
 
 /** The papers of finished answers, those of the first one first. */
-export function choices(turns: Pick<Turn, 'id' | 'status' | 'sources'>[], first?: string): Choice[] {
+export function choices(turns: Pick<Turn, 'id' | 'status' | 'sources' | 'plan'>[], first?: string): Choice[] {
   const seen = new Set<string>()
   const ordered = [...turns.filter((t) => t.id === first), ...turns.filter((t) => t.id !== first).reverse()]
   return ordered
     .filter((t) => t.status === 'complete')
     .flatMap((t) =>
       t.sources.flatMap((s, i) => {
-        const key = paperKey(s)
-        if (!isPaper(s) || seen.has(key)) return []
+        const version = s.kind === 'File' ? t.plan.pdfs?.find((p) => p.source === i + 1)?.version : undefined
+        // A follow-up about a table lists its PDFs too, but only the table can still open them.
+        if (!isPaper(s) || (s.kind === 'File' && !version)) return []
+        const key = s.doi ? paperKey(s) : (version ?? paperKey(s))
+        if (seen.has(key)) return []
         seen.add(key)
         return {
           key,
@@ -103,17 +106,30 @@ export const retriable = (turn: Pick<Turn, 'plan'>) =>
 export function tally(turn: Pick<Turn, 'plan'>) {
   const table = turn.plan.comparison
   let values = 0
-  for (const row of Object.values(table?.cells ?? {}))
-    for (const cell of Object.values(row)) if (cell.value) values++
-  return { values, checked: Object.keys(table?.checked ?? {}).length }
+  // Values whose table row was hard to tell apart in a PDF.
+  let unsure = 0
+  for (const [source, row] of Object.entries(table?.cells ?? {})) {
+    const paper = turn.plan.reading?.papers.find((p) => String(p.source) === source)
+    for (const cell of Object.values(row)) {
+      if (!cell.value) continue
+      values++
+      if (paper && notesOf(paper, cell).some((n) => n.check)) unsure++
+    }
+  }
+  return { values, unsure, checked: Object.keys(table?.checked ?? {}).length }
 }
 
 export function tallyLine(turn: Pick<Turn, 'plan' | 'model'>) {
-  const { values, checked } = tally(turn)
+  const { values, unsure, checked } = tally(turn)
   if (!values) return ''
+  const start = checked + ' of ' + counted(values, 'value') + ' checked by you. ' + turn.model
+  const sure = values - unsure
+  if (!unsure)
+    return start + (values === 1 ? ' found the value, and its quote matches the paper.' : ' found the values, and each quote matches its paper.')
   return (
-    checked + ' of ' + counted(values, 'value') + ' checked by you. ' +
-    turn.model + (values === 1 ? ' found the value, and its quote matches the paper.' : ' found the values, and each quote matches its paper.')
+    start + (values === 1 ? ' found the value. ' : ' found the values. ') +
+    (sure ? (sure === 1 ? 'The quote of 1 matches its paper. ' : 'The quotes of ' + sure + ' match their papers. ') : '') +
+    'Check ' + (values === 1 ? 'it' : unsure) + ' on the page.'
   )
 }
 
@@ -137,7 +153,7 @@ export function tableCsv(turn: Pick<Turn, 'plan' | 'sources'>) {
         const notes = notesOf(paper, cell)
         return [
           notes.map((n) => n.quote).join(' … '),
-          notes.map((n) => n.where).join('; '),
+          notes.map((n) => n.where + (n.check ? ' (check on the page)' : '')).join('; '),
           table.checked[paper.source + ':' + f.id]?.slice(0, 10) ?? '',
         ]
       }),

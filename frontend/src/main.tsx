@@ -6719,10 +6719,12 @@ function App() {
           paper={openPaper}
           at={reading.at}
           note={reading.note}
+          moment={reading}
           go={({ at, note }) => setReading({ ...reading, at, note })}
           list={() => setReading({ ...reading, at: undefined, note: undefined, list: true })}
           ask={editable && !busy && !awaiting && selected.id === turns.at(-1)?.id ? () => {
-            setText('In paper ' + (reading.index + 1) + ', ')
+            // A question that is being written stays.
+            setText((old) => 'In paper ' + (reading.index + 1) + ', ' + old.replace(/^\s*(?:In paper \d+, )?/, ''))
             if (innerWidth <= 1180) setReading(null)
             focus()
           } : undefined}

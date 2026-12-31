@@ -1,8 +1,11 @@
 """Questions about the researcher's own PDFs, and answers that get a paper added."""
 
+import asyncio
 import json
 import re
 import shutil
+from dataclasses import replace
+from time import monotonic
 from types import SimpleNamespace
 
 import pytest
@@ -23,7 +26,9 @@ from solvio import (
 from solvio.article_text import articles
 from solvio.catalog import routes
 from solvio.models import LibraryFile, LibraryPaper, Project, Turn
-from solvio.sources import FILE, PUBMED
+from solvio.outbound import AccessChanged
+from solvio.search_policy import SearchAccess, enabled_services
+from solvio.sources import FILE, PUBMED, TOOLS
 from tests import pdf_samples as samples
 from tests.test_article_text import wrap
 from tests.test_file_spaces import store  # noqa: F401
@@ -180,6 +185,32 @@ def test_several_papers_and_one_that_can_not_be_read(desk):
     assert sorted(stage for stage, _ in d.read) == ["read1", "read3"]
 
 
+def test_pdfs_share_one_deadline(desk, monkeypatch):
+    d = desk
+    versions = [d.add(f"{n}.pdf", d.files.trial) for n in range(3)]
+    monkeypatch.setattr(paper_questions, "OPENING", 0.3)
+
+    async def ready(pk):
+        if pk != versions[0].pk:
+            await asyncio.sleep(30)
+        return LibraryPaper(version_id=pk, pages=1, title=samples.TITLE, content={"blocks": []})
+
+    monkeypatch.setattr(pdf_files, "ready", ready)
+    turn = SimpleNamespace(
+        plan={"pdfs": [paper_questions.item(v, n) for n, v in enumerate(versions, 1)]},
+        sources=[{}] * 3,
+    )
+    monkeypatch.setattr(
+        paper_questions,
+        "still_open",
+        lambda turn, about: next(v for v in versions if str(v.pk) == about["version"]),
+    )
+    began = monotonic()
+    async_to_sync(paper_questions.load)(turn)
+    assert monotonic() - began < 5
+    assert [p.get("problem") for p in turn.plan["pdfs"]] == [None, "slow", "slow"]
+
+
 def test_pages_without_text_are_named(desk):
     d = desk
     d.ask(d.add("trial.pdf", samples.paper(scanned=True)))
@@ -265,7 +296,7 @@ def test_an_answer_about_a_pdf_is_never_shared_with_a_lab(desk):
 
 
 SOURCES = [
-    record(1, doi=samples.DOI, uid="PMC1"),
+    record(1, doi=samples.DOI, uid="PMC1", title=samples.TITLE),
     record(2, doi=OTHER.upper(), title="Phone calls and smoking cessation in night nurses"),
     record(3, title="Sleep and smoking in truck drivers"),
 ]
@@ -352,6 +383,45 @@ def test_a_copy_that_disappears_falls_back_to_the_archive(found, monkeypatch):
     turn = d.research()
     entry = turn.plan["reading"]["papers"][0]
     assert d.fetched == ["PMC1"] and entry["state"] == "whole" and "file" not in entry
+
+
+def test_a_manuscript_that_cites_a_paper_is_not_that_paper(found):
+    d = found
+    # Its first DOI is the one of a paper that it discusses.
+    d.add("draft.pdf", samples.paper(title="A plan for a survey of canteens at night"))
+    poll()
+    turn = d.research()
+    entry = turn.plan["reading"]["papers"][0]
+    assert entry["service"] == "NCBI" and "version" not in entry
+    version = LibraryPaper.objects.get().pk
+    status = f"/api/papers/files/{version}?turn={turn.pk}&source=1"
+    assert d.client.get(status).json()["paper"]["same"] is False
+
+
+def test_only_the_newest_version_of_a_file_is_used(found):
+    d = found
+    old = d.add("trial.pdf", d.files.trial)
+    poll()
+    d.add("trial.pdf", d.files.other, previous=str(old.pk))
+    poll()
+    turn = d.research()
+    first, second, _ = turn.plan["reading"]["papers"]
+    assert first["service"] == "NCBI" and "version" not in first
+    assert (second["file"], second["number"]) == ("trial.pdf", 2)
+
+
+def test_the_activity_log_names_a_pdf_that_solvio_found(found, monkeypatch):
+    d, logged = found, []
+    monkeypatch.setattr(paper_questions, "log", lambda *args: logged.append(args))
+    version = d.add("trial.pdf", d.files.trial)
+    poll()
+    d.research()
+    assert logged == [(None, d.user, "ask", version.file, version)]
+    # A file that a person names is in the log once.
+    logged.clear()
+    d.ask(version)
+    d.step()
+    assert len(logged) == 1
 
 
 def test_adding_a_pdf_updates_the_answer(found):
@@ -526,6 +596,39 @@ def test_reading_more_papers_goes_on_with_the_same_search(ranked):
     assert "records 4, 5 are new" in system
     # Nothing is left after that.
     assert "no more papers" in d.more(turn).json()["error"]
+
+
+def test_more_papers_than_one_request_can_name(ranked, monkeypatch):
+    d = ranked
+    monkeypatch.setitem(paper_questions.TOOLS, PUBMED, replace(TOOLS[PUBMED], limit=1))
+    first = d.research()
+    assert d.more(first).status_code == 202
+    turn = d.step()
+    assert turn.status == "complete", turn.notice
+    assert d.linked == [["71"], ["74"]] and states(turn)[-2:] == [(4, "whole"), (5, "whole")]
+    assert [t["citations"] for t in turn.searches[-2:]] == [[4], [5]]
+
+
+def test_access_that_ends_stops_the_question(ranked, monkeypatch):
+    d = ranked
+    first = d.research()
+
+    async def changed(*args, **options):
+        raise AccessChanged
+
+    monkeypatch.setattr(evidence, "retrieve_link", changed)
+    assert d.more(first).status_code == 202
+    turn = d.step()
+    assert turn.status == "stopped" and turn.notice == "Workspace access changed."
+
+
+def test_a_lab_that_reviews_searches_reads_no_more_papers(ranked, monkeypatch):
+    d = ranked
+    first = d.research()
+    access = SearchAccess(enabled_services(None), frozenset({PUBMED}))
+    monkeypatch.setattr(paper_questions, "search_access", lambda lab: access)
+    refused = d.more(first)
+    assert refused.status_code == 409 and "settings don’t allow" in refused.json()["error"]
 
 
 def test_papers_that_one_question_had_no_room_for_come_first(ranked, settings):

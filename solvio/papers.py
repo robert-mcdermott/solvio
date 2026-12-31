@@ -205,7 +205,7 @@ def columns(block):
 
 
 def table_rows(block):
-    """Each row with its place under the headings and the group title above it."""
+    """Each row: its group title, its cells under their headings, and names that several rows share."""
     names = columns(block)
     held = {}
     group = ""
@@ -215,6 +215,7 @@ def table_rows(block):
             held[c][0] -= 1
             named.append((c, held[c][1]))
         above = {c for c, _ in named}
+        beside = [t for _, t in named if t]
         for cell in row["c"]:
             while at in above:
                 at += 1
@@ -227,7 +228,8 @@ def table_rows(block):
         if len(filled) == 1 and len(names) != 1:
             group = filled[0][1]
         parts = [f"{names[c]}: {t}" if names.get(c) else t for c, t in filled]
-        yield row, group if len(filled) > 1 else "", "; ".join(parts)
+        shared = (beside, " | ".join(t for _, t in filled)) if beside else None
+        yield row, group if len(filled) > 1 else "", "; ".join(parts), shared
 
 
 def passages(content):
@@ -253,7 +255,7 @@ def passages(content):
             lines = [" | ".join(map(flat, head)) for head in block["head"]]
             found[block["n"]] = dict(text=title, more=heads, heads=lines, kind="title", **place)
             notes = " ".join(note["t"] for note in block["notes"])
-            for row, group, full in table_rows(block):
+            for row, group, full, shared in table_rows(block):
                 unsure = {"unsure": True} if row.get("u") else {}
                 found[row["n"]] = dict(
                     text=" | ".join(map(flat, row["c"])),
@@ -263,6 +265,7 @@ def passages(content):
                     group=group,
                     table=block["n"],
                     kind="row",
+                    shared=shared,
                     **place,
                     **unsure,
                 )
@@ -339,14 +342,20 @@ def choose(content, question, room):
         if used + size <= room * 0.85:
             chosen.add(n)
             used += size
+    for block in content["blocks"]:
+        if block["k"] == "t" and any(r["n"] in chosen for r in block["rows"]):
+            # Its title and notes are printed with any row, so they can be quoted too.
+            chosen.update([block["n"], *(note["n"] for note in block["notes"])])
     return chosen
 
 
 # Comparing quotes with the paper
 
-FOLD = str.maketrans(
+DASHES = str.maketrans(
+    dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212\u207b\ufe63\uff0d", "-")
+)
+FOLD = DASHES | str.maketrans(
     {
-        **dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212\u207b\ufe63\uff0d", "-"),
         **dict.fromkeys("\u2018\u2019\u201a\u2032\u02bc`´", "'"),
         **dict.fromkeys("\u201c\u201d\u201e\u2033«»", '"'),
         "\u00b7": ".",
@@ -412,6 +421,16 @@ def whole_brackets(text, start, end):
     return start, end
 
 
+# A sign stands at the start of a word. "5-10" and "5 -10" are ranges and "IL-6" is a name.
+SIGN = re.compile(r"(?<![\w.)%\]])(?<!\d )[+-]$")
+
+
+def signed(text, start):
+    """The sign right before a number, or nothing."""
+    found = SIGN.search(text[max(0, start - 4) : start].translate(DASHES))
+    return found[0] if found else ""
+
+
 def find(quote, text):
     """Where the quote stands in the text, word for word, or None."""
     quote = quote.strip().strip("\"'“”‘’").strip().rstrip(".;,")
@@ -434,6 +453,8 @@ def find(quote, text):
             if text[first].isdigit() and re.search(r"\d[.,·]$", text[:first]):
                 inside = True
             if not inside:
+                # A quote never loses a minus sign.
+                first -= text[first].isdigit() and signed(text, first) == "-"
                 return whole_brackets(text, first, last + 1)
             start = folded.find(wanted_text, start + 1)
     return None
@@ -493,6 +514,46 @@ def strangers(text, known):
     return ", ".join(sorted(n if isinstance(n, str) else f"{n:.12g}" for n in extra)[:4])
 
 
+DIRECTION = re.compile(
+    r"\b(?:less|fewer|low|reduc|decreas|declin|drop|fall|fell|below|loss|lose|lost|down|short|small"
+    r"|slow|worse|better|improv|favou?r|minus|negative|inverse)",
+    re.I,
+)
+
+
+def signs(text):
+    """The numbers of a text with the signs that they have in it."""
+    plain = unicodedata.normalize("NFKC", text.translate(DASHES))
+    found = {}
+    for match in re.finditer(rf"(?<![\w.])(?:{NUMBER})(?!\d)", plain):
+        n = float(match[0].replace(",", ""))
+        found.setdefault(n, set()).add(signed(plain, match.start()))
+    return found
+
+
+def turned(value, text, about=""):
+    """The numbers whose sign is another one in the paper, as the paper has them, or nothing.
+
+    "3.2 lower" is right for -3.2, so a number without a sign may come with a word for it.
+    """
+    there = signs(text)
+    lower = DIRECTION.search(f"{value} {about}")
+    wrong = []
+    for n, ours in signs(value).items():
+        theirs = there.get(n, set())
+        if (
+            "-" in ours
+            and theirs == {"+"}
+            or "+" in ours
+            and theirs == {"-"}
+            or "" in ours
+            and theirs == {"-"}
+            and not lower
+        ):
+            wrong.append(f"{'+' if theirs == {'+'} else '−'}{n:.12g}")
+    return ", ".join(sorted(wrong)[:4])
+
+
 def around(text, span, most):
     if len(text) <= most:
         return text
@@ -513,12 +574,18 @@ def headings(quote, n, found):
     return None
 
 
-def grouped(quote, passage):
-    """Whether a quote is a table row together with the name of its group, which stands above it."""
-    if not (group := passage.get("group")):
-        return None
-    span = find(quote, f"{group} | {passage['text']}")
-    return (0, len(passage["text"])) if span and span[1] > len(group) + 3 else None
+def rowed(quote, passage):
+    """Whether a quote is a table row together with names that stand above it or beside it."""
+    text, group = passage["text"], passage.get("group")
+    beside, whole = passage.get("shared") or ((), text)
+    named = [n for n in beside if find(quote, n)]
+    for row in dict.fromkeys((text, whole)):
+        if row != text and not named and find(quote, row):
+            return 0, len(text)
+        span = find(quote, f"{group} | {row}") if group else None
+        if span and span[1] > len(group) + 3:
+            return 0, len(text)
+    return None
 
 
 def check(note, found, shown=None, most=KEPT_TEXT):
@@ -532,7 +599,7 @@ def check(note, found, shown=None, most=KEPT_TEXT):
     n = int(number[1])
     if shown is not None and n not in shown:
         return None
-    span = (find(quote, found[n]["text"]) or grouped(quote, found[n])) if n in found else None
+    span = (find(quote, found[n]["text"]) or rowed(quote, found[n])) if n in found else None
     if not span and n in found and (named := headings(quote, n, found)):
         n, head = named
         found = {**found, n: {**found[n], "text": head, "title": found[n]["text"]}}
@@ -551,7 +618,7 @@ def check(note, found, shown=None, most=KEPT_TEXT):
     passage = found[n]
     says = " ".join(says.split())
     known = numbers(" ".join([passage["text"], passage.get("more", ""), passage.get("title", "")]))
-    if len(says) > 420 or not values(says) <= known:
+    if len(says) > 420 or not values(says) <= known or turned(says, passage["text"]):
         says = ""
     kept = {
         "p": n,
@@ -678,6 +745,9 @@ def purge():
 
 
 async def obtain(uid, record, *, saved_only=False):
+    if not article_services():
+        # Another lab may have stored this text. This one didn't approve the archives.
+        raise Unread("none")
     row = await stored(uid)
     fresh = row and row.fetched > timezone.now() - KEEP
     if row and (fresh or saved_only):
@@ -882,11 +952,9 @@ async def read_all(turn, route, *, seconds=SECONDS):
             if shown is not None:
                 done.update(state="part", parts=sections_read(content, shown), missing=[])
             if old := earlier.get(n):
-                done["notes"] = joined(notes, old.get("notes", ()))
+                done["notes"] = joined(notes, old.get("notes", ()), content)
         except Unread as exc:
             done["why"] = str(exc)
-            if (old := earlier.get(n)) and old.get("notes"):
-                done = {k: v for k, v in old.items() if k != "source"}
         except BudgetDenied:
             done["why"] = "budget"
         except ProviderError:
@@ -911,9 +979,17 @@ async def read_all(turn, route, *, seconds=SECONDS):
             raise change
         entry = next(e for e in entries if e["source"] == n)
         entry.update(change)
-        if entry["state"] != "abstract":
+        if entry["state"] == "abstract":
+            restore(entry)
+        else:
             entry.pop("why", None)
         report["step"] += 1
+
+    def restore(entry):
+        """Keep the notes of the last answer, with the text that they came from."""
+        if (old := earlier.get(entry["source"])) and old.get("notes"):
+            entry.clear()
+            entry.update(old)
 
     def unfinished():
         return [e for e in waiting if e["state"] in ("waiting", "getting", "reading")]
@@ -950,6 +1026,7 @@ async def read_all(turn, route, *, seconds=SECONDS):
             turn.usage.extend(calls)
     for entry in unfinished():
         entry.update(state="abstract", why="time")
+        restore(entry)
     report["step"] += 1
     yield turn
 
@@ -966,10 +1043,38 @@ def words(note):
     return note.get("text") or note["quote"]
 
 
-def joined(notes, earlier):
-    """New notes, then those that the last answer cited, so that a follow-up can still use them."""
+def moved(note, found):
+    """The passage that an earlier note came from, by its number in this text of the paper."""
+    text = note["text"].strip("…")
+
+    def same(passage):
+        return text in passage["text"] or passage.get("full", "\0") in text
+
+    if note["p"] in found and same(found[note["p"]]):
+        return note["p"]
+    places = [
+        n
+        for n, x in found.items()
+        if any(find(note["quote"], words) for words in [x["text"], *x.get("heads", ())])
+    ]
+    if len(places) > 1:
+        places = [n for n in places if same(found[n])]
+    return places[0] if len(places) == 1 else None
+
+
+def joined(notes, earlier, content):
+    """New notes, then those that the last answer cited, so that a follow-up can still use them.
+
+    Another copy of the paper numbers its passages differently, so each one is looked up again.
+    """
     seen = {(n["p"], n["quote"]) for n in notes}
-    kept = [n for n in earlier if n.get("text") and (n["p"], n["quote"]) not in seen]
+    found, kept = passages(content), []
+    for note in earlier:
+        at = moved(note, found) if note.get("text") else None
+        again = at and check({**note, "p": at, "own": not note.get("others")}, found)
+        if again and (key := (again["p"], again["quote"])) not in seen:
+            seen.add(key)
+            kept.append(again)
     return [{**n, "id": i} for i, n in enumerate([*notes, *kept][: 2 * NOTES], 1)]
 
 
@@ -1047,6 +1152,7 @@ class Marks:
 
     def __init__(self, turn):
         self.notes = {e["source"]: {n["id"] for n in e["notes"]} for e in read_whole(turn)}
+        self.sources = len(turn.sources)
         self.cites = {}
         self.pending = ""
 
@@ -1069,8 +1175,10 @@ class Marks:
         marks, last = [], None
         for part in parts:
             source, _, rest = (p.strip() for p in part.partition(":"))
-            if not rest and last is not None and int(source) in self.notes.get(last, ()):
-                source, rest = last, source  # [2:5, 6] means two notes of paper 2
+            alone = int(source) <= self.sources and not self.notes.get(int(source))
+            if not rest and not alone and int(source) in self.notes.get(last, ()):
+                # [2:5, 6] means two notes of paper 2, unless source 6 has no notes to name.
+                source, rest = last, source
             source = int(source)
             ids = [int(i) for i in re.split(r"\s*[-–]\s*", rest)] if rest else [None]
             if len(ids) == 2 and ids[0] < ids[1] <= ids[0] + 5:

@@ -411,7 +411,8 @@ def joiner(words):
             if text.endswith("\xad"):
                 text = text[:-1] + line
                 continue
-            head = re.search(r"([^\W\d_]+(?:-[^\W\d_]+)*)-$", text)
+            # The end is enough, and a paragraph can be as long as the whole file.
+            head = re.search(r"([^\W\d_]+(?:-[^\W\d_]+)*)-$", text[-150:])
             tail = re.match(r"[^\W\d_]+", line)
             if head and tail:
                 whole = (head[1] + tail[0]).casefold()
@@ -423,7 +424,7 @@ def joiner(words):
                     second = tail[0].casefold()
                     keep |= words[second] > 0 and (words[first] > 0 or first in PREFIXES)
                 text = (text if keep else text[:-1]) + line
-            elif re.search(r"[\w)][-–/]$", text) and re.match(r"[\w(]", line):
+            elif re.search(r"[\w)][-–/]$", text[-2:]) and re.match(r"[\w(]", line):
                 text += line
             else:
                 text += " " + line
@@ -552,6 +553,20 @@ class Paper:
         """Whether a block looks like the running text."""
         return abs(block.size - self.body) <= 0.04 * self.body + 0.05 and block.font == self.font
 
+    def halves(self, caption, other):
+        """Whether a caption that is set in two columns goes on in this block beside it."""
+        size, first, beside = caption.size, caption.lines[0][0], other.lines[0][0]
+        return (
+            beside.x0 > caption.x1
+            and abs(first.y - beside.y) <= 0.35 * size
+            and abs(size - other.size) <= 0.2
+            and caption.font == other.font
+            and not self.plain(other)
+            and -1 <= len(caption.lines) - len(other.lines) <= 2
+            and self.kind(other) == "text"
+            and (len(other.lines) > 2 or not ENDS.search(caption.text))
+        )
+
     def is_heading(self, block, text):
         if len(block.lines) > 4 or len(text) > 180 or not re.search(r"[A-Za-z]{3}", text):
             return False
@@ -664,6 +679,9 @@ class Paper:
             over = [p for p in inside if p.y < top]
             title = pdf_tables.lines_of(over)
             inside = [p for p in inside if p.y >= top]
+            heads = pdf_tables.above(title, inside)
+            inside = [p for line in title[heads:] for p in line.pieces] + inside
+            title = title[:heads]
             if not inside or len({round(p.y) for p in inside}) < 2:
                 end = None
         if not end:
@@ -878,6 +896,14 @@ class Paper:
                 ):
                     block.lines += after.lines
                     used.add(i + 1)
+            for i, block in enumerate(blocks):
+                if i in used or i in tables or self.kind(block) != "caption":
+                    continue
+                for j, other in enumerate(blocks):
+                    if j not in used and j not in tables and self.halves(block, other):
+                        block.lines += other.lines
+                        used.add(j)
+                        break
             for i, block in enumerate(blocks):
                 if i in tables:
                     title, grid, notes = tables[i]

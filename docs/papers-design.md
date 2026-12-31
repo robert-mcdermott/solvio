@@ -78,15 +78,15 @@ In a [research task](generated-analysis.md#research-tasks), literature steps rea
 
 ### How well PDFs are read
 
-Measured on December 30 and 31, 2026, with 33 open papers from twelve journals of three publishers. Each exists as a PDF and as structured text from the journal, so a program could compare the two.
+Measured on December 31, 2026, with 48 open papers from 18 journals of three publishers. Each exists as a PDF and as structured text from the journal, so a program could compare the two.
 
 | | Result |
 | --- | --- |
-| Words | 99.5% of 211,362 words came out in the right order. The goal was 98% |
-| Table rows with several values | 1,593 rows in 94 tables. In 1,275 every value and column title was right, and in 249 the values were right but marked “Check on the page”. 34 were wrong, and all of these were marked |
-| Column titles | In 34 more rows the values were right but a column title was worded differently |
-| Wrong and not marked | One row differed by a hyphen that the journal’s text leaves out |
-| Missing | One more table, with 31 rows, wasn’t recognized as a table |
+| Words | 99.0% of 312,327 words came out in the right order. The goal was 98% |
+| Table rows with several values | 1,920 rows in 141 tables. In 1,425 every value and column title was right, and in 345 the values were right but marked “Check on the page”. 43 were wrong, and all of these were marked |
+| Column titles | In 93 more rows the values were right but a column title was worded differently, missing or in another place. In some of them the PDF has a title that the journal’s text lacks |
+| Different and not marked | 14 rows. Most differ by a hyphen or a reference number, and the others are divided differently. None has a value in the wrong row |
+| Missing | Three more tables, with 52 rows, weren’t recognized as tables |
 | Damaged files | 712 files with random damage or made to do harm. Each gave a paper or a reason within 90 seconds, without a crash |
 | Quotes by a model | Claude Haiku 5.5 read 20 of the PDFs for one question. Of its 263 notes, 255 matched the journal’s text word for word. The other 8 were table rows already marked “Check on the page” |
 

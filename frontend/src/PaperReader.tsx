@@ -145,6 +145,7 @@ export function PaperReader({
   paper,
   at,
   note,
+  moment,
   go,
   list,
   ask,
@@ -157,6 +158,8 @@ export function PaperReader({
   // Which citation of this paper is open, counted from 1, or which of its notes.
   at?: number
   note?: number
+  // Changes when someone opens a passage, and not when the answer is loaded again.
+  moment: unknown
   go: (place: { at?: number; note: number }) => void
   list: () => void
   ask?: () => void
@@ -215,7 +218,7 @@ export function PaperReader({
   )
   useEffect(() => {
     if (!pages) panel.current?.querySelector('.paper-text [data-now]')?.scrollIntoView({ block: 'center' })
-  }, [text, current, pages])
+  }, [text, moment, pages])
 
   function step(by: number) {
     const next = place < 0 ? (by > 0 ? 0 : used.length - 1) : (place + by + used.length) % used.length
@@ -350,7 +353,7 @@ export function PaperReader({
       </div>
       {file && (
         <div className="paper-view" hidden={!pages}>
-          <PdfPages version={file.version} marks={marks} focus={current} />
+          <PdfPages version={file.version} marks={marks} focus={pages ? moment : undefined} />
         </div>
       )}
       <div className="paper-text" hidden={pages} tabIndex={0} role="region" aria-label="Text of the paper">

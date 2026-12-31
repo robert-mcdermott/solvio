@@ -69,7 +69,7 @@ You may have access to papers that aren’t open. Add your copy, and Solvio read
 2. Choose the file. Solvio keeps it in [Files](data-library.md#ask-about-your-pdfs), in the folder `Papers`, and reads it. If it seems to be another paper, Solvio asks before using it.
 3. Add more PDFs if you have them. Then choose **Update the answer**. Solvio reads your copies and writes the answer again from all papers. It doesn’t repeat the search, and the first answer stays above.
 
-If a paper is already in your Files, you don’t need to add it. Solvio finds it by its DOI and reads it with the open papers. It looks only in files that this chat can use, which are your own or your lab’s and those of the chat’s project.
+If a paper is already in your Files, you don’t need to add it. Solvio finds it by its DOI and title, and reads the newest version with the open papers. It looks only in files that this chat can use, which are your own or your lab’s and those of the chat’s project.
 
 ### What to know about whole papers
 
@@ -79,7 +79,7 @@ If a paper is already in your Files, you don’t need to add it. Solvio finds it
 
 **What is sent.** NCBI, or Europe PMC if that fails, receives the PubMed Central ID of each open paper. The model you chose receives your question and the paper’s text, also that of a PDF in your Files, in one call per paper, with up to two more if a call fails or, in a table, if a value can’t be matched. The calls count toward [model usage](models.md#usage-and-cost-estimates) and any [lab budget](models.md#daily-model-budgets). With **Review searches**, the plan names the services before anything is sent.
 
-**What is kept.** Solvio stores the text of an open paper once for the whole installation, with its license, and removes it after 30 days without use. The text of your PDF is deleted with the file. The passages that an answer cites stay with the chat. **Copy with references** and **Export chat** include them.
+**What is kept.** Solvio stores the text of an open paper once for the whole installation, with its license, and removes it after 30 days without use. The text of your PDF is kept as long as the file, including its time under **Recently deleted**. The passages that an answer cites stay with the chat. **Copy with references** and **Export chat** include them.
 
 **Turn it off.** Choose **Search options → Read whole papers**. Your choice applies to all your new questions. An administrator can [change the number of papers](#papers-per-question). [Research tasks](generated-analysis.md#values-from-papers) read whole papers too, and follow the same choice. Investigations and watches use abstracts.
 
