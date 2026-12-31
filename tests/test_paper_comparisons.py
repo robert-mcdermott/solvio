@@ -286,7 +286,7 @@ def test_a_doubtful_cell_is_asked_again_and_then_left_out(desk):
     turn = d.table(2)
     assert cells(turn)["1"] == {"f1": "412 people", "f2": "unchecked"}
     again = next(system for stage, system, _ in d.calls if stage == "table1n4")
-    assert again == paper_comparisons.FILL + paper_comparisons.AGAIN
+    assert again.startswith(paper_comparisons.FILL + paper_comparisons.AGAIN)
     assert "Couldn’t be matched with the paper" in turn.answer
 
 

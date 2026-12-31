@@ -367,9 +367,10 @@ async def generate(
     stage="answer",
     response_schema: dict | None = None,
     papers=False,
+    most: int | None = None,
 ) -> AsyncIterator[str]:
     route = route or routes()["default"]
-    limit = output_limit(
+    limit = most or output_limit(
         route,
         planning,
         effort,

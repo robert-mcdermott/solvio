@@ -45,7 +45,7 @@ log = logging.getLogger(__name__)
 MODES = ("research", "deep", "papers")
 KEEP = timedelta(days=30)
 # Getting and reading together. A paper that isn't done by then is used through its abstract.
-SECONDS = 85
+SECONDS = 100
 # Seconds to wait before one more try, when a model's rate limit is reached.
 PAUSE = 12
 AT_ONCE = 3
@@ -53,6 +53,9 @@ AT_ONCE = 3
 MOST_TOKENS = 60_000
 LEAST_TOKENS = 4_000
 REPLY_TOKENS = 8_192
+# Some models that run through Ollama reason at length even when they are told not to, and this
+# counts toward the reply. The default one needs up to 18,000 tokens for a paper.
+REASONING_TOKENS = 32_768
 NOTES = 14
 # The passage that is kept with an answer. Longer ones are cut around the quote.
 KEPT_TEXT = 1_800
@@ -76,6 +79,9 @@ missing lists up to 3 things that the question asks for and that no passage give
 
 WANTED = """
 alsoNote lists values or definitions that a later analysis needs. Note every passage that states one exactly, before the other notes, and also if the paper only uses it, for example to form its groups."""
+
+BRIEFLY = """
+Think briefly. Don't weigh every passage and don't check anything twice."""
 
 GUIDE = """
 Some records were read whole. They have notes instead of an excerpt, and these rules replace the
@@ -775,6 +781,16 @@ def space(route):
     return min(MOST_TOKENS, route.context_window - reply - tokens(READ) - 700)
 
 
+def reply_room(route):
+    """How many tokens the reply can have, or None for the usual limit.
+
+    A small context window goes to the paper first. The call itself never exceeds the window.
+    """
+    if route.provider != "ollama" or 0 < (route.context_window or 0) < 2 * REASONING_TOKENS:
+        return None
+    return REASONING_TOKENS
+
+
 def wanted(turn):
     """What later steps of a research task need from the papers of this one."""
     return (turn.plan.get("task") or {}).get("wanted", [])
@@ -808,6 +824,9 @@ async def ask(route, system, question, content, about, calls, parse, stages):
     shown = choose(content, about, room)
     text = printed(content, shown)
     message = json.dumps(question, ensure_ascii=False) + "\n<paper>\n" + text + "\n</paper>"
+    most = reply_room(route)
+    if most:
+        system += BRIEFLY
     for attempt, stage in enumerate(stages):
         raw = ""
         try:
@@ -819,6 +838,7 @@ async def ask(route, system, question, content, about, calls, parse, stages):
                 extended_planning=True,
                 route=route,
                 stage=stage,
+                most=most,
             ):
                 raw += chunk
                 if len(raw) > 40_000:

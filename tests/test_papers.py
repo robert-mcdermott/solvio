@@ -451,9 +451,9 @@ def test_stored_papers_are_reused_and_expire(monkeypatch):
 # Reading several papers
 
 
-def model(window=200_000):
+def model(window=200_000, provider="anthropic"):
     return Route(
-        "test", "anthropic", "model", "https://api.example.org", "", "", (), None, False, window
+        "test", provider, "model", "https://api.example.org", "", "", (), None, False, window
     )
 
 
@@ -533,6 +533,31 @@ def test_one_bad_paper_never_costs_the_others(monkeypatch, route):
     # While the answer is written, only the number of notes is sent.
     light = papers.light(turn.plan)["reading"]["papers"][0]
     assert light["found"] == 1 and "notes" not in light and "notes" in entries[0]
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    ("provider", "window", "most"),
+    [
+        ("ollama", None, papers.REASONING_TOKENS),
+        ("ollama", 128_000, papers.REASONING_TOKENS),
+        ("ollama", 32_000, None),  # The paper needs the room.
+        ("bedrock", 200_000, None),
+    ],
+)
+def test_a_model_that_always_reasons_has_room_for_its_notes(monkeypatch, provider, window, most):
+    Service(monkeypatch)
+    sent = []
+
+    async def generate(system, messages, *, most=None, **options):
+        sent.append((most, papers.BRIEFLY in system))
+        yield json.dumps({"notes": [note(paper(), "64 of 206 people", says="It helped.")]})
+
+    monkeypatch.setattr(papers, "generate", generate)
+    turn = job(1)
+    read(turn, model(window, provider))
+    assert turn.plan["reading"]["papers"][0]["state"] == "whole"
+    assert sent == [(most, bool(most))]
 
 
 @pytest.mark.django_db(transaction=True)
