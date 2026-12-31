@@ -25,6 +25,7 @@ import {
   type CodeAttempt,
   type GeneratedPlan,
 } from './generatedCode'
+import { PaperValues } from './PaperValues'
 import { SaveToFiles } from './SaveToFiles'
 import { turnCallLabel } from './usage'
 
@@ -283,6 +284,7 @@ export function CodeResult({
               numbers that aren’t in the result.
             </small>
           )}
+          <PaperValues values={plan.paper_values} />
           {figures.map((f) => (
             <figure key={f.name} className="code-figure">
               <a

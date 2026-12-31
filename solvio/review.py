@@ -7,6 +7,7 @@ import re
 from . import (
     claim_audit,
     finding_checks,
+    papers,
     pathway_tables,
     statistical_support,
     study_map,
@@ -400,6 +401,7 @@ def review_inputs(turn):
         {**s, "excerpt": pathway_tables.prose(s)} if s.get("pathwayRows") else s
         for s in turn.sources
     ]
+    sources = [papers.evidence(turn, n, s) for n, s in enumerate(sources, 1)]
     if plan.get("verifyDiscovery"):
         from .research_questions import commentary
 

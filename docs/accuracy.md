@@ -1,6 +1,6 @@
 # How accurate it is
 
-These are the results of tests in which the right answer was known or worked out separately. They cover [generated analyses](generated-analysis.md), where a model writes a program for your question. Built-in methods are checked against independent references in Solvio’s own tests.
+These are the results of tests in which the right answer was known or worked out separately. Most cover [generated analyses](generated-analysis.md), where a model writes a program for your question. One covers answers from [whole papers](search.md#read-whole-papers). Built-in methods are checked against independent references in Solvio’s own tests.
 
 | Test | What it shows | Result |
 | --- | --- | --- |
@@ -9,6 +9,7 @@ These are the results of tests in which the right answer was known or worked out
 | [Question set](#question-set) | Single questions with known answers | 39 or 40 of 40 answers right |
 | [Open questions](#open-questions) | Research tasks with a hidden problem in the data | 34 of 36 conclusions right, 2 partly right |
 | [Repeated findings](#repeated-findings) | Whether a finding from one study shows up in another | All 8 verdicts as expected, with two models on four findings |
+| [Questions about papers](#questions-about-papers) | Whether an answer from a whole paper is right | 99 and 100 of 100 right with two models. All 19 questions that the paper doesn’t answer were recognized. |
 | [The checks](#how-well-the-checks-work) | Whether the checks notice a fault | 13 of 15 planted faults caught, 3 of 23 correct answers flagged by mistake |
 
 **Read these as a guide and not as a promise.** All tests ran in December 2026 with Claude Haiku 5.5, Claude Sonnet 5.5 or GPT-6.2 Sol. Solvio’s developers ran them, with an AI assistant, and nobody outside the project has repeated them. Your data can be messier, and other models can do worse. A right number can still come from a method that doesn’t suit your study, so read the method before you use a result.
@@ -127,6 +128,38 @@ On made-up data, where the effect was missing from the second study or much smal
 **What this can’t show.** The developers chose these well-known datasets, and a model may have seen them. Solvio was improved with their help, so expect less on your own data. The table shows the latest run of each case, and models can plan the same repeat differently. In one run, Claude Haiku 5.5 counted women who had just stopped smoking as smokers, which gave −202 g. Read the plan before you fix it. No real finding in this test was expected to fail.
 
 The data come from the Baystate and Child Health and Development studies, the German Breast Cancer Study Group trial, the Rotterdam tumour bank and the US survey NHANES.
+
+## Questions about papers
+
+This test asks whether Solvio finds the right answer in a [whole paper](search.md#read-whole-papers). It has 100 questions about 20 open-access papers, two on each of ten topics, such as insomnia after cancer, mammography reminders, exercise in older people, diets, coffee and cell lines. The answers were written from the papers before any run.
+
+- **In the text.** The answer is in one paragraph of the paper.
+- **In a table.** The answer is only in a table row.
+- **The abstract isn’t enough.** The abstract leaves the answer out in a misleading way, or gives another number than the paper does.
+- **Not in the paper.** The right answer is to say so.
+
+Each model answered each question once, with the paper open in the chat.
+
+| | Claude Haiku 5.5 | Claude Sonnet 5.5 |
+| --- | --- | --- |
+| In the text | 42 of 42 | 42 of 42 |
+| In a table | 18 of 19 | 19 of 19 |
+| The abstract isn’t enough | 20 of 20 | 20 of 20 |
+| Not in the paper | 19 of 19 | 19 of 19 |
+| **All questions** | **99 of 100** | **100 of 100** |
+| Median time, with several questions running at once | 11 seconds | 11 seconds |
+| Tokens per question, in and out | 18,900 and 2,700 | 18,900 and 1,700 |
+
+- **The miss.** The note with the answer was left out because its quote didn’t match the paper. The answer said that a note was missing and that the paper should be checked.
+- **When the abstract says something else.** In 12 papers the abstract contradicts the results. Both models answered from the results and not from the abstract, and pointed out the contradiction in 8 of the 12. For one paper with two different counts, they gave both.
+- **Abstracts alone.** The same questions were asked with only the abstract to read. The 81 questions that have an answer were chosen so that an abstract doesn’t give it, and neither model got one right in full. They said so for 70 and 69 questions, and gave an answer that was partly right or wrong for 11 and 12. Most of these repeated what the abstract says.
+- **Six papers or twelve.** Claude Haiku 5.5 answered eight broad questions from six papers, and then again with up to six more. More open papers were found for seven of them. The conclusion stayed the same each time, and the longer answers added detail. A question therefore starts with six papers, and **Read more papers** adds the next ones.
+
+**What to expect on new papers.** Solvio was improved with the help of these questions, such as in how it matches a quote that leaves out a bracket. Before that, each model had 98 of 100 right. A second question about the same paper, or another wording, can turn out differently.
+
+**What this can’t show.** Solvio’s developers and their AI assistant wrote the questions and the expected answers, and nobody else has checked them. One expected answer was wrong and was corrected after the first run, because both models had found a number that the author had missed. A program compared the numbers, Claude Sonnet 5.5 marked the answers, and the assistant read those that were flagged and all answers to questions with a contradiction or without an answer. One mark was changed. Each question names its paper, so the test doesn’t show whether a search finds the right papers. The papers are public, and a model may have seen them. Figures and supplementary files are not read.
+
+The [questions and expected answers](../benchmarks/paper_questions.json) and the [marks](../benchmarks/paper_scores.json) are in the repository.
 
 ## How well the checks work
 

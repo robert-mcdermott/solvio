@@ -20,6 +20,7 @@ import { uploadLibraryFiles } from './libraryUpload'
 import { uploads, useReceived } from './UploadList'
 import { sizeText as size, spaceLimit, usedBytes } from './fileSpaces'
 import { isPicture, pictureRequest, picturesIn } from './pictures'
+import { isPdf, pagesText, paperRequest, papersIn } from './paperFiles'
 import './research-files.css'
 
 export type LibraryContext = {
@@ -48,6 +49,8 @@ export type LibraryContext = {
   ) => Promise<void>
   // Ask a model that sees them about these pictures.
   pictures?: (question: string, files: Entry[]) => Promise<void>
+  // Ask a model to read these PDFs.
+  papers?: (question: string, files: Entry[]) => Promise<void>
   // Offer to write code for a request that no built-in analysis accepts.
   code?: (question: string, goal: string, inputs: Entry[]) => boolean
   openPage?: () => void
@@ -68,6 +71,8 @@ function capability(file: Entry, available: boolean, labInvestigations?: boolean
         ? 'Excel · inspect sheets or analyze columns'
         : 'Excel · analysis requires the personal Podman runner'
   if (isPicture(file.name)) return 'Picture · needs a model that can see it'
+  if (isPdf(file.name))
+    return file.paper?.problem ? 'PDF · can’t be read' : ['PDF', pagesText(file.paper?.pages)].filter(Boolean).join(' · ')
   if (templateName(file.name)) return 'Workflow template · checked before use'
   if (tableFile(file)) return 'Table analysis'
   const name = file.name.replace(/\.gz$/i, '')
@@ -148,6 +153,8 @@ export function useResearchFiles(
     token && !disabled && !open ? referenceChoices(files, token, workflow?.accept) : []
   const choices = matches.map((f) => [
     choosingInput && !f.mention.includes('#') ? versionEntry(f, f.versions[0]).mention : f.mention,
+    // The title says more about a paper than the name of its file.
+    (f.paper?.title ? f.paper.title + ' · ' : '') +
     capability(f, !!scope?.storageRunner, scope?.labInvestigations) +
       ' · v' +
       f.versions[0].number +
@@ -223,6 +230,17 @@ export function useResearchFiles(
       }
       show(false)
       await scope.pictures!(text.trim(), shown)
+      chat.clear()
+      return
+    }
+    const asked = scope.papers && paperRequest(text, next, project?.id, scope.fresh)
+    if (asked) {
+      if (asked.some((f) => data && changedReference(data.files, f))) {
+        set(next)
+        throw Error('A file changed. Check the selected version in Files before sending again.')
+      }
+      show(false)
+      await scope.papers!(text.trim(), asked)
       chat.clear()
       return
     }
@@ -417,6 +435,7 @@ export function useResearchFiles(
     .filter((f): f is Entry => !!f)
   // A message about pictures only goes to a model. The composer says to which one.
   const pictures = scope?.pictures && refs.every((f) => isPicture(f.name)) ? picturesIn(text, files) : []
+  const papers = scope?.papers && refs.every((f) => isPdf(f.name)) ? papersIn(text, files) : []
   const selectedTemplate = selection.find((f) => templateName(f.name))
   const selectedTables = selection.filter(tableFile)
   const draftTemplate =
@@ -741,7 +760,7 @@ export function useResearchFiles(
       >
         Choose data for {scope.preview.name} v{scope.preview.number}
       </button>
-    ) : pictures.length ? null : choosingInput && !disabled ? (
+    ) : pictures.length || papers.length ? null : choosingInput && !disabled ? (
       <small role="status">
         {working
           ? 'Checking the library…'
@@ -797,6 +816,7 @@ export function useResearchFiles(
     choose,
     mentioned,
     pictures,
+    papers,
     submit,
     choosingInput,
   }

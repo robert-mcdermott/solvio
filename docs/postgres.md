@@ -46,7 +46,7 @@ for name in workspace research search usage budget retention holds checkpoints r
   study_review screening branding templates watches watch_digests reviewer screening_rounds \
   project_collaboration screening_batches cohort_assessments screening_conflicts multi_step \
   trial_assessments execution_policy runner_events library study_releases generated_code \
-  study_records file_spaces
+  study_records file_spaces open_papers library_papers
 do
   PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f "deploy/postgres/$name.sql" || break
 done
@@ -66,7 +66,7 @@ The checks inspect the login, selected privileges, policy names, target role, ac
 
 ## Upgrade an older profile
 
-Keep the application code, the worker and the database profile on the same release. A profile installed with v0.8.0 to v0.14.0 needs `study_records` and then `file_spaces`. One from v0.15.0 or v0.16.0 needs only `file_spaces`. Follow the [general upgrade steps](system.md#back-up-and-upgrade), run the Django migrations as the migration owner and repeat both role checks.
+Keep the application code, the worker and the database profile on the same release. A profile installed with v0.8.0 to v0.14.0 needs `study_records`, `file_spaces`, `open_papers` and `library_papers`, in this order. One from v0.15.0 or v0.16.0 needs the last three, and one from v0.17.0 needs `open_papers` and `library_papers`. Follow the [general upgrade steps](system.md#back-up-and-upgrade), run the Django migrations as the migration owner and repeat both role checks.
 
 For an older profile, do the following.
 
@@ -108,6 +108,8 @@ Some older profiles need one more step.
 | [execution_policy](../deploy/postgres/execution_policy.sql), [runner_events](../deploy/postgres/runner_events.sql) | Protect the local runner policy and its operational log. These grants do not enable execution |
 | [library](../deploy/postgres/library.sql) | Limits stored files to the active account or an authorized project. The worker has no file access |
 | [file_spaces](../deploy/postgres/file_spaces.sql) | Adds the files and folders of a lab, and uploads in parts. Editors can delete only files whose versions they all uploaded. The worker has no access |
+| [open_papers](../deploy/postgres/open_papers.sql) | Lets the worker store and remove the text of open-access papers. The web service can read it. These texts are public and hold no user, lab or question |
+| [library_papers](../deploy/postgres/library_papers.sql) | Keeps the text of PDFs out of the database. The worker can’t open files with this profile, so questions about PDFs are unavailable. Django looks at this table when it deletes a file, a project or an account |
 | [study_releases](../deploy/postgres/study_releases.sql) | Lets chat deletion clean up study watches |
 | [generated_code](../deploy/postgres/generated_code.sql) | Hides every row of generated programs, files and results from both roles. Django looks for these records when it deletes a chat or an account, so the script is required even though the feature is unavailable |
 | [study_records](../deploy/postgres/study_records.sql) | Hides every row of project study records from both roles. Django looks for them when it deletes a project or an account |

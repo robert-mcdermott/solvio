@@ -14,9 +14,9 @@ Choose a space at the top of the **Files** page.
 
 - **Upload.** Choose **Upload** or drop files on the page. A file can have up to 10 GiB, or the limit that your administrator set. [Large files](#upload-a-large-file) continue after an interruption.
 - **Folders.** Choose **New folder** to sort the files of a space. The folder becomes part of the reference, as in `@lab/baseline/sleep.csv`. Folders can be five levels deep.
-- **Look inside.** Choose a filename to see the first rows of a CSV, TSV or Excel file, the first lines of a text file, an image, or the cells, donors and labels of a [single-cell file](chat-analysis.md#ask-about-single-cell-data). The panel also shows the columns, the description and every version.
-- **Find.** Search by name, description or column. The search covers all your spaces and their folders.
-- **Ask.** Choose **Ask about this file**, or check up to five files and ask about them together. A chat opens with the references filled in. You can also [ask about a picture](#ask-about-a-picture).
+- **Look inside.** Choose a filename to see the first rows of a CSV, TSV or Excel file, the first lines of a text file, an image, the pages of a PDF, or the cells, donors and labels of a [single-cell file](chat-analysis.md#ask-about-single-cell-data). The panel also shows the columns, the description and every version.
+- **Find.** Search by name, description or column, and papers also by title, author or DOI. The search covers all your spaces and their folders.
+- **Ask.** Choose **Ask about this file**, or check up to five files and ask about them together. A chat opens with the references filled in. You can also [ask about a picture](#ask-about-a-picture) or [a PDF](#ask-about-your-pdfs).
 - **Rename, move or copy.** Open the menu at the end of a row. A copy goes to another space where you can add files, and starts with version 1.
 - **Delete.** Deleted files stay under **Recently deleted** for 30 days, or for the time that your administrator set. Choose **Restore** to get one back. **Delete forever** removes every version at once and can’t be undone. Copies on workers go as soon as you delete the file, and are fetched again after a restore. Deleted files still count toward the space.
 
@@ -45,6 +45,32 @@ The chat says when a copy was reduced, stretched or the first of several.
 **Treat the answer as a first look.** Models miscount and can misread faint features or fine lines. Use an image analysis program for counts, intensities and sizes that you report. An answer is not a diagnosis.
 
 **Where the picture goes.** The provider of the chosen model gets the copy. It has no hidden details, such as a camera name or a location, but text in the picture stays. Crop out names and numbers of patients. In a lab, the activity log records which picture was used, not the question. The chat stores no copy, so a deleted picture disappears from it and can’t be asked about again.
+
+### Ask about your PDFs
+
+Keep papers and manuscripts in Files and ask about them, for example `@me/Papers/trial.pdf How many people dropped out, and why?` Solvio reads the whole text, and each citation opens the page it comes from.
+
+1. Upload a PDF on the **Files** page. Solvio reads it and shows the title, the number of pages and, for a published paper, the citation from PubMed.
+2. Select **Ask about this file**. Or type `@` in the message box and pick the PDF. You can also type a word from its title.
+3. Read the line above the message box. It names the model that gets the text. Send the question. No search runs.
+4. Choose a citation such as **1 · Table 2**. The page opens beside the chat with the passage marked. **Text** shows the same paper as plain text.
+
+- **Compare.** One question can use up to five PDFs. Name them all, or write “Compare it with” and add another one. For a table of up to 20, select the PDFs on the **Files** page and choose **Compare**. [See how](search.md#compare-papers).
+- **Keep asking.** The next question in the chat is about the same PDFs. Select the × beside their names to leave them out and search again.
+- **Add a PDF to an answer.** After a PubMed search, **Add PDF** stands next to each paper that Solvio knows only by its abstract. [See how](search.md#add-your-own-copy).
+
+**Check on the page.** A PDF stores a table as loose words, without rows. If Solvio can’t tell the rows apart, it marks the value **Check on the page** and doesn’t count it as a match. Compare the number with the page before you use it.
+
+| | What to know |
+| --- | --- |
+| Size | Up to 100 MiB and 400 pages. Long documents are read in the parts that fit the question, and the answer names them |
+| Scans | Solvio reads text, not pictures of text. For a scan, add a copy with text or run text recognition (OCR) first. If only some pages have no text, the answer names them |
+| Passwords | Save a copy without a password |
+| Figures | The captions are read, but not the figures. To ask about a figure, [save it as a picture](#ask-about-a-picture) |
+
+**Where the text goes.** The provider of the chosen model gets the text of the PDF. If public search is on, NCBI or Europe PMC gets the DOI, to look up the citation and retraction notices. The file itself goes nowhere. In a lab, the activity log records which PDF was used, also when Solvio found it for a PubMed answer, but not the question. The text goes when the file is [deleted for good](#keep-files-in-one-place). Answers keep the passages they cite.
+
+**Check your library’s rules.** Some journal subscriptions limit what may be sent to AI services. Your library can tell you which.
 
 ### Save results and see where they came from
 

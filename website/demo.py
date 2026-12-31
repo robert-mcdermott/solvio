@@ -44,6 +44,12 @@ provider="bedrock"
 model="us.anthropic.claude-haiku-5-5"
 region="us-west-2"
 levels=["low","medium","high"]
+[[models]]
+id="bedrock-sonnet"
+provider="bedrock"
+model="us.anthropic.claude-sonnet-5-5"
+region="us-west-2"
+levels=["low","medium","high"]
 """)
     os.environ["SOLVIO_MODELS_FILE"] = str(models)
     policy = root / "demo-workers.json"
@@ -893,11 +899,12 @@ Show the individual changes alongside the mean. The table alone cannot tell us w
 
 def file_spaces(root, lead, workers):
     """Give a second researcher files, saved results and a lab that shares files."""
+    from asgiref.sync import async_to_sync
     from django.contrib.auth.models import User
     from django.core.files.uploadedfile import SimpleUploadedFile
     from django.test import Client
 
-    from solvio import library_storage
+    from solvio import library_storage, pdf_files
     from solvio.labs import policy_for
     from solvio.models import Lab, LibraryFile, LibraryVersion, Membership, Project
 
@@ -967,6 +974,14 @@ def file_spaces(root, lead, workers):
         put(client, name, table, note=note, space="lab")
     visits = b"visit,first_day,last_day\nenrolment,0,0\nweek 4,24,32\nweek 12,77,91\n"
     put(colleague, "visit_windows.csv", visits, "Protocols", "Days for each visit", space="lab")
+    paper = (root / "files" / answers.PAPER).read_bytes()
+    versions[answers.PAPER] = put(client, answers.PAPER, paper, "Papers", "A trial to compare with")
+
+    async def nothing(row):
+        """The made-up paper isn't in PubMed, and the demo asks no public service."""
+
+    pdf_files.look_up = nothing
+    assert async_to_sync(pdf_files.ready)(versions[answers.PAPER]).pages == 1
     versions["airway_cells.h5ad"] = str(cells_file(owner=owner).pk)
     cells_file(lab=lab)
     for name in answers.FILED:

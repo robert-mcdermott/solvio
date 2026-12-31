@@ -1,6 +1,7 @@
 import type { Source, Search } from './api'
 
 export const alertLabels = {
+  retracted: 'Retracted',
   concern: 'Expression of concern',
   correction: 'Correction published',
   replacement: 'Corrected republication available',
@@ -33,6 +34,7 @@ export function sourceLabel(source: Source) {
   if (source.kind === 'Web search') return 'Web'
   if (source.kind === 'ClinicalTrials.gov') return 'Trial registry'
   if (source.kind === 'PubMed Central') return 'PMC'
+  if (source.kind === 'File') return 'Your PDF'
   return source.kind
 }
 

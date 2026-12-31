@@ -28,6 +28,9 @@ export type ResearchStep = {
   // Whether the finished step did save it, so that later steps can read it.
   saved?: boolean
   from?: { name: string; step: number }[]
+  // What an analysis takes from papers that an earlier step reads, and what was found there.
+  needs?: string[]
+  values?: import('./PaperValues').PaperValue[]
 }
 export type ResearchTask = DataNotes & {
   state: 'planning' | 'ready' | 'running' | 'paused' | 'done'
@@ -87,8 +90,10 @@ export type ResearchReport = DataNotes & {
       rows: { file: string; read: number; used: number; excluded: { reason: string; n: number }[] }[]
       groups: { label: string; n: number }[]
     }[]
+    // What the analyses took from papers.
+    values?: import('./PaperValues').PaperValue[]
   }
-  findings: { text: string; steps: number[] }[]
+  findings: { text: string; steps: number[]; passages?: import('./PaperValues').PaperPlace[] }[]
   unsettled: string[]
   next: string[]
   removed: number
@@ -172,7 +177,9 @@ export const kindOf = (step: Pick<ResearchStep, 'kind' | 'database'>) =>
   step.kind === 'lookup' ? step.database + ' lookup' : kinds[step.kind]
 
 // What leaves the server for a lookup. The names can depend on a result that isn't there yet.
-export function asksFor({ kind, names, state }: Pick<ResearchStep, 'kind' | 'names'> & { state?: StepState }) {
+export function asksFor({ kind, names, needs, values, state }: Pick<ResearchStep, 'kind' | 'names' | 'needs' | 'values'> & { state?: StepState }) {
+  if (kind === 'analysis' && needs?.length && !values?.length && state !== 'skipped')
+    return 'Takes from the papers: ' + needs.join('; ')
   if (kind !== 'lookup' || state === 'skipped') return ''
   if (names?.length) return 'Looks up ' + names.join(', ')
   return 'Chooses the names from earlier results'

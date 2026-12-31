@@ -39,6 +39,7 @@ from . import (
     large_files,
     methods,
     notebooks,
+    paper_values,
     research_files,
 )
 from . import library_storage as storage
@@ -476,7 +477,9 @@ def task(turn, prior, runs=MAX_RUNS, guide=methods.GUIDE, first=True):
             "“at_the_same_time” run now, so their results are not known. Where their questions say which "
             "rows to leave out, how to code a column that you use or how to fit a model that yours "
             "repeats, do the same. If your model has an interaction and you report one overall effect, average "
-            "it over the rows analysed, not over equal groups, unless the question says otherwise.\n"
+            "it over the rows analysed, not over equal groups, unless the question says otherwise."
+            + (paper_values.FOR_PROGRAM if plan.get("paper_values") else "")
+            + "\n"
             + json.dumps(background, ensure_ascii=False)
         )
     if again := plan.get("repeats"):
@@ -800,6 +803,7 @@ async def advance(turn, call, call_second):
                 images=[data for _, data in figures],
             )
     context = turn.question + " " + " ".join(c["name"] for f in plan["files"] for c in f["columns"])
+    context += " " + paper_values.context(plan.get("paper_values", ()))
     for tries in range(3):
         retry, last = tries > 0, tries == 2
         try:
@@ -1801,7 +1805,7 @@ def queue(request, lab, target, data, question, plan, project, thread, *, other=
     )
 
 
-def accepted(turn):
+def accepted(turn, **more):
     return reply(
         202,
         id=turn.pk,
@@ -1815,6 +1819,7 @@ def accepted(turn):
         reviewer=turn.reviewer,
         question=turn.question,
         plan=turn.plan,
+        **more,
     )
 
 
@@ -2006,7 +2011,7 @@ def pack(archive, turn, folder=""):
     about = f"""{files}
 
 - {wrote}
-- Container image: `{plan.get("image") or run.plan["worker"].get("image", "")}`
+{"".join(f"- From a paper. {line}{chr(10)}" for line in paper_values.lines(plan.get("paper_values", ())))}- Container image: `{plan.get("image") or run.plan["worker"].get("image", "")}`
 - {R_PACKAGES if run.language == "r" else python_packages() + ". Exact versions are in `uv.lock`."}
 - Run finished {timezone.localtime(run.finished):%Y-%m-%d %H:%M %Z} in {result.seconds:g} seconds
 {needs(plan, run)}"""

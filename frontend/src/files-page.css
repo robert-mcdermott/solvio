@@ -423,6 +423,25 @@ button.file-name:hover b {
 .file-detail section {
   margin-top: 22px;
 }
+.file-pages {
+  display: flex;
+  height: min(620px, 70vh);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.file-pages .pdf-page canvas {
+  border: 0;
+  border-radius: 0;
+}
+.file-pages .pdf-bar,
+.file-pages .pdf-pages {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+.file-pages .pdf-problem {
+  padding: 14px;
+}
 .file-detail section p,
 .file-detail code {
   overflow-wrap: anywhere;
@@ -555,7 +574,8 @@ button.file-name:hover b {
   font-weight: 600;
   flex-shrink: 0;
 }
-.file-ask select {
+.file-ask select,
+.file-ask input[type='file'] {
   display: block;
   width: 100%;
   margin-top: 6px;

@@ -715,6 +715,29 @@ class LibraryVersion(models.Model):
         ]
 
 
+class LibraryPaper(models.Model):
+    """What Solvio read in one PDF. It is deleted together with that version of the file."""
+
+    version = models.OneToOneField(
+        LibraryVersion, primary_key=True, related_name="paper", on_delete=models.CASCADE
+    )
+    # "waiting", "ready" or "failed", with a short key for the reason.
+    state = models.CharField(max_length=10, default="waiting", db_index=True)
+    problem = models.CharField(max_length=20, blank=True, default="")
+    claimed = models.DateTimeField(null=True)
+    tries = models.PositiveSmallIntegerField(default=0)
+    # The version of the program that read it. A newer one reads the file again.
+    reader = models.PositiveSmallIntegerField(default=0)
+    title = models.CharField(max_length=500, blank=True, default="")
+    doi = models.CharField(max_length=200, blank=True, default="", db_index=True)
+    pages = models.PositiveIntegerField(null=True)
+    # The numbered passages, with their places on the pages.
+    content = models.JSONField(null=True)
+    # The PubMed record of this DOI and when it was asked for.
+    citation = models.JSONField(null=True)
+    checked = models.DateTimeField(null=True)
+
+
 class LibraryRemoval(models.Model):
     """Durable deletion ticket. Contains no filename, bytes or user identity."""
 
@@ -814,6 +837,21 @@ class Preference(models.Model):
     )
     # Offer to write and run a program when no built-in method fits.
     generated_code = models.BooleanField(default=True)
+    # Read open-access papers whole when a question searches the literature.
+    whole_papers = models.BooleanField(default=True)
+
+
+class OpenArticle(models.Model):
+    """The text of one open-access article, kept once for everyone and only while it is used.
+
+    It has no link to the questions that read it. An answer keeps the passages that it cites.
+    """
+
+    pmcid = models.CharField(max_length=16, primary_key=True)
+    service = models.CharField(max_length=20)
+    fetched = models.DateTimeField()
+    used = models.DateTimeField(db_index=True)
+    content = models.JSONField()
 
 
 class StudyRecord(models.Model):

@@ -1,6 +1,8 @@
 import { useResearchFiles, type LibraryContext } from './ResearchFiles'
 import { PictureNote } from './PictureNote'
 import { picturesFor, type Picture } from './pictures'
+import { PaperNote } from './PaperNote'
+import { papersFor, type PaperFile } from './paperFiles'
 import { chatSkill, chatMenu, skills, type Skill, type TableSkill } from './skillCatalog'
 import type { StudyTemplate } from './reviewTable'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -8,6 +10,7 @@ import type { ReactNode, RefObject } from 'react'
 import {
   ArrowUp,
   BookMarked,
+  BookOpenText,
   Check,
   ClipboardCheck,
   ChevronDown,
@@ -160,6 +163,7 @@ function ComposerMenu({
 export function Composer({
   library,
   pictures,
+  papers,
   input,
   text,
   setText,
@@ -175,6 +179,7 @@ export function Composer({
   anndataPilot,
   bootstrapPilot,
   code,
+  wholePapers,
   manageWorkers,
   researchTable,
   methods,
@@ -244,6 +249,13 @@ export function Composer({
   toggleWeb: () => void
   input: RefObject<HTMLTextAreaElement | null>
   library?: LibraryContext
+  // The PDFs of the last question, and the model that would get the text of the next ones.
+  papers?: {
+    kept?: PaperFile[]
+    model: string
+    leave: () => void
+    ask: (question: string, papers: PaperFile[]) => Promise<void>
+  }
   // How to ask about pictures in the library.
   pictures?: Omit<Parameters<typeof PictureNote>[0], 'pictures' | 'leave'> & {
     // Those of the last question, for a follow-up.
@@ -266,6 +278,8 @@ export function Composer({
     change: (enabled: boolean) => void
     refresh: () => Promise<unknown>
   }
+  // Absent where papers can't be read whole, or without a personal switch.
+  wholePapers?: { enabled: boolean; limit: number; change: (enabled: boolean) => void }
   manageWorkers?: () => void
   methods?: { count: number; waiting: number; open: () => void }
   browsePipelines?: (query: string) => void
@@ -338,6 +352,8 @@ export function Composer({
   const files = useResearchFiles(library, text, setText, () => input.current?.focus(),
     busy || parsing || projectSelection || !!(file && !file.chart))
   const followsPicture = !!pictures?.kept?.length && !files.mentioned && !guide && !busy
+  const followsPaper = !!papers?.kept?.length && !files.mentioned && !guide && !busy
+  const cited = files.papers.length || followsPaper ? papersFor(text, files.papers, papers?.kept) : []
   const seen = files.pictures.length || followsPicture
     ? picturesFor(text, files.pictures, pictures?.kept) : []
   const shortcutsList =
@@ -402,6 +418,12 @@ export function Composer({
       setParsing(true)
       report('')
       void pictures!.ask(text.trim(), seen).catch((e) => report((e as Error).message)).finally(() => setParsing(false))
+      return
+    }
+    if (followsPaper) {
+      setParsing(true)
+      report('')
+      void papers!.ask(text.trim(), cited).catch((e) => report((e as Error).message)).finally(() => setParsing(false))
       return
     }
     if (suggestion?.table) return (suggestion.submit ?? suggestion.open)()
@@ -535,7 +557,7 @@ export function Composer({
         <div className="chat-skill chat-commands" role="group" aria-label="Chat shortcuts">
           {choices.map(([cmd, label], i) => (
             <button
-              className="link"
+              className={/^@[^/]*\//.test(cmd) ? 'link file-choice' : 'link'}
               key={cmd}
               type="button"
               aria-label={cmd + ' ' + label}
@@ -558,7 +580,14 @@ export function Composer({
           leave={seen.some((p) => pictures.kept?.includes(p)) ? pictures.leave : undefined}
         />
       )}
-      {!files.mentioned && !followsPicture && !guide && suggestion && !choices.length && !parsing && (
+      {papers && !!cited.length && !busy && !choices.length && (
+        <PaperNote
+          papers={cited}
+          model={papers.model}
+          leave={cited.some((p) => papers.kept?.includes(p)) ? papers.leave : undefined}
+        />
+      )}
+      {!files.mentioned && !followsPicture && !followsPaper && !guide && suggestion && !choices.length && !parsing && (
         <div className="chat-skill tool-preview" role="group" aria-label="Suggested research tools">
           <strong>
             <Route size={16} /> {suggestion.label}
@@ -685,7 +714,7 @@ export function Composer({
           </button>
         </div>
       )}
-      {parsing && <small role="status">{seen.length ? 'Opening the picture…' : files.mentioned ? 'Checking library access and file version…' : 'Reading file locally…'}</small>}
+      {parsing && <small role="status">{seen.length ? 'Opening the picture…' : cited.length ? 'Opening the PDF…' : files.mentioned ? 'Checking library access and file version…' : 'Reading file locally…'}</small>}
       {file && (
         <div className="file">
           <FileText />
@@ -812,8 +841,8 @@ export function Composer({
           className="attach"
           title={
             anndataPilot
-              ? 'Attach a public document, table, FASTA or AnnData file'
-              : 'Attach a public PDF, text, Markdown, CSV, TSV, Excel or FASTA file'
+              ? 'Attach a document, table, FASTA or AnnData file'
+              : 'Attach a PDF, text, Markdown, CSV, TSV, Excel or FASTA file'
           }
           disabled={parsing || !!file?.chart || !!file?.recovered || !!file?.publishedPoint}
           onClick={() => picker.current?.click()}
@@ -957,6 +986,25 @@ export function Composer({
                 <span>General web search · {webOn ? 'Included' : manual || mode !== 'research' ? 'Off' : 'Auto'}</span>
               </button>
             )}
+            {wholePapers && (mode === 'research' || mode === 'deep' || mode === 'papers') && (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={wholePapers.enabled}
+                onClick={() => wholePapers.change(!wholePapers.enabled)}
+              >
+                <BookOpenText size={16} />
+                <span>
+                  Read whole papers
+                  <small>
+                    {wholePapers.enabled
+                      ? 'Up to ' + wholePapers.limit + ' open papers for each question'
+                      : 'Off. Answers use abstracts, which is faster'}
+                  </small>
+                </span>
+                <span className="switch" aria-hidden="true" />
+              </button>
+            )}
             {!file && mode === 'papers' && tools.some((t) => t.publicationSearch) && (
               <button
                 type="button"
@@ -1029,6 +1077,7 @@ export function Composer({
             title={
               guide ? guide.label :
               seen.length ? 'Ask about the picture' :
+              cited.length ? 'Ask about the PDF' :
               files.mentioned ? 'Use the data library' :
               inventoryPreview
                 ? (inventoryReview ? 'Preview ' : 'Search ') + inventoryPreview.source

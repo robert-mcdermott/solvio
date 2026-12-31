@@ -106,6 +106,11 @@ test('a lookup names its database and what it sends there', () => {
   assert.equal(asksFor({ ...lookup, names: [] }), 'Chooses the names from earlier results')
   assert.equal(asksFor({ ...lookup, names: [], state: 'skipped' }), '')
   assert.equal(asksFor({ kind: 'analysis' }), '')
+  // An analysis says which values it waits for, until it has them.
+  const analysis = { kind: 'analysis', needs: ['smallest useful gain', 'usual dose'] }
+  assert.equal(asksFor(analysis), 'Takes from the papers: smallest useful gain; usual dose')
+  assert.equal(asksFor({ ...analysis, values: [{ what: 'usual dose', value: '5 mg' }] }), '')
+  assert.equal(asksFor({ ...analysis, state: 'skipped' }), '')
 })
 
 test('the approval lists only databases that a task can read', () => {

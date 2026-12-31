@@ -229,6 +229,24 @@ class Command(BaseCommand):
             web = service == "web"
             if cursor.fetchone() != (web, web, False, web, web, False, web):
                 raise CommandError("Unexpected file privileges. Check file_spaces.sql.")
+            cursor.execute("""
+                SELECT has_table_privilege('solvio_openarticle','SELECT'),
+                       has_column_privilege('solvio_openarticle','used','UPDATE'),
+                       has_column_privilege('solvio_openarticle','content','UPDATE'),
+                       has_table_privilege('solvio_openarticle','INSERT'),
+                       has_table_privilege('solvio_openarticle','DELETE'),
+                       has_table_privilege('solvio_openarticle','TRUNCATE')
+            """)
+            if cursor.fetchone() != (True, True, not web, not web, not web, False):
+                raise CommandError("Unexpected open paper privileges. Check open_papers.sql.")
+            cursor.execute("""
+                SELECT has_table_privilege('solvio_librarypaper','SELECT'),
+                       has_table_privilege('solvio_librarypaper','DELETE'),
+                       has_table_privilege('solvio_librarypaper','INSERT'),
+                       has_any_column_privilege('solvio_librarypaper','UPDATE')
+            """)
+            if cursor.fetchone() != (web, web, False, False):
+                raise CommandError("Unexpected PDF privileges. Check library_papers.sql.")
             for table, policies in POLICIES.items():
                 cursor.execute(
                     """

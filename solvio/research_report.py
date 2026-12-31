@@ -9,7 +9,7 @@ import tomllib
 from functools import cache
 from pathlib import Path
 
-from . import several_tests
+from . import paper_values, several_tests
 from .code_chat import PYTHON_PACKAGES, R_PACKAGES, python_packages, versions
 from .code_checks import listed
 from .code_contract import number
@@ -240,6 +240,8 @@ def record(task, turns, programs):
     All of it comes from the runs and none from the writer of the report.
     """
     steps, tools, writers, methods, seconds, searches, sources = [], [], [], [], [], [], []
+    taken = []
+    searched = {s["turn"]: n for n, s in numbered(task).items() if s.get("turn")}
     for n, step in numbered(task).items():
         turn = turns.get(step.get("turn"))
         if step["state"] != "done" or not turn:
@@ -262,6 +264,9 @@ def record(task, turns, programs):
                 groups=[dict(label=g["label"], n=g["n"]) for g in result.get("groups", ())],
             )
         )
+        taken += [
+            dict(v, step=n, found=searched.get(v["turn"])) for v in plan.get("paper_values", ())
+        ]
         language, program = programs.get(plan.get("run"), ("", ""))
         if language:
             tools += packages_in(program, language)
@@ -288,7 +293,12 @@ def record(task, turns, programs):
         )
     if searches:
         text.append(f"{cited(searches).capitalize()} searched public databases.")
-    return dict(steps=steps, summary=" ".join(text), sources=sources)
+    return dict(
+        steps=steps,
+        summary=" ".join(text),
+        sources=sources,
+        **({"values": taken} if taken else {}),
+    )
 
 
 # One list of blocks for every version
@@ -300,6 +310,12 @@ def data_text(found):
         *(f"{f['file']}: {f['text']}" for f in found.get("look") or ()),
         *(f"Not in the files: {a['name']}. {a['why']}".rstrip() for a in found.get("absent") or ()),
     ]
+
+
+def basis(finding):
+    """The steps behind a finding and the places in papers that it names."""
+    places = [f"{p['by']}, {p['where']}" for p in finding.get("passages", ())]
+    return "; ".join([cited(finding["steps"]), *places])
 
 
 def left_out(row):
@@ -344,7 +360,7 @@ def blocks(report, task, planner, writer):
         yield repeat_table(again)
     if report["findings"]:
         yield "h", "Findings"
-        yield "list", [f"{f['text']} ({cited(f['steps'])})" for f in report["findings"]]
+        yield "list", [f"{f['text']} ({basis(f)})" for f in report["findings"]]
     if report["unsettled"]:
         yield "h", "Not settled"
         yield "list", report["unsettled"]
@@ -357,6 +373,11 @@ def blocks(report, task, planner, writer):
     if again:
         yield from repeat_plan(again)
     done = report.get("record") or dict(steps=[], summary="")
+    if values := done.get("values"):
+        yield "h", "Values from papers"
+        used = [f" (Used in step {v['step']}.)" for v in values]
+        lines = paper_values.lines(values)
+        yield "list", [line + use for line, use in zip(lines, used, strict=True)]
     if done["steps"]:
         yield "h", "What was analysed"
         rows = []

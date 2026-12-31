@@ -32,6 +32,9 @@ from . import (
     inventory_review,
     orchestrator,
     outcome_review,
+    paper_comparisons,
+    paper_questions,
+    papers,
     pathway_articles,
     pathway_followup,
     pathway_review,
@@ -76,7 +79,14 @@ from .evidence import (
     trial_link,
 )
 from .outbound import AccessChanged, required_reviews, services
-from .providers import IncompleteResponse, ProviderError, Rejected, generate, output_limit
+from .providers import (
+    IncompleteResponse,
+    ProviderError,
+    RateLimited,
+    Rejected,
+    generate,
+    output_limit,
+)
 from .review import assess, can_recheck
 from .sources import REPORTER, WEB
 from .tool_registry import SearchArguments
@@ -267,7 +277,9 @@ def prior_answer(prior, current_sources):
     if revision.get("status") == "applied" and (group := revision.get("comparison")):
         if all(prior.sources[row["source"] - 1] in current_sources for row in group["items"]):
             answer += "\n" + group["summary"] + " " + group["limits"]
-    return re.sub(r"\[\d+\]", "", answer[:5000])
+    # A table of 20 papers stays whole.
+    most = 16_000 if "comparison" in plan else 5000
+    return re.sub(r"\[\d+\]", "", answer[:most])
 
 
 def dialogue(turn, history, *, include_findings=True):
@@ -303,7 +315,9 @@ def dialogue(turn, history, *, include_findings=True):
             if turn.attachment
             else None
         ),
-        "records": [{"number": i, **r} for i, r in enumerate(turn.sources, 1)],
+        "records": papers.for_answer(
+            turn, [{"number": i, **r} for i, r in enumerate(turn.sources, 1)]
+        ),
     }
     if turn.mode in ("research", "deep", "papers", "trials") and "projectLink" not in turn.plan:
         coverage = [
@@ -615,6 +629,7 @@ def reuse_records(turn, history):
         turn.plan["policy"] = policy
     if ref:
         turn.plan["reuseFrom"] = ref
+    papers.carry(turn, prior)
     turn.notice = (
         "Using the previous evidence set and its original search dates."
         if prior.searches
@@ -1047,6 +1062,9 @@ async def screen_abstracts(turn, route, order):
 async def search(
     turn, history, route, resume_at, *, fetch=None, followup_model=None, save_batch=None
 ):
+    if "updateOf" in turn.plan:
+        # The sources of the first answer are used again. Nothing is asked for.
+        return
     checkpoint = turn.plan.get("checkpoint")
     saved = turn.retrieval is not None
     if turn.mode == "investigation" and (
@@ -1126,6 +1144,7 @@ async def search(
     elif "retryOf" in turn.plan:
         if checkpoint != "requested" or turn.mode not in ("papers", "trials"):
             raise AccessChanged
+        papers.allow(turn, reviewing=True)
         pause_for_review(turn)
         yield turn
         return
@@ -1295,6 +1314,7 @@ async def search(
         # Automatic selection can add sources during planning. Pause the entire
         # batch before dispatching any public request, including parallel lookups.
         required = required_reviews(turn.plan["sources"])
+        papers.allow(turn, reviewing=checkpoint == "requested" or bool(required))
         if required:
             turn.plan["reviewTools"] = required
             turn.plan["reviewRequested"] = checkpoint == "requested"
@@ -2199,12 +2219,30 @@ Omit funding, enrollment and dates unless requested."""
         system += inference_review.guidance(turn.question, turn.sources)
     if turn.plan.get("pictures"):
         system += pictures.GUIDE
+    if turn.plan.get("pdfs") or "more" in turn.plan:
+        system += paper_questions.guide(turn)
+    if "tableOf" in turn.plan:
+        system += paper_comparisons.GUIDE
+    # Answers from whole papers get more room.
+    room = {"papers": True} if papers.read_whole(turn) else {}
+    if room:
+        system += papers.guide(turn)
     messages, usage = fit_history(
         system,
         dialogue(turn, history),
         route.context_window,
-        output_limit(route, False, turn.reasoning),
+        output_limit(route, False, turn.reasoning, **room),
     )
+    while (
+        room
+        and route.context_window
+        and usage["estimate"] + usage["reserve"] > route.context_window
+        and papers.fewer(turn)
+    ):
+        messages, usage = fit_history(
+            system, dialogue(turn, history), route.context_window, usage["reserve"]
+        )
+    marks = papers.Marks(turn) if room else None
     if (
         route.context_window
         and usage["estimate"] + usage["reserve"] > route.context_window
@@ -2224,7 +2262,7 @@ Omit funding, enrollment and dates unless requested."""
         turn.plan["claimVersion"] = 3
     for attempt in range(2):
         pending = ""
-        options = {"stage": "answerRetry"} if attempt else {}
+        options = {**room, "stage": "answerRetry"} if attempt else room
         try:
             async with aclosing(
                 generate(system, messages, route=route, effort=turn.reasoning, **options)
@@ -2234,11 +2272,13 @@ Omit funding, enrollment and dates unless requested."""
                         raise ProviderError("The response exceeded the display limit.")
                     if turn.plan.get("multiStep"):
                         part, pending = citation_chunk(pending + part)
-                    turn.answer += part
+                    turn.answer += marks.add(part) if marks else part
                     yield turn
-            if pending:
-                turn.answer += pending
+            if pending or marks:
+                turn.answer += pending + (marks.end() if marks else "")
                 yield turn
+            if marks:
+                papers.settle(turn, marks)
             if turn.plan.get("discovery"):
                 grounded = discovery.ground_search_limit(turn)
                 if grounded != turn.answer:
@@ -2264,6 +2304,13 @@ Omit funding, enrollment and dates unless requested."""
             turn.notice = (turn.notice + " The first draft was interrupted and discarded.").strip()
             yield turn
         except (ProviderError, TimeoutError, asyncio.CancelledError) as exc:
+            if isinstance(exc, RateLimited) and marks and not attempt and not turn.answer:
+                # Reading several papers can use up the allowance of a minute.
+                turn.stage = "Waiting for the model’s rate limit"
+                yield turn
+                await asyncio.sleep(papers.PAUSE)
+                turn.stage = "Reviewing sources"
+                continue
             turn.answer = ""
             if isinstance(exc, Rejected) and turn.plan.get("pictures"):
                 raise ProviderError(pictures.REFUSED.format(model=turn.model)) from exc
@@ -2523,6 +2570,12 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                         if turn.plan.get("verifyDiscovery"):
                             study_updates.annotate(findings, turn.sources)
                         turn.plan["studyFindings"] = findings
+                if turn.plan.get("readPapers"):
+                    if turn.plan.get("checkpoint") == "approved":
+                        verify_approval(turn)
+                    async with aclosing(papers.read_all(turn, route)) as steps:
+                        async for step in steps:
+                            yield step
                 async with aclosing(synthesize(turn, history, route)) as parts:
                     async for part in parts:
                         yield part
@@ -2585,4 +2638,5 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
         logger.error("Generation failed (%s)", type(exc).__name__)
         turn.status = "failed"
         turn.notice = "Generation failed. Please try again."
+    papers.trim(turn)
     yield turn

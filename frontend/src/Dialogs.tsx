@@ -50,6 +50,7 @@ export function Modal({
   close: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const outside = useRef(false)
   useEffect(() => {
     const el = dialog.current!
     el.showModal()
@@ -63,8 +64,12 @@ export function Modal({
         event.preventDefault()
         close()
       }}
+      onPointerDown={(e) => {
+        outside.current = e.target === dialog.current
+      }}
+      // Selecting text can end beside the dialog. That doesn't close it.
       onClick={(e) => {
-        if (e.target === dialog.current) close()
+        if (e.target === dialog.current && outside.current) close()
       }}
       aria-label={title}
     >
@@ -443,12 +448,19 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
           {ws.tools.some((t) => t.toolId === 'search_web') &&
             'Ask for current announcements or request a web search in chat. Verify snippets on the original sites. '}
           Ask directly for papers, trials or grants. Search options lets you limit sources,
-          review queries or choose No search. Use the plus button to attach a text-based PDF.
+          review queries or choose No search.
+        </p>
+        <h3>Ask about your PDFs</h3>
+        <p>
+          Add the PDF of a paper on the Files page. Then type @ in the message box and choose it. The
+          model reads the whole paper, and each citation opens the page that it comes from. One
+          question can use up to five PDFs. If an answer used only the abstract of a paper, choose Add PDF
+          under the answer.
         </p>
         <h3>Explore a table</h3>
         <p>
           In a new or existing chat, choose Tools → Data, type @data or drop a
-          public CSV, TSV or Excel file into the conversation. Ask a question or choose columns manually. Check
+          CSV, TSV or Excel file into the conversation. Ask a question or choose columns manually. Check
           the columns and missing values before running. Save a chart or summary to keep it in this
           chat. To replay a saved calculation, open the original table and choose Replay analysis
           with its Analysis JSON.
@@ -473,7 +485,7 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
       <p>
         {ws.provider === 'ollama' && ws.cloud ? 'This Ollama route uses a remote model. ' : ''}
         The model receives questions, recent context from this model route, attached text (including
-        PDF extracts), pictures that you ask about, retrieved records, and the output and figures of the programs it writes. Use data that your organization allows in this Solvio and with this model. If you’re not
+        PDF extracts), the text of PDFs and pictures that you ask about, retrieved records, and the output and figures of the programs it writes. Use data that your organization allows in this Solvio and with this model. If you’re not
         sure, ask the person who runs it.
       </p>
       <p>
@@ -530,6 +542,10 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         record IDs to selected databases, which are outside your organization. Keep names and
         details that shouldn’t leave it out of those questions. {automatic}{' '}
         {fullText && 'PubMed Central excerpts come from Europe PMC.'}{' '}
+        {ws.wholePapers &&
+          'To read open papers whole, Solvio asks ' +
+            ws.wholePapers.services.join(' or ') +
+            ' for them by PubMed Central ID and sends the text to the model you chose. The text is removed after 30 days without use. '}
         {trials &&
           'ClinicalTrials.gov provides study descriptions, recruitment status and planned outcomes.'}{' '}
         {ws.tools.some((t) => t.toolId === 'search_nih_reporter') &&

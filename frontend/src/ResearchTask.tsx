@@ -15,6 +15,7 @@ import {
 import { useState } from 'react'
 import { labId, type Turn } from './api'
 import { CodeProgress } from './CodeResult'
+import { PaperValues, PlaceLink } from './PaperValues'
 import { SaveToFiles } from './SaveToFiles'
 import { SuggestedFiles } from './SuggestedFiles'
 import { excluded, filesLabel, outputLink, shown, type GeneratedPlan } from './generatedCode'
@@ -128,13 +129,13 @@ function PlanEditor({ task, busy, act }: { task: ResearchTask; busy: boolean; ac
   const [steps, edit] = useState(
     task.steps.map((s) => ({
       id: s.id, title: s.title, question: s.question, kind: s.kind, saves: s.saves,
-      database: s.database, names: s.names, alone: s.alone,
+      database: s.database, names: s.names, alone: s.alone, needs: s.needs,
     })),
   )
   const change = (i: number, question: string) =>
     // Names that were chosen for another question no longer apply, and the new one may need a result.
     edit((list) =>
-      list.map((s, at) => (at === i ? { ...s, question, names: undefined, alone: undefined } : s)),
+      list.map((s, at) => (at === i ? { ...s, question, names: undefined, alone: undefined, needs: undefined } : s)),
     )
   const ready = steps.length > 0 && steps.every((s) => s.question.trim().length >= 12)
   return (
@@ -190,7 +191,7 @@ function PlanEditor({ task, busy, act }: { task: ResearchTask; busy: boolean; ac
             className="subtle"
             disabled={busy}
             onClick={() =>
-              edit((list) => [...list, { id: '', title: '', question: '', kind: 'analysis', saves: undefined, database: undefined, names: undefined, alone: undefined }])
+              edit((list) => [...list, { id: '', title: '', question: '', kind: 'analysis', saves: undefined, database: undefined, names: undefined, alone: undefined, needs: undefined }])
             }
           >
             <Plus size={15} /> Add a step
@@ -357,6 +358,7 @@ export function ResearchTaskCard({
                       <small className="why">{step.why}</small>
                     )}
                     {step.finding && <p>{step.finding}</p>}
+                    {step.state !== 'skipped' && <PaperValues values={step.values} />}
                   </div>
                 </li>
               ))}
@@ -679,7 +681,13 @@ export function ReportView({
           <ul>
             {report.findings.map((f) => (
               <li key={f.text}>
-                {f.text} <span className="cites">{f.steps.map(cite)}</span>
+                {f.text}{' '}
+                <span className="cites">
+                  {f.steps.map(cite)}
+                  {f.passages?.map((p) => (
+                    <PlaceLink key={[p.turn, p.source, p.note].join()} place={p} />
+                  ))}
+                </span>
               </li>
             ))}
           </ul>
@@ -714,6 +722,7 @@ export function ReportView({
           </ul>
         </>
       )}
+      <PaperValues values={record?.values} title="Values from papers" />
       <DataNotice look={report.look} absent={report.absent} />
       {record && record.steps.length > 0 && (
         <details className="trace">

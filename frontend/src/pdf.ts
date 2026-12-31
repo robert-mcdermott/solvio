@@ -1,7 +1,22 @@
 import { GlobalWorkerOptions, getDocument } from 'pdfjs-dist'
 import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 
+declare const __PDF_FILES__: string
+
 GlobalWorkerOptions.workerSrc = worker
+
+/** Open a PDF to draw its pages. Scripts in the file never run. */
+export function openPdf(data: ArrayBuffer) {
+  return getDocument({
+    data: new Uint8Array(data),
+    cMapUrl: __PDF_FILES__ + 'cmaps/',
+    cMapPacked: true,
+    standardFontDataUrl: __PDF_FILES__ + 'standard_fonts/',
+    iccUrl: __PDF_FILES__ + 'iccs/',
+    wasmUrl: __PDF_FILES__ + 'wasm/',
+    enableXfa: false,
+  })
+}
 
 export async function extractPDF(file: File) {
   const task = getDocument({

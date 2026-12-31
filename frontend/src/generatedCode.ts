@@ -74,6 +74,8 @@ export type GeneratedPlan = {
   method?: { id: string; name: string; version: number; label: string; writer?: string; matched?: string[]; unknown?: string[] }
   // Solvio's own tested methods that the program calls.
   tested?: string[]
+  // What the program uses from papers that an earlier step of the task read.
+  paper_values?: import('./PaperValues').PaperValue[]
   // The method that this program started from.
   base?: string
   files: CodeInput[]

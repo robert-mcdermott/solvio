@@ -16,6 +16,10 @@
   'genes': 'Compare raw RNA-seq counts between conditions with edgeR, DESeq2 or limma-voom. This example has 8,441 simulated genes from six donors.',
   'method': 'Solvio tests a saved program on made-up data with a known answer. After that it runs on new files without a model.',
   'donors': 'Ask how groups differ in a single-cell file. Solvio compares the donors, because thousands of cells from one person are still one person.',
+  'wholepaper': 'Follow a citation to the exact row or passage of the paper. Solvio leaves out quotes that aren’t in the paper word for word.',
+  'papertable': 'Ask the same questions of up to 20 papers. Each value opens the passage behind it, and the table downloads as CSV.',
+  'ownpaper': 'Keep a PDF in Files and ask about it. A citation opens the page and marks the passage. Up to five papers fit in one question.',
+  'papervalue': 'An analysis can use a cut-off or definition from a published paper. The report links to the sentence it came from.',
   'files': 'Ask which files hold a measurement. Solvio finds them by name, column or description, and you can use one in the chat.',
   'noticed': 'Solvio looks at each table before anything is planned. It points out codes such as 999, values a person can’t have and blanks that pile up in one group.',
   'checks': 'Open the list to see each check, what wasn’t tested, and how the estimates compare with those of the second program.',
@@ -47,7 +51,7 @@
 <div class="intro">
 <div class="eyebrow"><i></i> Open source · Self-hosted · v{{version}}</div>
 <h1>An AI assistant for <em>biomedical research</em></h1>
-<p>Ask a question about your data. Solvio runs a built-in method or writes a program, checks the answer and shows how it got there. In the same chat, search papers, trials and grants and read the passages behind each citation.</p>
+<p>Ask a question about your data. Solvio runs a built-in method or writes a program, checks the answer and shows how it got there. In the same chat, search papers, trials and grants, read open papers from start to end and see the passage behind each citation.</p>
 <div class="actions"><a class="primary" href="#generated">See what it can do <span>↓</span></a><a href="system.html">Install Solvio <span>→</span></a></div>
 </div>
 <div class="spotlight">
@@ -56,7 +60,7 @@
 </div>
 </section>
 <nav class="topics wrap" aria-label="On this page">
-<a href="#generated">Your questions</a><a href="#files">Files</a><a href="#accuracy">Accuracy</a><a href="#analysis">Statistics</a><a href="#evidence">Evidence</a><a href="#example">Guided example</a><a href="#workflows">Workflows</a><a href="#hpc">Computing</a><a href="#labs">Labs</a>
+<a href="#generated">Your questions</a><a href="#papers">Papers</a><a href="#files">Files</a><a href="#accuracy">Accuracy</a><a href="#analysis">Statistics</a><a href="#evidence">Evidence</a><a href="#example">Guided example</a><a href="#workflows">Workflows</a><a href="#hpc">Computing</a><a href="#labs">Labs</a>
 <a href="gallery.html">All {{features|length}} screenshots →</a>
 </nav>
 
@@ -110,6 +114,18 @@
 </div>
 </section>
 
+<section class="highlights" id="papers">
+<div class="wrap">
+<div class="eyebrow">Papers</div>
+<div class="section-head">
+<h2>Read the whole paper, not only the abstract</h2>
+<p>Ask a research question, and Solvio <a href="search.html#read-whole-papers">reads up to six open papers from start to end</a>, with their tables. If a paper isn’t open, add your own copy as a PDF. Every citation opens the paper beside the chat, at the passage or table row it rests on. You can <a href="data-library.html#ask-about-your-pdfs">ask about your own PDFs</a>, <a href="search.html#compare-papers">compare up to 20 papers in a table</a>, or let a research task <a href="generated-analysis.html#values-from-papers">take a value from a paper</a>. In a <a href="accuracy.html#questions-about-papers">test with 100 questions</a>, two models answered 99 and 100 of them correctly.</p>
+</div>
+<p class="sample-note">Claude models wrote these answers. The papers on exercise are real, and the PDF is made up. A matching quote shows that the words are in the paper. Whether they support the answer is for you to judge.</p>
+{{collection('Papers',6,'examples of papers')}}
+</div>
+</section>
+
 <section class="highlights" id="files">
 <div class="wrap">
 <div class="eyebrow">Files</div>
@@ -127,7 +143,7 @@
 <div class="eyebrow">Accuracy</div>
 <div class="section-head">
 <h2 id="accuracy-title">How often were the answers right?</h2>
-<p>Three models each answered three sets of questions. The reference answers were worked out in R or Python, without Solvio. Some questions can’t be answered from the files, and the right response is to say so. <a href="accuracy.html">Read about all the tests</a>.</p>
+<p>Three models answered questions about data, and two of them also about papers. The reference answers were worked out without Solvio, in R or Python or by reading the paper. Some questions can’t be answered from what is given, and the right response is to say so. <a href="accuracy.html">Read about all the tests</a>.</p>
 </div>
 <div class="scores" role="region" aria-label="Accuracy scores" tabindex="0">
 <table>
@@ -146,10 +162,16 @@
 <tr class="set"><th scope="rowgroup" colspan="4">6 questions on public data from published studies</th></tr>
 <tr><th scope="row">Research reports with the right conclusion</th><td>6 of 6</td><td>6 of 6</td><td>6 of 6</td></tr>
 </tbody>
+<tbody>
+<tr class="set"><th scope="rowgroup" colspan="4">100 questions about 20 published papers</th></tr>
+<tr><th scope="row">Answers right in full</th><td>80 of 81</td><td>81 of 81</td><td>Not tested</td></tr>
+<tr><th scope="row">Recognized that the paper has no answer</th><td>19 of 19</td><td>19 of 19</td><td>Not tested</td></tr>
+</tbody>
 </table>
 </div>
 <p class="sample-note"><strong>Don’t expect these rates on your own data.</strong> The sealed questions were reviewed after the run, and the scores are the ones from before. No one outside the project has written or scored questions yet. The files are small, and a model may have seen the public ones before. One wrong answer passed every check. <a href="accuracy.html#sealed-questions">Read about the misses</a>.</p>
 <p class="sample-note"><strong>Published studies.</strong> The six studies are about heart failure, breast and bowel cancer, liver transplantation, smoking and pain after lung surgery. The expected answers were written before any run, and the developers judged the reports. Solvio was improved with the help of these studies. On the first try, 14 of the 18 reports were right and 4 partly right, which is the better guide for new data. <a href="accuracy.html#published-studies">See each study and result</a>.</p>
+<p class="sample-note"><strong>Papers.</strong> The questions and expected answers were written from the papers before any run, by the developers and their AI assistant. Solvio was improved with their help, and before that each model had 98 of 100 right. From the abstracts alone, neither model answered any of the 81 in full. <a href="accuracy.html#questions-about-papers">See what was asked</a>.</p>
 <p class="sample-note"><strong>Repeated findings.</strong> Two Claude models repeated four findings from real public studies on birth weight, breast cancer, and depression and haemoglobin in kidney disease. All eight verdicts were the ones worked out beforehand. The developers chose the studies, and Solvio was improved with their help. <a href="accuracy.html#repeated-findings">Compare the numbers</a>.</p>
 <p class="sample-note"><strong>Open questions.</strong> A research task gets a goal and chooses its own steps. On 18 goals with a hidden problem in the data, Claude Sonnet 5.5 reached the right conclusion 18 times and Claude Haiku 5.5 16 times, with 2 partly right. This set was made and judged during Solvio’s own development, and nobody else has checked it. <a href="accuracy.html#open-questions">See the goals and how they were scored</a>.</p>
 </div>

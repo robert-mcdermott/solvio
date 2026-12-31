@@ -202,7 +202,7 @@ def test_lab_accounting_across_calls_and_deletion(settings, monkeypatch):
             },
         )
 
-    async def records(kind, terms):
+    async def records(kind, terms, **options):
         return [{"kind": kind, "count": 1}], [
             {"key": "PMID 1", "kind": kind, "excerpt": "Test observation"}
         ]

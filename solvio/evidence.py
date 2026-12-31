@@ -21,6 +21,7 @@ from . import (
     inventory_review,
     named_studies,
     orchestrator,
+    papers,
     pathway_articles,
     pathway_followup,
     project_papers,
@@ -36,7 +37,7 @@ from .cohort_reviews import digest
 from .ncbi import NCBI
 from .outbound import services
 from .providers import generate
-from .publications import add_alerts, conflicting_ids, doi, pmid, publication_alerts
+from .publications import add_alerts, conflicting_ids, doi, pmid, publication_screen
 from .search_http import (
     EUROPE,
     PublicSearch,
@@ -227,7 +228,8 @@ def abstract_excerpt(raw):
     return text if len(text) <= 3500 else text[:3500] + "…"
 
 
-def publication(row):
+def publication(row, *, flagged=False):
+    """The source record of a PubMed article. None if it was retracted, unless flagged."""
     pmid = row.get("pmid", "")
     if (
         not isinstance(pmid, str)
@@ -236,9 +238,11 @@ def publication(row):
     ):
         return None
     kinds = row.get("pubTypeList", {}).get("pubType", [])
-    alerts = publication_alerts(row)
-    if alerts is None:
-        return None
+    alerts, reason = publication_screen(row)
+    if reason:
+        if not flagged:
+            return None
+        alerts = [{"kind": "retracted"}] if reason.startswith("Retract") else []
     journal = row.get("journalInfo", {}).get("journal", {})
     year = publication_year(row.get("pubYear"))
     return {
@@ -367,6 +371,7 @@ async def search(
     prior=(),
     published=None,
     affiliation=None,
+    whole=False,
     portfolio=None,
     registry=None,
     bibliography=None,
@@ -457,6 +462,7 @@ async def search(
         watch=created is not None,
         screen=screen,
         largest=exact and kind == GEO,
+        whole=whole and kind == PMC,
     )
     if lookup.largest:
         trace["sort"] = "number of samples (largest first)"
@@ -1094,6 +1100,9 @@ def preview_search(plan, available):
             preview["secondReading"] = True
             preview["retryResponse"] = True
         queries.append(preview)
+    if plan.get("readPapers"):
+        found = next(q for q in queries if q["kind"] in (PUBMED, PMC))
+        found["readPapers"] = papers.disclosure(plan, available)
     return queries
 
 
@@ -1132,6 +1141,7 @@ async def retrieve(
     named_study=None,
     published=None,
     affiliation=None,
+    whole=False,
     optional=None,
     screen=False,
     screen_pool=False,
@@ -1141,6 +1151,8 @@ async def retrieve(
     prior=(),
 ):
     options = {"published": published} if published else {}
+    if whole:
+        options["whole"] = True
     if screen:
         options.update(screen=True, prior=prior, screen_pool=screen_pool)
     if intervals:
@@ -1502,9 +1514,10 @@ async def collect(plan, completed, *, fetch=None, save_batch=None, contrast=()):
         return
 
     async def lookup(kind):
+        # The papers found are read whole afterwards, so their excerpts aren't needed.
+        options = {"whole": True} if kind == PMC and plan.get("readPapers") else {}
         if kind in (PUBMED, PMC) and (scope := plan.get("affiliationSearch")):
-            return kind, await fetch(kind, plan["terms"], affiliation=scope)
-        options = {}
+            return kind, await fetch(kind, plan["terms"], affiliation=scope, **options)
         if kind in (PUBMED, PMC) and (dates := plan.get("publicationDates")):
             options["published"] = dates
         if plan.get("topicScreen"):

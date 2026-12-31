@@ -17,10 +17,13 @@ export const uploads = new Uploads({
 })
 export const ownSpace = labId === null ? undefined : 'lab'
 
-window.addEventListener('online', uploads.online)
-window.addEventListener('beforeunload', (e) => {
-  if (unsent(uploads.snapshot())) e.preventDefault()
-})
+// Tests render parts of the page without a browser.
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', uploads.online)
+  window.addEventListener('beforeunload', (e) => {
+    if (unsent(uploads.snapshot())) e.preventDefault()
+  })
+}
 
 export const useUploads = () => useSyncExternalStore(uploads.subscribe, uploads.snapshot)
 

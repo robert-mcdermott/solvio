@@ -13,7 +13,7 @@ from django.conf import settings
 from . import funding, ncbi, pubmed_inventory, reporter, topic_screen, trial_registry
 from .ncbi import NCBI
 from .outbound import AccessChanged, before_request, services
-from .publications import PMID, add_alerts, publication_alerts
+from .publications import PMID, add_alerts, doi, publication_alerts
 from .sources import (
     ALEX,
     CHEMBL,
@@ -33,6 +33,7 @@ from .sources import (
     annotation,
     full_text,
     literature,
+    open_article,
     samples,
     summaries_for,
 )
@@ -114,6 +115,18 @@ def linked_route(kind, service):
     if kind == PUBMED and service == NCBI:
         return Route(route.follow_up, database="pubmed")
     raise AccessChanged
+
+
+def article_services(enabled=None):
+    """Who can send the text of an open-access article, in the order to ask them.
+
+    A lab that limits its sources must have approved PubMed Central. NCBI also needs PubMed
+    through NCBI. A deployment without Europe PMC can still use NCBI, which it allows.
+    """
+    enabled = services() if enabled is None else enabled
+    open_access = PMC in enabled or PMC not in settings.SEARCH_SERVICES
+    ncbi_too = open_access and enabled.get(PUBMED) == NCBI
+    return [NCBI] * ncbi_too + [EUROPE] * (enabled.get(PMC) == EUROPE)
 
 
 WATCH_PAGES = 10
@@ -202,9 +215,11 @@ class PublicSearch:
         watch=False,
         screen=False,
         largest=False,
+        whole=False,
     ):
-        if largest and kind != GEO:
+        if (largest and kind != GEO) or (whole and (kind != PMC or linked)):
             raise AccessChanged
+        self.whole = whole
         self.largest = largest
         if screen and (watch or linked or kind != PUBMED):
             raise AccessChanged
@@ -423,6 +438,9 @@ class PublicSearch:
                 and row.get("isOpenAccess") == "Y"
             ):
                 eligible.setdefault(uid, (row, alerts))
+        if self.whole:
+            found = [(open_article(row), alerts) for row, alerts in eligible.values()]
+            return count, [add_alerts(row, alerts) for row, alerts in found]
         results = await asyncio.gather(
             *(excerpt(uid, *item) for uid, item in eligible.items()), return_exceptions=True
         )
@@ -449,6 +467,46 @@ class PublicSearch:
         self.route = Route(self.route.url, database="pmc")
         self.policy = {**self.policy, "requestLimit": 1, "transientRetries": 0}
         return await self._send(params={"id": ",".join(uid[3:] for uid in ids)}, xml=True)
+
+    async def article_xml(self):
+        """The whole text of one open-access article, by PMC ID. Only the ID is sent."""
+        if (
+            self.requests
+            or self.service not in article_services()
+            or (self.kind, self.service) not in ((PUBMED, NCBI), (PMC, EUROPE))
+            or self.linked != (self.service == NCBI)
+            or not re.fullmatch(r"PMC[1-9][0-9]{0,10}", self.query)
+        ):
+            raise AccessChanged
+        if self.service == NCBI:
+            self.route = Route(self.route.url, database="pmc")
+            self.policy = {**self.policy, "requestLimit": 2, "transientRetries": 1}
+            return await self._send(params={"id": self.query[3:]}, xml=True)
+        self.route = Route(self.route.follow_up.format(id=self.query))
+        self.policy = {**self.policy, "requestLimit": 1, "transientRetries": 0}
+        return await self._send(xml=True)
+
+    async def article_by_doi(self):
+        """The PubMed record of one paper, also if it was retracted. Only the DOI is sent."""
+        if (
+            self.kind != PUBMED
+            or self.linked
+            or self.requests
+            or doi({"doi": self.query}) != self.query
+        ):
+            raise AccessChanged
+        if self.service == NCBI:
+            found = await self._send(params={"term": f'"{self.query}"[doi]', "retmax": 3})
+            listed = found["esearchresult"].get("idlist", [])
+            ids = [uid for uid in listed[:3] if isinstance(uid, str) and PMID.fullmatch(uid)]
+            if not ids:
+                return None
+            rows = ncbi.articles(await self._send(identifier=",".join(ids), xml=True), ids)
+        else:
+            params = {"resultType": "core", "format": "json", "pageSize": 3}
+            found = await self._send(params={"query": f'DOI:"{self.query}" AND SRC:MED', **params})
+            rows = found["resultList"]["result"][:3]
+        return next((row for row in rows if doi(row) == self.query), None)
 
     async def correction_records(self):
         """One exact EFetch batch. Editorial notices never enter the evidence pool."""

@@ -2,9 +2,10 @@
 
 Export one from a local installation with
 
-    uv run --locked website/answers.py CONVERSATION_ID NAME
+    uv run --locked website/answers.py CONVERSATION_ID NAME [TURN_ID ...]
 
-The demo loads every file in website/answers. Nothing is recalculated or reworded there.
+Without turn IDs it saves the whole chat. The demo loads every file in website/answers. Nothing is
+recalculated or reworded there.
 """
 
 import base64
@@ -30,13 +31,14 @@ ORDER = (
     "noticed",
     "together",
     "lookup",
+    "walking",
     "task",
     "curves",
 )
 # These chats belong to one project, so its study record lists them.
 STUDY = ("quit", "sleep", "repeated")
 # Chats of the person whose files the Files scenes show.
-FILED = ("pain", "smoking", "suggested", "picture")
+FILED = ("messages", "fatigue", "pain", "smoking", "suggested", "picture")
 # That person's files in website/files: the folder and description of each one.
 FILES = {
     "trial.csv": ("", "Pain at the start and at week 12 by arm"),
@@ -44,6 +46,10 @@ FILES = {
     "labs.csv": ("Baseline", "CRP and hemoglobin at enrolment"),
     "nuclei.png": ("Microscopy", "Cells stained for nuclei and a marker"),
 }
+# A made-up paper of that person.
+PAPER = "evening-messages.pdf"
+# The open paper that a scene shows, and how many passages to keep around each cited one.
+SHOWN = {"fatigue": ("PMC11485212", 3)}
 # Files in the demo's library, from docs/examples.
 LIBRARY = {
     "synthetic-air-quality.csv": "Ozone in parts per billion and temperature in °C at 16 stations",
@@ -59,15 +65,43 @@ TURN = (
 RUN = "state note language program".split()
 
 
-def export(thread, name):
+def part_of(article, notes, around):
+    """The headings of an open paper and the passages near the cited ones. The rest stays out."""
+    cited = {note["p"] for note in notes}
+    near = set()
+    for at, block in enumerate(article["blocks"]):
+        inside = {row["n"] for part in ("rows", "notes") for row in block.get(part, [])}
+        if cited & ({block.get("n")} | inside):
+            near.update(range(at - around, at + around + 1))
+    blocks = [b for at, b in enumerate(article["blocks"]) if b["k"] == "h" or at in near]
+    return {**article, "blocks": blocks}
+
+
+def shorten(turn):
+    """Keep only short quotes of papers that aren't open."""
+    entries = {e["source"]: e for e in (turn["plan"].get("reading") or {}).get("papers", [])}
+    for n, source in enumerate(turn["sources"], 1):
+        if source["kind"] != "PubMed" or entries.get(n, {}).get("state") == "whole":
+            continue
+        source["excerpt"] = source["excerpt"][:160].rsplit(" ", 1)[0] + " …"
+        for note in entries.get(n, {}).get("notes", []):
+            note["text"] = note["quote"]
+    for search in turn["searches"]:
+        search.pop("topicScreen", None)
+
+
+def export(thread, name, *chosen):
     """Save a chat with its programs, printed output and figures. Server details stay out."""
     from solvio.code_runs import result
     from solvio.models import Conversation, LibraryVersion
+    from solvio.papers import OpenArticle
 
     chat = Conversation.objects.get(pk=thread)
     turns = []
     FOLDER.mkdir(exist_ok=True)
     for turn in chat.turns.order_by("created"):
+        if chosen and str(turn.pk) not in chosen:
+            continue
         shown = (turn.plan.get("generated") or {}).get("run")
         runs = []
         for run in turn.code_runs.order_by("created"):
@@ -86,10 +120,25 @@ def export(thread, name):
                     figures=files,
                 )
             )
-        turns.append(
-            dict(id=str(turn.pk), **{field: getattr(turn, field) for field in TURN}, runs=runs)
-        )
-    text = json.dumps(dict(title=chat.title, turns=turns), indent=1, ensure_ascii=False)
+        saved = dict(id=str(turn.pk), **{field: getattr(turn, field) for field in TURN}, runs=runs)
+        shorten(saved)
+        turns.append(saved)
+    kept = dict(title=chat.title, turns=turns)
+    if name in SHOWN:
+        uid, around = SHOWN[name]
+        paper = OpenArticle.objects.get(pk=uid)
+        assert paper.content["license"].startswith("CC BY 4"), paper.content["license"]
+        notes = [
+            note
+            for turn in turns
+            for entry in turn["plan"]["reading"]["papers"]
+            if entry.get("pmcid") == uid
+            for note in entry["notes"]
+        ]
+        kept["articles"] = {
+            uid: dict(service=paper.service, content=part_of(paper.content, notes, around))
+        }
+    text = json.dumps(kept, indent=1, ensure_ascii=False)
     # The demo has its own copies of library files, so name each one instead of its version.
     for version in LibraryVersion.objects.select_related("file"):
         text = text.replace(str(version.pk), "{{" + version.file.name + "}}")
@@ -103,12 +152,15 @@ def seed(folder, name, owner, lab, project=None, versions=None):
 
     from solvio.catalog import routes
     from solvio.code_runs import Output, Reply
-    from solvio.models import CodeRun, Conversation, Turn
+    from solvio.models import CodeRun, Conversation, OpenArticle, Turn
 
     text = (folder / f"{name}.json").read_text()
     for file, version in (versions or {}).items():
         text = text.replace("{{" + file + "}}", version)
     chat = json.loads(text)
+    now = timezone.now()
+    for uid, paper in chat.get("articles", {}).items():
+        OpenArticle.objects.update_or_create(pk=uid, defaults=dict(paper, fetched=now, used=now))
     thread = Conversation.objects.create(owner=owner, title=chat["title"], project=project)
     lanes = count()
     for saved in chat["turns"]:
@@ -151,7 +203,7 @@ def seed(folder, name, owner, lab, project=None, versions=None):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) < 3:
         raise SystemExit(__doc__)
     sys.path.insert(0, str(FOLDER.parent.parent))
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "solvio.settings")

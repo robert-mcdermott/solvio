@@ -22,7 +22,7 @@ from django.test import Client, override_settings
 from django.utils import timezone
 from PIL import Image
 
-from solvio import pipeline_review, recovered, watches, worker
+from solvio import pdf_files, pipeline_review, recovered, watches, worker
 from solvio.accounting import record_calls
 from solvio.catalog import make_route, routes
 from solvio.db_scope import bind_workspace
@@ -42,10 +42,12 @@ from solvio.models import (
     LabUsage,
     LibraryFile,
     LibraryFolder,
+    LibraryPaper,
     LibraryUpload,
     LiteratureWatch,
     Membership,
     OIDCIdentity,
+    OpenArticle,
     Paper,
     Preference,
     Project,
@@ -350,6 +352,8 @@ def upgrade():
         cursor.execute(Path("deploy/postgres/generated_code.sql").read_text())
         cursor.execute(Path("deploy/postgres/study_records.sql").read_text())
         cursor.execute(Path("deploy/postgres/file_spaces.sql").read_text())
+        cursor.execute(Path("deploy/postgres/open_papers.sql").read_text())
+        cursor.execute(Path("deploy/postgres/library_papers.sql").read_text())
         cursor.execute(Path("deploy/postgres/artifacts.sql").read_text())
         cursor.execute(Path("deploy/postgres/evidence.sql").read_text())
         cursor.execute(Path("deploy/postgres/study_review.sql").read_text())
@@ -417,6 +421,90 @@ def generated_code(guest):
     print("Generated code stayed hidden while accounts and chats could be deleted")
 
 
+def library_papers():
+    """No PDF is read with this profile, and a file can still be deleted."""
+    connect("solvio_worker")
+    denied(lambda: LibraryPaper.objects.exists())
+    assert pdf_files.next_paper() is None
+    connect("solvio_web")
+    denied(lambda: LibraryPaper.objects.create(version_id=uuid4()))
+    denied(lambda: LibraryPaper.objects.update(state="waiting"))
+    assert not LibraryPaper.objects.exists()
+    print("Text of PDFs stayed out of the database")
+
+
+def open_papers():
+    """The worker keeps public texts. The web service reads them and marks their use."""
+    now = timezone.now()
+    row = dict(pmcid="PMC1", service="NCBI", fetched=now, used=now, content={"version": 1})
+    connect("solvio_web")
+    denied(lambda: OpenArticle.objects.create(**row))
+    connect("solvio_worker")
+    OpenArticle.objects.create(**row)
+    connect("solvio_web")
+    assert OpenArticle.objects.get().service == "NCBI"
+    assert OpenArticle.objects.update(used=now) == 1
+    denied(lambda: OpenArticle.objects.update(content={}))
+    denied(lambda: OpenArticle.objects.all().delete())
+    connect("solvio_worker")
+    assert OpenArticle.objects.all().delete()[0] == 1
+    connect("solvio_web")
+    print("Texts of open papers were stored by the worker and only read by the web service")
+
+
+def paper_tables(browser):
+    """A comparison is filled in by the restricted worker. Later changes are refused."""
+    first = request(browser, "chat", mode="chat", question="Calls")
+    connect("solvio_migrator")
+    sources = [
+        dict(
+            key=f"PMID {n}",
+            title=f"Paper {n}",
+            url=f"https://pubmed.ncbi.nlm.nih.gov/{n}/",
+            kind="PubMed",
+            authors="Smith J",
+            detail="Journal, 2024",
+            excerpt="We called 412 people.",
+        )
+        for n in (1, 2)
+    ]
+    Turn.objects.filter(pk=first["id"]).update(status="complete", answer="[1]", sources=sources)
+    connect("solvio_web")
+    made = request(
+        browser,
+        "papers/comparisons",
+        question="Do calls help?",
+        route="default",
+        modelVersion=routes()["default"].fingerprint,
+        thread=first["thread"],
+        papers=[dict(turn=first["id"], source=n) for n in (1, 2)],
+        fields=["How many people took part?"],
+    )
+    connect("solvio_worker")
+    job = async_to_sync(worker.claim)()
+    assert str(job.pk) == made["id"]
+
+    async def answers(system, messages, *, stage, **options):
+        cell = dict(column="f1", value="412 people", evidence=[dict(p="P1", quote="412 people")])
+        yield json.dumps(dict(cells=[cell]))
+
+    with patch("solvio.papers.generate", answers):
+        async_to_sync(worker.execute)(job)
+    connect("solvio_web")
+    turn = request(browser, "conversations/" + first["thread"], method="get")["turns"][-1]
+    table = turn["plan"]["comparison"]
+    assert turn["status"] == "complete", turn["notice"]
+    assert [table["cells"][n]["f1"]["value"] for n in "12"] == ["412 people"] * 2
+    change = browser.post(
+        "/api/papers/comparisons/" + made["id"],
+        dict(cell="1:f1", checked=True),
+        content_type="application/json",
+    )
+    assert change.status_code == 403
+    assert browser.delete("/api/conversations/" + first["thread"]).status_code in (200, 204)
+    print("A table of papers was filled in by the restricted worker")
+
+
 def lab_files(owner, editor, reader, outsider, lab, root):
     """Files for the whole lab, folders and restoring, under the database's own rules."""
 
@@ -469,6 +557,11 @@ def lab_files(owner, editor, reader, outsider, lab, root):
         assert not LibraryFile.objects.exists() and not LibraryFolder.objects.exists()
     request(owner, "files/" + other["id"], "delete", previous=other["versions"][0]["id"])
     request(owner, "files/deleted/" + other["id"], "delete")
+    # A PDF is a file like any other, but nothing reads it here.
+    (paper,) = add(owner, "paper.pdf").json()["files"]
+    assert "paper" not in paper and not LibraryPaper.objects.exists()
+    request(owner, "files/" + paper["id"], "delete", previous=paper["versions"][0]["id"])
+    request(owner, "files/deleted/" + paper["id"], "delete")
     print("Lab files, folders and restoring passed role checks")
 
 
@@ -1163,6 +1256,8 @@ def main():
     rejected_login("worker")
     guest = Client()
     generated_code(guest)
+    open_papers()
+    library_papers()
     trial_review(guest)
     dataset_approval(guest)
     request(guest, "projects", title="Transient")
@@ -1173,6 +1268,7 @@ def main():
         [owner, editor, reader, outsider], ["owner", "editor", "reader", "other"], strict=True
     ):
         request(browser, "account/register", username=name, password="Example-test-password-0945")
+    paper_tables(owner)
     private = request(owner, "projects", title="Personal")["id"]
     request(owner, f"projects/{private}/papers", items=[{"title": "Private paper"}])
     second_lab = request(owner, "labs", name="Other lab")["id"]

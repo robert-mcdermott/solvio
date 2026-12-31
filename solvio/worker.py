@@ -12,7 +12,7 @@ import httpx
 from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.db import DatabaseError, close_old_connections, connection, transaction
-from django.db.models import Exists
+from django.db.models import Exists, Q
 from django.utils import timezone
 
 from . import (
@@ -21,6 +21,10 @@ from . import (
     finding_evidence,
     lab_methods,
     large_files,
+    paper_comparisons,
+    paper_questions,
+    papers,
+    pdf_files,
     pictures,
     pipeline_execution,
     pipeline_proposals,
@@ -158,6 +162,7 @@ def claim():
 
 @sync_to_async
 def expire():
+    papers.purge()
     if leased_queue():
         with connection.cursor() as cursor:
             cursor.execute("SELECT to_regprocedure('public.solvio_recover_pipelines()')")
@@ -334,7 +339,9 @@ def job_services(turn, route, expected, *, verified_result=False):
             return None
         return (
             SearchAccess({}, frozenset())
-            if turn.mode in ("chat", "collection") or "reviewOf" in turn.plan
+            if turn.mode in ("chat", "collection")
+            and "comparison" not in turn.plan
+            or "reviewOf" in turn.plan
             else search_access(lab)
         )
 
@@ -750,7 +757,27 @@ async def execute(turn):
         holds[stage] = await reserve_call(turn, call_route(turn, route, stage))
 
     with run_access(access.services, access.review, recheck, reserve), collect_calls(turn.usage):
-        await (write_code if "generated" in turn.plan else stream_job)(turn, route, holds)
+        if "comparison" in turn.plan:
+            await fill_table(turn, route, holds)
+        else:
+            await (write_code if "generated" in turn.plan else stream_job)(turn, route, holds)
+
+
+async def fill_table(turn, route, holds):
+    """Compare papers and save the table with the use of the model after each one."""
+    saved = len(turn.usage)
+
+    async def save(**fields):
+        nonlocal saved
+        pending = turn.usage[saved:]
+        kept = await update_job(turn, pending=pending, holds=holds, usage=turn.usage, **fields)
+        saved += len(pending)
+        return kept
+
+    try:
+        await paper_comparisons.run(turn, route, save)
+    except AccessChanged:
+        await save(status="stopped", notice="Workspace access changed.")
 
 
 @sync_to_async
@@ -881,6 +908,7 @@ async def stream_job(turn, route, holds):
     last_write = 0
     last_stage = None
     saved = len(turn.usage)
+    turn._papers = papers.limit(turn)
     if turn.plan.get("pictures"):
         if not await update_job(turn, stage="Opening the picture"):
             return
@@ -889,6 +917,38 @@ async def stream_job(turn, route, holds):
         except ProviderError as exc:
             await update_job(turn, status="failed", stage="Stopped", notice=str(exc))
             return
+
+    if turn.plan.get("pdfs"):
+        if not await update_job(turn, stage="Opening the PDF"):
+            return
+        try:
+            await paper_questions.load(turn)
+            # A long PDF can take minutes. The answer gets its full time after that.
+            await beat(turn, "Opening the PDF")
+        except ProviderError as exc:
+            await update_job(turn, status="failed", stage="Stopped", notice=str(exc))
+            return
+        except AccessChanged:
+            # The question was stopped in the meantime.
+            return
+        if "updateOf" not in turn.plan:
+            turn._earlier_reading = paper_questions.noted(turn, history)
+    if "more" in turn.plan:
+        if not await update_job(turn, stage="Finding the next papers"):
+            return
+        try:
+            await paper_questions.continue_search(turn)
+        except (ProviderError, httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+            notice = str(exc) if isinstance(exc, ProviderError) else paper_questions.NO_MORE
+            await update_job(turn, status="failed", stage="Stopped", notice=notice)
+            return
+        except AccessChanged:
+            await update_job(turn, status="stopped", notice="Workspace access changed.")
+            return
+    if "updateOf" in turn.plan:
+        history = paper_questions.before(turn, history)
+
+    await sync_to_async(paper_comparisons.carry)(turn, history)
 
     async def save_batch(batch):
         # Keep partial records in the worker-only retrieval field. The UI gets counts.
@@ -904,11 +964,9 @@ async def stream_job(turn, route, holds):
     async with aclosing(steps) as steps:
         async for snapshot in steps:
             now = monotonic()
-            if (
-                snapshot.status == "running"
-                and last_stage == snapshot.stage
-                and now - last_write < 0.12
-            ):
+            # A paper that was read changes the plan, sometimes without a new stage.
+            stage = snapshot.stage, snapshot.plan.get("reading", {}).get("step")
+            if snapshot.status == "running" and last_stage == stage and now - last_write < 0.12:
                 continue
             update = dict(
                 status=snapshot.status,
@@ -917,7 +975,7 @@ async def stream_job(turn, route, holds):
                 notice=snapshot.notice,
             )
             pending = []
-            if last_stage != snapshot.stage or snapshot.status != "running":
+            if last_stage != stage or snapshot.status != "running":
                 pending = turn.usage[saved:]
                 update.update(
                     retrieval=snapshot.retrieval,
@@ -930,7 +988,7 @@ async def stream_job(turn, route, holds):
             if not await update_job(turn, pending=pending, holds=holds, **update):
                 return
             saved += len(pending)
-            last_write, last_stage = now, snapshot.stage
+            last_write, last_stage = now, stage
 
 
 # Each restart repeats the interrupted model call, which may already have been billed.
@@ -939,14 +997,28 @@ SHUT_DOWN = "The worker shut down. Please retry."
 
 
 def release(job):
-    """Let another worker continue a generated question from its last saved step."""
+    """Let another worker continue a generated question or a table from its last saved step."""
     saved = (
         Turn.objects.select_for_update()
-        .filter(pk=job.pk, started=job.started, status="running", plan__has_key="generated")
+        .filter(pk=job.pk, started=job.started, status="running")
+        .filter(Q(plan__has_key="generated") | Q(plan__has_key="comparison"))
         .first()
     )
     if not saved:
         return False
+    if "comparison" in saved.plan:
+        if hasattr(job, "_lease"):
+            # Only the sweep may queue it again on this profile.
+            return True
+        fields = paper_comparisons.requeued(saved) or dict(status="stopped", notice=SHUT_DOWN)
+        update_job.func(
+            job,
+            pending=job.usage[len(saved.usage) :],
+            holds=getattr(job, "_holds", {}),
+            usage=job.usage,
+            **fields,
+        )
+        return True
     if saved.code_runs.filter(state__in=code_runs.ACTIVE).exists():
         # It waits for its program, which hands the question back when it ends.
         return True
@@ -1006,9 +1078,18 @@ async def serve():
     next_poll = 0
     study = None
     next_study = 0
+    reader = None
+    next_paper = 0
     try:
         while True:
             try:
+                if reader is not None and reader.done():
+                    if not reader.cancelled() and (failure := reader.exception()):
+                        log.error("Reading a PDF failed (%s)", type(failure).__name__)
+                    reader = None
+                if reader is None and monotonic() >= next_paper:
+                    reader = asyncio.create_task(pdf_files.poll())
+                    next_paper = monotonic() + 1.5
                 if study is not None and study.done():
                     if not study.cancelled() and (failure := study.exception()):
                         log.error("Study watch failed (%s)", type(failure).__name__)
@@ -1044,6 +1125,9 @@ async def serve():
                 await asyncio.sleep(2)
             await asyncio.sleep(0.4)
     finally:
+        if reader is not None:
+            reader.cancel()
+            await asyncio.gather(reader, return_exceptions=True)
         if study is not None:
             study.cancel()
             await asyncio.gather(study, return_exceptions=True)

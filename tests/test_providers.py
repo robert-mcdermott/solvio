@@ -1,7 +1,9 @@
+import json
 from types import SimpleNamespace
 
 import httpx
 import pytest
+from botocore.exceptions import ClientError
 
 from solvio import providers
 from solvio.catalog import ENDPOINTS, make_route
@@ -134,11 +136,34 @@ async def test_bedrock(settings, monkeypatch):
     assert stream.closed
 
 
+@pytest.mark.parametrize(
+    ("code", "error"),
+    [
+        ("ThrottlingException", providers.RateLimited),
+        ("throttlingException", providers.RateLimited),
+        ("ValidationException", providers.Rejected),
+        ("AccessDeniedException", providers.ProviderError),
+    ],
+)
+async def test_bedrock_errors(settings, monkeypatch, code, error):
+    settings.PROVIDER = "bedrock"
+
+    def refuse(*args):
+        raise ClientError({"Error": {"Code": code}}, "ConverseStream")
+
+    monkeypatch.setattr(providers, "open_bedrock", refuse)
+    with pytest.raises(providers.ProviderError) as caught:
+        async for _ in providers.generate("sys", []):
+            pass
+    assert type(caught.value) is error
+
+
 def test_passage_budget_accounts_for_reasoning_and_small_contexts():
     route = SimpleNamespace(levels=["low", "high"], context_window=32000)
     assert providers.output_limit(route, True, "default") == 2048
     assert providers.output_limit(route, True, "default", passages=True) == 8192
     assert providers.output_limit(route, False, "off", passages=True) == 8192
+    assert providers.output_limit(route, False, "off", papers=True) == 10240
     assert providers.output_limit(route, True, "default", passages=True, screening=True) == 16000
     route.context_window = 6000
     assert providers.output_limit(route, True, "low", passages=True) == 3000
@@ -261,3 +286,23 @@ async def test_a_reply_cut_off_by_the_network_is_not_a_long_one():
     with pytest.raises(providers.LostConnection):
         async for _ in providers.read_stream(httpx.Response(200, content=body()), "openai"):
             pass
+
+
+async def test_a_larger_reply_still_fits_the_context_window(monkeypatch, settings):
+    asked = []
+
+    def answer(request):
+        asked.append(json.loads(request.content)["options"]["num_predict"])
+        return httpx.Response(200, content=b'{"message":{"content":"Yes"},"done":true}\n')
+
+    real = httpx.AsyncClient
+    client = lambda **k: real(transport=httpx.MockTransport(answer))  # noqa: E731
+    monkeypatch.setattr(providers.httpx, "AsyncClient", client)
+    settings.CLOUD_ONLY = False
+    for window in (None, 20_000):
+        route = make_route(id="x", provider="ollama", model="some:cloud", context_window=window)
+        call = providers.generate(
+            "sys", [{"role": "user", "content": "hi"}], planning=True, route=route, most=32_768
+        )
+        assert [part async for part in call] == ["Yes"]
+    assert asked[0] == 32_768 and 19_000 < asked[1] < 20_000

@@ -33,6 +33,7 @@ import type { PublicTable } from './publicTables'
 import { revisionLabel } from './followup.ts'
 import { alertText, exclusionText, type PublicationAlert } from './publications.ts'
 import { turnCallLabel, type CallUsage } from './usage.ts'
+import { passageExport } from './wholePapers.ts'
 
 export type Investigation = 'auto' | 'compare' | 'trial' | 'adaptive' | 'multi' | 'study' | 'screen'
 export const databases = ['PubMed Central', 'ClinicalTrials.gov', 'NIH RePORTER', 'GEO']
@@ -841,8 +842,20 @@ export type Turn = {
   exactVariantMentions?: number[] | null
   plan: {
     generated?: import('./generatedCode').GeneratedPlan
+    // The open papers that were read whole for this answer.
+    reading?: import('./wholePapers').PaperReading
     // The pictures from the library that this question is about.
     pictures?: import('./pictures').ShownPicture[]
+    // The researcher's own PDFs that this question names, or that were added to an answer.
+    pdfs?: (import('./paperFiles').PaperFile & { source: number })[]
+    // The answer that this one updates with added papers.
+    updateOf?: string
+    // The next papers of the same search, which this answer adds to an earlier one.
+    more?: { sources: number[]; pmids: string[] }
+    readSaved?: number[]
+    // A table that asks the same questions of many papers, and the table that a follow-up is about.
+    comparison?: import('./comparePapers').Comparison
+    tableOf?: string
     // The plan of a research task, or a link to it from one of its steps.
     task?: import('./taskSteps').ResearchTask | { root: string; step?: string }
     sharedContext?: {
@@ -1107,6 +1120,7 @@ export type Turn = {
       query: string
       retry?: string
       retryAtMost?: number
+      readPapers?: { limit: number; services: string[] }
     })[]
     expires?: string
   }
@@ -1148,6 +1162,16 @@ export type Workspace = {
   datasets?: PublicTable[]
   bootstrapPilot?: boolean
   labCompute?: boolean
+  // Present where open papers can be read whole. Without `enabled` there is no personal switch.
+  wholePapers?: {
+    limit: number
+    services: string[]
+    enabled?: boolean
+    // The workspace reviews searches of PubMed Central first.
+    review?: boolean
+  } | null
+  // Present where papers can be compared in a table. Without `change` a table stays as it is.
+  comparePapers?: { limit: number; columns: number; change: boolean } | null
   // Present wherever a worker can run generated code. The person can switch it off.
   generatedCode?: {
     online: boolean
@@ -1594,6 +1618,7 @@ export function chatMarkdown(title: string, turns: Turn[]) {
           (key) => 'Included project ' + key + ' (contents omitted)',
         ),
         checkedAnswer(t),
+        ...passageExport(t),
         t.notice,
         ...(t.plan.corrections ?? []).map((c) =>
           ['Correction check [' + c.source + '] · Impact unresolved', c.notice && 'PMID ' + c.notice,

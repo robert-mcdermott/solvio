@@ -15,6 +15,8 @@ from .outbound import services
 REPORTER = "NIH RePORTER"
 WEB = "Web search"
 PMC = "PubMed Central"
+# A PDF of the researcher that PubMed doesn't know.
+FILE = "File"
 PUBMED = "PubMed"
 TRIALS = "ClinicalTrials.gov"
 ALEX = "OpenAlex"
@@ -122,6 +124,36 @@ def record(
     )
     if kind in (PMC, ALEX, SEMANTIC):
         result["publicationYear"] = publication_year(year)
+    return result
+
+
+def open_article(article):
+    """An open-access article that is read whole later. Its abstract stands in until then."""
+    pmcid = article["pmcid"]
+    journal = article.get("journalInfo", {}).get("journal", {})
+    result = record(
+        PMC,
+        pmcid,
+        f"https://pmc.ncbi.nlm.nih.gov/articles/{pmcid}/",
+        article.get("title"),
+        article.get("abstractText"),
+        " · ".join(
+            filter(
+                None,
+                [
+                    journal.get("medlineAbbreviation") or journal.get("title"),
+                    str(article.get("pubYear") or ""),
+                ],
+            )
+        ),
+        article.get("authorString"),
+        article.get("doi"),
+        "Open-access article",
+        year=article.get("pubYear"),
+    )
+    pmid = str(article.get("pmid", ""))
+    if re.fullmatch(r"[1-9][0-9]{0,10}", pmid):
+        result["pmid"] = pmid
     return result
 
 

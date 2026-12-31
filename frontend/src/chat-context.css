@@ -999,12 +999,12 @@ form.task-plan textarea {
   padding: 0;
   list-style: none;
 }
-.research-steps li {
+.research-steps > li {
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr);
   gap: 10px;
 }
-.research-steps li > div {
+.research-steps > li > div {
   display: grid;
   gap: 4px;
   justify-items: start;

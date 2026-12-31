@@ -30,6 +30,9 @@ from . import (
     measurement_comparisons,
     nfcore,
     oidc,
+    paper_comparisons,
+    paper_questions,
+    papers,
     pictures,
     projects,
     reproduce,
@@ -80,6 +83,19 @@ def asset(request, name):
     )
 
 
+def pdf_asset(request, path):
+    """Fonts, character maps and decoders for the page view of a PDF."""
+    file = settings.DIST / "assets" / path
+    if not file.is_file():
+        raise Http404
+    kind = {".js": "text/javascript", ".wasm": "application/wasm"}
+    return HttpResponse(
+        file.read_bytes(),
+        content_type=kind.get(file.suffix, "application/octet-stream"),
+        headers={"Cache-Control": "public, max-age=31536000, immutable"},
+    )
+
+
 def python_asset(request, digest, name):
     # A stale page must never mix a new worker or template with an old runtime.
     folder = settings.DIST / "assets" / ("python-" + digest)
@@ -123,6 +139,10 @@ urlpatterns = [
     path("api/workers/<int:pk>", worker_setup.worker),
     path("", index),
     path("assets/<str:name>", asset),
+    re_path(
+        r"^assets/(?P<path>pdf-[0-9.]+/(?:cmaps|iccs|standard_fonts|wasm)/[A-Za-z0-9_.-]+)$",
+        pdf_asset,
+    ),
     re_path(r"^assets/python-(?P<digest>[a-f0-9]{64})/(?P<name>[A-Za-z0-9_.-]+)$", python_asset),
     path("api/labs", labs.create_lab),
     path("api/lab", labs.manage_lab),
@@ -239,6 +259,15 @@ urlpatterns = [
     path("api/runs/<uuid:pk>/analysis-report", investigation_report.analysis_report),
     path("api/runs/<uuid:pk>/report", investigation_report.report),
     path("api/runs/<uuid:pk>/evidence", runs.evidence),
+    path("api/runs/<uuid:pk>/papers/<int:number>", papers.paper),
+    path("api/whole-papers", papers.switch),
+    path("api/papers/questions", paper_questions.start),
+    path("api/papers/updates", paper_questions.update),
+    path("api/papers/more", paper_questions.more),
+    path("api/papers/copies/<uuid:pk>", paper_questions.copies),
+    path("api/papers/files/<uuid:pk>", paper_questions.status),
+    path("api/papers/comparisons", paper_comparisons.start),
+    path("api/papers/comparisons/<uuid:pk>", paper_comparisons.change),
     path("api/runs/<uuid:pk>/trial-review", trial_comparison.save),
     path("api/runs/<uuid:pk>/decision", checkpoints.decision),
     path("api/runs/<uuid:pk>/recheck", views.recheck),

@@ -105,6 +105,12 @@ export function turnCallLabel(call: CallUsage, inventory: boolean) {
         .replace(/^screen([1-3])_7$/, 'Search $1 · Recover missing assessments')
         .replace(/^code\d+$/, 'Writing and checking code')
         .replace(/^codeCheck\d+$/, 'Writing a second program')
+        .replace(/^read(\d+)$/, 'Reading paper $1')
+        .replace(/^read(\d+)again$/, 'Reading paper $1 · Second try')
+        .replace(/^read(\d+)more$/, 'Reading paper $1 · More sections')
+        .replace(/^table(\d+)$/, 'Comparing paper $1')
+        .replace(/^table(\d+)n(\d+)$/, 'Comparing paper $1 · Call $2')
+        .replace(/^tableColumns$/, 'Choosing the columns')
   return [
     inventory && stage === 'planning' ? 'Abstract screening' : label,
     tokenCounts(call),

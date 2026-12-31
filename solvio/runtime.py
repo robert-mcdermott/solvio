@@ -16,7 +16,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import claim_audit, conclusion_audit, trial_comparison
+from . import claim_audit, conclusion_audit, papers, trial_comparison
 from .access import owned, workspace_transaction
 from .models import Turn
 from .oidc import session_valid
@@ -64,6 +64,8 @@ def read_snapshot(request, run_id, evidence):
     query = Turn.objects.filter(pk=run_id, thread__in=owned(request))
     row = query.values(*fields, unread=Turn.UNREAD).first()
     conclusion_audit.withhold_draft(row)
+    if row and row["status"] == "running":
+        row["plan"] = papers.light(row["plan"])
     if (
         row
         and row["status"] == "complete"
@@ -121,6 +123,8 @@ async def events(run_id: UUID, request: Request):
                 )
                 if plan.get("orchestrated"):
                     waiting = not plan.get("stopReason")
+                # A PDF gets its title, and an updated answer more papers, while it is read.
+                waiting = waiting or "more" in plan or bool("comparison" in plan and plan.get("pdfs"))
                 has_records = has_records or (bool(row.get("sources")) and not waiting)
             elif monotonic() - last_sent > 12:
                 yield ": keep-alive\n\n"
