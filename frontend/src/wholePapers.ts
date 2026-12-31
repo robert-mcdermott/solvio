@@ -68,6 +68,13 @@ export type Block =
       notes: { n: number; t: string }[]
       picture?: boolean
     }
+// All text of a paper, without the layout.
+export const textsOf = (blocks: Block[]) =>
+  blocks.flatMap((b) =>
+    b.k === 't'
+      ? [b.caption, ...[...b.head, ...b.rows.map((r) => r.c)].flat().map((c) => c.t), ...b.notes.map((n) => n.t)]
+      : [b.t],
+  )
 export type PaperText = {
   title: string
   authors: string

@@ -10,23 +10,35 @@ import hashlib
 from uuid import UUID
 
 from asgiref.sync import sync_to_async
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.http import JsonResponse
+from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_POST
 from pydantic import BaseModel, Field, ValidationError
 
 from . import code_data, code_files, research_files
 from . import dataset_groups as groups
 from . import library_storage as storage
-from .access import allowed, body, error, is_guest, limited, scope, workspace_transaction
+from .access import (
+    allowed,
+    body,
+    error,
+    is_guest,
+    limited,
+    projects,
+    scope,
+    workspace_transaction,
+)
 from .accounting import record_calls
 from .audit import record
 from .budget import settle
 from .catalog import routes
 from .labs import permits, reserve_request
 from .meter import collect_calls
-from .models import CodeInput, LibraryVersion, PublicDataset
+from .models import CodeInput, LibraryVersion, PublicDataset, Turn
 from .providers import ProviderError
+from .search_policy import enabled_services, signature
+from .sources import GEO
 
 SECONDS = 150
 CHANGED = "The samples or their groups changed. Look at them again."
@@ -50,6 +62,16 @@ class Confirmed(BaseModel):
     add: list[UUID] = Field(default_factory=list, max_length=2)
 
 
+class Again(BaseModel):
+    """The finding of a project that a study should repeat, as in repeats.Chosen."""
+
+    model_config = {"extra": "forbid"}
+    project: UUID
+    entry: UUID
+    step: int = Field(ge=1, le=50)
+    estimate: str = Field(min_length=1, max_length=200)
+
+
 class Ask(BaseModel):
     model_config = {"extra": "forbid"}
     question: str = Field(min_length=1, max_length=6000)
@@ -60,6 +82,7 @@ class Ask(BaseModel):
     # The rules on the screen, with what the researcher moved. Without a comment they are only applied.
     rules: groups.Rules | None = None
     comment: str = Field(default="", max_length=1000)
+    repeat: Again | None = None
 
 
 def of_study(version):
@@ -159,9 +182,47 @@ def closed(request, route, calls, holds, level):
     return permits(lab, route, level)
 
 
-def answer(kind, why="", card=None, calls=()):
+def behind(request, lab, files):
+    """The saved tables of public studies among the files of an earlier answer."""
+    ids = [f["version"] for f in files if f.get("version")]
+    found = tables(request, lab, ids) if ids else None
+    if found != {}:
+        return found or {}
+    # It used several studies. Then the tables are taken as they were named.
+    reachable = research_files.accessible(request, lab)
+    several = LibraryVersion.objects.select_related("file").filter(file__in=reachable, pk__in=ids)
+    return {str(v.pk): v for v in several if of_study(v)}
+
+
+def in_both(request, lab, entry, now):
+    """The samples of a study that are also in the data of an earlier answer. See same_samples."""
+    from . import repeats
+
+    return repeats.same_samples(behind(request, lab, entry["files"]), now)
+
+
+@sync_to_async
+def first_finding(request, asked, now):
+    """What a study should repeat, for the model that proposes the groups, or None if it is gone."""
+    from . import repeats, studies
+
+    lab = scope(request)
+    if not (found := studies.finding(request.user, lab, asked.project, asked)):
+        return None
+    entry, _, chosen = found
+    first = repeats.record(entry, chosen)
+    told = {k: first[k] for k in ("asked", "question", "name", "how", "method") if first.get(k)}
+    same = in_both(request, lab, entry, now)
+    return {
+        "finding": {**told, **repeats.compared(chosen["turn"])},
+        "shared": repeats.left_out(same),
+        "same": same,
+    }
+
+
+def answer(kind, why="", card=None, calls=(), **more):
     return JsonResponse(
-        {"kind": kind, "why": why, "groups": card, "usage": list(calls)},
+        {"kind": kind, "why": why, "groups": card, "usage": list(calls), **more},
         headers={"Cache-Control": "no-store"},
     )
 
@@ -199,13 +260,22 @@ async def ask(request):
         study = await sync_to_async(groups.read)(
             await sync_to_async(storage.read)(samples), of_study(samples)
         )
-        earlier = None
+        earlier = first = None
+        if data.repeat:
+            if not (first := await first_finding(request, data.repeat, found)):
+                return error("This finding is no longer in the project.", 404)
+            if data.rules:
+                data.rules.shared = first["shared"]
+        about_both = {"same": repeats_text(first["same"])} if first else {}
         if data.rules:
             earlier = await sync_to_async(groups.card)(study, data.rules)
         if applying:
+            if first and (why := repeats_few(earlier)):
+                return answer("same", why)
             return answer(
                 "groups" if len(data.rules.groups) > 1 else "samples",
                 card=shown(samples, found.get("values"), earlier, data.files),
+                **about_both,
             )
         with collect_calls(calls):
             async with asyncio.timeout(SECONDS):
@@ -217,6 +287,7 @@ async def ask(request):
                     earlier=earlier,
                     comment=comment,
                     effort=data.reasoning,
+                    repeats=first,
                 )
     except groups.Unclear as exc:
         return error(str(exc), 409) if applying else answer("unclear", str(exc))
@@ -233,9 +304,142 @@ async def ask(request):
         # A move stays as long as the same samples still belong together.
         kept = groups.moved(study, card, data.rules.moves)
         card = dict(kept or card, note="" if kept else MOVED)
+    if first and card and (few := repeats_few(card)):
+        return answer("same", few, calls=calls)
     if card:
         card = shown(samples, found.get("values"), card, data.files)
-    return answer(kind, why, card, calls)
+    return answer(kind, why, card, calls, **about_both)
+
+
+# A study for a finding
+
+
+NOT_SENT = (
+    "No search was sent. The words for it were names from your own data, which stay here. Name the "
+    "condition and the tissue in general words and ask again."
+)
+
+
+class Search(Again):
+    question: str = Field(min_length=1, max_length=2000)
+    route: str
+    modelVersion: str = Field(pattern=r"^[a-f0-9]{64}$")
+    reasoning: str = "default"
+
+
+@require_POST
+def search(request):
+    """Look for public studies that could show whether a finding holds, in a new chat of its project."""
+    from . import repeats, studies
+    from .code_chat import Refused, accepted, model_for, new_thread
+    from .paper_questions import enter
+
+    if limited(request, "chat", 30):
+        return error("Please wait a minute before starting another request.", 429)
+    try:
+        data = Search.model_validate(body(request))
+    except ValidationError:
+        return error("Say what the public study should show.")
+    question = data.question.strip()
+    if not question or "\0" in question:
+        return error("Say what the public study should show.")
+    try:
+        route = model_for(data)
+        with transaction.atomic():
+            research_files.authorize(request)
+            lab = enter(request, route, data.reasoning)
+            if GEO not in enabled_services(lab):
+                return error("GEO isn’t available in this workspace.", 403)
+            project = get_object_or_404(projects(request), pk=data.project)
+            if not (found := studies.finding(request.user, lab, project.pk, data)):
+                return error("This finding is no longer in the project.", 404)
+            entry, _, chosen = found
+            first = repeats.record(entry, chosen)
+            behind = {f["study"] for f in entry["files"] if f.get("study")}
+            turn = Turn.objects.create(
+                thread=new_thread(request, lab, project, None, "Public data for: " + first["name"]),
+                project_origin=project.pk,
+                question=question,
+                mode="research",
+                tools=[GEO],
+                provider=route.provider,
+                model=route.model,
+                route=route.id,
+                route_fingerprint=route.fingerprint,
+                reasoning=data.reasoning,
+                stage="Waiting to start",
+                plan={
+                    "policy": signature(lab),
+                    "finding": {
+                        "project": str(project.pk),
+                        **{k: first[k] for k in ("entry", "turn", "step", "name", "asked")},
+                        "studies": sorted(behind),
+                        "titles": titles(request, lab, behind),
+                    },
+                },
+            )
+    except IntegrityError:
+        return error("A response is already in progress. Reload the chat in a moment.", 409)
+    except Refused as exc:
+        return exc.response
+    return accepted(turn)
+
+
+def titles(request, lab, numbers):
+    """What the studies behind a finding are called in GEO, as it was saved with their tables."""
+    saved = LibraryVersion.objects.filter(
+        file__in=research_files.accessible(request, lab), origin__accession__in=sorted(numbers)
+    )
+    named = dict(saved.values_list("origin__accession", "origin__title"))
+    return [title[:300] for _, title in sorted(named.items()) if title]
+
+
+# Studies describe their groups in many ways, and hardly any names a gene that it measured.
+SEARCH = (
+    "Search with two terms, the condition or exposure and the tissue. Leave out genes, probes and the names of the "
+    "groups that were compared, because the records seldom have them in the same words."
+)
+
+
+def source_of(finding):
+    """Where a finding came from, for the model that writes which study could check it."""
+    if not finding["studies"]:
+        return "The researcher's own data"
+    return dict(studies=finding["studies"], titles=finding.get("titles", []))
+
+
+def for_search(turn):
+    """The question for the model that chooses the search words. The titles say which tissue it was."""
+    if not (finding := turn.plan.get("finding")):
+        return turn.question
+    asked = turn.question + "\n\n" + SEARCH
+    if known := finding.get("titles"):
+        asked += " The finding came from this public study, so look for others of its tissue: "
+        asked += "; ".join(f"“{title}”" for title in known)
+    return asked
+
+
+@sync_to_async
+def public_terms(turn, finding, terms):
+    """The search words without names that only the researcher's files hold."""
+    from .research_tasks import leaked
+
+    before = Turn.objects.filter(pk=finding["turn"], thread__owner=turn.thread.owner).first()
+    made = before.plan["generated"] if before else {}
+    results = [made["result"]] if made.get("result") else []
+    return [t for t in terms if not leaked(t, made.get("files", ()), results, "")]
+
+
+def repeats_text(same):
+    from .repeats import same_text
+
+    return same_text(same)
+
+
+def repeats_few(card):
+    from .repeats import too_few
+
+    return too_few(card)
 
 
 # When the question starts

@@ -73,6 +73,10 @@ class Rules(BaseModel):
     moves: dict[Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{12}$")], int] = Field(
         default_factory=dict, max_length=KINDS * 3
     )
+    # Samples that are also in the data of a finding that this study repeats. No group can have them.
+    shared: list[Annotated[str, StringConstraints(pattern=r"^GSM\d{1,12}$")]] = Field(
+        default_factory=list, max_length=20_000
+    )
 
 
 class Unclear(ValueError):
@@ -295,7 +299,7 @@ def apply(record, rules):
         > VALUES
         for fact in used
     }
-    kinds, twice = {}, []
+    kinds, twice, taken = {}, [], set(rules.shared)
     for i, sample in enumerate(samples):
         has = value(sample, NO_VALUES) != "no"
         fits = has and passes(sample, limit)
@@ -313,7 +317,8 @@ def apply(record, rules):
             else:
                 parts.append((fact, shown(record, fact, text)))
         group = groups[0] if groups else -1
-        kinds.setdefault((has, group, tuple(parts)), []).append(i)
+        state = "shared" if has and sample["sample"] in taken else has
+        kinds.setdefault((state, group, tuple(parts)), []).append(i)
     if twice:
         first, both = twice[0]
         raise Unclear(
@@ -325,9 +330,10 @@ def apply(record, rules):
         found.append(
             {
                 "id": hashlib.sha256(key.encode()).hexdigest()[:12],
-                "group": group,
+                "group": -1 if has == "shared" else group,
                 "has": [told(record, fact, part, members) for fact, part in parts],
                 "members": members,
+                **({"shared": True, "of": group} if has == "shared" else {}),
                 **({} if has else {"unusable": True}),
             }
         )
@@ -336,12 +342,12 @@ def apply(record, rules):
         raise Unclear("The samples changed. Look at the groups again.")
     for kind in found:
         to = rules.moves.get(kind["id"], kind["group"])
-        if not -1 <= to < len(chosen) or to >= 0 and kind.get("unusable"):
+        if not -1 <= to < len(chosen) or to >= 0 and (kind.get("unusable") or kind.get("shared")):
             raise Unclear("These samples can’t be in a group.")
         if to != kind["group"]:
             kind.update(moved=True, was=kind["group"], group=to)
     for n, group in enumerate(rules.groups):
-        if not any(k["group"] == n for k in found):
+        if not any(n in (k["group"], k.get("of")) for k in found):
             raise Unclear(f"No sample is in “{group.name}”.")
     found.sort(key=lambda k: -len(k["members"]))
     return found, people
@@ -495,7 +501,9 @@ def described(record, rules, kinds, people):
     def line(kind):
         members = kind["members"]
         return {
-            **{k: kind[k] for k in ("id", "has", "moved", "was", "unusable") if k in kind},
+            **{
+                k: kind[k] for k in ("id", "has", "moved", "was", "unusable", "shared") if k in kind
+            },
             "samples": len(members),
             "titles": [samples[i].get("title", samples[i]["sample"])[:120] for i in members[:4]],
         }
@@ -511,6 +519,12 @@ def described(record, rules, kinds, people):
                 "samples": len(members),
                 "people": people_in(members, people),
                 "kinds": [line(k) for k in own],
+                # How many more the rule fits, which are also in the first data.
+                **(
+                    {"shared": sum(len(k["members"]) for k in kinds if k.get("of") == n)}
+                    if rules.shared
+                    else {}
+                ),
             }
         )
     left = [k for k in kinds if k["group"] < 0]
@@ -674,6 +688,11 @@ def outline(record, room=None):
     return dict(kept)
 
 
+ALREADY = (
+    "They are also in the first data, so a program leaves them out. No rule is needed for them."
+)
+
+
 def as_seen(shown):
     """What the rules did, for the model."""
 
@@ -683,6 +702,7 @@ def as_seen(shown):
             **{h["fact"]: h["value"] or "(blank)" for h in kind["has"]},
             "titles": kind["titles"][:3],
             **({"note": "The table has no values for them."} if kind.get("unusable") else {}),
+            **({"note": ALREADY} if kind.get("shared") else {}),
             **({"note": "The researcher moved these here."} if kind.get("moved") else {}),
         }
 
@@ -714,7 +734,7 @@ def parsed(raw):
     return data
 
 
-def understood(record, raw, question, moves=None):
+def understood(record, raw, question, moves=None, shared=()):
     """The model's reply as (kind, why, card). Raises Unclear with what to correct."""
     try:
         data = parsed(raw)
@@ -729,6 +749,7 @@ def understood(record, raw, question, moves=None):
         if isinstance(data.get("person"), dict) and not data["person"].get("fact"):
             data["person"] = None
         data["moves"] = moves or {}
+        data["shared"] = list(shared)
         rules = Rules.model_validate(data)
     except Unclear:
         raise
@@ -753,18 +774,39 @@ def understood(record, raw, question, moves=None):
             kinds, people = apply(record, rules)
         else:
             raise
-    return kind, "", described(record, rules, kinds, people)
+    return kind, why, described(record, rules, kinds, people)
 
 
-async def propose(route, record, question, *, about=None, earlier=None, comment="", effort=None):
+REPEAT = """This study is meant to show whether a finding from other data holds in other people.
+“first_finding” says what was found and which groups were compared. Form the groups that repeat it: the same
+comparison in the same kind of people and tissue, with the same group in “compare”. The first data had their own
+columns and codes, so never expect them here. If the first analysis kept only some people, such as one sex or one
+stage, do the same with “every” if this study records it.
+Another study often describes its people in other words, or less exactly. That is no reason for “missing”: form the
+closest groups, name them as this study does, and say in “why” what differs. For example, if the first groups were
+current and never smokers and this study has “smoker” and “non-smoker”, call them “smokers” and “non-smokers” and
+say that the non-smokers may have smoked before. Give no counts or ranges there, because the card shows them.
+Return “missing” only if one side of the comparison isn't in this study at all, or if its groups mean something
+else."""
+
+
+async def propose(
+    route, record, question, *, about=None, earlier=None, comment="", effort=None, repeats=None
+):
     """Ask a model for the groups. It sees what its rules did and can correct them.
 
     about has the summary and design of the study. earlier is the card that the researcher saw, and
-    comment what they want to change.
+    comment what they want to change. repeats has the finding that the study should repeat, and the
+    samples that are in its data too.
     """
     asked = {"question": question[:4000]}
+    shared = repeats["shared"] if repeats else earlier["rules"].get("shared", ()) if earlier else ()
+    if repeats:
+        asked["repeats"] = REPEAT
+        asked["first_finding"] = repeats["finding"]
     if earlier:
-        asked["your_earlier_rules"] = {k: v for k, v in earlier["rules"].items() if k != "moves"}
+        own = ("moves", "shared")
+        asked["your_earlier_rules"] = {k: v for k, v in earlier["rules"].items() if k not in own}
         asked["what_they_did"] = as_seen(earlier)
     if comment:
         asked["the_researcher_wants_this_changed"] = comment[:1000]
@@ -799,12 +841,15 @@ async def propose(route, record, question, *, about=None, earlier=None, comment=
                 raise ProviderError("Too many words")
         messages.append({"role": "assistant", "content": raw or "(empty)"})
         try:
-            found = understood(record, raw, question)
+            found = understood(record, raw, question, shared=shared)
         except Unclear as exc:
             problem = str(exc)
             messages.append({"role": "user", "content": WRONG.format(why=problem)})
             continue
         kind, _, card = found
+        if card:
+            # Only a repeat has other groups to differ from.
+            found = (kind, without_counts(found[1], repeats["finding"]) if repeats else "", card)
         if best and turn and same_groups(best[2], card) and best[0] == kind:
             return found
         best = found
@@ -823,6 +868,13 @@ async def propose(route, record, question, *, about=None, earlier=None, comment=
 SURE = """Look once more before the researcher reads this. Is what the question needs recorded under
 another name, in a title or a description, or in the summary as the meaning of a code? If so, return
 the rules. If not, return the same JSON again."""
+
+
+def without_counts(text, finding):
+    """The sentences without a number of the model's own. The card has the numbers that were counted."""
+    known = set(re.findall(r"\d+", json.dumps(finding)))
+    said = re.split(r"(?<=[.!?])\s+", text)
+    return " ".join(s for s in said if set(re.findall(r"\d+", s)) <= known)
 
 
 def same_groups(one, other):
@@ -871,6 +923,43 @@ KINDS = {
 }
 
 
+def kind_of_row(file):
+    """What a row of a study's table of values is, or None for every other file."""
+    columns = {c["name"] for c in file.get("columns") or []}
+    kind = next((k for k in KINDS if k in columns), None)
+    return kind if file.get("study") and kind and "gene" in columns else None
+
+
+# Most rows of one gene, or of several, that a plan is told about.
+MOST_ROWS = 12
+
+
+def rows_named(version, text, samples):
+    """The rows of a saved study that measure something named in a text, the highest first.
+
+    The average covers all samples that are used, so it says nothing about a difference between them.
+    """
+    from .same_samples import head, opened
+
+    # Gene names have a capital or a digit, so that a word such as “max” isn't one.
+    words = {w for w in re.findall(r"[^\W_][\w.-]*[^\W_]", text) if re.search(r"[A-Z0-9]", w)}
+    found = []
+    with opened(version) as table:
+        kind, columns = head(table.readline())
+        at = [i for i, name in enumerate(columns) if name in set(samples)]
+        for line in table:
+            cells = line.rstrip("\r\n").rsplit(",", len(columns))
+            name, gene = [*next(csv.reader([cells[0]])), ""][:2]
+            if name not in words and not words & {g.strip() for g in gene.split("///")}:
+                continue
+            values = [float(c) for i in at if (c := cells[i + 1])]
+            if values:
+                found.append(
+                    {kind: name, "gene": gene, "average": round(sum(values) / len(values), 3)}
+                )
+    return sorted(found, key=lambda f: -f["average"])[:MOST_ROWS]
+
+
 # Values of a table that a program can hold at once with room to spare.
 FITS = 60_000_000
 
@@ -879,9 +968,8 @@ def rows_of(plan):
     """What a row of the study's values is, how to name it and how to turn the table around."""
     made = plan.get("grouping")
     for file in plan.get("files", []):
-        columns = {c["name"] for c in file.get("columns") or []}
-        kind = next((k for k in KINDS if k in columns), None)
-        if file.get("study") and kind and "gene" in columns:
+        columns = file.get("columns") or []
+        if kind := kind_of_row(file):
             text = ROWS.format(name=file["name"], column=kind, **KINDS[kind])
             wide = (file.get("wide") or {}).get("columns") or len(columns)
             if file.get("mounted") and (file.get("rows") or FITS) * wide <= FITS:
@@ -980,13 +1068,15 @@ def repeated(made):
 def kept(card, origin=None):
     """The confirmed groups as they are kept with the question."""
     texts = [
-        "; ".join(f"{h['fact']}: {h['value'] or 'blank'}" for h in k["has"]) for k in card["left"]
+        "; ".join(f"{h['fact']}: {h['value'] or 'blank'}" for h in k["has"])
+        + (" (also in the first data)" if k.get("shared") else "")
+        for k in card["left"]
     ]
     return {
         "study": card["accession"],
         "title": card["title"],
         "groups": [
-            {k: g[k] for k in ("name", "rule", "samples", "people")}
+            {k: g[k] for k in ("name", "rule", "samples", "people", "shared") if k in g}
             | {
                 # What a person added or took out isn't in the rule.
                 key: [
@@ -1009,6 +1099,7 @@ def kept(card, origin=None):
             for text, k in zip(texts[:20], card["left"], strict=False)
         ],
         "left": sum(k["samples"] for k in card["left"]),
+        "shared": sum(k["samples"] for k in card["left"] if k.get("shared")),
         "total": card["total"],
         "person": card["person"],
         "scale": scale(origin or {}),
@@ -1072,7 +1163,12 @@ def written(made, who="you"):
         lines.append(f"- {g['name']}: {size}{base}. Rule: {g['rule']}{moves}.")
     if made["every"]:
         lines.append(f"- Every sample: {made['every']}.")
-    lines.append(f"- Left out: {made['left']:,} of {made['total']:,} samples.")
+    also = (
+        f", {made['shared']:,} of them because the first data have them too"
+        if made.get("shared")
+        else ""
+    )
+    lines.append(f"- Left out: {made['left']:,} of {made['total']:,} samples{also}.")
     person = made["person"]
     if not person["known"]:
         lines.append(

@@ -17,6 +17,7 @@ test('a kind says what its samples have in common', () => {
   assert.equal(kindText(kind({ has: [{ fact: 'age', value: null }, { fact: 'sex', value: 'female' }] })), 'age not recorded · female')
   assert.equal(kindText(kind({ has: [] })), 'Every other sample')
   assert.equal(kindText(kind({ unusable: true })), 'current · no values in the table')
+  assert.equal(kindText(kind({ shared: true })), 'current · also in the first data')
 })
 
 test('titles are shown where they add something', () => {
@@ -75,4 +76,9 @@ test('an answer lists its groups with their rules', () => {
   assert.equal(lines[0].text, '52 samples from 49 people. Rule: smoking is “current”. You added former (2).')
   assert.equal(lines[1].text, '21 samples, which the others are compared with. Rule: smoking is “never”.')
   assert.equal(lines[3].text, '31 of 104 samples.')
+})
+
+test('an answer says how many samples were in the first data too', () => {
+  const lines = groupingLines({ groups: [], compare: 0, every: '', left: 63, total: 104, shared: 41 })
+  assert.equal(lines.at(-1).text, '63 of 104 samples, 41 of them because the first data have them too.')
 })

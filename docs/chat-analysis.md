@@ -264,14 +264,14 @@ The record comes from your own chats in the project that ran a program. In a lab
 
 **What is sent.** The model you choose receives the project’s instructions and up to 10 earlier questions with their answers, even if another model wrote them. Clear **Build on this project** on the approval card to leave them out. The tests are counted either way.
 
-**What to check.** A finding that came up in your data can’t be confirmed with the same data. [Repeat it on other data](#repeat-a-finding-on-new-data) instead. [How tests are counted](generated-analysis.md#counting-across-a-project).
+**What to check.** A finding that came up in your data can’t be confirmed with the same data. [Repeat it on other data](#repeat-a-finding-on-new-data) instead, such as a [public study](#repeat-a-finding-on-a-public-study). [How tests are counted](generated-analysis.md#counting-across-a-project).
 
 ### Repeat a finding on new data
 
 A finding is more convincing if it shows up again in other people, samples or experiments. Solvio can test that with a plan that is fixed before the new result is known.
 
 1. Open the project, select **Study record** and find the answer. Select **Repeat on new data**. The button appears if the answer has a clear result with a 95% interval.
-2. Choose the finding and attach the new files. The columns can have other names.
+2. Choose the finding and the new data: files that you attach, or a [public study](#repeat-a-finding-on-a-public-study). The columns can have other names.
 3. Select **Plan the repeat**. The model you choose adapts the first analysis to the new files. It learns the direction of the first result, but not its size.
 4. Check the plan. It shows which columns and labels stand for which, how units are converted, what can’t be the same as before, and what will count as repeated. You can still edit the analysis.
 5. Select **Fix the plan and run it**. From then on, neither you nor the model can change it.
@@ -292,6 +292,26 @@ Solvio reaches the verdict [by a fixed rule](generated-analysis.md#repeating-a-f
 
 **What to check.** Read the matched columns, labels and units before you fix the plan, because swapped groups turn the result around. If a file doesn’t state a unit, the model infers it from the values and says so. Check too that the plan keeps the same kind of people as the first study. Make sure that the new data really are other people or samples. Solvio refuses a file that is mostly the same, but it can’t compare tables whose columns have other names.
 
+#### Repeat a finding on a public study
+
+You don’t need data of your own for the repeat. Someone else may have measured the same thing already.
+
+1. In the study record, select **Find a public dataset** below the answer. Solvio writes the question from the finding. You can edit it before you select **Search GEO**.
+2. The answer lists [the studies that fit](search.md#find-public-datasets), with their groups. The study that the finding came from is marked **The first data**.
+3. Open a study, choose **Save to Files** and then **Repeat the finding on it**.
+4. Check the groups. They are proposed to match those of the first analysis, and the card says how they differ, such as “smokers” instead of “current smokers”. Then select **Use these groups and plan the repeat** and go on as above.
+
+**People in both studies.** Labs often add people to an earlier study and deposit everything again, sometimes under new numbers. If the finding came from a public study too, Solvio compares the samples before you confirm the groups, first by their number in GEO and then by their values.
+
+- **Samples in both are left out.** The card and the report say how many, and how they were found.
+- **Too few remain.** If a group has fewer than five people without them, Solvio refuses the repeat. Choose another study.
+- **Your own data.** Solvio can’t tell if your samples are also in a public study, and says so. If you deposited them, choose another one.
+- **Not every overlap can be found.** Read in both papers who took part. If only a few samples look alike, it can be chance, and the card says that too.
+
+If the study doesn’t record what the finding needs, the card says what is missing.
+
+**What is sent.** To search, the model receives the question that you see, and the title of the first study if it is public. NCBI receives only the search words, which the answer shows. For the groups, the model also receives [what the authors recorded about the samples](#ask-about-a-public-study) of the new study. The samples are compared on the server, without a model.
+
 ### Look up genes, drugs, trials and datasets
 
 A goal can ask for more than your file holds. Solvio then adds a step that reads a public database.
@@ -305,7 +325,7 @@ A goal can ask for more than your file holds. Solvio then adds a step that reads
 | Database | What a step can look up |
 | --- | --- |
 | ClinicalTrials.gov | Registered trials of a treatment in a condition, with status, phase and planned outcomes |
-| GEO | Public expression datasets on a condition and a tissue or treatment. [Ask in chat](search.md#find-public-datasets) to compare their samples and save one |
+| GEO | Public expression studies on a condition and a tissue or treatment. Solvio reads their samples, and the report lists the studies in which you could check the result |
 | UniProt, NCBI Gene | What a human protein or gene does |
 | Ensembl | Type and position of a human gene |
 | Reactome | Human pathways |
@@ -315,6 +335,7 @@ A goal can ask for more than your file holds. Solvio then adds a step that reads
 - **What is sent.** Up to six names for each lookup, or up to three that a trial or dataset must all match. The names can come from your results, such as the genes that changed most. The checklist shows them, and the step’s search history shows the exact queries. Your file is never sent.
 - **Your own codes stay here.** Solvio refuses a file name, a column name with an underscore or a digit, and a label that looks like a code, unless you typed it yourself. Standard gene symbols are allowed, even if a column has the same name.
 - **How to read it.** A record is background. It doesn’t test your data, and a registered trial is a plan and not a result. Gene, protein and pathway records are for humans, so take care with data from other species.
+- **Public studies to check this in.** The report lists up to four studies that a step found, with their groups. Open one to look at its samples and save it to Files. Nothing is saved or analysed without you. You can then [repeat the finding on it](#repeat-a-finding-on-a-public-study).
 - **Turn it off.** Clear **Search public databases when it helps** on the card. An administrator can also [limit the services](search.md#configure-retrieval) for a lab.
 
 ## Save a method and use it again

@@ -6,9 +6,12 @@ import {
   factText,
   isStudy,
   mentionsOf,
+  repeatable,
   sharedText,
   stageText,
   studiesHeading,
+  studiesIn,
+  studiesNamed,
   studyFacts,
   studyGaps,
   studyNumber,
@@ -136,4 +139,39 @@ test('a saved table says where its values and gene names came from', () => {
   assert.match(say({ source: 'counts', first: 'gene_id', genes: files + 'rnaseq_counts/annot/Human.GRCh38.p13.annot.tsv.gz' }), /counted by NCBI .* human genes/)
   assert.match(say({ named: 0, trouble: true }), /damaged, so there are none/)
   assert.match(say({ named: 0 }), /no list of gene names for this chip/)
+})
+
+test('GEO numbers in a text can be opened', () => {
+  assert.deepEqual(studiesIn('Data are in GSE994 and GSE7895.'), [
+    { text: 'Data are in ' }, { text: 'GSE994', study: 'GSE994' }, { text: ' and ' },
+    { text: 'GSE7895', study: 'GSE7895' }, { text: '.' },
+  ])
+  // Samples, series that are longer words and other numbers aren't studies.
+  assert.deepEqual(studiesIn('GSM12 and XGSE99'), [{ text: 'GSM12 and XGSE99' }])
+  assert.deepEqual(studiesNamed(['GSE994, GSE7895', '', 'again GSE994']), ['GSE994', 'GSE7895'])
+})
+
+test('the study behind a finding is never offered to check it', () => {
+  const s = study({ first: true, fit: 'yes' })
+  assert.equal(studyPill(s, true).text, 'The first data')
+  assert.match(studyReason(s), /^The finding comes from this study/)
+  assert.match(studiesHeading(found(s, study({ accession: 'GSE2', fit: 'yes' }))), /One fits\.$/)
+})
+
+test('a repeat can use studies of its project, of the lab and of the researcher', () => {
+  const saved = (accession, project, ...names) => ({
+    accession, title: 'Airways', project, folder: 'Public data/' + accession, count: 3,
+    files: names.map((name) => ({ file: 'id-' + name, name })),
+  })
+  const both = (stem) => [stem + '_samples.csv', stem + '_values.csv.gz']
+  const list = [
+    saved('GSE1', null, ...both('GSE1')), saved('GSE2', 'p', ...both('GSE2')), saved('GSE3', 'lab', ...both('GSE3')),
+    saved('GSE4', 'other', ...both('GSE4')), saved('GSE5', null, 'GSE5_samples.csv'),
+    // Two kinds of chips are two tables of values.
+    saved('GSE6', null, ...both('GSE6_GPL96'), ...both('GSE6_GPL570')),
+  ]
+  const offered = repeatable(list, 'p', ['GSE1'])
+  assert.deepEqual(offered.map((s) => s.title), ['Airways', 'Airways', 'GSE6 GPL96 · Airways', 'GSE6 GPL570 · Airways'])
+  assert.deepEqual(offered.map((s) => s.accession), ['GSE2', 'GSE3', 'GSE6', 'GSE6'])
+  assert.ok(offered.every((s) => s.files.length === 2))
 })

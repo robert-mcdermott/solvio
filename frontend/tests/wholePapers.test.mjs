@@ -18,6 +18,7 @@ import {
   readPaper,
   shortLabel,
   stateLabel,
+  textsOf,
 } from '../src/wholePapers.ts'
 
 const note = (id, more = {}) => ({
@@ -174,4 +175,12 @@ test('a table cites the passages of its cells', () => {
 
 test('a row of column names reads as the note quotes it', () => {
   assert.equal(headLine([{ t: 'Visit' }, { t: 'Calls\n(n = 38)', c: 2 }]), 'Visit | Calls / (n = 38)')
+})
+
+test('the text of a paper has its tables too', () => {
+  const blocks = [
+    { k: 'p', t: 'Deposited in GSE994.' },
+    { k: 't', caption: 'Studies', head: [[{ t: 'Number' }]], rows: [{ c: [{ t: 'GSE7895' }] }], notes: [{ n: 1, t: 'From GEO' }] },
+  ]
+  assert.deepEqual(textsOf(blocks), ['Deposited in GSE994.', 'Studies', 'Number', 'GSE7895', 'From GEO'])
 })

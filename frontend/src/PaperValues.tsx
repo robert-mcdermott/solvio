@@ -24,7 +24,7 @@ export type PaperValue = PaperPlace & {
 }
 
 /** Opens a place in a paper beside the chat. */
-export const OpenPlace = createContext<((place: PaperPlace) => void) | undefined>(undefined)
+export const OpenPlace = createContext<((place: Pick<PaperPlace, 'turn' | 'source' | 'note'>) => void) | undefined>(undefined)
 
 export function PlaceLink({ place }: { place: PaperPlace }) {
   const open = useContext(OpenPlace)

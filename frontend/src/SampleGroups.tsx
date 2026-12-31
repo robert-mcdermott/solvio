@@ -18,7 +18,13 @@ import './sample-groups.css'
 
 // The saved tables of a study that a question reads, and the groups that an earlier answer used.
 // Unsure if it isn't known yet whether a file comes from a study.
-export type StudyRequest = { files: string[]; unsure?: boolean; earlier?: { question: string; rules: Rules } }
+export type StudyRequest = {
+  files: string[]
+  unsure?: boolean
+  earlier?: { question: string; rules: Rules }
+  // The finding that the study should repeat. Then the groups have to be confirmed.
+  repeat?: { project: string; entry: string; step: number; estimate: string }
+}
 export type AskingModel = { route: string; reasoning: string; modelVersion?: string }
 type Wish = { question: string; rules?: Rules; comment?: string }
 
@@ -41,9 +47,11 @@ export function useGroups(study: StudyRequest | undefined, model: AskingModel) {
       const found = await api<GroupAnswer>('public-datasets/groups', 'POST', {
         files: study!.files, question: wish.question, ...model,
         ...(wish.rules && { rules: wish.rules }), ...(wish.comment && { comment: wish.comment }),
+        ...(study!.repeat && { repeat: study!.repeat }),
       })
       if (n !== latest.current) return
-      setAnswer(found)
+      // A change of the rules asks no model, so what it said about the first groups stays.
+      setAnswer((was) => (applying && found.groups && was?.why ? { ...found, why: was.why } : found))
       setAsked(about)
       setWork('')
       return true
@@ -57,6 +65,7 @@ export function useGroups(study: StudyRequest | undefined, model: AskingModel) {
   return {
     answer, card, problem, work, asked, skipped, skip, send,
     unsure: !!study?.unsure && !answer,
+    must: !!study?.repeat,
     // Nothing is left to choose for this question.
     settled: (question: string) =>
       !study || (!work && (skipped || (asked === question && (answer?.kind === 'none' || !!card)))),
@@ -82,7 +91,8 @@ export function SampleGroups({ groups, model, question, busy, fresh }: {
           ? 'Looking at the files…'
           : card
             ? model + ' changes the rules…'
-            : model + ' reads what the study recorded about its samples and proposes which ones to use…'}
+            : (groups.must ? 'Solvio looks for samples that are also in the first data. ' : '') +
+              model + ' reads what the study recorded about its samples and proposes which ones to use…'}
       </p>
     )
   if (waiting && !card) return waiting
@@ -97,8 +107,17 @@ export function SampleGroups({ groups, model, question, busy, fresh }: {
     )
   if (!answer)
     return problem ? (
-      <Without problem={problem} still={still} again={fresh} skip={() => groups.skip(true)} />
+      <Without problem={problem} still={still} again={fresh} skip={groups.must ? undefined : () => groups.skip(true)} />
     ) : null
+  if (answer.kind === 'same')
+    return (
+      <section className="sample-groups" aria-label="Samples to confirm">
+        <div>
+          <strong>This study can’t repeat the finding</strong>
+          <p role="alert">{answer.why}</p>
+        </div>
+      </section>
+    )
   if (answer.kind === 'none') return null
   async function change() {
     const text = wish.trim()
@@ -136,7 +155,12 @@ export function SampleGroups({ groups, model, question, busy, fresh }: {
   )
   if (!card)
     return (
-      <Without problem={problem || answer.why} still={still} again={fresh} skip={() => groups.skip(true)}>
+      <Without
+        problem={problem || answer.why}
+        still={still}
+        again={fresh}
+        skip={groups.must ? undefined : () => groups.skip(true)}
+      >
         {answer.kind !== 'several' && correct}
       </Without>
     )
@@ -152,6 +176,12 @@ export function SampleGroups({ groups, model, question, busy, fresh }: {
           </button>
         </p>
       </div>
+      {answer.same && <p className="sample-same">{answer.same}</p>}
+      {answer.why && (
+        <p className="sample-same">
+          <b>Compared with the first groups, says {model}:</b> {answer.why}
+        </p>
+      )}
       <Groups card={card} still={still} apply={(rules) => void groups.send({ question, rules }, groups.asked)} />
       {problem && <p role="alert">{problem}</p>}
       {card.note && <p role="status">{card.note}</p>}
@@ -165,7 +195,7 @@ function Without({ problem, still, again, skip, children }: {
   problem: string
   still: boolean
   again: () => void
-  skip: () => void
+  skip?: () => void
   children?: React.ReactNode
 }) {
   return (
@@ -179,9 +209,11 @@ function Without({ problem, still, again, skip, children }: {
         <button className="link" type="button" disabled={still} onClick={again}>
           Try again
         </button>
-        <button className="link" type="button" disabled={still} onClick={skip}>
-          Go on without confirming the samples
-        </button>
+        {skip && (
+          <button className="link" type="button" disabled={still} onClick={skip}>
+            Go on without confirming the samples
+          </button>
+        )}
       </div>
     </section>
   )
@@ -201,7 +233,7 @@ function Groups({ card, still, apply }: { card: GroupCard; still: boolean; apply
         {titlesText(kind) && <small>{titlesText(kind)}</small>}
       </span>
       <b>{kind.samples.toLocaleString('en-US')}</b>
-      {!kind.unusable && (
+      {!kind.unusable && !kind.shared && (
         <select
           aria-label={'Where these samples go: ' + kindText(kind)}
           value={at}

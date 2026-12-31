@@ -96,11 +96,17 @@ Ask whether someone else has measured what you are interested in. Solvio searche
 
 You can also ask a follow-up question, such as “Which of these studies recorded the age of every person?”
 
+There are three other ways to a study:
+
+- **From a finding.** In the study record of a project, [**Find a public dataset**](chat-analysis.md#repeat-a-finding-on-a-public-study) looks for studies in which an earlier result could be repeated.
+- **From a paper.** If a [paper that Solvio read](#read-whole-papers) names a GEO number, such as GSE994, select it in the text to open the study. For a PDF, use the list above its pages or switch to **Text**. **Back to the paper** returns to the place where you were.
+- **From a research task.** The report [lists studies](chat-analysis.md#look-up-genes-drugs-trials-and-datasets) that a step found.
+
 ### What to know about public datasets
 
 **How the fit is judged.** The model you chose reads your question and the recorded facts, and names the groups. A program then counts the samples in each group. If a count can’t be confirmed in the record, the group isn’t shown. Still, look at the samples before you rely on a study. The authors’ words can be short or unclear, and a study that Solvio didn’t find can be better.
 
-**The same people twice.** Researchers often use samples again in a later study. If two studies in the list share sample numbers, Solvio says how many. Such studies don’t confirm each other.
+**The same people twice.** Researchers often use samples again in a later study. If two studies in the list share sample numbers, Solvio says how many. Such studies don’t confirm each other. When you repeat a finding, Solvio also [compares the values](chat-analysis.md#repeat-a-finding-on-a-public-study), because the same sample can have two numbers.
 
 **When a study can’t be used.** Solvio says why. The common reasons are:
 

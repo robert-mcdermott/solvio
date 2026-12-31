@@ -8,7 +8,8 @@ These are the results of tests in which the right answer was known or worked out
 | [Sealed questions](#sealed-questions) | Single questions that Solvio’s developers haven’t seen | 19 of 20 answers right with each model. All unanswerable questions declined. |
 | [Question set](#question-set) | Single questions with known answers | 39 or 40 of 40 answers right |
 | [Open questions](#open-questions) | Research tasks with a hidden problem in the data | 34 of 36 conclusions right, 2 partly right |
-| [Repeated findings](#repeated-findings) | Whether a finding from one study shows up in another | All 8 verdicts as expected, with two models on four findings |
+| [Repeated findings](#repeated-findings) | Whether a finding from one study shows up in another | All 14 verdicts as expected, also for three findings that don’t repeat |
+| [Samples in two studies](#samples-in-two-studies) | Whether Solvio notices that two public studies share people | All known shared samples found. One doubtful match in 29 pairs of unrelated studies |
 | [Questions about papers](#questions-about-papers) | Whether an answer from a whole paper is right | 99 and 100 of 100 right with two models. All 19 questions that the paper doesn’t answer were recognized. |
 | [Groups in public studies](#groups-in-public-studies) | Whether a model picks the right samples for a question | 37 and 39 of 40 right with two models. The other choices were visible before anything ran. |
 | [The checks](#how-well-the-checks-work) | Whether the checks notice a fault | 13 of 15 planted faults caught, 3 of 23 correct answers flagged by mistake |
@@ -113,7 +114,9 @@ Each model ran each goal once. The planner was free to choose the steps.
 
 ## Repeated findings
 
-Solvio can [repeat a finding on new data](chat-analysis.md#repeat-a-finding-on-new-data). This test used public data from pairs of studies that measured the same things in different people. In each case the model first analysed one study and then planned the repeat for the other, whose columns, codes or units could differ. The expected verdict was worked out separately and written down before Solvio saw either file.
+Solvio can [repeat a finding on new data](chat-analysis.md#repeat-a-finding-on-new-data). These tests used public data from pairs of studies that measured the same things in different people. In each case the model first analysed one study and then planned the repeat for the other, whose columns, codes or units could differ. The expected verdict was worked out separately and written down before Solvio repeated the finding.
+
+### Studies of patients and families
 
 | Finding | First study | New study | Separate calculation | Claude Haiku 5.5 | Claude Sonnet 5.5 |
 | --- | --- | --- | --- | --- | --- |
@@ -126,9 +129,47 @@ Each pair had a trap. The birth weights had another unit, former smokers had cod
 
 On made-up data, where the effect was missing from the second study or much smaller, no run reported it as repeated.
 
-**What this can’t show.** The developers chose these well-known datasets, and a model may have seen them. Solvio was improved with their help, so expect less on your own data. The table shows the latest run of each case, and models can plan the same repeat differently. In one run, Claude Haiku 5.5 counted women who had just stopped smoking as smokers, which gave −202 g. Read the plan before you fix it. No real finding in this test was expected to fail.
+**What this can’t show.** The developers chose these well-known datasets, and a model may have seen them. Solvio was improved with their help, so expect less on your own data. The table shows the latest run of each case, and models can plan the same repeat differently. In one run, Claude Haiku 5.5 counted women who had just stopped smoking as smokers, which gave −202 g. Read the plan before you fix it.
 
 The data come from the Baystate and Child Health and Development studies, the German Breast Cancer Study Group trial, the Rotterdam tumour bank and the US survey NHANES.
+
+### Gene expression in public studies
+
+Here Solvio [saved both studies from GEO](chat-analysis.md#repeat-a-finding-on-a-public-study), proposed the groups and compared the samples. The numbers are differences between the groups on a log2 scale, with 95% intervals.
+
+| Finding | First study | New study | Separate calculation | Solvio |
+| --- | --- | --- | --- | --- |
+| NQO1 is higher in the airway cells of smokers than of people who never smoked | GSE994, 2.00 (1.66 to 2.33) | GSE4498, 22 people | 1.94 (1.57 to 2.32), Repeated | The same |
+| NQO1, as above | GSE994 | GSE7895, without 41 samples that are also in the first study | 2.12 (1.67 to 2.58), Repeated | The same |
+| CDH3 is higher in colon adenomas than in normal mucosa | GSE8671, 6.37 (5.89 to 6.85) | GSE37364, 67 samples | 6.30 (5.46 to 7.14), Repeated | The same |
+| CYP2W1 is lower in the airway cells of smokers | GSE994, −1.45 (−1.98 to −0.93) | GSE4498, 22 people | 0.13 (−0.21 to 0.47), Not repeated | The same |
+| CYP27A1 is lower in the airway cells of smokers | GSE994, −1.51 (−2.16 to −0.86) | GSE4498, 22 people | 0.13 (−0.30 to 0.55), Not repeated | The same |
+| PLLP is lower in colon adenomas than in normal mucosa | GSE8671, −0.90 (−1.34 to −0.46) | GSE37364, 67 samples | 0.19 (−0.30 to 0.68), Not repeated | The same |
+
+Claude Haiku 5.5 planned and ran the repeats, and Claude Sonnet 5.5 the one for CYP27A1. Solvio also stopped two repeats before anything ran, and both times that was right:
+
+- **Too many shared samples.** For NQO1, nine of the 30 samples that GSE19027 offers are also in the first study. Without them, only three people who never smoked remain.
+- **Not recorded.** A finding compared people who had stopped smoking for less or more than 10 years. The new study doesn’t say when anyone stopped.
+
+A finding that doesn’t repeat isn’t a mistake in the first study. These genes were picked from thousands because the separate calculation showed a clear result in one study and not in the other. Some such cases are always expected. The second study of airways also took its cells from smaller airways.
+
+**What this can’t show.** The developers chose the studies and the genes, and improved this feature with them. NQO1 is a well-known marker of smoking. Six repeats are few, and all of them compare two groups on gene chips.
+
+## Samples in two studies
+
+A finding that is “repeated” in the same people only repeats itself. Before a repeat, Solvio therefore [looks for samples](chat-analysis.md#repeat-a-finding-on-a-public-study) that both public studies hold. This was checked on nine studies of airways and colon, which make 36 pairs.
+
+| Check | Result |
+| --- | --- |
+| Nine samples have the same GEO number in two of the studies. Do their values alone show it? | Yes, for all 9 |
+| Four studies of smokers’ airways come from one lab. Does it find shared samples there? | 213 matches in 6 pairs of studies, all but 9 under different numbers |
+| Are these matches the same people? Both studies give an age for 137 of them | Same age for all 137 |
+| Both studies give the smoking status for 72 of them | The same for 71 |
+| How often do samples of different labs look alike? | One match in 29 pairs of studies. Solvio leaves such a sample out and says that it can be chance |
+
+The check takes two to five seconds for each pair. It is normal that a lab uses samples again. It only matters if one study is meant to confirm the other.
+
+**What this can’t show.** Nobody knows how many shared samples were missed. The values can be compared only if both studies used the same kind of rows, such as probes of the same chip family, and if no table is larger than 150 MB. Otherwise Solvio compares the numbers only, and says so. A person who gave a different sample to each study isn’t found.
 
 ## Questions about papers
 

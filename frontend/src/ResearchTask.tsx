@@ -16,6 +16,7 @@ import { useState } from 'react'
 import { labId, type Turn } from './api'
 import { CodeProgress } from './CodeResult'
 import { PaperValues, PlaceLink } from './PaperValues'
+import { StudiesToCheck } from './PublicDatasets'
 import { SaveToFiles } from './SaveToFiles'
 import { SuggestedFiles } from './SuggestedFiles'
 import { excluded, filesLabel, outputLink, shown, type GeneratedPlan } from './generatedCode'
@@ -721,6 +722,9 @@ export function ReportView({
             ))}
           </ul>
         </>
+      )}
+      {!!report.studies?.length && (
+        <StudiesToCheck studies={report.studies} model={turn.model} />
       )}
       <PaperValues values={record?.values} title="Values from papers" />
       <DataNotice look={report.look} absent={report.absent} />

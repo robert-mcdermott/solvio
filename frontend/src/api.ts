@@ -846,6 +846,8 @@ export type Turn = {
     reading?: import('./wholePapers').PaperReading
     // The public studies that were read for this answer.
     datasets?: import('./geoStudies').FoundStudies
+    // The finding that these studies should check.
+    finding?: { project: string; entry: string; turn: string; step: number; name: string; asked: string; studies: string[] }
     // The pictures from the library that this question is about.
     pictures?: import('./pictures').ShownPicture[]
     // The researcher's own PDFs that this question names, or that were added to an answer.

@@ -10,6 +10,8 @@ export type Rules = {
   beside: string[]
   // Kinds of samples that the researcher moved: to a group, or out of all with -1.
   moves: Record<string, number>
+  // Samples that are also in the data of a finding that this study repeats.
+  shared?: string[]
 }
 // Samples with the same recorded facts. They move together.
 export type Kind = {
@@ -21,6 +23,8 @@ export type Kind = {
   was?: number
   // The table has no values for these.
   unusable?: boolean
+  // These are also in the first data of a repeat.
+  shared?: boolean
 }
 export type Group = { name: string; rule: string; samples: number; people: number | null; kinds: Kind[] }
 export type People = { known: boolean; blank: number; count: number; several: number; how: string }
@@ -44,9 +48,12 @@ export type GroupCard = {
   note?: string
 }
 export type GroupAnswer = {
-  kind: 'groups' | 'samples' | 'none' | 'missing' | 'unclear' | 'several'
+  // same: the study can't repeat the finding, because it has the same samples.
+  kind: 'groups' | 'samples' | 'none' | 'missing' | 'unclear' | 'several' | 'same'
   why: string
   groups: GroupCard | null
+  // For a repeat: what the comparison with the first data found.
+  same?: string
 }
 // What the server keeps with a question.
 export type Grouping = {
@@ -56,6 +63,7 @@ export type Grouping = {
   compare: number
   every: string
   left: number
+  shared?: number
   total: number
   person: People
   scale: string
@@ -72,7 +80,8 @@ export function kindText(kind: Kind) {
   const said = kind.has.map(({ fact, value }) =>
     value === null ? fact + ' not recorded' : /[a-z]{3}/i.test(value) ? value : fact + ' ' + value,
   )
-  return (said.join(' · ') || 'Every other sample') + (kind.unusable ? ' · no values in the table' : '')
+  return (said.join(' · ') || 'Every other sample') + (kind.unusable ? ' · no values in the table' : '') +
+    (kind.shared ? ' · also in the first data' : '')
 }
 
 // Titles help to see what a kind is, unless they only repeat it.
@@ -155,6 +164,7 @@ export function groupingLines(made: Grouping) {
       (g.removed ? ' You left out ' + joined(g.removed) + '.' : ''),
   }))
   if (made.every) lines.push({ name: 'Every sample', text: made.every + '.' })
-  lines.push({ name: 'Left out', text: made.left.toLocaleString('en-US') + ' of ' + amount(made.total, 'sample') + '.' })
+  lines.push({ name: 'Left out', text: made.left.toLocaleString('en-US') + ' of ' + amount(made.total, 'sample') +
+    (made.shared ? ', ' + made.shared.toLocaleString('en-US') + ' of them because the first data have them too' : '') + '.' })
   return lines
 }

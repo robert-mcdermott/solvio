@@ -1,9 +1,10 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowUpRight,
   Check,
   ChevronDown,
   ChevronUp,
+  Database,
   Download,
   Library,
   MessageCircle,
@@ -11,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { api, labQuery, type Source, type Turn } from './api'
+import { studiesIn, studiesNamed } from './geoStudies'
 import { pagesText } from './paperFiles'
 import { PdfPages } from './PdfPages'
 import {
@@ -25,6 +27,7 @@ import {
   type PaperNote,
   type PaperText,
   type ReadPaper,
+  textsOf,
   usedNotes,
 } from './wholePapers'
 
@@ -48,15 +51,32 @@ function Cells({ cells }: { cells: Cell[] }) {
   })
 }
 
+// Opens a study that the paper names, where public datasets are available.
+const OpenStudy = createContext<((accession: string) => void) | undefined>(undefined)
+
+function Named({ text }: { text: string }) {
+  const open = useContext(OpenStudy)
+  if (!open || !text.includes('GSE')) return text
+  return studiesIn(text).map((part, i) =>
+    part.study ? (
+      <button key={i} type="button" className="link" title={'Show the study ' + part.study} onClick={() => open(part.study!)}>
+        {part.text}
+      </button>
+    ) : (
+      <Fragment key={i}>{part.text}</Fragment>
+    ),
+  )
+}
+
 function Passage({ text, notes, current }: { text: string; notes: PaperNote[]; current?: PaperNote }) {
-  if (!notes.length) return text
+  if (!notes.length) return <Named text={text} />
   return highlights(text, notes, current).map((part, i) =>
     part.mark ? (
       <mark key={i} data-now={part.now || undefined}>
-        {part.text}
+        <Named text={part.text} />
       </mark>
     ) : (
-      <Fragment key={i}>{part.text}</Fragment>
+      <Named key={i} text={part.text} />
     ),
   )
 }
@@ -149,6 +169,8 @@ export function PaperReader({
   go,
   list,
   ask,
+  study,
+  top,
   close,
 }: {
   turn: Turn
@@ -163,6 +185,9 @@ export function PaperReader({
   go: (place: { at?: number; note: number }) => void
   list: () => void
   ask?: () => void
+  // Shows a public study that the paper names. `top` is how far the reader had scrolled, to come back there.
+  study?: (accession: string, top: number) => void
+  top?: number
   close: () => void
 }) {
   const panel = useRef<HTMLElement>(null)
@@ -188,6 +213,7 @@ export function PaperReader({
     [text, turn, number, note, current],
   )
   const path = 'runs/' + turn.id + '/papers/' + number
+  const named = useMemo(() => (study && text ? studiesNamed(textsOf(text.blocks)) : []), [text, !study])
 
   useEffect(() => {
     let live = true
@@ -217,8 +243,12 @@ export function PaperReader({
     [],
   )
   useEffect(() => {
-    if (!pages) panel.current?.querySelector('.paper-text [data-now]')?.scrollIntoView({ block: 'center' })
+    if (pages) return
+    const words = panel.current?.querySelector('.paper-text')
+    if (words && text && top) words.scrollTop = top
+    else words?.querySelector('[data-now]')?.scrollIntoView({ block: 'center' })
   }, [text, moment, pages])
+  const showStudy = study && ((accession: string) => study(accession, panel.current?.querySelector('.paper-text')?.scrollTop ?? 0))
 
   function step(by: number) {
     const next = place < 0 ? (by > 0 ? 0 : used.length - 1) : (place + by + used.length) % used.length
@@ -351,6 +381,18 @@ export function PaperReader({
           </p>
         )}
       </div>
+      {named.length > 0 && (
+        <p className="paper-data">
+          <Database size={15} aria-hidden="true" /> {named.length === 1 ? 'Public dataset' : 'Public datasets'} named in this
+          paper:{' '}
+          {named.slice(0, 6).map((n) => (
+            <button key={n} type="button" className="link" onClick={() => showStudy!(n)}>
+              {n}
+            </button>
+          ))}
+          {named.length > 6 && ' and ' + (named.length - 6) + ' more in the text'}
+        </p>
+      )}
       {file && (
         <div className="paper-view" hidden={!pages}>
           <PdfPages version={file.version} marks={marks} focus={pages ? moment : undefined} />
@@ -367,9 +409,11 @@ export function PaperReader({
         ) : text === undefined ? (
           <p role="status">Opening the paper…</p>
         ) : text ? (
-          text.blocks.map((block, i) => (
-            <PaperBlock key={i} block={block} used={used.map((u) => u.note)} current={current} />
-          ))
+          <OpenStudy.Provider value={showStudy}>
+            {text.blocks.map((block, i) => (
+              <PaperBlock key={i} block={block} used={used.map((u) => u.note)} current={current} />
+            ))}
+          </OpenStudy.Provider>
         ) : (
           <>
             <p className="notice">

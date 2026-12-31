@@ -87,6 +87,23 @@
 .sample-compare select {
   max-width: 100%;
 }
+.method-file select {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 11px;
+  font: inherit;
+  color: var(--text);
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  text-overflow: ellipsis;
+}
+/* A plan with groups to check can be longer than the screen. The chat above must not disappear. */
+.dock .task-plan {
+  max-height: calc(100dvh - 190px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .sample-warning,
 .sample-note {
   display: grid;
@@ -159,4 +176,10 @@
     justify-self: start;
     max-width: 100%;
   }
+}
+.sample-groups .sample-same {
+  padding: 10px 13px;
+  border-radius: 11px;
+  background: var(--soft);
+  font-size: 14px;
 }

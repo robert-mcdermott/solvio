@@ -22,6 +22,8 @@ export type FoundStudy = {
   // The facts of the record that make the groups.
   uses?: string[]
   shares?: { with: string; samples: number; saved?: boolean }[]
+  // The finding that should be checked came from this study.
+  first?: boolean
 }
 export type FoundStudies = { step: number; need?: string; unjudged?: boolean; studies: FoundStudy[] }
 
@@ -125,13 +127,18 @@ export const amount = (n: number, word: string) => n.toLocaleString('en-US') + '
 
 export const isStudy = (key = '') => /^GSE\d{1,9}$/i.test(key)
 
+// The text in parts, so that the GEO numbers in it can be opened.
+export const studiesIn = (text: string) =>
+  text.split(/\b(GSE\d{2,8})\b/).flatMap((part, i) => (part ? [i % 2 ? { text: part, study: part } : { text: part }] : []))
+export const studiesNamed = (texts: string[]) => [...new Set(texts.flatMap((t) => t.match(/\bGSE\d{2,8}\b/g) ?? []))]
+
 // Accepts a number, or the address of its page.
 export function studyNumber(text: string) {
   const found = /\bGSE\s?(\d{1,9})\b/i.exec(text) ?? /^\s*(\d{1,9})\s*$/.exec(text)
   return found ? 'GSE' + found[1] : ''
 }
 
-const usable = (s: FoundStudy) => s.state === 'ready' && !s.problem
+const usable = (s: FoundStudy) => s.state === 'ready' && !s.problem && !s.first
 
 export function studiesHeading({ studies, unjudged }: FoundStudies) {
   const n = studies.length
@@ -152,6 +159,7 @@ export function studyPill(s: FoundStudy, saved = false): Pill | undefined {
   if (s.state === 'waiting') return
   if (s.state === 'failed' || s.problem)
     return s.problem === 'away' ? { text: 'Not read', look: 'warn' } : { text: 'Can’t be used', look: 'plain' }
+  if (s.first) return { text: 'The first data', look: 'plain' }
   if (saved) return { text: 'In Files', look: 'good' }
   if (s.fit && s.fit !== 'no' && s.shares?.length) return { text: 'Shares samples', look: 'warn' }
   if (s.fit === 'yes') return { text: 'Fits', look: 'good' }
@@ -184,6 +192,7 @@ export function sharedText({ shares }: FoundStudy) {
 // One or two short sentences: the groups with their sizes, then the reason.
 export function studyReason(s: FoundStudy) {
   if (s.said) return s.said
+  if (s.first) return 'The finding comes from this study, so it can’t show whether it holds in other people.'
   return [sentence(groupText(s.groups ?? [])), sentence(s.why ?? ''), sharedText(s)].filter(Boolean).join(' ')
 }
 
@@ -249,6 +258,23 @@ export const copyShare = (c: Pick<StudyCopy, 'stage' | 'done' | 'size'>) =>
   c.stage === 'copying' && c.size ? Math.min(100, Math.floor((c.done / c.size) * 100)) : undefined
 
 export const defaultFolder = (accession: string) => 'Public data/' + accession
+
+// What a repeat can read: a saved study, or one kind of chip of it. Files of other projects stay out.
+export type Repeatable = { key: string; accession: string; title: string; files: { file: string; name: string }[] }
+export function repeatable(saved: SavedStudy[], project: string, first: string[] = []): Repeatable[] {
+  const found = new Map<string, Repeatable>()
+  for (const s of saved) {
+    if (first.includes(s.accession) || (s.project && s.project !== 'lab' && s.project !== project)) continue
+    for (const f of s.files) {
+      const stem = f.name.replace(/_(samples\.csv|values\.csv\.gz)$/, '')
+      const key = [s.project ?? '', s.folder, stem].join('/')
+      const one = found.get(key) ?? { key, accession: s.accession, title: (stem === s.accession ? '' : stem.replace('_', ' ') + ' · ') + s.title, files: [] }
+      one.files.push(f)
+      found.set(key, one)
+    }
+  }
+  return [...found.values()].filter((s) => s.files.length > 1)
+}
 
 // The files of a saved study, the samples first, as mentions for a question.
 /** The files of a study for a question. The values need a program, so without one it is about the samples. */

@@ -87,6 +87,8 @@ naming the recorded facts that make the comparison possible, and then the main l
 question, such as a missing fact or groups that differ in more than the one of interest. Cite each
 study with its record number. If none fits, say so first, then what is missing and which kind of
 study or which search words could help.
+theFindingCameFrom, if given, names the data behind the finding. A study that is one of these, or that is marked
+as the first data, can't be used to check the finding.
 A study description is not a result. Never say or suggest what the data will show. The counts are
 samples, which can be fewer people. Studies that share samples are not independent. If a study can't
 be saved, say why. Don't describe how to download or save data, because the list has a button."""
@@ -99,7 +101,9 @@ def allow(turn):
         settings.DATASETS_PER_QUESTION
         and turn.mode in MODES
         and GEO in plan.get("sources", ())
-        and not {"steps", "lookups", "portfolio", "registry", "bibliography"} & plan.keys()
+        and not {"steps", "portfolio", "registry", "bibliography"} & plan.keys()
+        # A step of a research task looks in one place only.
+        and ("lookups" not in plan or plan["sources"] == [GEO])
         and services().get(GEO) == NCBI
     ):
         plan["readDatasets"] = settings.DATASETS_PER_QUESTION
@@ -312,6 +316,8 @@ def printed(records, sizes):
 async def judge(turn, route, records, history):
     """Ask the model once which studies fit, and once more if its reply can't be read."""
     asked = {"question": turn.question[:4000]}
+    if titles := (turn.plan.get("finding") or {}).get("titles"):
+        asked["the_finding_came_from"] = titles
     if earlier := [
         {"question": t.question[:1000], "answer": (t.answer or "")[:1500]} for t in history[:2]
     ]:
@@ -388,10 +394,42 @@ def place(entry):
     """Studies that fit come first, those that can't be used last."""
     if entry["state"] != "ready":
         return 5
+    if entry.get("first"):
+        return 4
     fit = {"yes": 0, "partly": 2, "no": 3}.get(entry.get("fit"), 1)
     if entry.get("problem"):
         return 4
     return 1 if fit == 0 and entry.get("shares") else fit
+
+
+def usable(entry):
+    """Whether a study was judged to help, at least in part, and has values that can be saved."""
+    return (
+        entry["state"] == "ready"
+        and entry.get("fit") in ("yes", "partly")
+        and not entry.get("problem")
+        and not entry.get("first")
+    )
+
+
+def line(entry):
+    """A study in one line, for a report."""
+    groups = ", ".join(
+        g["name"] + (f" ({g['samples']:,})" if "samples" in g else "")
+        for g in entry.get("groups", ())
+    )
+    shares = "; ".join(
+        f"{s['samples']:,} sample{'s are' if s['samples'] != 1 else ' is'} also in {s['with']}"
+        for s in entry.get("shares", ())
+    )
+    groups = groups[:1].upper() + groups[1:]
+    said = [groups, entry.get("why", "").rstrip("."), shares]
+    fits = "" if entry["fit"] == "yes" else " Fits partly."
+    return (
+        f"{entry['accession']}, {entry['title'].rstrip('.')}.{fits} "
+        + ". ".join(filter(None, said))
+        + "."
+    )
 
 
 # In a question
@@ -399,7 +437,10 @@ def place(entry):
 
 def named(question):
     """The studies that a question is about, by their GEO numbers."""
-    if re.search(r"\b(?:like|similar|besides|other than|another|instead of)\b", question, re.I):
+    words = (
+        r"\b(?:like|similar|besides|other than|another|instead of)\b|\bother (public )?(data|stud)"
+    )
+    if re.search(words, question, re.I):
         return []
     return list(dict.fromkeys(n.upper() for n in re.findall(r"\bGSE\d{1,8}\b", question, re.I)))
 
@@ -484,6 +525,11 @@ async def read_all(turn, route, history=(), *, seconds=SECONDS):
         except (ProviderError, BudgetDenied, TimeoutError) as exc:
             log.warning("Public studies were not judged (%s)", type(exc).__name__)
             report["unjudged"] = True
+    # The data of a finding can't show whether it holds in other people.
+    first = (turn.plan.get("finding") or {}).get("studies", ())
+    for entry in entries:
+        if entry["accession"] in first:
+            entry["first"] = True
     entries.sort(key=place)
     shares = overlaps(
         records, [e["source"] for e in entries if e["source"] in records], await in_files(turn)
@@ -502,6 +548,7 @@ def for_answer(turn):
         {
             "record": e["source"],
             **{k: e[k] for k in ("fit", "groups", "why", "note", "shares") if e.get(k)},
+            **({"thisIsTheFirstData": True} if e.get("first") else {}),
             **({"cannotBeSaved": e["said"]} if e.get("said") else {}),
         }
         for e in (turn.plan.get("datasets") or {}).get("studies", ())

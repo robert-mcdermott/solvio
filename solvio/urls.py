@@ -267,6 +267,7 @@ urlpatterns = [
     path("api/public-datasets/copies", dataset_copies.copies),
     path("api/public-datasets/copies/<uuid:pk>", dataset_copies.cancel),
     path("api/public-datasets/groups", dataset_questions.ask),
+    path("api/public-datasets/search", dataset_questions.search),
     path("api/public-datasets/<str:accession>", dataset_records.show),
     path("api/papers/questions", paper_questions.start),
     path("api/papers/updates", paper_questions.update),

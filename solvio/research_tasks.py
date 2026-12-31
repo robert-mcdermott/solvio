@@ -37,7 +37,9 @@ from . import (
     code_data,
     code_files,
     code_runs,
+    dataset_fit,
     dataset_groups,
+    dataset_questions,
     directions,
     interval_ends,
     lab_methods,
@@ -132,8 +134,10 @@ SEARCHES = ("literature", "lookup")
 DATABASES = {
     TRIALS: "Registered clinical trials, with their status, phase and planned outcomes. Give one "
     "treatment and one condition. A trial must have all names.",
-    GEO: "Public gene expression datasets that could be used to check a finding again. Give one "
-    "condition and one tissue or treatment. The title of a dataset must have all names.",
+    GEO: "Public gene expression studies in which a finding could be checked in other people. Give one "
+    "condition and one tissue or treatment. The title of a study must have all names. The facts recorded "
+    "for the samples of these studies are then read, so the question should say which groups the "
+    "study must have. Nothing is downloaded, and no step of this task can analyse such a study.",
     UNIPROT: "What a human protein does. Give gene symbols.",
     GENE: "Summaries of human genes. Give gene symbols.",
     ENSEMBL: "Type and position of human genes. Give gene symbols.",
@@ -164,7 +168,8 @@ KINDS = """Kinds of step
 - "lookup": reads records in one public reference database. Give the database in "database", spelled as
   in "databases", which says what each one holds. Give what to look up in "names", such as
   ["IL6", "CXCL8"], with at most six names. Write the "question" as what the researcher wants to know
-  about them. Only the names leave this server. Use standard public names, such as gene symbols, drugs
+  about them. If the main result is a clear difference in gene expression between groups of people, one
+  lookup in GEO at the end is useful even if the goal doesn't ask for it. Only the names leave this server. Use standard public names, such as gene symbols, drugs
   and diseases, and never a code, label or file name of the researcher's. Records say what is already
   known. They don't test anything, so use a lookup only if the goal asks what a gene, protein, drug or
   pathway is or does, which trials exist, or where a finding could be checked again. If the names
@@ -639,6 +644,7 @@ def digest(turn):
                 ]
             },
             notice=turn.notice,
+            **({"studies": listed} if (listed := dataset_fit.for_answer(turn)) else {}),
             # Which words found nothing, so that the next search can use fewer.
             searched_for_all_of=[] if turn.sources else turn.plan.get("terms"),
         )
@@ -1119,11 +1125,19 @@ async def plan_repeat(turn, call):
     task, files = turn.plan["task"], turn.plan["generated"]["files"]
     repeat = task["repeat"]
     rules = task.get("study", {}).get("instructions", "")
+    made = turn.plan["generated"]
     payload = await sync_to_async(repeats.payload)(repeat, files, rules)
-    before = await sync_to_async(repeats.values_of)(
-        await sync_to_async(repeats.first_files)(repeat["first"])
-    )
-    now, told = await sync_to_async(repeats.values_of)(files), []
+    before = now = {}
+    if study := bool(made.get("grouping")):
+        # The researcher chose who is analysed, so nobody is left out for a value.
+        payload |= dataset_groups.for_planner(made)
+        payload |= await sync_to_async(repeats.for_study)(made, repeat["first"])
+    else:
+        before = await sync_to_async(repeats.values_of)(
+            await sync_to_async(repeats.first_files)(repeat["first"])
+        )
+        now = await sync_to_async(repeats.values_of)(files)
+    told = []
     strangers = partial(
         repeats.strangers, before=before, now=now, outcome=repeat["first"].get("outcome", [])
     )
@@ -1159,7 +1173,7 @@ async def plan_repeat(turn, call):
         return found
 
     messages = [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
-    asking = partial(call, system=repeats.PLAN)
+    asking = partial(call, system=repeats.PLAN + (repeats.STUDY if study else ""))
     found = await converse(turn, asking, messages, "Planning the repeat", parse)
     if isinstance(found, str):
         task.update(state="paused", asked=found)
@@ -1180,7 +1194,11 @@ async def plan_repeat(turn, call):
             *repeats.data_text(repeat),
         ],
         rule=repeats.rule_text(repeat["first"]),
-        chance=repeats.chance_text(repeat["first"], files[0]["rows"]) if len(files) == 1 else "",
+        chance=repeats.chance_of(repeat["first"], made)
+        if study
+        else repeats.chance_text(repeat["first"], files[0]["rows"])
+        if len(files) == 1
+        else "",
     )
     step = Step(title=found.title, question=found.question, why="Repeats the first analysis")
     task.update(approach=found.approach, steps=[as_step(step, task)], state="ready")
@@ -2013,6 +2031,24 @@ def recorded(task, turns):
     return research_report.record(task, turns, programs)
 
 
+# Public studies that a report names. The step shows the others.
+MOST_STUDIES = 4
+
+
+def public_studies(task, turns, files=()):
+    """The studies in GEO that a step found and that could show whether a finding holds.
+
+    files are those of the task. A study that it analysed itself has no other people.
+    """
+    found, own = {}, {f.get("study") for f in files}
+    for n, step in numbered(task).items():
+        turn = turns.get(step.get("turn")) if step["state"] == "done" else None
+        for s in ((turn.plan.get("datasets") or {}) if turn else {}).get("studies", ()):
+            if dataset_fit.usable(s) and s["accession"] not in own:
+                found.setdefault(s["accession"], dict(s, step=n, turn=str(turn.pk)))
+    return sorted(found.values(), key=dataset_fit.place)[:MOST_STUDIES]
+
+
 async def write_report(turn, call):
     root, turns = await view(turn)
     task = root.plan["task"]
@@ -2143,6 +2179,8 @@ async def write_report(turn, call):
         said["level"], said["why"], report, allowance, report["absent"], plans
     ):
         report["certainty"] = sure
+    if public := public_studies(task, turns, root.plan["generated"]["files"]):
+        report["studies"] = public
     report["record"] = await sync_to_async(recorded)(task, turns)
     if samples := dataset_groups.recorded(root.plan["generated"]):
         report["samples"] = samples
@@ -2287,6 +2325,9 @@ def headline(text, limit=320):
 
 def found_papers(turn):
     n = len(turn.sources)
+    if read := (turn.plan.get("datasets") or {}).get("studies"):
+        fit = sum(dataset_fit.usable(s) for s in read)
+        return f"{len(read)} stud{'y' if len(read) == 1 else 'ies'} read in GEO, {fit or 'none'} could be used"
     thing, source = "paper", PUBMED
     if looked := turn.plan.get("lookups"):
         thing, source = "record", looked[0]["kind"]
@@ -2542,21 +2583,43 @@ class StartTask(Start):
     suggest: bool = False
 
 
-def finding(user, lab, project, chosen, plan):
+GROUPS_FIRST = "Confirm the groups of this study first. Then plan the repeat."
+GONE = "This finding is no longer in the project."
+
+
+def shared_with_first(request, data):
+    """The samples of the new study that are also in the first data, or None if it isn't a study.
+
+    This can take some seconds, so it runs before anything is locked.
+    """
+    inputs = CodeInput.objects.filter(pk__in=data.files, owner=request.user, version__isnull=False)
+    lab = scope(request)
+    now = dataset_questions.tables(request, lab, [i.version for i in inputs.only("version")])
+    if now is None:
+        return None
+    if not data.groups or not now.get("samples"):
+        raise Refused(error(GROUPS_FIRST, 409))
+    if not (there := studies.finding(request.user, lab, data.project, data.repeat)):
+        raise Refused(error(GONE, 404))
+    return dataset_questions.in_both(request, lab, there[0], now)
+
+
+def settled(plan, same):
+    """Refuse groups that hold samples of the first data, or that are too small without them."""
+    made = plan.get("grouping")
+    if not made or set(made["rules"]["shared"]) != set(repeats.left_out(same)):
+        raise Refused(error(dataset_questions.CHANGED, 409))
+    if few := repeats.too_few(made):
+        raise Refused(error(few, 409))
+
+
+def finding(user, lab, project, chosen, plan, same=None):
     """The question and the record of a finding that is to be repeated on the files of this plan."""
-    entries = studies.gather(user, lab, project.pk)
-    entry = next((e for e in entries if e["id"] == str(chosen.entry)), None)
-    found = entry and next(
-        (
-            f
-            for f in repeats.offers([entry])[entry["id"]]
-            if f["step"] == chosen.step and f["estimate"]["name"] == chosen.estimate
-        ),
-        None,
-    )
-    if not found:
-        raise Refused(error("This finding is no longer in the project.", 404))
-    refused, about = repeats.newness(user, entry, entries, plan["files"])
+    there = studies.finding(user, lab, project.pk, chosen)
+    if not there:
+        raise Refused(error(GONE, 404))
+    entry, entries, found = there
+    refused, about = repeats.newness(user, entry, entries, plan["files"], same)
     if refused:
         raise Refused(error(refused, 409))
     first = repeats.record(entry, found)
@@ -2583,6 +2646,7 @@ def start(request):
         return error("Start the repeat of a finding from its project.")
     try:
         target, other = model_for(data), second_model(data)
+        same = shared_with_first(request, data) if data.repeat else None
         with transaction.atomic():
             lab = enter(request, target, data.reasoning)
             if other and not permits(lab, other, data.second.reasoning):
@@ -2593,7 +2657,9 @@ def start(request):
             gather_files(request, lab, thread, data, plan)
             repeat = {}
             if data.repeat:
-                question, repeat = finding(request.user, lab, project, data.repeat, plan)
+                if same:
+                    settled(plan, same)
+                question, repeat = finding(request.user, lab, project, data.repeat, plan, same)
             turn = queue(request, lab, target, data, question, plan, project, thread, other=other)
             # A repeat has one analysis and searches nothing.
             services = enabled_services(lab) if not repeat else ()

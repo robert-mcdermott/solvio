@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
-import { ArrowUpRight, Check, Database, FolderInput, Library, MessageCircle, RefreshCw, X } from 'lucide-react'
+import { useContext, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
+import { ArrowLeft, ArrowUpRight, Check, Database, FolderInput, Library, MessageCircle, RefreshCw, Repeat2, X } from 'lucide-react'
 import { api, type Turn, type Workspace } from './api'
 import { Modal } from './Dialogs'
 import { sizeText } from './fileSpaces'
 import type { Entry, Inventory } from './libraryInput'
+import { OpenPlace } from './PaperValues'
 import {
   amount,
   copyShare,
@@ -85,6 +86,64 @@ const spaceName = (ws: Workspace, project: string | null) =>
 const placeName = (ws: Workspace, at: { project: string | null; folder: string }) =>
   [spaceName(ws, at.project), ...at.folder.split('/')].filter(Boolean).join(' / ')
 
+function StudyRow({ study: s, saved, now, reading, open }: {
+  study: FoundStudy
+  saved: boolean
+  now?: boolean
+  reading?: boolean
+  open?: () => void
+}) {
+  const pill = studyPill(s, saved)
+  const why = studyReason(s)
+  return (
+    <li>
+      <button type="button" aria-current={now || undefined} disabled={reading || !open} onClick={open}>
+        {s.state === 'waiting' && reading ? (
+          <span className="paper-spin" aria-label="Reading" />
+        ) : (
+          <Database size={17} aria-hidden="true" />
+        )}
+        <span>
+          <b>{s.title}</b>
+          <small>{studyFacts(s)}</small>
+          {why && <span className="study-why">{why}</span>}
+        </span>
+        {pill && (
+          <span className="study-pill" data-look={pill.look}>
+            {pill.text}
+          </span>
+        )}
+      </button>
+    </li>
+  )
+}
+
+/** The studies of a report in which its finding could be checked. */
+export function StudiesToCheck({ studies, model }: { studies: (FoundStudy & { turn: string })[]; model: string }) {
+  const { saved } = useStudies()
+  const open = useContext(OpenPlace)
+  return (
+    <section className="studies" aria-label="Public studies to check this in">
+      <h3>Public studies to check this in</h3>
+      <ul>
+        {studies.map((s) => (
+          <StudyRow
+            key={s.accession}
+            study={s}
+            saved={saved.some((x) => x.accession === s.accession)}
+            open={open && (() => open({ turn: s.turn, source: s.source }))}
+          />
+        ))}
+      </ul>
+      <p className="fine">
+        {model} judged them from what their authors recorded in GEO. They weren’t analysed for this report, and some of
+        their people may also be in the data used here. Open one to look at its samples and save it to Files. You can
+        then repeat the finding on it from the study record.
+      </p>
+    </section>
+  )
+}
+
 /** The studies that a question found, with the reason why each one fits or doesn't. */
 export function StudiesFound({ turn, open, opened }: {
   turn: Turn
@@ -100,36 +159,16 @@ export function StudiesFound({ turn, open, opened }: {
     <section className="studies" aria-label="Public datasets">
       <h4>{studiesHeading(found)}</h4>
       <ul>
-        {found.studies.map((s) => {
-          const pill = studyPill(s, saved.some((x) => x.accession === s.accession))
-          const why = studyReason(s)
-          return (
-            <li key={s.accession}>
-              <button
-                type="button"
-                aria-current={opened === s.source - 1 || undefined}
-                disabled={reading}
-                onClick={() => open(s.source - 1)}
-              >
-                {s.state === 'waiting' && reading ? (
-                  <span className="paper-spin" aria-label="Reading" />
-                ) : (
-                  <Database size={17} aria-hidden="true" />
-                )}
-                <span>
-                  <b>{s.title}</b>
-                  <small>{studyFacts(s)}</small>
-                  {why && <span className="study-why">{why}</span>}
-                </span>
-                {pill && (
-                  <span className="study-pill" data-look={pill.look}>
-                    {pill.text}
-                  </span>
-                )}
-              </button>
-            </li>
-          )
-        })}
+        {found.studies.map((s) => (
+          <StudyRow
+            key={s.accession}
+            study={s}
+            saved={saved.some((x) => x.accession === s.accession)}
+            now={opened === s.source - 1}
+            reading={reading}
+            open={() => open(s.source - 1)}
+          />
+        ))}
       </ul>
       {!reading && (
         <p className="fine">
@@ -322,7 +361,7 @@ function Overview({ study, found }: { study: Study; found?: FoundStudy }) {
 }
 
 /** A public study beside the chat or the Files page: its samples, what is recorded, and saving it. */
-export function DatasetPanel({ accession, title, found, moment, ws, project, write, all, ask, openFile, close }: {
+export function DatasetPanel({ accession, title, found, moment, ws, project, write, all, back, ask, repeat, openFile, close }: {
   accession: string
   title?: string
   // What the chat found out about it.
@@ -335,7 +374,11 @@ export function DatasetPanel({ accession, title, found, moment, ws, project, wri
   write: boolean
   // Lists all sources of the answer.
   all?: () => void
+  // Goes back to the paper that names the study.
+  back?: () => void
   ask?: (files: Entry[]) => void
+  // Repeats the finding of this chat on the study, once it is in Files.
+  repeat?: () => Promise<void>
   openFile: (id: string) => void
   close: () => void
 }) {
@@ -394,6 +437,12 @@ export function DatasetPanel({ accession, title, found, moment, ws, project, wri
             Open at NCBI
             <ArrowUpRight size={15} />
           </a>
+          {back && (
+            <button type="button" className="link" onClick={back}>
+              <ArrowLeft size={15} />
+              Back to the paper
+            </button>
+          )}
           {all && (
             <button type="button" className="link" onClick={all}>
               <Library size={15} />
@@ -418,7 +467,7 @@ export function DatasetPanel({ accession, title, found, moment, ws, project, wri
           <Samples key={accession} study={study} />
         )}
       </div>
-      {study && <SaveBar study={study} ws={ws} project={project} write={write} ask={ask} openFile={openFile} />}
+      {study && <SaveBar study={study} ws={ws} project={project} write={write} ask={ask} repeat={found?.first ? undefined : repeat} openFile={openFile} />}
     </aside>
   )
 }
@@ -432,12 +481,13 @@ function Bar({ share, name }: { share: number; name: string }) {
 }
 
 // Where a study is saved, how far it is, or the button that saves it.
-function SaveBar({ study, ws, project, write, ask, openFile }: {
+function SaveBar({ study, ws, project, write, ask, repeat, openFile }: {
   study: Study
   ws: Workspace
   project: string | null
   write: boolean
   ask?: (files: Entry[]) => void
+  repeat?: () => Promise<void>
   openFile: (id: string) => void
 }) {
   const { copies, saved } = useStudies()
@@ -491,6 +541,18 @@ function SaveBar({ study, ws, project, write, ask, openFile }: {
               {ask && (
                 <button type="button" className="subtle" onClick={() => void start(here[0])}>
                   <MessageCircle /> Ask about it
+                </button>
+              )}
+              {repeat && here.some((s) => !s.project || s.project === 'lab' || s.project === project) && (
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => {
+                    setProblem('')
+                    repeat().catch((e) => setProblem(problemOf(e)))
+                  }}
+                >
+                  <Repeat2 /> Repeat the finding on it
                 </button>
               )}
             </>

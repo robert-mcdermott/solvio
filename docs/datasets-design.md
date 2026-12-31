@@ -1,6 +1,6 @@
 # Design: Public datasets
 
-[Steps 1 and 2](#order-of-work) are built: [find a study in chat](search.md#find-public-datasets), [save it to Files](data-library.md#save-a-public-study) and [ask about it with groups that you confirm](chat-analysis.md#ask-about-a-public-study). Steps 3 to 5 are proposals. Open the [clickable mockup](datasets-mockup.html) in a browser to try the whole design.
+[Steps 1 to 3](#order-of-work) are built: [find a study in chat](search.md#find-public-datasets), [save it to Files](data-library.md#save-a-public-study), [ask about it with groups that you confirm](chat-analysis.md#ask-about-a-public-study) and [repeat a finding on it](chat-analysis.md#repeat-a-finding-on-a-public-study). Steps 4 and 5 are proposals. Open the [clickable mockup](datasets-mockup.html) in a browser to try the whole design.
 
 ## Goal
 
@@ -15,7 +15,7 @@ You ask whether a finding holds in someone else’s data. Solvio finds a public 
 | Groups | You work them out from the authors’ notes | Solvio proposes them and shows who is in, who is out and why. You confirm |
 | Data behind a paper | A GEO number in the text | A link that opens the dataset |
 | Repeating a finding | You bring the new files | **Find a public dataset** does it from the [study record](chat-analysis.md#repeat-a-finding-on-new-data) |
-| The same people in two public studies | Noticed only if the rows of the two files match | Also checked by sample number before anything runs |
+| The same people in two public studies | Noticed only if the rows of the two files match | Also checked by sample number and by the values before anything runs |
 
 The first version covers gene expression studies in GEO, NCBI’s public database. [Step 4](#order-of-work) adds other collections.
 
@@ -63,7 +63,7 @@ flowchart LR
 - **In chat.** “Does this hold in another study?” gives a short list. Studies that fit come first. The others say in one line why they don’t, such as “No one who never smoked”.
 - **The dataset.** It opens beside the chat with the samples, the facts recorded for them and a link to the paper. If the paper is open, Solvio [reads it](search.md#read-whole-papers) for what a code such as `er: 1` means, and links to the passage.
 - **The groups.** Two groups side by side, with the number of samples and people. Below them, everything that was left out, sorted by kind. You can move a kind into a group. **Nothing runs until you confirm.**
-- **The result.** Your estimate, the new one and, if there is one, the number from the paper, in one chart with the verdict.
+- **The result.** Your estimate and the new one, in one chart with the verdict. A number from a paper as a third row is not built yet.
 - **In Files.** A folder for each study under **Public data**, and **Add public dataset** for a GEO number that you already know.
 - **In a paper.** A GEO number in the text or the data statement opens the dataset.
 
@@ -90,7 +90,7 @@ If a study used two kinds of chip, each gets its own pair of files, because thei
 | The file arrived whole | Solvio continues where it stopped, or says that it couldn’t |
 | Both groups have samples, and no sample is in both | The model corrects its rule, or you do |
 | Several samples from one person | They count as one person, as [donors](generated-analysis.md#single-cell-data) do today. If the record doesn’t say, the report does |
-| No sample is also in the first study. Public studies are compared by sample number, your own files row by row | Shared samples are left out, or the repeat is refused if too few remain |
+| No sample is also in the first study. Public studies are compared by sample number and by their values, your own files row by row | Shared samples are left out, or the repeat is refused if too few remain |
 | One group from one hospital or method, the other from another | A warning beside the groups. No analysis can separate the two |
 | Values that look already log-transformed, or not | The program is told which, and the report says it |
 

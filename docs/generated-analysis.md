@@ -267,7 +267,7 @@ flowchart TB
 
 **[Values from papers](#values-from-papers)** can go into an analysis, such as the smallest gain that patients notice.
 
-**A lookup** reads one public database, such as [ClinicalTrials.gov, GEO or UniProt](chat-analysis.md#look-up-genes-drugs-trials-and-datasets), if you allow it on the approval card. Solvio checks the names with the same rules and sends them as they are. The report treats a record as background and not as support for a result. Gene, protein and pathway records are human.
+**A lookup** reads one public database, such as [ClinicalTrials.gov, GEO or UniProt](chat-analysis.md#look-up-genes-drugs-trials-and-datasets), if you allow it on the approval card. A GEO step also reads the samples of up to 12 studies and says which ones fit, as [in chat](search.md#find-public-datasets). The report lists those in which you could check a result. Solvio checks the names with the same rules and sends them as they are. The report treats a record as background and not as support for a result. Gene, protein and pathway records are human.
 
 **Steps can share a table.** When several steps need files that are joined or cleaned in the same way, one step builds that table for the others, up to 10 MB. Each answer that uses it names the step that made it. Because later answers start from that table, [a second program builds it too](#joined-tables).
 
@@ -283,6 +283,7 @@ flowchart TB
 | Up to two more figures | Drawn by the programs of the steps, picked by the model |
 | Findings and what isn’t settled | The model. Solvio checks the numbers. |
 | How it compares with earlier answers in the project | The model, without numbers |
+| Public studies to check the result in, if a step looked for them | The model judges them from their records in GEO. A program counts the groups. |
 | Who was analysed, and how | The saved runs: rows used and left out, group sizes, methods, assumptions and package versions |
 | Correction for the number of tests, [the count across the project](#counting-across-a-project), and everything that was run | Solvio |
 
@@ -395,6 +396,8 @@ A [repeat on new data](chat-analysis.md#repeat-a-finding-on-new-data) runs one a
 - **Before you fix the plan**, Solvio estimates how likely the new data are to show an effect as large as the first one. It assumes that the same share of rows can be used as at first and says how many that is. The chance is lower if the plan leaves out more rows or if the first result was too large, which is common.
 - **The same kind of people.** If the new file holds many people whom the first study didn’t include, such as patients at another stage, the model is asked to leave them out. If its plan still keeps them, the plan shows a warning. Solvio notices this only in columns that the analysis uses, when at least 10% of the values lie outside the first range. It never judges this by the outcome.
 - **The same data.** Solvio refuses a file that the finding came from, and a table if at least half of its rows are in the first data. It compares rows if at least three columns have the same names, and says so if it can’t.
+- **The same people in two public studies.** Solvio [leaves out samples](chat-analysis.md#repeat-a-finding-on-a-public-study) of the new study that are also in the first one. It compares their numbers in GEO first. Then it compares which genes are high and low in each sample, because this stays the same when a lab scales its values again. Two samples count as the same if each is the other’s closest match by a clear margin. [How well this works](accuracy.md#samples-in-two-studies).
+- **Groups that you confirmed.** For a public study, the plan can’t change them. The estimate of how likely an effect is to show uses the number of people in these groups.
 - **Data you used before.** The plan says if you already tested a question on the new files in this project, or already repeated this finding on them. The first repeat is the one that counts.
 - **Running it again.** You can run the same plan again only if it gave no result.
 

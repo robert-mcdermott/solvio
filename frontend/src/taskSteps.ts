@@ -1,4 +1,5 @@
 import type { Turn } from './api'
+import type { FoundStudy } from './geoStudies'
 import type { Verdict } from './projectStudy'
 
 export type StepState = 'pending' | 'running' | 'done' | 'failed' | 'skipped'
@@ -54,7 +55,7 @@ export type ResearchTask = DataNotes & {
   repeat?: RepeatedFinding
 }
 export type RepeatedFinding = {
-  first: { entry: string; thread: string; asked: string; name: string; files: string[]; rows: number }
+  first: { entry: string; thread: string; asked: string; name: string; files: string[]; data?: string[]; rows: number }
   columns?: ColumnPair[]
   // What can't be the same as in the first analysis.
   differs?: string[]
@@ -108,6 +109,8 @@ export type ResearchReport = DataNotes & {
     name: string
     rows: { source: string; shown: string }[]
     used: number[]
+    // What was counted, if not rows: people or samples of a public study.
+    counted?: string
     files: string[][]
     entry: string
     thread: string
@@ -123,6 +126,8 @@ export type ResearchReport = DataNotes & {
   // The p-values by question, corrected for how many questions there were. Older reports have none.
   // The samples of a public study and who chose them, in Solvio's words.
   samples?: { title: string; lines: string[] }
+  // Public studies in which a finding could be checked, with the step that found them.
+  studies?: (FoundStudy & { step: number; turn: string })[]
   allowance?: {
     summary: string
     checks: number

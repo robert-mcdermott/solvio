@@ -630,6 +630,7 @@ export function ProjectPage({
                   }
                 : undefined
             }
+            find={!!ws.publicDatasets && ws.tools.some((t) => t.name === 'GEO')}
             repeat={
               editable
                 ? (request) => {

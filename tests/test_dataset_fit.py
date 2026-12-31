@@ -203,7 +203,8 @@ def test_the_plan_shows_every_search_and_what_is_read():
         ({}, True),
         ({"mode": "investigation"}, False),
         ({"plan": {"sources": [PUBMED]}}, False),
-        ({"plan": {"sources": [GEO], "lookups": []}}, False),
+        ({"plan": {"sources": [GEO], "lookups": []}}, True),
+        ({"plan": {"sources": [GEO, PUBMED], "lookups": []}}, False),
     ],
 )
 def test_only_a_search_for_datasets_reads_them(settings, change, reads):
