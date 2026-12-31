@@ -1,6 +1,11 @@
-import { Check, CircleCheck, FileText } from 'lucide-react'
+import { useContext, useState } from 'react'
+import { Check, CircleCheck, FilePlus, FileText, FileX } from 'lucide-react'
 import type { Turn } from './api'
+import { AddDialog, CopyState, UpdateCard, useCopies, type AddPapers } from './AddPaper'
+import { numbered } from './paperFiles'
+import { KeepFiles } from './SaveToFiles'
 import {
+  blankPages,
   byline,
   citedNotes,
   counted,
@@ -8,6 +13,7 @@ import {
   progressLine,
   quotesLine,
   readingSummary,
+  stateLabel,
   wasRead,
 } from './wholePapers'
 
@@ -24,6 +30,8 @@ export function PaperProgress({ turn }: { turn: Turn }) {
               <span className={paper.state === 'waiting' ? 'paper-wait' : 'paper-spin'} aria-hidden="true" />
             ) : wasRead(paper) ? (
               <CircleCheck size={17} aria-label="Read" />
+            ) : paper.state === 'out' ? (
+              <FileX size={17} aria-label="Left out" />
             ) : (
               <FileText size={17} aria-label="Abstract" />
             )}
@@ -39,12 +47,17 @@ export function PaperProgress({ turn }: { turn: Turn }) {
 }
 
 /** Which papers an answer rests on, and how much of each was read. */
-export function PapersBehind({ turn, model, inspect }: {
+export function PapersBehind({ turn, model, inspect, add }: {
   turn: Turn
   model: string
   inspect: (index: number) => void
+  // Where a PDF can be added to this answer.
+  add?: AddPapers
 }) {
   const reading = turn.plan.reading
+  const keep = useContext(KeepFiles)
+  const own = useCopies(turn, keep ? add : undefined)
+  const [asking, ask] = useState<number>()
   if (!reading) return null
   if (reading.held)
     return (
@@ -54,10 +67,19 @@ export function PapersBehind({ turn, model, inspect }: {
       </p>
     )
   if (!reading.papers.length) return null
-  const read = reading.papers.some(wasRead)
+  const read = reading.papers.some(wasRead) || own.copies.length > 0
   const quotes = quotesLine(turn)
+  const updated = turn.plan.updateOf
+    ? turn.plan.pdfs?.map((p) => p.source).filter((n) => reading.papers.some((p) => p.source === n && wasRead(p)))
+    : undefined
   return (
     <>
+      {!!updated?.length && (
+        <p className="fine">
+          Updated with your {updated.length === 1 ? 'PDF' : 'PDFs'} of {numbered(updated)}. The first version stays
+          above.
+        </p>
+      )}
       {quotes && (
         <p className="paper-quotes">
           <span className="paper-match" title="Solvio compared each quote with the paper, word for word. A match doesn’t show that the passage answers the question.">
@@ -78,11 +100,13 @@ export function PapersBehind({ turn, model, inspect }: {
             const cited = citedNotes(reading, paper.source).length
             const about = wasRead(paper)
               ? [
-                  paper.manuscript ? 'Author manuscript' : paper.license,
+                  paper.file ?? (paper.manuscript ? 'Author manuscript' : paper.license),
                   counted(cited, 'passage') + ' cited',
                   paper.failed && counted(paper.failed, 'quote') + ' left out because the words didn’t match',
                 ]
               : [paperReason(paper)]
+            const copy = own.copies.find((c) => c.source === paper.source)
+            const offer = own.supported && paper.state === 'abstract' && (!copy || copy.state === 'failed')
             return (
               <li key={paper.source}>
                 <span className="paper-number">{paper.source}</span>
@@ -94,15 +118,42 @@ export function PapersBehind({ turn, model, inspect }: {
                   {paper.state === 'part' && (
                     <small>Too long for one reading. Read: {paper.parts?.join(', ')}.</small>
                   )}
+                  {blankPages(paper) && <small>{blankPages(paper)}</small>}
+                  {copy && <CopyState copy={copy} change={own.change} />}
                 </span>
-                <span className="paper-state" data-whole={wasRead(paper)}>
-                  {paper.state === 'whole' ? 'Read whole' : paper.state === 'part' ? 'Read in part' : 'Only the abstract'}
+                <span className="paper-side">
+                  <span className="paper-state" data-whole={wasRead(paper)}>
+                    {stateLabel(paper)}
+                  </span>
+                  {offer && (
+                    <button
+                      type="button"
+                      className="link"
+                      aria-label={'Add PDF of paper ' + paper.source}
+                      onClick={() => ask(paper.source)}
+                    >
+                      <FilePlus size={15} aria-hidden="true" />
+                      Add PDF
+                    </button>
+                  )}
                 </span>
               </li>
             )
           })}
         </ol>
+        {add && own.supported && <UpdateCard turn={turn} copies={own.copies} add={add} />}
       </details>
+      {keep && add && asking && (
+        <AddDialog
+          source={turn.sources[asking - 1]}
+          number={asking}
+          ws={keep.ws}
+          project={keep.project}
+          model={add.model}
+          close={() => ask(undefined)}
+          add={(file, project) => void own.put(asking, file, project, !!keep.ws.lab)}
+        />
+      )}
     </>
   )
 }

@@ -38,16 +38,28 @@ Ask “Do text message reminders improve blood pressure control?” and send it.
 
 1. **Watch it read.** Solvio lists the papers it found and shows which ones it is reading. This adds about 20 to 60 seconds.
 2. **Follow a citation.** A label such as **3 · Table 2** opens paper 3 beside the chat, at the row that the statement rests on. The arrows lead to the other passages that the answer cites. **What the model noted** gives the model’s own reading of the passage.
-3. **See what the answer rests on.** Open **Papers behind this answer**. Each paper is marked **Read whole**, **Read in part** or **Only the abstract**, with the reason. A citation of an abstract has a different color.
+3. **See what the answer rests on.** Open **Papers behind this answer**. Each paper is marked **Read whole**, **Read in part** or **Only the abstract**, with the reason. **Your PDF, whole** stands for a copy from your Files. A citation of an abstract has a different color.
 4. **Ask more.** Choose **Ask about this paper**, or name it, as in “In paper 3, how many people dropped out?” Solvio reads that paper again with your new question in mind.
+
+### Add your own copy
+
+You may have access to papers that aren’t open. Add your copy, and Solvio reads it too.
+
+1. Open **Papers behind this answer** and choose **Add PDF** next to a paper marked **Only the abstract**. **Open at the publisher** leads to the article.
+2. Choose the file. Solvio keeps it in [Files](data-library.md#ask-about-your-pdfs), in the folder `Papers`, and reads it. If it seems to be another paper, Solvio asks before using it.
+3. Add more PDFs if you have them. Then choose **Update the answer**. Solvio reads your copies and writes the answer again from all papers. It doesn’t repeat the search, and the first answer stays above.
+
+If a paper is already in your Files, you don’t need to add it. Solvio finds it by its DOI and reads it with the open papers. It looks only in files that this chat can use, which are your own or your lab’s and those of the chat’s project.
+
+### What to know about whole papers
 
 **What “Quote matches the paper” means.** The model notes the exact words or table row behind each finding. A program looks for them in the paper and leaves out a note if a word or number differs. So the words are in the paper. Whether they support the statement is for you to judge. The model can still pick a less important result or miss one.
 
 **When only the abstract is used.** In a trial, about four in ten PubMed results were open. For the others Solvio uses the abstract, and does the same if a paper can’t be fetched or read in time. Solvio tells the model to write “the excerpt doesn’t show it” in that case, and not “the paper doesn’t report it”. Very long papers are read in the parts that fit the question, and the list names them. Figures and supplementary files aren’t read. Read the original before you rely on a result.
 
-**What is sent.** NCBI, or Europe PMC if that fails, receives the PubMed Central ID of each paper. The model you chose receives your question and the paper’s text, in one call per paper, with up to two more if a call fails. The calls count toward [model usage](models.md#usage-and-cost-estimates) and any [lab budget](models.md#daily-model-budgets). With **Review searches**, the plan names the services before anything is sent.
+**What is sent.** NCBI, or Europe PMC if that fails, receives the PubMed Central ID of each open paper. The model you chose receives your question and the paper’s text, also that of a PDF in your Files, in one call per paper, with up to two more if a call fails. The calls count toward [model usage](models.md#usage-and-cost-estimates) and any [lab budget](models.md#daily-model-budgets). With **Review searches**, the plan names the services before anything is sent.
 
-**What is kept.** Solvio stores the text of an open paper once for the whole installation, with its license, and removes it after 30 days without use. The passages that an answer cites stay with the chat. **Copy with references** and **Export chat** include them.
+**What is kept.** Solvio stores the text of an open paper once for the whole installation, with its license, and removes it after 30 days without use. The text of your PDF is deleted with the file. The passages that an answer cites stay with the chat. **Copy with references** and **Export chat** include them.
 
 **Turn it off.** Choose **Search options → Read whole papers**. Your choice applies to all your new questions. An administrator can [change the number of papers](#papers-per-question). Research tasks, investigations and watches use abstracts.
 

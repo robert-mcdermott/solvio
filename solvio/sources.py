@@ -15,6 +15,8 @@ from .outbound import services
 REPORTER = "NIH RePORTER"
 WEB = "Web search"
 PMC = "PubMed Central"
+# A PDF of the researcher that PubMed doesn't know.
+FILE = "File"
 PUBMED = "PubMed"
 TRIALS = "ClinicalTrials.gov"
 ALEX = "OpenAlex"

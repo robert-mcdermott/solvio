@@ -167,6 +167,7 @@ import {
 } from 'lucide-react'
 import { ShareChat } from './SharedChats'
 import { isPicture, namesPicture, picturesFor, staysOnPicture, type Picture } from './pictures'
+import { papersFor, type PaperFile } from './paperFiles'
 import { KeepFiles } from './SaveToFiles'
 import { Labs, WorkspaceButton } from './Labs'
 import {
@@ -1002,6 +1003,18 @@ function App() {
     staysOnPicture(text, ws.tools.map((tool) => tool.name))
       ? lastResult.plan.pictures
       : undefined
+  // The same goes for the PDFs of the last question.
+  const [leftPapers, leavePapers] = useState('')
+  const keptPapers = useMemo(
+    () =>
+      lastResult?.plan.pdfs && !lastResult.plan.updateOf && lastResult.id !== leftPapers && ws.name && !ws.guest &&
+      !file && !selection && !memory && !tableDraft && (automatic || mode === 'chat') &&
+      (lastResult.project_origin ?? null) === (project?.id ?? null) &&
+      staysOnPicture(text, ws.tools.map((tool) => tool.name))
+        ? lastResult.plan.pdfs.filter((p) => !p.problem)
+        : undefined,
+    [lastResult, leftPapers, ws, file, selection, memory, tableDraft, automatic, mode, project?.id, text],
+  )
   const [seeing, setSeeing] = useState<string[]>()
   const [picturesBlocked, blockPictures] = useState(false)
   const wantsSight = !!ws.name && !ws.guest && (!!keptPictures || namesPicture(text))
@@ -4001,6 +4014,31 @@ function App() {
     }
   }
 
+  async function askPapers(question: string, papers: PaperFile[]) {
+    if (!target?.version || busy || pending) throw Error('Wait for the current answer first.')
+    const serial = generation.current
+    const current = () => serial === generation.current
+    const destination = papers.find((p) => p.project)?.project ?? project?.id
+    const accepted = await api<AcceptedCode>('papers/questions', 'POST', {
+      question, route, reasoning, modelVersion: target.version, thread: thread || null,
+      project: destination ?? null, papers: papers.map((p) => p.version),
+    })
+    if (showAccepted(accepted, destination, current)) {
+      setError('')
+      setText('')
+    }
+  }
+
+  // Answer a question again after the researcher added PDFs. The first answer stays in the chat.
+  async function updateAnswer(turn: string, papers: { source: number; version: string }[]) {
+    if (!target?.version || busy || pending) throw Error('Wait for the current answer first.')
+    const serial = generation.current
+    const accepted = await api<AcceptedCode>('papers/updates', 'POST', {
+      turn, papers, route, reasoning, modelVersion: target.version,
+    })
+    showAccepted(accepted, project?.id, () => serial === generation.current)
+  }
+
   async function submitCode(work: (current: () => boolean) => Promise<AcceptedCode | undefined>, destination?: string, keepText = false) {
     const serial = generation.current
     const current = () => serial === generation.current
@@ -4642,8 +4680,18 @@ function App() {
           run: (goal, entries, inspect, model, resolved) => runLibrary(goal, entries, inspect, model, undefined, resolved),
           code: codeForLibrary,
           pictures: (question, entries) => askPictures(question, picturesFor(question, entries, keptPictures)),
+          papers: (question, entries) => askPapers(question, papersFor(question, entries, keptPapers)),
           openPage: () => openFiles(),
         } : undefined}
+        papers={target && {
+          kept: keptPapers,
+          model: target.model,
+          leave: () => {
+            leavePapers(lastResult?.id ?? '')
+            focus()
+          },
+          ask: askPapers,
+        }}
         pictures={target && {
           kept: keptPictures,
           model: target,
@@ -5847,6 +5895,11 @@ function App() {
                       busy={busy || awaiting}
                       decide={decide}
                       deciding={!!deciding}
+                      addPapers={
+                        ws.name && !ws.guest && editable && target && !busy && !awaiting &&
+                        t.id === turns.at(-1)?.id && !t.attachment
+                          ? { model: target.model, update: updateAnswer } : undefined
+                      }
                       inspect={(index, at) => setReading({ turn: t.id, index, at })}
                       opened={reading?.turn === t.id ? reading : undefined}
                       searchRecovery={recoverSearch(t)}

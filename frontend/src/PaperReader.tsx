@@ -1,12 +1,25 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, Check, ChevronDown, ChevronUp, Library, MessageCircle, X } from 'lucide-react'
-import { api, type Source, type Turn } from './api'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ArrowUpRight,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  Library,
+  MessageCircle,
+  ScanSearch,
+  X,
+} from 'lucide-react'
+import { api, labQuery, type Source, type Turn } from './api'
+import { pagesText } from './paperFiles'
+import { PdfPages } from './PdfPages'
 import {
   byline,
   citedNotes,
   counted,
   highlights,
   noteAt,
+  pageMarks,
   type Block,
   type Cell,
   type PaperNote,
@@ -95,6 +108,7 @@ function PaperBlock({ block, used, current }: { block: Block; used: PaperNote[];
                   <tr
                     key={row.n}
                     className={notes.length ? 'used' : undefined}
+                    title={row.u ? 'This row was hard to tell apart. Check it on the page.' : undefined}
                     data-now={(current && notes.includes(current)) || undefined}
                   >
                     <Cells cells={row.c} />
@@ -143,9 +157,17 @@ export function PaperReader({
   const [text, setText] = useState<PaperText | null>()
   const [problem, setProblem] = useState('')
   const [attempt, setAttempt] = useState(0)
+  const pdf = !!paper.version
+  const [view, setView] = useState<'pages' | 'text'>('pages')
   const used = citedNotes(turn.plan.reading, number)
   const current = at ? noteAt(turn.plan.reading, number, at) : undefined
   const place = used.findIndex(({ note }) => note === current)
+  const file = text?.file
+  const pages = !!file && view === 'pages'
+  const marks = useMemo(
+    () => pageMarks(text?.places, citedNotes(turn.plan.reading, number).map((u) => u.note), current),
+    [text, turn.plan.reading, number, current],
+  )
   const path = 'runs/' + turn.id + '/papers/' + number
 
   useEffect(() => {
@@ -176,8 +198,8 @@ export function PaperReader({
     [],
   )
   useEffect(() => {
-    panel.current?.querySelector('[data-now]')?.scrollIntoView({ block: 'center' })
-  }, [text, current])
+    if (!pages) panel.current?.querySelector('.paper-text [data-now]')?.scrollIntoView({ block: 'center' })
+  }, [text, current, pages])
 
   function step(by: number) {
     const next = place < 0 ? (by > 0 ? 0 : used.length - 1) : (place + by + used.length) % used.length
@@ -197,7 +219,10 @@ export function PaperReader({
                 byline(source),
                 text?.journal,
                 paper.manuscript ? 'Author manuscript' : paper.license,
-                text && 'Retrieved from ' + text.service + ' on ' + new Date(text.fetched).toLocaleDateString(),
+                pdf
+                  ? ['Your PDF', paper.file, 'v' + paper.number, pagesText(paper.pages)].filter(Boolean).join(' · ')
+                  : text?.fetched &&
+                    'Retrieved from ' + text.service + ' on ' + new Date(text.fetched).toLocaleDateString(),
               ]
                 .filter(Boolean)
                 .join(' · ')}
@@ -208,6 +233,15 @@ export function PaperReader({
           </button>
         </div>
         <div className="paper-links">
+          {file && (
+            <span className="paper-tabs" role="group" aria-label="View">
+              {(['pages', 'text'] as const).map((name) => (
+                <button key={name} type="button" aria-pressed={view === name} onClick={() => setView(name)}>
+                  {name === 'pages' ? 'Pages' : 'Text'}
+                </button>
+              ))}
+            </span>
+          )}
           {paper.pmcid && (
             <a
               className="link"
@@ -225,6 +259,12 @@ export function PaperReader({
               Ask about this paper
             </button>
           )}
+          {file && (
+            <a className="link" download={file.name} href={'/api/files/versions/' + file.version + labQuery}>
+              <Download size={15} />
+              Download
+            </a>
+          )}
           <button type="button" className="link" onClick={list}>
             <Library size={15} />
             All sources
@@ -232,7 +272,12 @@ export function PaperReader({
         </div>
       </header>
       <div className="paper-used" aria-live="polite">
-        {current ? (
+        {current?.check ? (
+          <span className="paper-match paper-doubt">
+            <ScanSearch size={15} aria-hidden="true" />
+            Check on the page. The rows of this table were hard to tell apart.
+          </span>
+        ) : current ? (
           <span className="paper-match">
             <Check size={15} aria-hidden="true" />
             {current.kind === 'row' ? 'Row matches the paper' : 'Quote matches the paper'}
@@ -287,7 +332,12 @@ export function PaperReader({
           </p>
         )}
       </div>
-      <div className="paper-text" tabIndex={0} role="region" aria-label="Text of the paper">
+      {file && (
+        <div className="paper-view" hidden={!pages}>
+          <PdfPages version={file.version} marks={marks} focus={current} />
+        </div>
+      )}
+      <div className="paper-text" hidden={pages} tabIndex={0} role="region" aria-label="Text of the paper">
         {problem ? (
           <p role="alert">
             {problem}{' '}
@@ -304,9 +354,12 @@ export function PaperReader({
         ) : (
           <>
             <p className="notice">
-              The text was removed after 30 days without use. {used.length > 0
+              {pdf
+                ? 'The PDF is no longer in Files, or you can’t open it there.'
+                : 'The text was removed after 30 days without use.'}{' '}
+              {used.length > 0
                 ? 'These are the passages that the answer cites.'
-                : 'Open the paper in PubMed Central to read it.'}
+                : !pdf && 'Open the paper in PubMed Central to read it.'}
             </p>
             {used.map(({ note }) => (
               <Fragment key={note.id}>

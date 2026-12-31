@@ -22,7 +22,7 @@ from django.test import Client, override_settings
 from django.utils import timezone
 from PIL import Image
 
-from solvio import pipeline_review, recovered, watches, worker
+from solvio import pdf_files, pipeline_review, recovered, watches, worker
 from solvio.accounting import record_calls
 from solvio.catalog import make_route, routes
 from solvio.db_scope import bind_workspace
@@ -42,6 +42,7 @@ from solvio.models import (
     LabUsage,
     LibraryFile,
     LibraryFolder,
+    LibraryPaper,
     LibraryUpload,
     LiteratureWatch,
     Membership,
@@ -352,6 +353,7 @@ def upgrade():
         cursor.execute(Path("deploy/postgres/study_records.sql").read_text())
         cursor.execute(Path("deploy/postgres/file_spaces.sql").read_text())
         cursor.execute(Path("deploy/postgres/open_papers.sql").read_text())
+        cursor.execute(Path("deploy/postgres/library_papers.sql").read_text())
         cursor.execute(Path("deploy/postgres/artifacts.sql").read_text())
         cursor.execute(Path("deploy/postgres/evidence.sql").read_text())
         cursor.execute(Path("deploy/postgres/study_review.sql").read_text())
@@ -417,6 +419,18 @@ def generated_code(guest):
     # Deleting a project looks for its study records.
     assert guest.delete(f"/api/projects/{project}").status_code in (200, 204)
     print("Generated code stayed hidden while accounts and chats could be deleted")
+
+
+def library_papers():
+    """No PDF is read with this profile, and a file can still be deleted."""
+    connect("solvio_worker")
+    denied(lambda: LibraryPaper.objects.exists())
+    assert pdf_files.next_paper() is None
+    connect("solvio_web")
+    denied(lambda: LibraryPaper.objects.create(version_id=uuid4()))
+    denied(lambda: LibraryPaper.objects.update(state="waiting"))
+    assert not LibraryPaper.objects.exists()
+    print("Text of PDFs stayed out of the database")
 
 
 def open_papers():
@@ -490,6 +504,11 @@ def lab_files(owner, editor, reader, outsider, lab, root):
         assert not LibraryFile.objects.exists() and not LibraryFolder.objects.exists()
     request(owner, "files/" + other["id"], "delete", previous=other["versions"][0]["id"])
     request(owner, "files/deleted/" + other["id"], "delete")
+    # A PDF is a file like any other, but nothing reads it here.
+    (paper,) = add(owner, "paper.pdf").json()["files"]
+    assert "paper" not in paper and not LibraryPaper.objects.exists()
+    request(owner, "files/" + paper["id"], "delete", previous=paper["versions"][0]["id"])
+    request(owner, "files/deleted/" + paper["id"], "delete")
     print("Lab files, folders and restoring passed role checks")
 
 
@@ -1185,6 +1204,7 @@ def main():
     guest = Client()
     generated_code(guest)
     open_papers()
+    library_papers()
     trial_review(guest)
     dataset_approval(guest)
     request(guest, "projects", title="Transient")

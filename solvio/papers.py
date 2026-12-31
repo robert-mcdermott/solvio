@@ -1,4 +1,6 @@
-"""Read open-access papers whole for a question. Keep the passages that the answer cites.
+"""Read papers whole for a question. Keep the passages that the answer cites.
+
+The text comes from the researcher's own PDF if there is one, or from an open-access archive.
 
 Each paper gets its own model call with numbered passages. The model returns notes, and a program
 compares every quote with the paper before the answer can use it. A quote that matches shows that
@@ -35,7 +37,7 @@ from .providers import ProviderError, RateLimited, generate
 from .publications import doi, pmid
 from .search_http import PublicSearch, article_services
 from .search_policy import search_access
-from .sources import PMC, PUBMED
+from .sources import FILE, PMC, PUBMED
 
 log = logging.getLogger(__name__)
 
@@ -94,6 +96,14 @@ Your earlier answers in this chat may rest on notes that aren't repeated here. N
 question an earlier statement only because these notes don't show it. Correct one only if a note
 says otherwise, and cite that note."""
 
+UNSURE = """
+A note with uncertainRow comes from a table in a PDF whose rows were hard to tell apart. Use another
+note for the same value if there is one. If you use it, write (check on the page) after the value."""
+
+BLANK = """
+Pages listed in pagesWithoutText had no text that a program can read. For something you can't find in
+that paper, say that these pages couldn't be read, never that the paper doesn't report it."""
+
 WHY = {
     "none": "No open copy",
     "closed": "The text isn’t open",
@@ -105,6 +115,7 @@ WHY = {
     "budget": "Not enough lab budget",
     "model": "The model couldn’t read it",
     "window": "The paper is too long for this model",
+    "gone": "The PDF is no longer available",
 }
 
 
@@ -235,6 +246,7 @@ def passages(content):
             found[block["n"]] = dict(text=title, more=heads, kind="title", **place)
             notes = " ".join(note["t"] for note in block["notes"])
             for row, group, full in table_rows(block):
+                unsure = {"unsure": True} if row.get("u") else {}
                 found[row["n"]] = dict(
                     text=" | ".join(map(flat, row["c"])),
                     full=f"{group}: {full}" if group else full,
@@ -242,6 +254,7 @@ def passages(content):
                     title=title,
                     kind="row",
                     **place,
+                    **unsure,
                 )
             for note in block["notes"]:
                 found[note["n"]] = dict(text=note["t"], kind="note", **place)
@@ -463,6 +476,8 @@ def check(note, found, shown=None):
     if passage["kind"] == "row":
         kept["text"] = f"{passage['title'].rstrip('.')}. {passage['full']}"[:KEPT_TEXT]
         kept["quote"] = passage["text"][:600]
+        if passage.get("unsure"):
+            kept["check"] = True
     if note.get("own") is False:
         kept["others"] = True
     return kept
@@ -650,18 +665,26 @@ def sections_read(content, shown):
     return [*filter(None, names)][:8] + ["Tables"] * tables
 
 
+# What an entry says about the PDF that it was read from.
+COPY = ("version", "file", "number", "sha256", "pages")
+
+
 def article_id(record):
     uid = record["key"] if record["kind"] == PMC else record.get("pmcid")
     return uid if isinstance(uid, str) and re.fullmatch(r"PMC[1-9][0-9]{0,10}", uid) else None
 
 
-def start(turn, earlier):
-    """One entry for each paper found, in the order of the answer's sources."""
+def start(turn, earlier, copies=None):
+    """One entry for each paper found, in the order of the answer's sources.
+
+    copies has the researcher's own PDFs by source number.
+    """
+    copies = copies or {}
     left = turn.plan["readPapers"]
     asked = turn.plan.get("readSaved") or []
     entries = []
     for n, record in enumerate(turn.sources, 1):
-        if record.get("kind") not in (PUBMED, PMC):
+        if record.get("kind") not in (PUBMED, PMC, FILE):
             continue
         if asked and n not in asked and n in earlier:
             # The follow-up is about other papers. Keep the notes of this one.
@@ -670,6 +693,16 @@ def start(turn, earlier):
         entry = {"source": n, "state": "abstract", "why": "none"}
         if uid := article_id(record):
             entry["pmcid"] = uid
+        if own := copies.get(n):
+            entry.update({k: own[k] for k in COPY if k in own})
+            if "problem" in own:
+                # A paper that the question names has no abstract to fall back on.
+                entry.update(
+                    why=own["problem"], state="out" if "updateOf" not in turn.plan else "abstract"
+                )
+                entries.append(entry)
+                continue
+        if uid or own:
             if left > 0:
                 entry.update(state="waiting", why="")
                 left -= 1
@@ -681,8 +714,13 @@ def start(turn, earlier):
 
 async def read_all(turn, route, *, seconds=SECONDS):
     """Get and read the papers side by side. Yields after each change."""
-    earlier = {e["source"]: e for e in getattr(turn, "_earlier_reading", ())}
-    entries = start(turn, earlier)
+    from .paper_questions import own_copies, text_of
+
+    known = entries_of(turn) if "updateOf" in turn.plan else getattr(turn, "_earlier_reading", ())
+    earlier = {e["source"]: e for e in known}
+    copies = {n: e for n, e in earlier.items() if "version" in e}
+    copies |= await sync_to_async(own_copies)(turn)
+    entries = start(turn, earlier, copies)
     if not any(e["state"] == "waiting" for e in entries):
         if entries:
             turn.plan["reading"] = {"step": 1, "papers": entries}
@@ -693,19 +731,35 @@ async def read_all(turn, route, *, seconds=SECONDS):
     gate = asyncio.Semaphore(AT_ONCE)
     waiting = [e for e in entries if e["state"] == "waiting"]
 
+    async def text_for(entry, record):
+        """The researcher's own copy first, then the open archives."""
+        if "version" in entry:
+            try:
+                return await text_of(turn, entry), {}
+            except Unread:
+                if not entry.get("pmcid") or "pdfs" in turn.plan:
+                    raise
+                for key in COPY:
+                    entry.pop(key, None)
+        content, service = await obtain(entry["pmcid"], record, saved_only=saved_only)
+        return content, {
+            "service": service,
+            "license": content["license"],
+            "manuscript": content["manuscript"],
+        }
+
     async def one(entry):
         n, calls = entry["source"], []
         record = turn.sources[n - 1]
         done = {"state": "abstract", "why": "failed"}
         try:
             news.put_nowait((n, {"state": "getting"}, []))
-            content, service = await obtain(entry["pmcid"], record, saved_only=saved_only)
+            content, about = await text_for(entry, record)
             about = {
-                "service": service,
-                "license": content["license"],
-                "manuscript": content["manuscript"],
+                **about,
                 "passages": content["passages"],
                 "tables": sum(b["k"] == "t" for b in content["blocks"]),
+                **({"blank": content["empty"]} if content.get("empty") else {}),
             }
             async with gate:
                 news.put_nowait((n, {"state": "reading", **about}, []))
@@ -816,7 +870,15 @@ def fewer(turn):
 
 
 def guide(turn):
-    return GUIDE + (AGAIN if "readSaved" in turn.plan or "reuseFrom" in turn.plan else "")
+    again = (
+        "updateOf" not in turn.plan
+        and ("readSaved" in turn.plan or "reuseFrom" in turn.plan)
+        or getattr(turn, "_earlier_reading", None)
+    )
+    unsure = any(note.get("check") for e in read_whole(turn) for note in e["notes"])
+    blank = any(e.get("blank") for e in read_whole(turn))
+    more = (AGAIN, again), (UNSURE, unsure), (BLANK, blank)
+    return GUIDE + "".join(text for text, wanted in more if wanted)
 
 
 def read_whole(turn):
@@ -831,6 +893,8 @@ def for_answer(turn, records):
         record["read"] = "whole paper" if entry["state"] == "whole" else "parts of the paper"
         if entry.get("missing"):
             record["notReported"] = entry["missing"]
+        if entry.get("blank"):
+            record["pagesWithoutText"] = entry["blank"][:20]
         if not entry["notes"]:
             record["notesFound"] = 0
             continue
@@ -842,6 +906,7 @@ def for_answer(turn, records):
                 **({"says": note["says"]} if note["says"] else {}),
                 "quote": words(note)[:700] if note["kind"] == "row" else note["quote"],
                 **({"ofOthers": True} if note.get("others") else {}),
+                **({"uncertainRow": True} if note.get("check") else {}),
             }
             for note in entry["notes"]
         ]
@@ -989,10 +1054,13 @@ def carry(turn, prior):
 @workspace_transaction
 def paper(request, pk, number):
     """The stored text of one paper behind an answer, for someone who can read that answer."""
+    from .paper_questions import own_text
     from .runs import visible_runs
 
     turn = visible_runs(request).filter(pk=pk).only("id", "plan", "sources").first()
     entry = next((e for e in entries_of(turn) if e["source"] == number), None) if turn else None
+    if entry and "version" in entry and entry["state"] in ("whole", "part"):
+        return reply(paper=own_text(request, entry))
     if not entry or not entry.get("service"):
         raise Http404
     row = OpenArticle.objects.filter(pk=entry["pmcid"]).first()

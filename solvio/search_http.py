@@ -13,7 +13,7 @@ from django.conf import settings
 from . import funding, ncbi, pubmed_inventory, reporter, topic_screen, trial_registry
 from .ncbi import NCBI
 from .outbound import AccessChanged, before_request, services
-from .publications import PMID, add_alerts, publication_alerts
+from .publications import PMID, add_alerts, doi, publication_alerts
 from .sources import (
     ALEX,
     CHEMBL,
@@ -485,6 +485,28 @@ class PublicSearch:
         self.route = Route(self.route.follow_up.format(id=self.query))
         self.policy = {**self.policy, "requestLimit": 1, "transientRetries": 0}
         return await self._send(xml=True)
+
+    async def article_by_doi(self):
+        """The PubMed record of one paper, also if it was retracted. Only the DOI is sent."""
+        if (
+            self.kind != PUBMED
+            or self.linked
+            or self.requests
+            or doi({"doi": self.query}) != self.query
+        ):
+            raise AccessChanged
+        if self.service == NCBI:
+            found = await self._send(params={"term": f'"{self.query}"[doi]', "retmax": 3})
+            listed = found["esearchresult"].get("idlist", [])
+            ids = [uid for uid in listed[:3] if isinstance(uid, str) and PMID.fullmatch(uid)]
+            if not ids:
+                return None
+            rows = ncbi.articles(await self._send(identifier=",".join(ids), xml=True), ids)
+        else:
+            params = {"resultType": "core", "format": "json", "pageSize": 3}
+            found = await self._send(params={"query": f'DOI:"{self.query}" AND SRC:MED', **params})
+            rows = found["resultList"]["result"][:3]
+        return next((row for row in rows if doi(row) == self.query), None)
 
     async def correction_records(self):
         """One exact EFetch batch. Editorial notices never enter the evidence pool."""

@@ -846,6 +846,10 @@ export type Turn = {
     reading?: import('./wholePapers').PaperReading
     // The pictures from the library that this question is about.
     pictures?: import('./pictures').ShownPicture[]
+    // The researcher's own PDFs that this question names, or that were added to an answer.
+    pdfs?: (import('./paperFiles').PaperFile & { source: number })[]
+    // The answer that this one updates with added papers.
+    updateOf?: string
     // The plan of a research task, or a link to it from one of its steps.
     task?: import('./taskSteps').ResearchTask | { root: string; step?: string }
     sharedContext?: {

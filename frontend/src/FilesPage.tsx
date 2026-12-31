@@ -9,6 +9,7 @@ import {
   Ellipsis,
   FileSpreadsheet,
   FileText,
+  BookOpenText,
   Folder,
   FolderInput,
   FolderPlus,
@@ -38,6 +39,9 @@ import {
   usedBytes,
 } from './fileSpaces'
 import { isPicture } from './pictures'
+import { isPdf, pagesText } from './paperFiles'
+import { PdfPages } from './PdfPages'
+import { alertLabels } from './publications'
 import { CellsPreview, type CellsFile } from './CellsPreview'
 import { FileOrigin } from './FileOrigin'
 import { isCells, isKept, isSavedTable, keptProblem, MAX_BYTES } from './tableFiles'
@@ -64,7 +68,7 @@ type Dialog =
   | { kind: 'erase'; file: Gone }
 
 const plural = (n: number, word: string) => n + ' ' + word + (n === 1 ? '' : 's')
-const icons = { table: FileSpreadsheet, cells: Dna, figure: Image, other: FileText }
+const icons = { table: FileSpreadsheet, cells: Dna, figure: Image, paper: BookOpenText, other: FileText }
 
 function Icon({ name }: { name: string }) {
   const Shape = icons[kindOf(name)]
@@ -73,6 +77,14 @@ function Icon({ name }: { name: string }) {
       <Shape size={18} aria-hidden="true" />
     </span>
   )
+}
+
+// A PDF without a description shows what Solvio read in it.
+function about({ paper }: Entry) {
+  if (!paper) return 'No description'
+  if (paper.state === 'waiting') return 'Reading the PDF…'
+  if (paper.problem) return 'Can’t be read. Open it to see why.'
+  return [paper.citation?.title ?? paper.title, pagesText(paper.pages)].filter(Boolean).join(' · ')
 }
 
 function day(value: string) {
@@ -158,6 +170,13 @@ export function FilesPage({ ws, start, ask, openChat, back }: {
   useEffect(() => {
     if (data?.uploads) uploads.adopt(data.uploads, ownSpace)
   }, [data])
+  // A new PDF is read within seconds. Ask again until its pages and title are known.
+  const reading = !!data?.files.some((f) => f.paper?.state === 'waiting')
+  useEffect(() => {
+    if (!reading || busy) return
+    const timer = window.setTimeout(() => void refresh(), 2500)
+    return () => window.clearTimeout(timer)
+  }, [data, reading, busy])
   useReceived((next, name) => {
     setData(next)
     if (name) setToast({ text: name + ' is saved.' })
@@ -522,6 +541,7 @@ export function FilesPage({ ws, start, ask, openChat, back }: {
                   <option value="table">Tables</option>
                   <option value="cells">Single-cell</option>
                   <option value="figure">Figures</option>
+                  <option value="paper">PDFs</option>
                   <option value="other">Other</option>
                 </select>
               </div>
@@ -624,7 +644,7 @@ export function FilesPage({ ws, start, ask, openChat, back }: {
                           <small>
                             {query.trim() && [title(f.project), f.folder].filter(Boolean).join(' / ') + ' · '}
                             <span className="file-phone">{sizeText(f.versions[0].size)} · </span>
-                            {f.description || 'No description'}
+                            {f.description || about(f)}
                           </small>
                         </span>
                       </button>
@@ -847,11 +867,15 @@ function Deleted({ files, keep, title, write, busy, restore, erase }: {
 }
 
 // Who can read a file that is not simply sent along with a question.
-function reading({ name }: Entry, size: number, worker?: { space: number; cells: number }) {
+function reading({ name, paper }: Entry, size: number, worker?: { space: number; cells: number }) {
   if (isPicture(name))
     return size > 50 * MiB
       ? 'Models get pictures up to 50 MiB. Save a smaller copy to ask about this one.'
       : 'When you ask about this picture, the model that you choose gets a copy. It must be a model that can see pictures.'
+  if (isPdf(name))
+    return paper && paper.state !== 'failed'
+      ? 'When you ask about this PDF, the model that you choose gets its text. You can name up to five PDFs in one question.'
+      : undefined
   if (isSavedTable(name) && !isWorkbook(name) && isKept({ name, size }) && worker)
     return (
       keptProblem([{ name, size }], worker) ??
@@ -939,7 +963,19 @@ function Details({ file, place, mine, worker, write, busy, close, show, openChat
           )}
         </p>
       </section>
-      <Preview key={latest.id} file={file} />
+      {isPdf(file.name) ? (
+        <>
+          <PaperFacts file={file} />
+          <section>
+            <h3>Pages</h3>
+            <div className="file-pages">
+              <PdfPages key={latest.id} version={latest.id} />
+            </div>
+          </section>
+        </>
+      ) : (
+        <Preview key={latest.id} file={file} />
+      )}
       {origin && (
         <FileOrigin
           key={'from' + origin.id}
@@ -998,6 +1034,48 @@ function Details({ file, place, mine, worker, write, busy, close, show, openChat
         )}
       </section>
     </aside>
+  )
+}
+
+// What Solvio read in a PDF, with the citation and notices from PubMed.
+function PaperFacts({ file }: { file: Entry }) {
+  const paper = file.paper
+  if (!paper) return null
+  const cited = paper.citation
+  return (
+    <section>
+      <h3>Paper</h3>
+      {paper.state === 'waiting' ? (
+        <p role="status">Reading the PDF…</p>
+      ) : paper.problem ? (
+        <p className="notice">{paper.problem}</p>
+      ) : (
+        <>
+          <p>
+            <b>{cited?.title ?? paper.title}</b>
+          </p>
+          <p className="muted">
+            {[cited?.authors, cited?.detail, pagesText(paper.pages)].filter(Boolean).join(' · ')}
+          </p>
+          {cited?.publicationAlerts?.map((alert) => (
+            <p className="notice" key={alert.kind}>
+              {alertLabels[alert.kind]}
+            </p>
+          ))}
+          {cited?.url ? (
+            <a className="link" target="_blank" rel="noreferrer" href={cited.url}>
+              Open in PubMed
+            </a>
+          ) : (
+            paper.doi && (
+              <a className="link" target="_blank" rel="noreferrer" href={'https://doi.org/' + encodeURI(paper.doi)}>
+                DOI {paper.doi}
+              </a>
+            )
+          )}
+        </>
+      )}
+    </section>
   )
 }
 

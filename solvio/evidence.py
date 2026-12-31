@@ -37,7 +37,7 @@ from .cohort_reviews import digest
 from .ncbi import NCBI
 from .outbound import services
 from .providers import generate
-from .publications import add_alerts, conflicting_ids, doi, pmid, publication_alerts
+from .publications import add_alerts, conflicting_ids, doi, pmid, publication_screen
 from .search_http import (
     EUROPE,
     PublicSearch,
@@ -228,7 +228,8 @@ def abstract_excerpt(raw):
     return text if len(text) <= 3500 else text[:3500] + "…"
 
 
-def publication(row):
+def publication(row, *, flagged=False):
+    """The source record of a PubMed article. None if it was retracted, unless flagged."""
     pmid = row.get("pmid", "")
     if (
         not isinstance(pmid, str)
@@ -237,9 +238,11 @@ def publication(row):
     ):
         return None
     kinds = row.get("pubTypeList", {}).get("pubType", [])
-    alerts = publication_alerts(row)
-    if alerts is None:
-        return None
+    alerts, reason = publication_screen(row)
+    if reason:
+        if not flagged:
+            return None
+        alerts = [{"kind": "retracted"}] if reason.startswith("Retract") else []
     journal = row.get("journalInfo", {}).get("journal", {})
     year = publication_year(row.get("pubYear"))
     return {

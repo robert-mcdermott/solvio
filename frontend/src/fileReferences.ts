@@ -2,7 +2,7 @@ import type { Entry, Version } from './libraryInput'
 
 // A filename fragment helps people find a file. A complete unscoped filename
 // must not become a model prompt or silently bind to another project's file.
-export const unscoped = /(?:^|[\s(])@[^\s@/,;?!()]+\.(?:csv|tsv|xlsx|jsonl?|ndjson|txt|h5ad|h5|hdf5?|parquet|rda|rdata|rds|vcf|png|jpe?g|gif|webp|tiff?|bmp|fa|fasta|faa|fna)(?:\.gz)?(?:#v\d+)?(?=$|[\s),;?!.:])/i
+export const unscoped = /(?:^|[\s(])@[^\s@/,;?!()]+\.(?:csv|tsv|xlsx|jsonl?|ndjson|txt|h5ad|h5|hdf5?|parquet|rda|rdata|rds|vcf|pdf|png|jpe?g|gif|webp|tiff?|bmp|fa|fasta|faa|fna)(?:\.gz)?(?:#v\d+)?(?=$|[\s),;?!.:])/i
 
 // Consumers read the first version. Keep siblings so follow-up validation can
 // recognize any earlier input from the same file, even after a rename.
@@ -55,7 +55,7 @@ export function referenceChoices(
     else if (
       !scoped &&
       fragment.length >= 2 &&
-      [f.description, ...(f.columns ?? [])].some((s) => s?.toLowerCase().includes(fragment))
+      [f.description, f.paper?.title, ...(f.columns ?? [])].some((s) => s?.toLowerCase().includes(fragment))
     )
       ranked[4].push(f)
   }

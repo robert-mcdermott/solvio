@@ -21,7 +21,9 @@ from . import (
     finding_evidence,
     lab_methods,
     large_files,
+    paper_questions,
     papers,
+    pdf_files,
     pictures,
     pipeline_execution,
     pipeline_proposals,
@@ -893,6 +895,19 @@ async def stream_job(turn, route, holds):
             await update_job(turn, status="failed", stage="Stopped", notice=str(exc))
             return
 
+    if turn.plan.get("pdfs"):
+        if not await update_job(turn, stage="Opening the PDF"):
+            return
+        try:
+            await paper_questions.load(turn)
+        except ProviderError as exc:
+            await update_job(turn, status="failed", stage="Stopped", notice=str(exc))
+            return
+        if "updateOf" in turn.plan:
+            history = paper_questions.before(turn, history)
+        else:
+            turn._earlier_reading = paper_questions.noted(turn, history)
+
     async def save_batch(batch):
         # Keep partial records in the worker-only retrieval field. The UI gets counts.
         stage = f"Checking PubMed · {len(batch['rows']):,} of {len(batch['ids']):,} records"
@@ -1007,9 +1022,18 @@ async def serve():
     next_poll = 0
     study = None
     next_study = 0
+    reader = None
+    next_paper = 0
     try:
         while True:
             try:
+                if reader is not None and reader.done():
+                    if not reader.cancelled() and (failure := reader.exception()):
+                        log.error("Reading a PDF failed (%s)", type(failure).__name__)
+                    reader = None
+                if reader is None and monotonic() >= next_paper:
+                    reader = asyncio.create_task(pdf_files.poll())
+                    next_paper = monotonic() + 1.5
                 if study is not None and study.done():
                     if not study.cancelled() and (failure := study.exception()):
                         log.error("Study watch failed (%s)", type(failure).__name__)
@@ -1045,6 +1069,9 @@ async def serve():
                 await asyncio.sleep(2)
             await asyncio.sleep(0.4)
     finally:
+        if reader is not None:
+            reader.cancel()
+            await asyncio.gather(reader, return_exceptions=True)
         if study is not None:
             study.cancel()
             await asyncio.gather(study, return_exceptions=True)

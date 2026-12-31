@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 
@@ -64,6 +64,39 @@ function browserPython(): Plugin {
   }
 }
 
+// The fonts, character maps, colors and decoders that some PDFs need, and the reader that the server
+// runs. The page view fetches a file only when a PDF asks for it.
+function pdfFiles(): Plugin {
+  const root = new URL('./node_modules/pdfjs-dist/', import.meta.url)
+  const { version } = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'))
+  const folder = 'assets/pdf-' + version + '/'
+  const names = ['cmaps', 'iccs', 'standard_fonts', 'wasm'].flatMap((part) =>
+    readdirSync(new URL(part, root)).map((name) => part + '/' + name),
+  )
+  const read = (name: string) => readFileSync(new URL(name, root))
+  return {
+    name: 'solvio-pdf-files',
+    config: () => ({ define: { __PDF_FILES__: JSON.stringify('/' + folder) } }),
+    generateBundle() {
+      for (const name of [...names, 'legacy/build/pdf.min.mjs', 'legacy/build/pdf.worker.min.mjs'])
+        this.emitFile({ type: 'asset', fileName: folder + name, source: read(name) })
+    },
+    configureServer(server) {
+      server.middlewares.use('/' + folder, (req, res) => {
+        const name = req.url?.slice(1).split('?')[0] ?? ''
+        if (!names.includes(name)) {
+          res.statusCode = 404
+          res.end()
+          return
+        }
+        res.setHeader('Content-Type', name.endsWith('.js') ? 'text/javascript'
+          : name.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream')
+        res.end(read(name))
+      })
+    },
+  }
+}
+
 // Pin the parser, method dispatch and numerical implementations independently of UI builds.
 const tableEngine = createHash('sha256')
 for (const module of [
@@ -81,6 +114,6 @@ for (const module of [
 export default defineConfig({
   define: { __TABLE_ENGINE__: JSON.stringify(tableEngine.digest('hex')) },
   build: { assetsInlineLimit: 0 },
-  plugins: [react(), browserPython()],
+  plugins: [react(), browserPython(), pdfFiles()],
   server: { proxy: { '/api': 'http://127.0.0.1:8430' } },
 })

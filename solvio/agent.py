@@ -32,6 +32,7 @@ from . import (
     inventory_review,
     orchestrator,
     outcome_review,
+    paper_questions,
     papers,
     pathway_articles,
     pathway_followup,
@@ -1058,6 +1059,9 @@ async def screen_abstracts(turn, route, order):
 async def search(
     turn, history, route, resume_at, *, fetch=None, followup_model=None, save_batch=None
 ):
+    if "updateOf" in turn.plan:
+        # The sources of the first answer are used again. Nothing is asked for.
+        return
     checkpoint = turn.plan.get("checkpoint")
     saved = turn.retrieval is not None
     if turn.mode == "investigation" and (
@@ -2212,6 +2216,8 @@ Omit funding, enrollment and dates unless requested."""
         system += inference_review.guidance(turn.question, turn.sources)
     if turn.plan.get("pictures"):
         system += pictures.GUIDE
+    if turn.plan.get("pdfs"):
+        system += paper_questions.guide(turn)
     # Answers from whole papers get more room.
     room = {"papers": True} if papers.read_whole(turn) else {}
     if room:

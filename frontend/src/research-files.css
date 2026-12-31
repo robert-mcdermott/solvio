@@ -74,6 +74,15 @@
 .library-picker:focus-within {
   outline: 2px solid var(--accent);
 }
+/* File names are long, so each file gets a line of its own. */
+.chat-commands .file-choice {
+  grid-column: 1 / -1;
+  justify-content: flex-start;
+}
+.chat-commands .file-choice strong {
+  flex: none;
+  max-width: 48%;
+}
 .chat-commands strong {
   overflow-wrap: anywhere;
 }

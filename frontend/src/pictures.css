@@ -59,7 +59,8 @@
   font-size: 13px;
   color: var(--muted);
 }
-.picture-note[data-warning='false'] {
+.picture-note[data-warning='false'],
+.picture-note.paper-note {
   flex-wrap: nowrap;
 }
 .picture-note > span {
@@ -89,4 +90,22 @@
   .picture-note button.icon {
     width: 40px;
   }
+}
+.question-papers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: 13.5px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.question-papers svg {
+  margin-right: 5px;
+  vertical-align: -2px;
+}
+.question-papers span {
+  color: var(--muted);
 }

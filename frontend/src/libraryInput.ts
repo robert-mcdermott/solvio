@@ -40,6 +40,8 @@ export type Entry = {
   mention: string
   columns?: string[] | null
   description?: string
+  // What Solvio read in a PDF.
+  paper?: import('./paperFiles').ReadPdf
   // A path such as "Baseline/Surveys". Empty at the top of the space.
   folder?: string
   // Whether this person can delete the file.

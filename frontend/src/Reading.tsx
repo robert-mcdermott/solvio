@@ -1,4 +1,5 @@
 import { QuestionPictures } from './PictureNote'
+import { QuestionPapers } from './PaperNote'
 import { CodeResult } from './CodeResult'
 import { PaperProgress, PapersBehind } from './PapersBehind'
 import { noteAt, passageLines, readPaper, shortLabel } from './wholePapers'
@@ -296,7 +297,9 @@ export function Exchange({
   busy,
   decide,
   deciding,
+  addPapers,
 }: {
+  addPapers?: import('./AddPaper').AddPapers
   reportOptions: {
     preview?: () => void
     rerun?: AnalysisInput
@@ -733,6 +736,7 @@ export function Exchange({
     <article className="exchange" id={turn.id ? `run-${turn.id}` : undefined} tabIndex={-1}>
       <div className="question">
         {!!turn.id && turn.plan.pictures && <QuestionPictures turn={turn.id} pictures={turn.plan.pictures} />}
+        {turn.plan.pdfs && !turn.plan.updateOf && <QuestionPapers papers={turn.plan.pdfs} />}
         {turn.plan.analysisRef ? (
           <button
             type="button"
@@ -888,7 +892,7 @@ export function Exchange({
         </button>
       )}
       {turn.plan.fresh && <small>Earlier context cleared</small>}
-      {turn.plan.window && (
+      {turn.plan.window && (turn.plan.window.kept > 0 || !turn.plan.updateOf) && (
         <details className="trace">
           <summary>
             Chat context · {turn.plan.window.kept} prior{' '}
@@ -2049,7 +2053,7 @@ export function Exchange({
               </details>
             </section>
           ) : <Answer turn={turn} inspect={inspect} opened={opened} />)}
-          {turn.status === 'complete' && <PapersBehind turn={turn} model={turn.model} inspect={inspect} />}
+          {turn.status === 'complete' && <PapersBehind turn={turn} model={turn.model} inspect={inspect} add={addPapers} />}
           {turn.status === 'complete' && turn.plan.scatterCode && (
             <>
               <p className="fine">Enable the local 3D Python pilot to run this draft.</p>
@@ -2418,7 +2422,7 @@ export function Records({
         const saved = bookmarks.some((item) => item.key === s.key)
         return (
           <section
-            key={s.key}
+            key={i + s.key}
             className={active === i ? 'record selected' : 'record'}
             ref={(el) => {
               if (el && active === i) el.scrollIntoView({ block: 'nearest' })
@@ -2431,16 +2435,19 @@ export function Records({
                   ? 'Unverified web snippet'
                   : sourceLabel(s) + ' · ' + s.key}
               </span>
-              <button
-                title={
-                  busy ? 'Save when generation finishes' : saved ? 'Unsave source' : 'Save source'
-                }
-                className={'icon ' + (saved ? 'teal' : '')}
-                disabled={busy}
-                onClick={() => toggle(s)}
-              >
-                {saved ? <BookMarked /> : <Bookmark />}
-              </button>
+              {/* A PDF without a public record is already in Files. */}
+              {s.kind !== 'File' && (
+                <button
+                  title={
+                    busy ? 'Save when generation finishes' : saved ? 'Unsave source' : 'Save source'
+                  }
+                  className={'icon ' + (saved ? 'teal' : '')}
+                  disabled={busy}
+                  onClick={() => toggle(s)}
+                >
+                  {saved ? <BookMarked /> : <Bookmark />}
+                </button>
+              )}
             </div>
             <button
               className="record-title"

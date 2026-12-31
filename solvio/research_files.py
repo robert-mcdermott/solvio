@@ -26,7 +26,7 @@ from django.utils.http import content_disposition_header
 from django.utils.text import slugify
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from . import large_files, worker_pool
+from . import large_files, pdf_files, worker_pool
 from . import library_storage as storage
 from .access import allowed, body, error, is_guest, projects, scope, writable
 from .audit import record
@@ -204,6 +204,7 @@ def listing(request, lab, *, prepared=None):
         .order_by("name")
         .prefetch_related(Prefetch("versions", queryset=versions_query))
     )
+    read = pdf_files.read_versions(files)
     names = people(files)
     uploads = LibraryUpload.objects.filter(visible(request, lab))
     for file in files:
@@ -219,6 +220,7 @@ def listing(request, lab, *, prepared=None):
                 "mention": mention(file, folders),
                 "description": file.description,
                 "columns": versions[0].columns if versions else None,
+                **({"paper": read[versions[0].pk]} if versions and versions[0].pk in read else {}),
                 "versions": [
                     {
                         "id": v.pk,
@@ -489,6 +491,7 @@ def enter(request, lab, space, version, description=""):
     version.save(force_insert=True)
     log(lab, request.user, "upload", file, version)
     large_files.added(request.user, lab, version)
+    pdf_files.added(version)
 
 
 def publish_file(
@@ -865,7 +868,8 @@ def download(request, pk):
         with transaction.atomic():
             lab = authorize(request)
             file = get_object_or_404(accessible(request, lab), versions=pk)
-            log(lab, request.user, "download", file, version)
+            looks = "view" in request.GET
+            log(lab, request.user, "preview" if looks else "download", file, version)
         headers = {
             **PRIVATE,
             "Content-Disposition": content_disposition_header(True, file.name),

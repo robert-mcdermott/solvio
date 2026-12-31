@@ -2,10 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { linkCitations } from '../src/citations.ts'
 import {
+  blankPages,
   byline,
   citedNotes,
   highlights,
   noteAt,
+  pageMarks,
   passageExport,
   passageLines,
   progressLine,
@@ -13,6 +15,7 @@ import {
   readingSummary,
   readPaper,
   shortLabel,
+  stateLabel,
 } from '../src/wholePapers.ts'
 
 const note = (id, more = {}) => ({
@@ -103,4 +106,50 @@ test('copies and exports name each cited passage', () => {
   ])
   assert.match(passageExport(turn).join('\n'), /### Cited passages\nFrom papers that Haiku read whole\.\n> \[1\]/)
   assert.deepEqual(passageExport({ model: 'Haiku', plan: {} }), [])
+})
+
+const own = {
+  step: 9,
+  papers: [
+    { source: 1, state: 'whole', version: 'v1', file: 'main.pdf', notes: [note(1), note(2, { check: true }), note(3)] },
+    { source: 2, state: 'out', version: 'v2', file: 'scan.pdf', why: 'scan' },
+    { source: 3, state: 'abstract', why: 'closed' },
+  ],
+  cites: { 1: [1, 2, 2] },
+}
+
+test('a PDF of the researcher says so', () => {
+  assert.equal(stateLabel(own.papers[0]), 'Your PDF, whole')
+  assert.equal(stateLabel({ ...own.papers[0], state: 'part' }), 'Your PDF, in part')
+  assert.equal(stateLabel(own.papers[1]), 'Left out')
+  assert.equal(stateLabel(own.papers[2]), 'Only the abstract')
+  assert.equal(stateLabel({ source: 4, state: 'whole' }), 'Read whole')
+  assert.equal(readingSummary(own), '1 read whole, 1 abstract, 1 left out')
+  assert.equal(progressLine(own.papers[1]), 'The PDF has no readable text. Left out')
+})
+
+test('pages without text are named', () => {
+  const paper = (blank, state = 'whole') => blankPages({ ...own.papers[0], state, blank })
+  assert.equal(paper(undefined), '')
+  assert.equal(paper([4]), 'No readable text on page 4.')
+  assert.equal(paper([4, 5]), 'No readable text on pages 4 and 5.')
+  assert.equal(paper([1, 2, 3, 4, 5, 6, 7, 9]), 'No readable text on pages 1, 2, 3, 4, 5, 6 and 2 more.')
+  assert.equal(paper([4], 'out'), '')
+})
+
+test('rows that are hard to tell apart are not counted as matches', () => {
+  assert.equal(quotesLine({ plan: { reading: own } }),
+    '1 cited passage matches its paper, 1 table row to check on the page')
+  assert.equal(quotesLine({ plan: { reading: { ...own, cites: { 1: [2] } } } }), '1 table row to check on the page')
+  assert.equal(quotesLine({ plan: { reading: { ...own, cites: { 1: [1, 3, 2] } } } }),
+    '2 cited passages match their papers, 1 table row to check on the page')
+})
+
+test('cited passages are marked on their pages', () => {
+  const places = { 1: [[1, 10, 20, 90, 30], [2, 10, 5, 60, 15]], 3: [[4, 0, 0, 5, 5]] }
+  const notes = [note(1), note(1, { id: 9 }), note(3), note(7)]
+  const marks = pageMarks(places, notes, notes[2])
+  assert.deepEqual(marks.map((m) => [m.page, m.now]), [[1, false], [2, false], [4, true]])
+  assert.deepEqual(marks[0], { page: 1, left: 10, top: 20, right: 90, bottom: 30, now: false })
+  assert.deepEqual(pageMarks(undefined, notes), [])
 })

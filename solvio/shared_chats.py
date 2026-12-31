@@ -59,6 +59,7 @@ def entry(turn, project, enabled):
                 "analysisRef",
                 "findingRef",
                 "pictures",
+                "pdfs",
                 "scatter",
                 "sharedContext",
             }
