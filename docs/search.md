@@ -40,6 +40,26 @@ Ask “Do text message reminders improve blood pressure control?” and send it.
 2. **Follow a citation.** A label such as **3 · Table 2** opens paper 3 beside the chat, at the row that the statement rests on. The arrows lead to the other passages that the answer cites. **What the model noted** gives the model’s own reading of the passage.
 3. **See what the answer rests on.** Open **Papers behind this answer**. Each paper is marked **Read whole**, **Read in part** or **Only the abstract**, with the reason. **Your PDF, whole** stands for a copy from your Files. A citation of an abstract has a different color.
 4. **Ask more.** Choose **Ask about this paper**, or name it, as in “In paper 3, how many people dropped out?” Solvio reads that paper again with your new question in mind.
+5. **Read further down the list.** Under **Papers behind this answer**, **Read 6 more papers** reads the next results of the same search and writes the answer again from all of them. The first answer stays above.
+
+### Compare papers
+
+To see how studies differ, put them in a table. Solvio asks the same questions of up to 20 papers and shows where each value comes from.
+
+1. Open **Papers behind this answer** and choose **Compare these papers**. For PDFs, select them on the **Files** page and choose **Compare 5 papers**.
+2. Check the question and the papers. Papers from earlier answers in the chat are listed too.
+3. Write your own columns under **Questions for every paper**, one per line, such as “How many people dropped out?” Or leave this empty, and the model suggests columns that fit your question. A table has up to eight.
+4. Choose **Compare**. Rows fill in as papers are read. Twenty papers take about one to three minutes. You can leave the page, and a table that was interrupted goes on by itself.
+5. **Check the values.** Choose a value to open the paper at its passage or table row. If it’s right, choose **Mark as checked**. The line under the table counts what you have checked.
+6. **Go on from there.** **Add a question** adds a column. You can also ask about the table in the message box, such as “Which trials had the longest follow-up?” The answer uses the table and doesn’t search again. **CSV** downloads the values with their passages, places and your checks.
+
+| An empty cell says | What it means |
+| --- | --- |
+| **Not in the paper** | The model read the paper and found no answer |
+| **Only the abstract was read** | The text isn’t open. The paper itself may have the answer. Add the PDF to [Files](data-library.md#ask-about-your-pdfs), then compare again. Solvio finds it by its DOI |
+| **Couldn’t be matched with the paper** | The model gave a value, but its quote or a number wasn’t in the paper. Look it up yourself |
+
+Values come from different studies, with different people and definitions. Check that they measure the same thing before you compare numbers. The table doesn’t pool them.
 
 ### Add your own copy
 
@@ -57,11 +77,11 @@ If a paper is already in your Files, you don’t need to add it. Solvio finds it
 
 **When only the abstract is used.** In a trial, about four in ten PubMed results were open. For the others Solvio uses the abstract, and does the same if a paper can’t be fetched or read in time. Solvio tells the model to write “the excerpt doesn’t show it” in that case, and not “the paper doesn’t report it”. Very long papers are read in the parts that fit the question, and the list names them. Figures and supplementary files aren’t read. Read the original before you rely on a result.
 
-**What is sent.** NCBI, or Europe PMC if that fails, receives the PubMed Central ID of each open paper. The model you chose receives your question and the paper’s text, also that of a PDF in your Files, in one call per paper, with up to two more if a call fails. The calls count toward [model usage](models.md#usage-and-cost-estimates) and any [lab budget](models.md#daily-model-budgets). With **Review searches**, the plan names the services before anything is sent.
+**What is sent.** NCBI, or Europe PMC if that fails, receives the PubMed Central ID of each open paper. The model you chose receives your question and the paper’s text, also that of a PDF in your Files, in one call per paper, with up to two more if a call fails or, in a table, if a value can’t be matched. The calls count toward [model usage](models.md#usage-and-cost-estimates) and any [lab budget](models.md#daily-model-budgets). With **Review searches**, the plan names the services before anything is sent.
 
 **What is kept.** Solvio stores the text of an open paper once for the whole installation, with its license, and removes it after 30 days without use. The text of your PDF is deleted with the file. The passages that an answer cites stay with the chat. **Copy with references** and **Export chat** include them.
 
-**Turn it off.** Choose **Search options → Read whole papers**. Your choice applies to all your new questions. An administrator can [change the number of papers](#papers-per-question). Research tasks, investigations and watches use abstracts.
+**Turn it off.** Choose **Search options → Read whole papers**. Your choice applies to all your new questions. An administrator can [change the number of papers](#papers-per-question). [Research tasks](generated-analysis.md#values-from-papers) read whole papers too, and follow the same choice. Investigations and watches use abstracts.
 
 ## Explore ranked PubMed abstracts
 
@@ -1094,7 +1114,7 @@ API clients can send `"reviewSearch": true` on a public `POST /api/chat`. The ev
 | Saved paper registration | One separately approved ClinicalTrials.gov lookup for the ID in the selected PubMed excerpt |
 | Find papers | Separately approved lookups. Up to five core projects with four pages of 500 links each. Up to ten selected PubMed IDs in two NCBI batches with at most one transient retry per batch |
 | PubMed Central | One query and up to two open-access article requests by PMC ID |
-| [Whole papers](#read-whole-papers) | One PubMed Central ID per request, for up to six papers. NCBI is asked first, with one repeat on transient failure, and then Europe PMC once. A stored paper needs no request |
+| [Whole papers](#read-whole-papers) | One PubMed Central ID per request, for up to six papers in an answer and 20 in a [table](#compare-papers). NCBI is asked first, with one repeat on transient failure, and then Europe PMC once. A stored paper needs no request |
 | NCBI Gene and GEO | One query per source and up to one summary request per source, with up to three Gene IDs or six GEO record IDs |
 | Web search | One query to the selected provider, up to five retained snippets, no automatic visits to results |
 | Other public sources | One query each, with the record cap shown in the source picker |
@@ -1163,7 +1183,9 @@ Drain queued work and restart every web and worker process together. Refresh ope
 
 ### Papers per question
 
-Solvio reads up to six [whole papers](#read-whole-papers) for a question. Set `SOLVIO_PAPERS_PER_QUESTION` to a number from 0 to 12 in both web and worker environments to change this. With `0`, answers use abstracts only. Each paper is one more model call, usually of about 20,000 tokens and up to 70,000 for a long paper. Up to three run at a time. A model with a small context window reads a paper in part, or uses the abstract.
+Solvio reads up to six [whole papers](#read-whole-papers) for a question. Set `SOLVIO_PAPERS_PER_QUESTION` to a number from 0 to 12 in both web and worker environments to change this. With `0`, answers use abstracts only. Each paper is one more model call, usually of about 20,000 tokens and up to 70,000 for a long paper. Up to three run at a time. A model with a small context window reads a paper in part, or uses the abstract. The number also applies to each literature step of a [research task](generated-analysis.md#values-from-papers).
+
+A [comparison](#compare-papers) reads up to 20 papers. Set `SOLVIO_PAPERS_PER_COMPARISON` to a number from 2 to 30 to change this, or to `0` to turn comparisons off. A comparison counts as one question in the queue, and hands its slot to others after each four minutes at most.
 
 ### Allowed services
 

@@ -452,6 +452,59 @@ def open_papers():
     print("Texts of open papers were stored by the worker and only read by the web service")
 
 
+def paper_tables(browser):
+    """A comparison is filled in by the restricted worker. Later changes are refused."""
+    first = request(browser, "chat", mode="chat", question="Calls")
+    connect("solvio_migrator")
+    sources = [
+        dict(
+            key=f"PMID {n}",
+            title=f"Paper {n}",
+            url=f"https://pubmed.ncbi.nlm.nih.gov/{n}/",
+            kind="PubMed",
+            authors="Smith J",
+            detail="Journal, 2024",
+            excerpt="We called 412 people.",
+        )
+        for n in (1, 2)
+    ]
+    Turn.objects.filter(pk=first["id"]).update(status="complete", answer="[1]", sources=sources)
+    connect("solvio_web")
+    made = request(
+        browser,
+        "papers/comparisons",
+        question="Do calls help?",
+        route="default",
+        modelVersion=routes()["default"].fingerprint,
+        thread=first["thread"],
+        papers=[dict(turn=first["id"], source=n) for n in (1, 2)],
+        fields=["How many people took part?"],
+    )
+    connect("solvio_worker")
+    job = async_to_sync(worker.claim)()
+    assert str(job.pk) == made["id"]
+
+    async def answers(system, messages, *, stage, **options):
+        cell = dict(column="f1", value="412 people", evidence=[dict(p="P1", quote="412 people")])
+        yield json.dumps(dict(cells=[cell]))
+
+    with patch("solvio.papers.generate", answers):
+        async_to_sync(worker.execute)(job)
+    connect("solvio_web")
+    turn = request(browser, "conversations/" + first["thread"], method="get")["turns"][-1]
+    table = turn["plan"]["comparison"]
+    assert turn["status"] == "complete", turn["notice"]
+    assert [table["cells"][n]["f1"]["value"] for n in "12"] == ["412 people"] * 2
+    change = browser.post(
+        "/api/papers/comparisons/" + made["id"],
+        dict(cell="1:f1", checked=True),
+        content_type="application/json",
+    )
+    assert change.status_code == 403
+    assert browser.delete("/api/conversations/" + first["thread"]).status_code in (200, 204)
+    print("A table of papers was filled in by the restricted worker")
+
+
 def lab_files(owner, editor, reader, outsider, lab, root):
     """Files for the whole lab, folders and restoring, under the database's own rules."""
 
@@ -1215,6 +1268,7 @@ def main():
         [owner, editor, reader, outsider], ["owner", "editor", "reader", "other"], strict=True
     ):
         request(browser, "account/register", username=name, password="Example-test-password-0945")
+    paper_tables(owner)
     private = request(owner, "projects", title="Personal")["id"]
     request(owner, f"projects/{private}/papers", items=[{"title": "Private paper"}])
     second_lab = request(owner, "labs", name="Other lab")["id"]

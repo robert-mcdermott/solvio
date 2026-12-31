@@ -261,7 +261,9 @@ flowchart TB
 - **Other files need your yes.** The model can [suggest files](chat-analysis.md#research-a-question-in-several-steps) from the library once per task. It sees their names, descriptions, column names and number of rows. No program reads one before you add it. A repeat of an earlier finding uses only the files that you attached.
 - **Limits.** Six planned steps and eight in total. A failed step counts, and the task goes on without it. A model error, a used-up budget or a missing worker pauses the task and keeps its results.
 
-**A literature step** goes through the usual PubMed search. Solvio refuses a search that contains a file name, a column name with an underscore or a digit, or a group label that looks like a code, such as `KX-4471`. Names that you typed may be used, and so may standard human gene symbols. Ordinary words from the files, such as a drug name used as a label, can still reach PubMed.
+**A literature step** goes through the usual PubMed search. Solvio refuses a search that contains a file name, a column name with an underscore or a digit, or a group label that looks like a code, such as `KX-4471`. Names that you typed may be used, and so may standard human gene symbols. Ordinary words from the files, such as a drug name used as a label, can still reach PubMed. The step reads up to six open papers [whole](search.md#read-whole-papers).
+
+**[Values from papers](#values-from-papers)** can go into an analysis, such as the smallest gain that patients notice.
 
 **A lookup** reads one public database, such as [ClinicalTrials.gov, GEO or UniProt](chat-analysis.md#look-up-genes-drugs-trials-and-datasets), if you allow it on the approval card. Solvio checks the names with the same rules and sends them as they are. The report treats a record as background and not as support for a result. Gene, protein and pathway records are human.
 
@@ -283,6 +285,20 @@ flowchart TB
 | Correction for the number of tests, [the count across the project](#counting-across-a-project), and everything that was run | Solvio |
 
 The estimates in the chart share one axis, so they have to be of one kind, such as hazard ratios. Solvio leaves out any that aren’t, and any from a step with failed checks. An interval far wider than the others is cut off with an arrow. Fonts in the PDF cover Latin, Greek and Cyrillic letters. For other scripts, use the Word file.
+
+### Values from papers
+
+Some analyses need a number that isn’t in your files, such as a cut-off for low adherence or the smallest gain in walking distance that patients notice. A research task can take it from a paper.
+
+> Did home exercise improve walking distance by more than the smallest difference that matters to patients? Take that difference from the published literature.
+
+1. The plan puts a PubMed search before the analysis. The checklist shows what the analysis waits for, as in **Takes from the papers: smallest difference that matters**.
+2. The search reads open papers whole. A model then chooses the value and names the passage that it comes from.
+3. The program receives the value with its passage. The analysis, the checklist and the report show both under **Values from papers**, with a link that opens the paper there.
+
+- **What Solvio checks.** The passage is in the paper, and so is every number of the value. The model also has to choose the value before the analysis runs, and is told never to try a second one because of the first result.
+- **If no paper has it,** the step is changed so that it does without the value, or it is skipped. The report says so.
+- **What you should check.** Whether the value fits your study. A cut-off from other patients, another scale or another time point can change the answer. Open the passage, and send a message to the task if you want another value.
 
 ### How certain the answer is
 

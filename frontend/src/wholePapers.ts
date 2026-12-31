@@ -130,6 +130,21 @@ export function citedNotes(reading: PaperReading | undefined, source: number) {
   return [...seen.values()]
 }
 
+/** The passages to mark in a paper: those of the table, or those the answer cites and the one that is open. */
+export function usedNotes(turn: Pick<Turn, 'plan'>, source: number, open?: number) {
+  const { reading, comparison } = turn.plan
+  const notes = reading?.papers.find((p) => p.source === source)?.notes ?? []
+  const all = (ids: number[]) =>
+    [...new Set(ids)].flatMap((id) => {
+      const note = notes.find((n) => n.id === id)
+      return note ? [{ note, at: undefined as number | undefined }] : []
+    })
+  if (comparison)
+    return all(comparison.fields.flatMap((f) => comparison.cells[source]?.[f.id]?.notes ?? []))
+  const cited: { note: PaperNote; at?: number }[] = citedNotes(reading, source)
+  return open && !cited.some((c) => c.note.id === open) ? [...cited, ...all([open])] : cited
+}
+
 export function shortLabel(label: string) {
   let plain = label.replace(/^(?:\d+(?:\.\d+)*\.?|[IVX]+\.)\s+/, '').replace(/[\s.:]+$/, '')
   // “RESULTS AND DISCUSSION” and “TABLE 3”, but not “DNA extraction”.
@@ -218,6 +233,10 @@ export function quotesLine(turn: Pick<Turn, 'plan'>) {
 export function passageLines(turn: Pick<Turn, 'plan'>) {
   const reading = turn.plan.reading
   if (!reading) return []
+  if (turn.plan.comparison)
+    return reading.papers.flatMap((p) =>
+      usedNotes(turn, p.source).map(({ note }) => '[' + p.source + '] ' + note.where + ' · “' + note.quote + '”'),
+    )
   return reading.papers.flatMap((p) =>
     citedNotes(reading, p.source).map(
       ({ note }) =>

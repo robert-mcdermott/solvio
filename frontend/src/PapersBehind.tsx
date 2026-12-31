@@ -1,8 +1,9 @@
 import { useContext, useState } from 'react'
-import { Check, CircleCheck, FilePlus, FileText, FileX } from 'lucide-react'
+import { Check, CircleCheck, FilePlus, FileText, FileX, Plus, Table2 } from 'lucide-react'
 import type { Turn } from './api'
 import { AddDialog, CopyState, UpdateCard, useCopies, type AddPapers } from './AddPaper'
 import { numbered } from './paperFiles'
+import { isPaper, morePapers, paperKey } from './comparePapers'
 import { KeepFiles } from './SaveToFiles'
 import {
   blankPages,
@@ -69,11 +70,17 @@ export function PapersBehind({ turn, model, inspect, add }: {
   if (!reading.papers.length) return null
   const read = reading.papers.some(wasRead) || own.copies.length > 0
   const quotes = quotesLine(turn)
+  const added = turn.plan.more && turn.plan.readSaved
   const updated = turn.plan.updateOf
     ? turn.plan.pdfs?.map((p) => p.source).filter((n) => reading.papers.some((p) => p.source === n && wasRead(p)))
     : undefined
   return (
     <>
+      {!!added?.length && (
+        <p className="fine">
+          Written again with {numbered(added)}. The first version stays above.
+        </p>
+      )}
       {!!updated?.length && (
         <p className="fine">
           Updated with your {updated.length === 1 ? 'PDF' : 'PDFs'} of {numbered(updated)}. The first version stays
@@ -153,6 +160,59 @@ export function PapersBehind({ turn, model, inspect, add }: {
           close={() => ask(undefined)}
           add={(file, project) => void own.put(asking, file, project, !!keep.ws.lab)}
         />
+      )}
+    </>
+  )
+}
+
+/** What can be done next with the papers of an answer. */
+export function NextPapers({ turn, limit, more, compare }: {
+  turn: Turn
+  // How many papers one question reads.
+  limit: number
+  // Reads the next papers and writes the answer again.
+  more?: () => Promise<void>
+  compare?: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const papers = new Set(turn.sources.filter(isPaper).map(paperKey)).size
+  const next = more ? morePapers(turn, limit) : 0
+  if (!next && !(compare && papers > 1)) return null
+  async function read() {
+    setBusy(true)
+    setError('')
+    try {
+      await more!()
+    } catch (e) {
+      setError((e as Error).message)
+    }
+    setBusy(false)
+  }
+  return (
+    <>
+      <div className="papers-next">
+        {compare && papers > 1 && (
+          <button type="button" className="subtle" onClick={compare}>
+            <Table2 aria-hidden="true" /> Compare these papers
+          </button>
+        )}
+        {next > 0 && (
+          <button
+            type="button"
+            className="subtle"
+            disabled={busy}
+            title="Reads the next papers of this search and writes the answer again. This answer stays."
+            onClick={() => void read()}
+          >
+            <Plus aria-hidden="true" /> {busy ? 'Starting…' : 'Read ' + next + ' more ' + (next === 1 ? 'paper' : 'papers')}
+          </button>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="notice">
+          {error}
+        </p>
       )}
     </>
   )

@@ -1,6 +1,6 @@
 # Design: Whole papers
 
-Steps 1 and 2, [open-access papers in chat](search.md#read-whole-papers) and [your PDFs](data-library.md#ask-about-your-pdfs), are built. The later steps are planned. Open the [clickable mockup](papers-mockup.html) in a browser to see the first draft.
+Steps 1 to 3 are built: [open-access papers in chat](search.md#read-whole-papers), [your PDFs](data-library.md#ask-about-your-pdfs), [values from papers in a research task](generated-analysis.md#values-from-papers) and [tables of up to 20 papers](search.md#compare-papers). The later steps are planned. Open the [clickable mockup](papers-mockup.html) in a browser to see the first draft.
 
 ## Goal
 
@@ -64,9 +64,9 @@ Reading papers separately keeps each call small, so it also works with models th
 - **Papers behind this answer.** Which papers were read whole, which only as abstracts, and which were left out. **Add PDF** next to an abstract reads your copy and offers to update the answer. **Read more papers** continues with the next ones.
 - **The paper.** Sections, text and tables, with the passages used marked. Your PDFs open on the original page, and **Text** shows the plain text.
 - **Ask about a paper.** Mention a PDF with `@`, or choose **Ask about this paper**. Up to five papers fit in one question.
-- **Compare papers.** The [evidence table](research.md#build-an-evidence-table) opens from an answer and fills each field from the whole text. Each cell shows its passage and can be marked as checked. An empty cell says “Not in the paper” or “Only the abstract was read”.
+- **Compare papers.** A [table](search.md#compare-papers) opens from an answer or from Files and fills each column from the whole text. The researcher writes the columns, or the model suggests them. Each cell opens its passage and can be marked as checked. An empty cell says “Not in the paper” or “Only the abstract was read”.
 
-In a [research task](generated-analysis.md#research-tasks), literature steps read whole papers in the same way. Later steps can use what was found, such as a dose or how a group was defined.
+In a [research task](generated-analysis.md#research-tasks), literature steps read whole papers in the same way. Later steps can use what was found, such as a dose or how a group was defined. The model names the passage of each value, and Solvio accepts it only if every number of the value is in that passage.
 
 ## Your PDFs
 
@@ -91,6 +91,23 @@ Measured on December 30 and 31, 2026, with 33 open papers from twelve journals o
 | Quotes by a model | Claude Haiku 5.5 read 20 of the PDFs for one question. Of its 263 notes, 255 matched the journal’s text word for word. The other 8 were table rows already marked “Check on the page” |
 
 The reader was improved with these same papers, so expect more errors in other layouts. The numbers show that the text is right, not that answers are.
+
+### Tables of papers
+
+Measured on December 31, 2026, with papers on quitting smoking and kidney transplants. The model suggested six columns for each table.
+
+| | Claude Haiku 5.5, 20 papers | Claude Sonnet 5.5, 10 papers |
+| --- | --- | --- |
+| Time | 55 seconds | 48 seconds |
+| Cells with a value and a matched passage | 92 of 120 | 43 of 60 |
+| No answer in the text that was read | 27 | 16 |
+| Value that couldn’t be matched | 1 | 1 |
+| Model calls | 28 | 15 |
+| Tokens in and out | 340,000 and 36,000 | 162,000 and 12,000 |
+
+Of the 20 papers, 9 were read whole and 1 in part. Of the 10, 5 were read whole. For the others only the abstract was open, which explains most of the empty cells. In a second run the worker was stopped after 18 of the 20 papers. The table went on by itself four minutes later and finished all 120 cells. These numbers show that values come from the papers, not that they are the right ones. [Step 4](#order-of-work) looks at that.
+
+In a research task about home exercise, the first search found no paper that fit. A second one did, and the model took a gain of 20 meters in six-minute walking distance as the smallest that matters. The program used this value, and the report links to the sentence in the paper.
 
 ## Where the text goes
 
@@ -137,7 +154,7 @@ Each step is useful alone and gets its own review.
 | --- | --- | --- |
 | **1. Open-access papers** (built) | Whole papers in chat research, and the paper beside the answer | In 50 papers, every section and table row matches the source. Changed words or numbers in a quote are caught. One service can fail without stopping a question |
 | **2. Your PDFs** (built) | Upload, page view, questions with `@`, **Add PDF** | For 30 papers that exist in both forms, the PDF gives at least 98% of the words in order, and every table value is right or marked. Damaged files fail with a clear message |
-| **3. Tasks and comparisons** | Whole papers in research tasks, and tables of up to 20 papers | A task uses a value from a paper in a later step and links to it. A comparison of 20 papers survives a restart |
+| **3. Tasks and comparisons** (built) | Whole papers in research tasks, and tables of up to 20 papers | A task uses a value from a paper in a later step and links to it. A comparison of 20 papers survives a restart |
 | **4. Accuracy** | Published results | Questions and answers written before the test, for 20 papers. Some questions have no answer in the paper, and in some the abstract and tables differ. The results are published whatever they are |
 | **5. Guides and release** | Version 0.18.0 | Guides, website and screenshots show the feature |
 

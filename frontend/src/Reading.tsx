@@ -1,7 +1,8 @@
 import { QuestionPictures } from './PictureNote'
 import { QuestionPapers } from './PaperNote'
 import { CodeResult } from './CodeResult'
-import { PaperProgress, PapersBehind } from './PapersBehind'
+import { NextPapers, PaperProgress, PapersBehind } from './PapersBehind'
+import { PaperTable, type ChangeTable } from './PaperTable'
 import { noteAt, passageLines, readPaper, shortLabel } from './wholePapers'
 import { MethodSaved } from './MethodSaved'
 import { Reproduced } from './Reproduced'
@@ -117,8 +118,8 @@ function LeadPapers({
   )
 }
 
-export type Inspect = (index: number, at?: number) => void
-type Opened = { index: number; at?: number }
+export type Inspect = (index: number, at?: number, note?: number) => void
+type Opened = { index: number; at?: number; note?: number }
 
 const AnswerContext = createContext<{ turn: Turn; inspect: Inspect; opened?: Opened } | null>(null)
 
@@ -298,8 +299,17 @@ export function Exchange({
   decide,
   deciding,
   addPapers,
+  readLimit = 0,
+  comparePapers,
+  changeTable,
+  tableColumns = 0,
 }: {
   addPapers?: import('./AddPaper').AddPapers
+  // How many papers one question reads.
+  readLimit?: number
+  comparePapers?: () => void
+  changeTable?: ChangeTable
+  tableColumns?: number
   reportOptions: {
     preview?: () => void
     rerun?: AnalysisInput
@@ -503,6 +513,39 @@ export function Exchange({
     return (
       <article className="exchange" id={'run-' + turn.id} tabIndex={-1}>
         <Reproduced turn={turn} plan={turn.plan.generated} progress={progress} jump={jump} />
+      </article>
+    )
+  }
+  if (turn.plan.comparison) {
+    return (
+      <article className="exchange" id={'run-' + turn.id} tabIndex={-1}>
+        <div className="question">{turn.question}</div>
+        <PaperTable
+          turn={turn}
+          progress={progress}
+          busy={busy}
+          open={(source, note) => inspect(source - 1, undefined, note)}
+          opened={opened && { source: opened.index + 1, note: opened.note }}
+          change={changeTable}
+          most={tableColumns}
+        />
+        {turn.notice && <p className="notice">{turn.notice}</p>}
+        <div className="tools">
+          <button className="subtle" onClick={() => inspect(-1)}>
+            <Library />
+            {turn.sources.length} sources
+          </button>
+          {!running && turn.answer && (
+            <button className="icon" title={copied ? 'Copied' : 'Copy with references'} onClick={copy}>
+              {copied ? <Check /> : <Copy />}
+            </button>
+          )}
+          {saveNote && turn.status === 'complete' && (
+            <button className="icon" title="Add answer to project notes" onClick={saveNote}>
+              <NotebookPen />
+            </button>
+          )}
+        </div>
       </article>
     )
   }
@@ -2054,6 +2097,14 @@ export function Exchange({
             </section>
           ) : <Answer turn={turn} inspect={inspect} opened={opened} />)}
           {turn.status === 'complete' && <PapersBehind turn={turn} model={turn.model} inspect={inspect} add={addPapers} />}
+          {turn.status === 'complete' && !turn.plan.tableOf && (
+            <NextPapers
+              turn={turn}
+              limit={readLimit}
+              more={addPapers && (() => addPapers.more(turn.id))}
+              compare={busy ? undefined : comparePapers}
+            />
+          )}
           {turn.status === 'complete' && turn.plan.scatterCode && (
             <>
               <p className="fine">Enable the local 3D Python pilot to run this draft.</p>

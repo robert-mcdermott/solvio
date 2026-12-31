@@ -12,7 +12,7 @@ import httpx
 from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.db import DatabaseError, close_old_connections, connection, transaction
-from django.db.models import Exists
+from django.db.models import Exists, Q
 from django.utils import timezone
 
 from . import (
@@ -21,6 +21,7 @@ from . import (
     finding_evidence,
     lab_methods,
     large_files,
+    paper_comparisons,
     paper_questions,
     papers,
     pdf_files,
@@ -338,7 +339,9 @@ def job_services(turn, route, expected, *, verified_result=False):
             return None
         return (
             SearchAccess({}, frozenset())
-            if turn.mode in ("chat", "collection") or "reviewOf" in turn.plan
+            if turn.mode in ("chat", "collection")
+            and "comparison" not in turn.plan
+            or "reviewOf" in turn.plan
             else search_access(lab)
         )
 
@@ -754,7 +757,27 @@ async def execute(turn):
         holds[stage] = await reserve_call(turn, call_route(turn, route, stage))
 
     with run_access(access.services, access.review, recheck, reserve), collect_calls(turn.usage):
-        await (write_code if "generated" in turn.plan else stream_job)(turn, route, holds)
+        if "comparison" in turn.plan:
+            await fill_table(turn, route, holds)
+        else:
+            await (write_code if "generated" in turn.plan else stream_job)(turn, route, holds)
+
+
+async def fill_table(turn, route, holds):
+    """Compare papers and save the table with the use of the model after each one."""
+    saved = len(turn.usage)
+
+    async def save(**fields):
+        nonlocal saved
+        pending = turn.usage[saved:]
+        kept = await update_job(turn, pending=pending, holds=holds, usage=turn.usage, **fields)
+        saved += len(pending)
+        return kept
+
+    try:
+        await paper_comparisons.run(turn, route, save)
+    except AccessChanged:
+        await save(status="stopped", notice="Workspace access changed.")
 
 
 @sync_to_async
@@ -903,10 +926,21 @@ async def stream_job(turn, route, holds):
         except ProviderError as exc:
             await update_job(turn, status="failed", stage="Stopped", notice=str(exc))
             return
-        if "updateOf" in turn.plan:
-            history = paper_questions.before(turn, history)
-        else:
+        if "updateOf" not in turn.plan:
             turn._earlier_reading = paper_questions.noted(turn, history)
+    if "more" in turn.plan:
+        if not await update_job(turn, stage="Finding the next papers"):
+            return
+        try:
+            await paper_questions.continue_search(turn)
+        except (ProviderError, httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+            notice = str(exc) if isinstance(exc, ProviderError) else paper_questions.NO_MORE
+            await update_job(turn, status="failed", stage="Stopped", notice=notice)
+            return
+    if "updateOf" in turn.plan:
+        history = paper_questions.before(turn, history)
+
+    await sync_to_async(paper_comparisons.carry)(turn, history)
 
     async def save_batch(batch):
         # Keep partial records in the worker-only retrieval field. The UI gets counts.
@@ -955,14 +989,28 @@ SHUT_DOWN = "The worker shut down. Please retry."
 
 
 def release(job):
-    """Let another worker continue a generated question from its last saved step."""
+    """Let another worker continue a generated question or a table from its last saved step."""
     saved = (
         Turn.objects.select_for_update()
-        .filter(pk=job.pk, started=job.started, status="running", plan__has_key="generated")
+        .filter(pk=job.pk, started=job.started, status="running")
+        .filter(Q(plan__has_key="generated") | Q(plan__has_key="comparison"))
         .first()
     )
     if not saved:
         return False
+    if "comparison" in saved.plan:
+        if hasattr(job, "_lease"):
+            # Only the sweep may queue it again on this profile.
+            return True
+        fields = paper_comparisons.requeued(saved) or dict(status="stopped", notice=SHUT_DOWN)
+        update_job.func(
+            job,
+            pending=job.usage[len(saved.usage) :],
+            holds=getattr(job, "_holds", {}),
+            usage=job.usage,
+            **fields,
+        )
+        return True
     if saved.code_runs.filter(state__in=code_runs.ACTIVE).exists():
         # It waits for its program, which hands the question back when it ends.
         return True

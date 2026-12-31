@@ -123,6 +123,8 @@ async def events(run_id: UUID, request: Request):
                 )
                 if plan.get("orchestrated"):
                     waiting = not plan.get("stopReason")
+                # A PDF gets its title, and an updated answer more papers, while it is read.
+                waiting = waiting or "more" in plan or bool("comparison" in plan and plan.get("pdfs"))
                 has_records = has_records or (bool(row.get("sources")) and not waiting)
             elif monotonic() - last_sent > 12:
                 yield ": keep-alive\n\n"

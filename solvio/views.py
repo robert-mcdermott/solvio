@@ -32,6 +32,7 @@ from . import (
     library_pilot,
     measurement_comparisons,
     nfcore,
+    paper_comparisons,
     pipeline_execution,
     pipeline_proposals,
     pipeline_review,
@@ -179,6 +180,7 @@ def workspace(request):
             "scatterPilot": scatter_pilot.available(request),
             "generatedCode": code_runs.available(request.user, lab),
             "wholePapers": open_papers.describe(request.user, lab),
+            "comparePapers": paper_comparisons.offered(request.user),
             "entraSession": "entra_binding" in request.session,
             "signInProvider": "entra"
             if "entra_binding" in request.session

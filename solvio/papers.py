@@ -14,6 +14,7 @@ import re
 import unicodedata
 from collections import Counter
 from datetime import timedelta
+from functools import partial
 from time import monotonic
 
 import httpx
@@ -72,6 +73,9 @@ Take notes in this order:
 3. Limits of these results that the authors state.
 Take at most 14 notes. Don't repeat a result. If the paper has nothing on the question, return an empty list.
 missing lists up to 3 things that the question asks for and that no passage gives, each in at most 10 words."""
+
+WANTED = """
+alsoNote lists values or definitions that a later analysis needs. Note every passage that states one exactly, before the other notes, and also if the paper only uses it, for example to form its groups."""
 
 GUIDE = """
 Some records were read whole. They have notes instead of an excerpt, and these rules replace the
@@ -136,11 +140,11 @@ def switched_off(user):
 
 
 def limit(turn):
-    """How many papers this question may read. Tasks and investigations use abstracts."""
+    """How many papers this question may read. Investigations use abstracts."""
     if (
         turn.mode not in MODES
         or turn.attachment
-        or {"task", "reviewOf", "abstractsOnly"} & turn.plan.keys()
+        or {"reviewOf", "abstractsOnly"} & turn.plan.keys()
     ):
         return 0
     return settings.PAPERS_PER_QUESTION
@@ -426,17 +430,54 @@ def values(text, *, loose=False):
     return found | powers
 
 
-def around(text, span):
-    if len(text) <= KEPT_TEXT:
+ONES = "one two three four five six seven eight nine".split()
+TEENS = "ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
+WORDS = {word: n for n, word in enumerate(ONES + TEENS, 1)}
+WORDS |= {word: 10 * n for n, word in enumerate(TENS, 2)} | {"a": 1}
+_BELOW = rf"(?:(?:{'|'.join(TENS)})(?:[\s-]+(?:{'|'.join(ONES)}))?|{'|'.join(TEENS + ONES)})"
+_HUNDREDS = rf"(?:(?:{_BELOW}|a)[\s-]+)?hundred(?:[\s-]+(?:and[\s-]+)?{_BELOW})?"
+_THOUSANDS = (
+    rf"(?:(?:{_HUNDREDS}|{_BELOW}|a)[\s-]+)?thousand"
+    rf"(?:,?[\s-]+(?:and[\s-]+)?(?:{_HUNDREDS}|{_BELOW}))?"
+)
+SPELLED = re.compile(rf"\b(?:{_THOUSANDS}|{_HUNDREDS}|{_BELOW})\b")
+
+
+def numbers(text):
+    """The numbers of a text, also those written as words such as “thirty-five”."""
+    plain, found = text.translate(FOLD).casefold(), values(text, loose=True)
+    for match in SPELLED.findall(plain):
+        total = part = 0
+        for word in re.findall(r"[a-z]+", match):
+            if word == "thousand":
+                total, part = 1000 * (part or 1), 0
+            elif word == "hundred":
+                part = 100 * (part or 1)
+            else:
+                part += WORDS.get(word, 0)
+        found.add(float(total + part))
+    parts = dict(twice=2, half=0.5, third=3)
+    return found | {float(parts[w]) for w in re.findall(r"[a-z]+", plain) if w in parts}
+
+
+def strangers(text, known):
+    """The numbers of a text that aren't among the known ones, as text, or nothing."""
+    extra = values(text) - known
+    return ", ".join(sorted(n if isinstance(n, str) else f"{n:.12g}" for n in extra)[:4])
+
+
+def around(text, span, most):
+    if len(text) <= most:
         return text
-    spare = max(0, KEPT_TEXT - (span[1] - span[0]))
+    spare = max(0, most - (span[1] - span[0]))
     start = max(0, span[0] - spare // 2)
-    end = min(len(text), start + KEPT_TEXT)
-    start = max(0, end - KEPT_TEXT)
+    end = min(len(text), max(span[1], start + most))
+    start = max(0, min(span[0], end - most))
     return ("…" if start else "") + text[start:end].strip() + ("…" if end < len(text) else "")
 
 
-def check(note, found, shown=None):
+def check(note, found, shown=None, most=KEPT_TEXT):
     """A note with the paper's own words, or None if its quote isn't there."""
     if not isinstance(note, dict):
         return None
@@ -461,7 +502,7 @@ def check(note, found, shown=None):
         return None
     passage = found[n]
     says = " ".join(says.split())
-    known = values(passage["text"] + " " + passage.get("more", ""), loose=True)
+    known = numbers(passage["text"] + " " + passage.get("more", ""))
     if len(says) > 420 or not values(says) <= known:
         says = ""
     kept = {
@@ -471,10 +512,10 @@ def check(note, found, shown=None):
         "kind": passage["kind"],
         "quote": passage["text"][slice(*span)],
         "says": says,
-        "text": around(passage["text"], span),
+        "text": around(passage["text"], span, most),
     }
     if passage["kind"] == "row":
-        kept["text"] = f"{passage['title'].rstrip('.')}. {passage['full']}"[:KEPT_TEXT]
+        kept["text"] = f"{passage['title'].rstrip('.')}. {passage['full']}"[:most]
         kept["quote"] = passage["text"][:600]
         if passage.get("unsure"):
             kept["check"] = True
@@ -613,24 +654,44 @@ def space(route):
     return min(MOST_TOKENS, route.context_window - reply - tokens(READ) - 700)
 
 
+def wanted(turn):
+    """What later steps of a research task need from the papers of this one."""
+    return (turn.plan.get("task") or {}).get("wanted", [])
+
+
 async def take_notes(turn, route, entry, content, calls):
     question = {
         "question": turn.question[:4000],
         "searchTerms": turn.plan.get("terms", []),
         "title": content["title"],
     }
+    system = READ
+    if needs := wanted(turn):
+        question["alsoNote"] = needs
+        system += WANTED
+    about = " ".join([turn.question, *question["searchTerms"], *needs])
+    parse = partial(notes_from, content=content)
+    stages = [f"read{entry['source']}{which}" for which in ("", "again", "more")]
+    found, shown = await ask(route, system, question, content, about, calls, parse, stages)
+    return *found, shown
+
+
+async def ask(route, system, question, content, about, calls, parse, stages):
+    """Give one paper to the model and read its reply. Also tells which passages it saw.
+
+    stages names each try, so that the use of every call is counted once.
+    """
     room = space(route) - tokens(json.dumps(question))
     if room < LEAST_TOKENS:
         raise Unread("window")
-    shown = choose(content, turn.question + " " + " ".join(question["searchTerms"]), room)
+    shown = choose(content, about, room)
     text = printed(content, shown)
     message = json.dumps(question, ensure_ascii=False) + "\n<paper>\n" + text + "\n</paper>"
-    for attempt in range(3):
-        stage = f"read{entry['source']}" + ("again" if attempt == 1 else "more" * (attempt == 2))
+    for attempt, stage in enumerate(stages):
         raw = ""
         try:
             async for chunk in generate(
-                READ,
+                system,
                 [{"role": "user", "content": message}],
                 planning=True,
                 passages=True,
@@ -645,7 +706,7 @@ async def take_notes(turn, route, entry, content, calls):
             if counted is not None and counted < tokens(message) // 4:
                 # Some local servers silently cut a prompt that is longer than their setting.
                 raise Unread("window")
-            return *notes_from(raw, content, shown), shown
+            return parse(raw, shown=shown), shown
         except RateLimited:
             if attempt == 2:
                 raise
@@ -686,7 +747,7 @@ def start(turn, earlier, copies=None):
     for n, record in enumerate(turn.sources, 1):
         if record.get("kind") not in (PUBMED, PMC, FILE):
             continue
-        if asked and n not in asked and n in earlier:
+        if n in earlier and (left <= 0 if not asked else n not in asked):
             # The follow-up is about other papers. Keep the notes of this one.
             entries.append(earlier[n])
             continue
@@ -712,9 +773,33 @@ def start(turn, earlier, copies=None):
     return entries
 
 
+async def text_for(turn, entry, *, saved_only=False):
+    """The text of a paper and what to say about it. The researcher's own copy comes first."""
+    from .paper_questions import text_of
+
+    record, about, content = turn.sources[entry["source"] - 1], {}, None
+    if "version" in entry:
+        try:
+            content = await text_of(turn, entry)
+        except Unread:
+            if not entry.get("pmcid") or "pdfs" in turn.plan and "comparison" not in turn.plan:
+                raise
+            for key in COPY:
+                entry.pop(key, None)
+    if content is None:
+        content, service = await obtain(entry["pmcid"], record, saved_only=saved_only)
+        about = {"service": service, **{k: content[k] for k in ("license", "manuscript")}}
+    return content, {
+        **about,
+        "passages": content["passages"],
+        "tables": sum(b["k"] == "t" for b in content["blocks"]),
+        **({"blank": content["empty"]} if content.get("empty") else {}),
+    }
+
+
 async def read_all(turn, route, *, seconds=SECONDS):
     """Get and read the papers side by side. Yields after each change."""
-    from .paper_questions import own_copies, text_of
+    from .paper_questions import own_copies
 
     known = entries_of(turn) if "updateOf" in turn.plan else getattr(turn, "_earlier_reading", ())
     earlier = {e["source"]: e for e in known}
@@ -726,41 +811,17 @@ async def read_all(turn, route, *, seconds=SECONDS):
             turn.plan["reading"] = {"step": 1, "papers": entries}
         return
     report = turn.plan["reading"] = {"step": 1, "papers": entries}
-    saved_only = "readSaved" in turn.plan
+    saved_only = "readSaved" in turn.plan and "more" not in turn.plan
     news = asyncio.Queue()
     gate = asyncio.Semaphore(AT_ONCE)
     waiting = [e for e in entries if e["state"] == "waiting"]
 
-    async def text_for(entry, record):
-        """The researcher's own copy first, then the open archives."""
-        if "version" in entry:
-            try:
-                return await text_of(turn, entry), {}
-            except Unread:
-                if not entry.get("pmcid") or "pdfs" in turn.plan:
-                    raise
-                for key in COPY:
-                    entry.pop(key, None)
-        content, service = await obtain(entry["pmcid"], record, saved_only=saved_only)
-        return content, {
-            "service": service,
-            "license": content["license"],
-            "manuscript": content["manuscript"],
-        }
-
     async def one(entry):
         n, calls = entry["source"], []
-        record = turn.sources[n - 1]
         done = {"state": "abstract", "why": "failed"}
         try:
             news.put_nowait((n, {"state": "getting"}, []))
-            content, about = await text_for(entry, record)
-            about = {
-                **about,
-                "passages": content["passages"],
-                "tables": sum(b["k"] == "t" for b in content["blocks"]),
-                **({"blank": content["empty"]} if content.get("empty") else {}),
-            }
+            content, about = await text_for(turn, entry, saved_only=saved_only)
             async with gate:
                 news.put_nowait((n, {"state": "reading", **about}, []))
                 with collect_calls(calls):
@@ -997,6 +1058,15 @@ def light(plan):
     report = plan.get("reading")
     if not report:
         return plan
+    if "comparison" in plan:
+        # A cell can be opened while others are filled in, so only the long passages stay out.
+        papers = [
+            {**e, "notes": [{k: v for k, v in n.items() if k != "text"} for n in e["notes"]]}
+            if "notes" in e
+            else e
+            for e in report["papers"]
+        ]
+        return {**plan, "reading": {**report, "papers": papers}}
     papers = [
         {**{k: v for k, v in e.items() if k != "notes"}, "found": len(e["notes"])}
         if "notes" in e

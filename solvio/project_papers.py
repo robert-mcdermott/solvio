@@ -55,8 +55,13 @@ def selected(parent, application):
     return None
 
 
+# The most papers that one request fetches by their PubMed numbers.
+MOST_PMIDS = 20
+
+
 def identifiers(kind, terms):
-    if not isinstance(terms, list) or not 1 <= len(terms) <= TOOLS[REPORTER].limit:
+    most = MOST_PMIDS if kind == PUBMED else TOOLS[REPORTER].limit
+    if not isinstance(terms, list) or not 1 <= len(terms) <= most:
         raise ValueError
     if kind == REPORTER and len(terms) == 1 and re.fullmatch(CORE, terms[0]):
         return terms

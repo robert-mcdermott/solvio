@@ -16,6 +16,7 @@ Use the same chat for the question, analysis and follow-up. These guides describ
 | Do assay results agree across studies? | Check [protein abundance](#compare-protein-abundance), [GWAS summary statistics](#compare-two-gwas-studies) or [expression pathways across cohorts](#compare-pathways-and-cohorts-in-one-investigation). |
 | What could explain conflicting results? | [Compare an uploaded result with papers](#compare-an-uploaded-result-with-published-evidence), [inspect study estimates](search.md#compare-retained-studies-in-chat) and [check for corrections](search.md#check-a-publication-correction). |
 | What do the papers say beyond their abstracts? | [Ask in chat](search.md#read-whole-papers). Solvio reads up to six open papers whole and opens each citation at its passage or table row. |
+| How do these studies differ? | [Compare up to 20 papers](search.md#compare-papers) in a table with your own columns. Each value opens the paper where it was found. |
 | How do I review a large body of evidence? | [Screen abstracts](search.md#screen-titles-and-abstracts), [compare independent reviews](search.md#independent-screening-in-a-lab-project) and [synthesize inclusions](search.md#synthesize-final-inclusions). |
 | Which trials or awards match my question? | Check the scope of a [trial inventory](search.md#clinical-trial-inventories) or [funding search](search.md#research-funding) before interpreting a count. |
 | What if no built-in method covers my question? | [Ask Solvio to write a program](chat-analysis.md#write-code-for-a-question). Your administrator must connect a worker first. |
@@ -520,6 +521,8 @@ Before analyzing a table, check its protocol. Here, one row represents one parti
 To explore published methods separately, try “How do oncology studies report missing patient-reported fatigue scores at follow-up? Identify the denominator and missing-data approach in each paper. Mark unreported details.” Turn on **Search options → Review searches** to inspect search terms before public lookup. The model receives the question first. Check each cited excerpt and consult the original methods where necessary. [Review search limits](search.md#review-a-search-plan).
 
 ## Build an evidence table
+
+To compare whole papers quickly, [make a table in chat](search.md#compare-papers). The evidence table described here is for a project. It works from saved excerpts, and two people can review each field.
 
 Which studies measured a change in fatigue, and which measured whether patients returned a survey? The distinction matters when choosing a denominator. In the fictional comparison, 96 of 120 participants supplied paired scores in one study. In the other, 78 of 100 eligible participants completed the month 12 survey. Only the first study reports a mean change.
 

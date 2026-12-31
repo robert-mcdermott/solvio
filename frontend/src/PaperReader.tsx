@@ -15,7 +15,6 @@ import { pagesText } from './paperFiles'
 import { PdfPages } from './PdfPages'
 import {
   byline,
-  citedNotes,
   counted,
   highlights,
   noteAt,
@@ -25,6 +24,7 @@ import {
   type PaperNote,
   type PaperText,
   type ReadPaper,
+  usedNotes,
 } from './wholePapers'
 
 function Lines({ text }: { text: string }) {
@@ -135,6 +135,7 @@ export function PaperReader({
   number,
   paper,
   at,
+  note,
   go,
   list,
   ask,
@@ -144,9 +145,10 @@ export function PaperReader({
   source: Source
   number: number
   paper: ReadPaper
-  // Which citation of this paper is open, counted from 1.
+  // Which citation of this paper is open, counted from 1, or which of its notes.
   at?: number
-  go: (at: number) => void
+  note?: number
+  go: (place: { at?: number; note: number }) => void
   list: () => void
   ask?: () => void
   close: () => void
@@ -159,14 +161,19 @@ export function PaperReader({
   const [attempt, setAttempt] = useState(0)
   const pdf = !!paper.version
   const [view, setView] = useState<'pages' | 'text'>('pages')
-  const used = citedNotes(turn.plan.reading, number)
-  const current = at ? noteAt(turn.plan.reading, number, at) : undefined
+  const used = usedNotes(turn, number, note)
+  const current = note
+    ? paper.notes?.find((n) => n.id === note)
+    : at
+      ? noteAt(turn.plan.reading, number, at)
+      : undefined
+  const table = !!turn.plan.comparison
   const place = used.findIndex(({ note }) => note === current)
   const file = text?.file
   const pages = !!file && view === 'pages'
   const marks = useMemo(
-    () => pageMarks(text?.places, citedNotes(turn.plan.reading, number).map((u) => u.note), current),
-    [text, turn.plan.reading, number, current],
+    () => pageMarks(text?.places, usedNotes(turn, number, note).map((u) => u.note), current),
+    [text, turn, number, note, current],
   )
   const path = 'runs/' + turn.id + '/papers/' + number
 
@@ -189,7 +196,7 @@ export function PaperReader({
       trigger.current = document.activeElement
       heading.current?.focus({ preventScroll: true })
     }
-  }, [path, at])
+  }, [path, at, note])
   useEffect(
     () => () => {
       const from = trigger.current
@@ -203,7 +210,7 @@ export function PaperReader({
 
   function step(by: number) {
     const next = place < 0 ? (by > 0 ? 0 : used.length - 1) : (place + by + used.length) % used.length
-    go(used[next].at)
+    go({ at: used[next].at, note: used[next].note.id })
   }
   return (
     <aside ref={panel} className="paper-reader" aria-label={'Paper ' + number + '. ' + source.title}>
@@ -285,8 +292,8 @@ export function PaperReader({
         ) : (
           <span>
             {used.length
-              ? counted(used.length, 'passage') + ' cited in this answer'
-              : 'No passage of this paper is cited in this answer'}
+              ? counted(used.length, 'passage') + (table ? ' used in this table' : ' cited in this answer')
+              : 'No passage of this paper is ' + (table ? 'used in this table' : 'cited in this answer')}
           </span>
         )}
         {used.length > 0 && (
@@ -325,7 +332,7 @@ export function PaperReader({
           <p>
             {current.says && (
               <>
-                <b>What the model noted.</b> {current.says}
+                <b>{table ? 'In the table.' : 'What the model noted.'}</b> {current.says}
               </>
             )}
             {current.others && ' The paper reports this from other studies.'}
@@ -358,7 +365,7 @@ export function PaperReader({
                 ? 'The PDF is no longer in Files, or you can’t open it there.'
                 : 'The text was removed after 30 days without use.'}{' '}
               {used.length > 0
-                ? 'These are the passages that the answer cites.'
+                ? 'These are the passages that the ' + (table ? 'table uses.' : 'answer cites.')
                 : !pdf && 'Open the paper in PubMed Central to read it.'}
             </p>
             {used.map(({ note }) => (

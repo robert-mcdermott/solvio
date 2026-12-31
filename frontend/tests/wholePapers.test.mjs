@@ -13,6 +13,7 @@ import {
   progressLine,
   quotesLine,
   readingSummary,
+  usedNotes,
   readPaper,
   shortLabel,
   stateLabel,
@@ -152,4 +153,20 @@ test('cited passages are marked on their pages', () => {
   assert.deepEqual(marks.map((m) => [m.page, m.now]), [[1, false], [2, false], [4, true]])
   assert.deepEqual(marks[0], { page: 1, left: 10, top: 20, right: 90, bottom: 30, now: false })
   assert.deepEqual(pageMarks(undefined, notes), [])
+})
+
+test('a table cites the passages of its cells', () => {
+  const notes = [1, 2, 3].map((id) => ({ id, where: 'Results', quote: 'quote ' + id }))
+  const turn = {
+    plan: {
+      reading: { papers: [{ source: 1, state: 'whole', notes }, { source: 2, state: 'abstract' }] },
+      comparison: {
+        fields: [{ id: 'f1' }, { id: 'f2' }, { id: 'f3' }],
+        cells: { 1: { f1: { value: '412', notes: [3, 1] }, f2: { state: 'absent' }, f3: { value: '9', notes: [1] } } },
+      },
+    },
+  }
+  assert.deepEqual(usedNotes(turn, 1).map((u) => u.note.id), [3, 1])
+  assert.deepEqual(usedNotes(turn, 2), [])
+  assert.deepEqual(passageLines(turn), ['[1] Results · “quote 3”', '[1] Results · “quote 1”'])
 })

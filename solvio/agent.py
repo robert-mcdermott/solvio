@@ -32,6 +32,7 @@ from . import (
     inventory_review,
     orchestrator,
     outcome_review,
+    paper_comparisons,
     paper_questions,
     papers,
     pathway_articles,
@@ -276,7 +277,9 @@ def prior_answer(prior, current_sources):
     if revision.get("status") == "applied" and (group := revision.get("comparison")):
         if all(prior.sources[row["source"] - 1] in current_sources for row in group["items"]):
             answer += "\n" + group["summary"] + " " + group["limits"]
-    return re.sub(r"\[\d+\]", "", answer[:5000])
+    # A table of 20 papers stays whole.
+    most = 16_000 if "comparison" in plan else 5000
+    return re.sub(r"\[\d+\]", "", answer[:most])
 
 
 def dialogue(turn, history, *, include_findings=True):
@@ -2216,8 +2219,10 @@ Omit funding, enrollment and dates unless requested."""
         system += inference_review.guidance(turn.question, turn.sources)
     if turn.plan.get("pictures"):
         system += pictures.GUIDE
-    if turn.plan.get("pdfs"):
+    if turn.plan.get("pdfs") or "more" in turn.plan:
         system += paper_questions.guide(turn)
+    if "tableOf" in turn.plan:
+        system += paper_comparisons.GUIDE
     # Answers from whole papers get more room.
     room = {"papers": True} if papers.read_whole(turn) else {}
     if room:

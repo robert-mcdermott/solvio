@@ -10,7 +10,16 @@ from asgiref.sync import async_to_sync
 from django.contrib.auth.models import User
 from django.test import Client
 
-from solvio import agent, evidence, paper_questions, papers, pdf_files, shared_chats, worker
+from solvio import (
+    agent,
+    evidence,
+    paper_questions,
+    papers,
+    pdf_files,
+    project_papers,
+    shared_chats,
+    worker,
+)
 from solvio.article_text import articles
 from solvio.catalog import routes
 from solvio.models import LibraryFile, LibraryPaper, Project, Turn
@@ -447,3 +456,108 @@ def test_the_worker_stops_an_update_after_the_file_was_removed(found):
     async_to_sync(worker.execute)(turn)
     turn.refresh_from_db()
     assert turn.status == "failed" and "no longer available" in turn.notice
+
+
+@pytest.fixture
+def ranked(found, monkeypatch):
+    """The same search with more matches in PubMed than the answer used."""
+    d = found
+    d.linked, d.gone = [], False
+    rows = [
+        dict(pmid=str(n), match=match, flagged=flagged, citation=None)
+        for n, match, flagged in (
+            (1, "title", False),
+            (71, "title", False),
+            (72, "sentence", True),
+            (73, "partial", False),
+            (74, "distributed", False),
+        )
+    ]
+
+    async def retrieve(*args, **options):
+        trace = {"kind": PUBMED, "query": "smoking", "count": 9, "kept": 3, "topicScreen": rows}
+        return [trace], json.loads(json.dumps(SOURCES))
+
+    async def link(kind, ids, **options):
+        d.linked.append(ids)
+        assert project_papers.identifiers(kind, ids) == ids
+        if d.gone == "broken":
+            raise ValueError("Unexpected reply")
+        trace = {"kind": kind, "query": ",".join(ids), "count": len(ids), "kept": len(ids)}
+        return trace, [] if d.gone else [record(int(n), uid=f"PMC{n}") for n in ids]
+
+    monkeypatch.setattr(evidence, "retrieve", retrieve)
+    monkeypatch.setattr(evidence, "retrieve_link", link)
+
+    def more(turn, **data):
+        chosen = dict(
+            turn=str(turn.pk), route="default", modelVersion=routes()["default"].fingerprint
+        )
+        return d.client.post(
+            "/api/papers/more", {**chosen, **data}, content_type="application/json"
+        )
+
+    d.more = more
+    return d
+
+
+def test_reading_more_papers_goes_on_with_the_same_search(ranked):
+    d = ranked
+    first = d.research()
+    d.read.clear()
+    made = d.more(first)
+    assert made.status_code == 202, made.content
+    d.answer = "Others found the same [4:1]."
+    turn = d.step()
+    assert turn.status == "complete", turn.notice
+    # Papers with a correction notice or a weak match aren't read.
+    assert d.linked == [["71", "74"]] and len(d.searched) == 1
+    assert states(turn)[-2:] == [(4, "whole"), (5, "whole")]
+    # The first answer's papers keep their numbers and notes, and aren't read again.
+    assert turn.sources[:3] == first.sources and [stage for stage, _ in d.read] == [
+        "read4",
+        "read5",
+    ]
+    old, new = (t.plan["reading"]["papers"][0]["notes"] for t in (first, turn))
+    assert [n["quote"] for n in new] == [n["quote"] for n in old]
+    assert turn.searches[-1]["focus"] == "More papers" and turn.searches[-1]["citations"] == [4, 5]
+    assert turn.plan["reading"]["cites"] == {"4": [1]} and turn.plan["updateOf"] == str(first.pk)
+    system, _ = d.sent[-1]
+    assert "records 4, 5 are new" in system
+    # Nothing is left after that.
+    assert "no more papers" in d.more(turn).json()["error"]
+
+
+def test_papers_that_one_question_had_no_room_for_come_first(ranked, settings):
+    d = ranked
+    first = d.research()
+    plan = first.plan
+    plan["reading"]["papers"][0].update(state="abstract", why="limit", notes=[])
+    Turn.objects.filter(pk=first.pk).update(plan=plan)
+    settings.PAPERS_PER_QUESTION = 1
+    d.fetched.clear()
+    assert d.more(first).status_code == 202
+    turn = d.step()
+    assert turn.status == "complete" and d.linked == []
+    assert states(turn)[0] == (1, "whole") and len(turn.sources) == 3
+
+
+def test_a_search_that_fails_says_so(ranked):
+    d = ranked
+    first = d.research()
+    d.gone = True
+    assert d.more(first).status_code == 202
+    turn = d.step()
+    assert turn.status == "failed" and "didn’t return the next papers" in turn.notice
+    d.gone = "broken"
+    assert d.more(first).status_code == 202
+    turn = d.step()
+    assert turn.status == "failed" and "didn’t return the next papers" in turn.notice
+    # As many as one answer can hold.
+    ids = [str(n) for n in range(1, paper_questions.SOURCES + 1)]
+    assert project_papers.identifiers(PUBMED, ids) == ids
+    other = Client()
+    other.force_login(User.objects.create_user("another", password="x"))
+    path = "/api/papers/more"
+    data = dict(turn=str(first.pk), route="default", modelVersion=routes()["default"].fingerprint)
+    assert other.post(path, data, content_type="application/json").status_code == 404

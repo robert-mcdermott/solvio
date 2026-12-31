@@ -7,21 +7,24 @@ is still waiting, and gives the numbered passages to the model of the question.
 from uuid import UUID
 
 from asgiref.sync import sync_to_async
+from django.conf import settings
 from django.db import DatabaseError, IntegrityError, transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET, require_POST
 from pydantic import BaseModel, Field, ValidationError
 
-from . import papers, pdf_files
+from . import evidence, papers, pdf_files
 from .access import bind_workspace, body, error, limited, owned, projects_for, scope
 from .catalog import reviewer_route
 from .code_chat import Refused, accepted, model_for, new_thread, place, reply
 from .labs import permits, permits_reviewer, reserve_request
 from .models import LibraryPaper, LibraryVersion, Turn
+from .ncbi import NCBI
+from .outbound import required_reviews
 from .pdf_text import NotReadable
 from .providers import ProviderError
-from .publications import doi
+from .publications import doi, pmid
 from .research_files import accessible, authorize, log, workspace_files
 from .search_policy import enabled_services, signature
 from .sources import FILE, PMC, PUBMED, record
@@ -39,6 +42,13 @@ UPDATE = """
 This answer replaces an earlier one to the same question. The researcher added their own copies of
 {papers}, and these were read whole. Write the complete answer again from all records. Don't write
 about the change."""
+
+MORE = """
+This answer replaces an earlier one to the same question. The researcher asked to read more papers,
+and {papers} {are} new. Write the complete answer again from all records, old and new. If the new ones
+change the picture or disagree, say so. Don't write about the change of the answer itself."""
+# An answer that rests on more papers than this is better read as a comparison.
+SOURCES = 20
 
 
 # A file as the source of an answer
@@ -125,6 +135,11 @@ def own_copies(turn):
     """The researcher's PDFs of the papers behind an answer, by source number."""
     if "pdfs" in turn.plan:
         return {p["source"]: p for p in turn.plan["pdfs"]}
+    return in_library(turn)
+
+
+def in_library(turn):
+    """PDFs that the researcher can open and that are papers of an answer, by source number."""
     wanted = {}
     for n, source in enumerate(turn.sources, 1):
         if source.get("kind") in (PUBMED, PMC) and (identifier := doi(source)):
@@ -428,8 +443,126 @@ def update(request):
     return accepted(turn)
 
 
+class More(BaseModel):
+    model_config = {"extra": "forbid"}
+    turn: UUID
+    route: str
+    reasoning: str = "default"
+    modelVersion: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+def next_papers(turn, services):
+    """Papers of this answer that one question had no room for, and the next matches in PubMed."""
+    room = min(settings.PAPERS_PER_QUESTION, SOURCES - len(turn.sources))
+    if turn.mode not in ("research", "papers") or "task" in turn.plan or room < 1:
+        return [], []
+    left = [e["source"] for e in papers.entries_of(turn) if e.get("why") == "limit"]
+    known, ids = {pmid(s) for s in turn.sources}, []
+    if services.get(PUBMED) == NCBI:
+        for trace in turn.searches:
+            for row in trace.get("topicScreen", ()):
+                if row["match"] != "partial" and not row["flagged"] and row["pmid"] not in known:
+                    known.add(row["pmid"])
+                    ids.append(row["pmid"])
+    left = left[: settings.PAPERS_PER_QUESTION]
+    return left, ids[: max(0, min(room, settings.PAPERS_PER_QUESTION - len(left)))]
+
+
+@require_POST
+def more(request):
+    """Read the next papers of the same search and answer the question again."""
+    if limited(request, "chat", 30):
+        return error("Please wait a minute before starting another request.", 429)
+    try:
+        data = More.model_validate(body(request))
+    except ValidationError:
+        return error("Choose an answer and a model.")
+    try:
+        target = model_for(data)
+        with transaction.atomic():
+            authorize(request)
+            prior = answered(request, data.turn)
+            thread = owned(request).select_for_update().get(pk=prior.thread_id)
+            reviewer = reviewer_route(prior.reviewer) if prior.reviewer else None
+            lab = enter(request, target, data.reasoning, reviewer)
+            services = enabled_services(lab)
+            if thread.project_id != prior.project_origin:
+                raise Refused(error("The project of this chat changed. Ask again there.", 409))
+            if not {s.get("kind") for s in prior.sources} <= services.keys() | {FILE}:
+                raise Refused(
+                    error("This workspace no longer allows a source of this answer.", 409)
+                )
+            if required_reviews([PUBMED, PMC]) or papers.switched_off(request.user):
+                raise Refused(
+                    error("Your settings don’t allow Solvio to read more papers here.", 409)
+                )
+            left, ids = next_papers(prior, services)
+            if not left and not ids:
+                raise Refused(error("This search has no more papers. Ask a new question.", 409))
+            kept = {k: prior.plan[k] for k in ("terms", "sources", "question") if k in prior.plan}
+            turn = Turn(
+                thread=thread,
+                project_origin=prior.project_origin,
+                question=prior.question,
+                mode=prior.mode,
+                tools=prior.tools,
+                provider=target.provider,
+                model=target.model,
+                route=target.id,
+                route_fingerprint=target.fingerprint,
+                reasoning=data.reasoning,
+                reviewer=prior.reviewer if reviewer else None,
+                stage="Waiting to start",
+                sources=prior.sources,
+                searches=prior.searches,
+                plan=dict(
+                    **kept,
+                    policy=signature(lab),
+                    updateOf=str(prior.pk),
+                    more=dict(sources=left, pmids=ids),
+                    readPapers=len(left) + len(ids),
+                    readSaved=left,
+                    reading=prior.plan["reading"],
+                ),
+            )
+            if not permits_reviewer(lab, turn):
+                turn.reviewer = None
+            turn.save(force_insert=True)
+            thread.save(update_fields=["updated"])
+    except IntegrityError:
+        return error("A response is already in progress. Reload the chat in a moment.", 409)
+    except Refused as exc:
+        return exc.response
+    return accepted(turn)
+
+
+NO_MORE = "PubMed didn’t return the next papers. Try again in a moment."
+
+
+async def continue_search(turn):
+    """Add the next matches of the first search to the sources of an updated answer."""
+    asked = turn.plan["more"]
+    if not asked["pmids"]:
+        return
+    trace, rows = await evidence.retrieve_link(PUBMED, asked["pmids"])
+    known = {pmid(s) for s in turn.sources}
+    rows = [r for r in rows if not r.get("publicationAlerts") and pmid(r) not in known]
+    first = len(turn.sources) + 1
+    turn.sources = [*turn.sources, *rows]
+    added = list(range(first, len(turn.sources) + 1))
+    trace.update(focus="More papers", kept=len(rows), citations=added)
+    turn.searches = [*turn.searches, trace]
+    if not added and not asked["sources"]:
+        raise ProviderError(NO_MORE)
+    turn.plan["readSaved"] = [*asked["sources"], *added]
+
+
 def guide(turn):
     """What the model is told about papers that the researcher named or added."""
+    if "more" in turn.plan:
+        numbers = turn.plan["readSaved"]
+        names = ("records " if len(numbers) > 1 else "record ") + ", ".join(map(str, numbers))
+        return MORE.format(papers=names, are="are" if len(numbers) > 1 else "is")
     if "updateOf" in turn.plan:
         names = [f"record {p['source']}" for p in turn.plan["pdfs"] if "problem" not in p]
         return UPDATE.format(papers=" and ".join(names))

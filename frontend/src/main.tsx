@@ -216,6 +216,10 @@ import { Composer } from './Composer'
 import { hasReviewableClaims } from './citations'
 import { Exchange, Records } from './Reading'
 import { PaperReader } from './PaperReader'
+import { CompareDialog, type CompareRequest } from './CompareDialog'
+import { aboutTable, choices, type Choice } from './comparePapers'
+import { changeTable, type TableChange } from './PaperTable'
+import { OpenPlace, type PaperPlace } from './PaperValues'
 import { readPaper } from './wholePapers'
 import '@fontsource-variable/dm-sans'
 import '@fontsource-variable/source-serif-4'
@@ -233,7 +237,7 @@ function requestedReview({ mode, plan }: Turn) {
   return plan.reviewRequested ?? !!plan.checkpoint
 }
 
-type AcceptedCode = Accepted & { question: string; plan: Turn['plan'] }
+type AcceptedCode = Accepted & { question: string; plan: Turn['plan']; sources?: Turn['sources'] }
 const labels: Record<Panel, string> = {
   labs: 'Workspaces',
   createProject: 'New project',
@@ -487,8 +491,9 @@ function App() {
   const [reading, setReading] = useState<{
     turn: string
     index: number
-    // The citation that was chosen, and whether to list all sources instead of the paper.
+    // The citation or the passage that was chosen, and whether to list all sources instead of the paper.
     at?: number
+    note?: number
     list?: boolean
   } | null>(null)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -1007,7 +1012,7 @@ function App() {
   const [leftPapers, leavePapers] = useState('')
   const keptPapers = useMemo(
     () =>
-      lastResult?.plan.pdfs && !lastResult.plan.updateOf && lastResult.id !== leftPapers && ws.name && !ws.guest &&
+      lastResult?.plan.pdfs && !lastResult.plan.updateOf && !lastResult.plan.comparison && lastResult.id !== leftPapers && ws.name && !ws.guest &&
       !file && !selection && !memory && !tableDraft && (automatic || mode === 'chat') &&
       (lastResult.project_origin ?? null) === (project?.id ?? null) &&
       staysOnPicture(text, ws.tools.map((tool) => tool.name))
@@ -1015,6 +1020,19 @@ function App() {
         : undefined,
     [lastResult, leftPapers, ws, file, selection, memory, tableDraft, automatic, mode, project?.id, text],
   )
+  // An update that failed leaves the answer before it as the one to go on from.
+  const lastAnswer = turns.filter((t) => !t.plan.updateOf || ['complete', 'running'].includes(t.status)).at(-1)
+  // A question after a table is about the table, unless it asks for a search.
+  const keptTable =
+    !!(lastResult?.plan.comparison || lastResult?.plan.tableOf) && !file && !selection && !memory && !tableDraft &&
+    aboutTable(text, !staysOnPicture(text, ws.tools.map((tool) => tool.name)))
+  const [comparing, compare] = useState<{
+    question: string
+    papers: Choice[]
+    project?: string
+    // The chosen PDFs get a chat of their own.
+    fresh?: boolean
+  }>()
   const [seeing, setSeeing] = useState<string[]>()
   const [picturesBlocked, blockPictures] = useState(false)
   const wantsSight = !!ws.name && !ws.guest && (!!keptPictures || namesPicture(text))
@@ -1057,7 +1075,7 @@ function App() {
     !inventoryPreview &&
     !autoQuestion &&
     !linkPreview
-      ? info.active || skipDataset === text || discussionOnly
+      ? info.active || skipDataset === text || discussionOnly || keptTable
         ? { mode: 'chat' as const, tools: [], unavailable: undefined }
         : conversationRoute(
             text,
@@ -1183,6 +1201,9 @@ function App() {
     requestMode === 'research' || requestMode === 'deep' ? (routeChoice?.tools ?? sources) : []
   const selected = turns.find((t) => t.id === reading?.turn)
   const openPaper = selected && reading && !reading.list ? readPaper(selected, reading.index + 1) : undefined
+  const openPlace = useCallback(
+    ({ turn, source, note }: PaperPlace) => setReading({ turn, index: source - 1, note }), [],
+  )
   const report = (e: unknown) => setError(e instanceof Error ? e.message : String(e))
   const [signinFailed, setSigninFailed] = useState(false)
   const close = () => {
@@ -1315,11 +1336,13 @@ function App() {
       // Long reports extend well past the plot. Keep the question and figure
       // in view when a new result arrives or the conversation is reopened.
       const last = turns.at(-1)
-      if (last?.id && ((last.plan.savedAnalysis && last.attachment?.chart) ||
+      if (last?.id && ((last.plan.savedAnalysis && last.attachment?.chart) || last.plan.comparison ||
         (last.plan.generated && last.status !== 'running'))) {
         // While other steps run, the page is refreshed often. Move to a result once.
-        const key = last.id + last.status
-        if (several && lastShown.current === key) return
+        const table = last.plan.comparison
+        // A table has its full height once its columns and papers are known.
+        const key = last.id + (table ? !!table.fields.length && !!last.plan.reading?.papers.length : last.status)
+        if ((several || table) && lastShown.current === key) return
         lastShown.current = key
         document.getElementById('run-' + last.id)?.scrollIntoView({ block: 'start' })
       } else el.scrollTop = el.scrollHeight
@@ -3977,7 +4000,7 @@ function App() {
     setTurns((old) => [...old, {
       ...accepted, mode: 'chat', attachment: null, route, reasoning,
       contextVersion: target?.version, project_origin: destination ?? null, tools: [],
-      status: 'running', answer: '', notice: '', sources: [], searches: [], review: [],
+      status: 'running', answer: '', notice: '', sources: accepted.sources ?? [], searches: [], review: [],
     }])
     setProgress('Waiting to start')
     setTableDraft(undefined)
@@ -4037,6 +4060,70 @@ function App() {
       turn, papers, route, reasoning, modelVersion: target.version,
     })
     showAccepted(accepted, project?.id, () => serial === generation.current)
+  }
+
+  // Go on with the next papers of a search. The answer is written again and the first one stays.
+  async function readMore(turn: string) {
+    if (!target?.version || busy || pending) throw Error('Wait for the current answer first.')
+    const serial = generation.current
+    const accepted = await api<AcceptedCode>('papers/more', 'POST', {
+      turn, route, reasoning, modelVersion: target.version,
+    })
+    showAccepted(accepted, project?.id, () => serial === generation.current)
+  }
+
+  async function startTable({ question, papers, fields }: CompareRequest) {
+    if (!target?.version || busy || pending) throw Error('Wait for the current answer first.')
+    const { fresh, project: place } = comparing!
+    const destination = fresh ? place : project?.id
+    const request = {
+      question, papers, fields, route, reasoning, modelVersion: target.version,
+      thread: fresh ? null : thread || null, project: destination ?? null,
+    }
+    const serial = generation.current
+    const accepted = await api<AcceptedCode>('papers/comparisons', 'POST', request)
+    if (serial !== generation.current) return
+    if (fresh) navigate('')
+    const now = generation.current
+    showAccepted(accepted, destination, () => now === generation.current)
+  }
+
+  async function updateTable(turn: Turn, change: TableChange) {
+    const serial = generation.current
+    const found = await changeTable(turn.id, change)
+    if (serial !== generation.current) return
+    const again = 'ask' in change || 'more' in change
+    if (again) setProgress('Waiting to start')
+    setTurns((list) =>
+      list.map((t) =>
+        t.id !== turn.id
+          ? t
+          : again
+            ? { ...t, plan: found.plan!, status: 'running', answer: '', notice: '' }
+            : { ...t, answer: found.answer!, plan: { ...t.plan, comparison: found.comparison, reading: found.reading } },
+      ),
+    )
+  }
+
+  // Compare PDFs that were chosen in Files.
+  function compareFiles(files: LibraryEntry[]) {
+    if (
+      (text.trim() || file || draft || memory || tableDraft) &&
+      !window.confirm('Start a new chat? Your unsent message and attachments will be cleared.')
+    )
+      return
+    compare({
+      question: '',
+      fresh: true,
+      project: files.find((f) => f.project)?.project ?? undefined,
+      papers: files.map((f) => ({
+        key: f.versions[0].id,
+        pick: { version: f.versions[0].id },
+        title: f.paper?.title || f.name,
+        detail: f.name,
+        group: 'Chosen PDFs',
+      })),
+    })
   }
 
   async function submitCode(work: (current: () => boolean) => Promise<AcceptedCode | undefined>, destination?: string, keepText = false) {
@@ -5428,6 +5515,7 @@ function App() {
             start={shownFile}
             openChat={(chat, turn) => void loadChat(chat, turn)}
             ask={askFiles}
+            compare={ws.comparePapers && !ws.guest && target && !busy && !awaiting ? compareFiles : undefined}
             back={thread || turns.length || text.trim() || workingInChat ? closeFiles : undefined}
           />
         ) : !workingInChat && home && project ? (
@@ -5546,6 +5634,7 @@ function App() {
             >
               <div className="line-length">
                 <div inert={workingInChat}>
+                  <OpenPlace.Provider value={openPlace}>
                   <KeepFiles.Provider value={ws.name && !ws.guest && editable ? { ws, project: project?.id ?? null, open: openFiles } : null}>
                   {turns.flatMap((t) => { const part = partOf(t, turns), exchange =
                     <Exchange
@@ -5897,10 +5986,20 @@ function App() {
                       deciding={!!deciding}
                       addPapers={
                         ws.name && !ws.guest && editable && target && !busy && !awaiting &&
-                        t.id === turns.at(-1)?.id && !t.attachment
-                          ? { model: target.model, update: updateAnswer } : undefined
+                        t.id === lastAnswer?.id && !t.attachment
+                          ? { model: target.model, update: updateAnswer, more: readMore } : undefined
                       }
-                      inspect={(index, at) => setReading({ turn: t.id, index, at })}
+                      readLimit={
+                        ws.wholePapers && ws.wholePapers.enabled !== false && !ws.wholePapers.review
+                          ? ws.wholePapers.limit : 0
+                      }
+                      comparePapers={
+                        ws.comparePapers && ws.name && !ws.guest && editable && target && !busy && !awaiting
+                          ? () => compare({ question: t.question, papers: choices(turns, t.id) }) : undefined
+                      }
+                      changeTable={ws.comparePapers?.change && editable && !busy && !awaiting ? updateTable : undefined}
+                      tableColumns={ws.comparePapers?.columns}
+                      inspect={(index, at, note) => setReading({ turn: t.id, index, at, note })}
                       opened={reading?.turn === t.id ? reading : undefined}
                       searchRecovery={recoverSearch(t)}
                       suggestedSearch={suggestedSearch(t)}
@@ -5999,6 +6098,7 @@ function App() {
                     ),
                   ]})}
                   </KeepFiles.Provider>
+                  </OpenPlace.Provider>
                   {turns.some(t=>t.plan.studyRelease) && <ReleaseHistory key={thread} openHistory={openReleaseHistory} turns={turns} jump={jumpToResult} />}
                   {project && ws.labCompute && ws.lab && (
                     <LabCompute key={project.id + thread} project={project.id} lab={ws.lab}
@@ -6585,6 +6685,18 @@ function App() {
           Research only, not for patient care. Verify findings.
         </footer>
       </main>
+      {comparing && target && ws.comparePapers && (
+        <CompareDialog
+          question={comparing.question}
+          papers={comparing.papers}
+          project={comparing.fresh ? undefined : project?.id}
+          model={target.model}
+          limit={ws.comparePapers.limit}
+          columns={ws.comparePapers.columns}
+          close={() => compare(undefined)}
+          start={startTable}
+        />
+      )}
       {note && (
         <AnswerNote
           id={note.project}
@@ -6600,8 +6712,9 @@ function App() {
           number={reading.index + 1}
           paper={openPaper}
           at={reading.at}
-          go={(at) => setReading({ ...reading, at })}
-          list={() => setReading({ ...reading, at: undefined, list: true })}
+          note={reading.note}
+          go={({ at, note }) => setReading({ ...reading, at, note })}
+          list={() => setReading({ ...reading, at: undefined, note: undefined, list: true })}
           ask={editable && !busy && !awaiting && selected.id === turns.at(-1)?.id ? () => {
             setText('In paper ' + (reading.index + 1) + ', ')
             if (innerWidth <= 1180) setReading(null)

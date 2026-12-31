@@ -188,6 +188,10 @@ NODE = os.getenv("SOLVIO_NODE", "").strip()
 PAPERS_PER_QUESTION = int(os.getenv("SOLVIO_PAPERS_PER_QUESTION", "6"))
 if not 0 <= PAPERS_PER_QUESTION <= 12:
     raise ImproperlyConfigured("Set SOLVIO_PAPERS_PER_QUESTION to a number from 0 to 12.")
+# How many papers one comparison holds. With 0, papers can't be compared.
+PAPERS_PER_COMPARISON = int(os.getenv("SOLVIO_PAPERS_PER_COMPARISON", "20"))
+if PAPERS_PER_COMPARISON and not 2 <= PAPERS_PER_COMPARISON <= 30:
+    raise ImproperlyConfigured("Set SOLVIO_PAPERS_PER_COMPARISON to 0 or a number from 2 to 30.")
 
 
 def gibibytes(name, default):

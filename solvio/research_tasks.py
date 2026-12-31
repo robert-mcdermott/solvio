@@ -16,6 +16,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from asgiref.sync import sync_to_async
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
@@ -40,6 +41,8 @@ from . import (
     interval_ends,
     lab_methods,
     large_files,
+    paper_values,
+    papers,
     repeats,
     report_files,
     research_report,
@@ -150,7 +153,9 @@ KINDS = """Kinds of step
   method that suits the design. One main analysis per step.
 - "literature": a PubMed search that returns cited findings. Ask one short question in general
   scientific terms that names two or three things, such as the condition, exposure and outcome. Only
-  papers whose abstract has all of them are found, so a list of topics finds nothing. Leave out
+  papers whose abstract has all of them are found, so a list of topics finds nothing. If
+  "papers_read_whole" is true, open-access papers are then read from start to end, so the step can also
+  find what an abstract leaves out, such as a dose, a cut-off or how a group was defined. Leave out
   numbers, file names, column names and anything else from the researcher's files, because the search
   leaves this server. Use it only if the goal asks what is known, or names a condition, gene, compound
   or exposure that a search can find. A search about an unnamed variant or treatment finds nothing
@@ -185,6 +190,8 @@ sex: list either one if no column holds it and it could matter. Look through the
 before you list one. Leave it empty for experiments on cells, for randomised comparisons and if nothing
 important is missing.
 A step that builds a table for later steps also has "saves", such as "saves": "patients.csv".
+An analysis that takes a value or a definition from published papers also has "needs", such as
+"needs": ["cut-off for low adherence"]. Rule 12 says when.
 "after" lists the numbers of the earlier steps that must finish before this one can start. Rule 10 says
 which do.
 If the goal cannot be planned without a choice that only the researcher can make, reply with
@@ -260,6 +267,11 @@ can be compared. A pattern that an earlier answer found in these files can't be 
 If the goal asks to confirm one, say so in the approach. Never write an earlier number into a question.
 "project_instructions" are the researcher's own rules for this project. Follow them unless the goal says
 otherwise, and repeat those that matter in the question of each step.
+12. If the goal asks to follow published work, or an analysis can't be fixed without a value or a definition
+that neither the goal nor the files give, such as a cut-off, a dose or how others formed a group, let a
+literature step find it. List what the analysis takes from it in "needs", at most three things in a few
+words each, and say in its question how to use it without guessing the value. It then waits until the papers
+are read. Never do this for something that the goal, the files or common practice settles.
 {DATA}"""
 
 DECIDE = f"""You lead a piece of research that is under way. You receive the goal, the finished steps
@@ -285,6 +297,7 @@ the data can settle.
 Add "skip": [{{"step": 4, "why": "..."}}] beside "next" to drop planned steps that no longer help.
 Add "also": [4, 5] beside "next" to run more planned steps at the same time, as they are. Do this for
 each planned step that you would run whatever "next" finds. It saves the researcher much waiting.
+{paper_values.LEAD}
 
 {KINDS}
 
@@ -362,7 +375,7 @@ keep it out of the answer.
 4. If a step was added or changed after results were seen, call its finding exploratory.
 5. Keep published findings apart from findings in the researcher's data, and say which is which. A record
 from a database is background. Name the database, and never present the record as support for a result.
-A registered trial is a plan and not a finding.
+A registered trial is a plan and not a finding.{paper_values.WRITE}
 6. "unsettled" has one to four points. Name steps that failed or were skipped if they matter, and any
 guidance from the researcher that could not be followed. The researcher wrote only the goal and
 "guidance_from_the_researcher". The approach and the questions of the steps are yours.
@@ -445,6 +458,8 @@ class Step(Filled):
     names: list[Annotated[str, cut(80)]] = Field(default_factory=list, max_length=40)
     # The name of a table that later steps read.
     saves: Annotated[str, cut(80)] = ""
+    # What an analysis takes from published papers.
+    needs: list[Annotated[str, cut(120)]] = Field(default_factory=list, max_length=6)
     # Earlier steps that it needs. Nothing means that the plan doesn't say, so it waits for all.
     after: list[int] | None = Field(default=None, max_length=20)
 
@@ -478,6 +493,9 @@ class Next(Filled):
     saves: Annotated[str, cut(80)] = ""
     # What the step reads. Nothing means the researcher's files.
     files: list[Annotated[str, cut(120)]] = Field(default_factory=list, max_length=12)
+    # Values from papers, and the same with their passages once these were found.
+    from_papers: list[paper_values.Taken] = Field(default_factory=list, max_length=6)
+    _values: list = PrivateAttr(default_factory=list)
 
 
 class Decision(Loose):
@@ -494,6 +512,7 @@ class Finding(Loose):
     steps: Annotated[list[int], AfterValidator(lambda n: sorted(set(n)))] = Field(
         min_length=1, max_length=MAX_STEPS
     )
+    passages: list[Annotated[str, cut(24)]] = Field(default_factory=list, max_length=8)
 
 
 class Certainty(Loose):
@@ -673,11 +692,22 @@ def finished_steps(task, turns):
             state="answered" if s["state"] == "done" else "failed",
             **({"added_after_results": s["why"]} if s.get("added") else {}),
             **({"changed_after_results": s["changed"]} if s.get("changed") else {}),
-            result=digest(turns[s["turn"]]) if s.get("turn") in turns else {},
+            **(
+                {"values_from_papers": paper_values.for_model(s["values"])}
+                if s.get("values")
+                else {}
+            ),
+            result=found_in(n, turns[s["turn"]]) if s.get("turn") in turns else {},
         )
         for n, s in numbered(task).items()
         if s["state"] in ("done", "failed")
     ]
+
+
+def found_in(n, turn):
+    """The result of one step, with the passages of the papers that it read."""
+    passages = paper_values.listed(n, turn)
+    return dict(digest(turn), **({"passages": passages} if passages else {}))
 
 
 def tables_made(root, turns):
@@ -1057,6 +1087,7 @@ def as_step(step, task, **extra):
         state="pending",
         **({"method": step.method} if step.kind == "method" else {}),
         **({"saves": step.saves} if step.saves else {}),
+        **({"needs": step.needs[:3]} if getattr(step, "needs", None) else {}),
         **({"database": step.database, "names": step.names} if step.kind == "lookup" else {}),
         # Whether it can start without the result of another step.
         **({"alone": True} if getattr(step, "after", None) == [] else {}),
@@ -1161,6 +1192,7 @@ async def plan_task(turn, call):
         files=described(files),
         **cells_rules(files),
         literature=task["literature"],
+        **reads_papers(task),
         **databases_for(task),
         methods=[
             {k: m[k] for k in ("key", "name", "question", "about", "label", "reads")}
@@ -1219,8 +1251,19 @@ async def plan_task(turn, call):
             saved += [step.saves] if step.saves else []
         if all(s.kind in SEARCHES for s in found.steps):
             raise BadReply("At least one step must use the researcher's files.")
+        searched = False
         for step in found.steps:
-            if leans(step, saved):
+            if step.kind != "analysis":
+                step.needs = []
+            if step.needs and not searched:
+                if not last:
+                    raise BadReply(
+                        f"“{step.title}” needs something from papers, so a literature step must come "
+                        "before it. Add one, or leave out “needs”."
+                    )
+                step.needs = []
+            searched = searched or step.kind == "literature"
+            if step.needs or leans(step, saved):
                 step.after = None
         return found
 
@@ -1292,6 +1335,12 @@ def mentions(text, name):
     return any(s.startswith(w[:6]) for w in words(name) if len(w) > 2 for s in said)
 
 
+def reads_papers(task):
+    """Tell the model whether a search can find what an abstract leaves out."""
+    whole = task["literature"] and settings.PAPERS_PER_QUESTION and "abstractsOnly" not in task
+    return {"papers_read_whole": True} if whole else {}
+
+
 def databases_for(task):
     """What the model may look up. Without a database it isn't told about them."""
     found = {d: DATABASES[d] for d in task.get("databases", [])}
@@ -1333,11 +1382,13 @@ async def decide(turn, call):
                 question=s["question"],
                 **looks_up(s),
                 **({"saves": s["saves"]} if s.get("saves") else {}),
+                **({"needs": s["needs"]} if s.get("needs") else {}),
             )
             for n, s in pending.items()
         ],
         steps_left=MAX_STEPS - len(ran(task)),
         literature=task["literature"],
+        **reads_papers(task),
         **databases_for(task),
         methods=[{k: m[k] for k in ("key", "name", "question", "reads")} for m in task["methods"]],
     )
@@ -1360,6 +1411,11 @@ async def decide(turn, call):
         payload["you_asked"] = task["asked"]
     answered = any(s["state"] == "done" for s in task["steps"])
     written = [s["question"] for s in task["steps"] if s.get("written")]
+    searches = {
+        n: turns[s["turn"]]
+        for n, s in steps.items()
+        if s["state"] == "done" and s["kind"] == "literature" and s.get("turn") in turns
+    }
     checked = partial(
         check_step,
         task=task,
@@ -1397,6 +1453,7 @@ async def decide(turn, call):
     def fit(chosen, dropped, last):
         """Complete the choice of a step and refuse one that could not run."""
         others = [s["saves"] for n, s in pending.items() if s.get("saves") and n not in dropped]
+        chosen._values = paper_values.settled(chosen.from_papers, searches)
         if chosen.step is not None:
             if chosen.step not in pending or chosen.step in dropped:
                 raise BadReply(f"Step {chosen.step} is not a planned step. Add a new one instead.")
@@ -1406,6 +1463,13 @@ async def decide(turn, call):
             )
             if changed and not chosen.why:
                 raise BadReply("Say in “why” which result calls for the change.")
+            chosen._values = chosen._values or planned.get("values", [])
+            if planned.get("needs") and not chosen._values and not changed:
+                raise BadReply(
+                    f"Step {chosen.step} needs this from the papers: {'; '.join(planned['needs'])}. Give "
+                    "it in “from_papers” with the id of its passage. If no passage has it, change the "
+                    "question so that the step does without, or skip the step, and say so in “why”."
+                )
             others = [n for n in others if n != planned.get("saves")]
             # A saved method answers only its own question.
             chosen.kind = "analysis" if changed and planned["kind"] == "method" else planned["kind"]
@@ -1431,7 +1495,9 @@ async def decide(turn, call):
         checked(chosen, others=others)
         if chosen.kind == "lookup" and not chosen.names:
             raise BadReply("Give the names to look up in “names”, taken from the results.")
-        if chosen.kind == "analysis":
+        if chosen.kind != "analysis":
+            chosen._values = []
+        else:
             promised = task.get("promised", [])
             chosen.files = reads(chosen, chosen.question, files, made, promised, last)
 
@@ -1441,7 +1507,11 @@ async def decide(turn, call):
 
 
 def left_open(step, chosen):
-    """Whether the plan left the names of a lookup to the results, so giving them changes nothing."""
+    """Whether the plan left names or values to the results, so giving them changes nothing."""
+    if step.get("needs") and not step.get("values") and chosen._values:
+        # The question may now state what the papers say, and no other number.
+        given = " ".join([step["question"], *(v["value"] for v in chosen._values)])
+        return paper_values.numbers(chosen.question) <= paper_values.numbers(given)
     return (
         step["kind"] == "lookup" and not step["names"] and chosen.database in ("", step["database"])
     )
@@ -1522,7 +1592,7 @@ def take(task, step, chosen):
                 step["changed"] = chosen.why
             step.update(database=chosen.database, names=chosen.names)
     # A step that was stopped and chosen again may read and save something else now.
-    for key, value in dict(files=chosen.files, saves=chosen.saves).items():
+    for key, value in dict(files=chosen.files, saves=chosen.saves, values=chosen._values).items():
         step.pop(key, None)
         if value and step["kind"] == "analysis":
             step[key] = value
@@ -1567,6 +1637,12 @@ def step_fields(root, step):
     common = dict(question=step["question"], stage="Waiting to start", tools=[], reviewer=None)
     if step["kind"] == "literature":
         plan = {"task": link(root, step["id"]), "policy": signature(thread.lab), "fresh": True}
+        # The papers are read with an eye to what a later step needs from them.
+        needs = [n for s in task["steps"] if s["state"] == "pending" for n in s.get("needs", ())]
+        if needs:
+            plan["task"]["wanted"] = list(dict.fromkeys(needs))[:6]
+        if "abstractsOnly" in task:
+            plan["abstractsOnly"] = True
         return dict(common, mode="research", tools=[PUBMED], plan=plan)
     if step["kind"] == "lookup":
         kind, names = step["database"], step["names"]
@@ -1616,6 +1692,9 @@ def step_fields(root, step):
             link_to = link(root, step["id"])
             return dict(common, mode="chat", plan={"task": link_to, "generated": plan})
         plan["background"] = background(root, turns, step)
+        if taken := step.get("values"):
+            plan["paper_values"] = taken
+            plan["background"]["values_from_papers"] = paper_values.for_model(taken)
         if rules:
             plan["background"]["rules_of_the_researcher_for_this_project"] = rules
         if before := earlier_result(root):
@@ -1671,6 +1750,9 @@ def context_of(root, turns):
     parts = [root.question, *(n["text"] for n in root.plan["task"]["notes"])]
     parts += [t.question for t in turns]
     parts += [n for s in root.plan["task"]["steps"] for n in s.get("names", [])]
+    parts += [
+        paper_values.context(t.plan.get("generated", {}).get("paper_values", ())) for t in turns
+    ]
     given = [root, *turns]
     files = [f for t in given for f in t.plan.get("generated", {}).get("files", [])]
     parts += [c["name"] for f in files for c in f["columns"]]
@@ -1720,7 +1802,8 @@ DIFFER = re.compile(
 
 
 def published(turns):
-    return " ".join(t.answer for t in turns if "generated" not in t.plan)
+    searches = [t for t in turns if "generated" not in t.plan]
+    return " ".join(f"{t.answer} {paper_values.text_of(t)}" for t in searches)
 
 
 def fitted_in(report, known):
@@ -1770,7 +1853,13 @@ def check_report(report, root, turns, last, allowance=None, known=(), change=Non
                 f"not in that step: {', '.join(strays[:6])}."
             )
         else:
-            kept.append(finding)
+            found, wrong = paper_values.cited(finding.passages, finding.steps, sources)
+            if wrong:
+                problems.append(
+                    f"There is no passage {wrong[0]} in the steps of that finding. Copy the “id” from "
+                    "“passages”, or leave it out."
+                )
+            kept.append((finding, found))
     everything = list(sources.values())
     whole, context = merged(everything), context_of(root, everything) + told
     unreported = strays_in(published(everything))
@@ -1782,12 +1871,13 @@ def check_report(report, root, turns, last, allowance=None, known=(), change=Non
     rows = allowance["rows"] if allowance else []
     lost = [r["asks"] for r in rows if r["result"] == "lost"]
     split = [r["asks"] for r in rows if r["result"] == "split" and r["main"]]
-    if lost and not HELD.search(" ".join([answer, *(f.text for f in kept), *unsettled])):
+    findings = [f.text for f, _ in kept]
+    if lost and not HELD.search(" ".join([answer, *findings, *unsettled])):
         problems.append(
             f"The report must say that this doesn't hold up after allowing for the number of tests: "
             f"{lost[0]}"
         )
-    if split and not DIFFER.search(" ".join([answer, *(f.text for f in kept), *unsettled])):
+    if split and not DIFFER.search(" ".join([answer, *findings, *unsettled])):
         problems.append(f"The report must say that the analyses disagree about this: {split[0]}")
     if change and change["lost"] and not HELD.search(" ".join([answer, *unsettled])):
         problems.append(
@@ -1798,7 +1888,7 @@ def check_report(report, root, turns, last, allowance=None, known=(), change=Non
         problems.append(f"The answer must say what the comparison found: {again['text']}")
     earlier, unclear = fitted_in(report, known)
     problems += unclear[:2]
-    said = " ".join([answer, *(f.text for f in kept), *unsettled])
+    said = " ".join([answer, *findings, *unsettled])
     if quiet := [
         a["name"] for a in root.plan["task"].get("absent", ()) if not mentions(said, a["name"])
     ]:
@@ -1817,7 +1907,10 @@ def check_report(report, root, turns, last, allowance=None, known=(), change=Non
         certainty=dict(level=report.certainty.level.strip().casefold(), why=why),
         figures=figures,
         **(dict(chart=chart) if chart else {}),
-        findings=[f.model_dump() for f in kept],
+        findings=[
+            dict(text=f.text, steps=f.steps, **({"passages": found} if found else {}))
+            for f, found in kept
+        ],
         unsettled=unsettled,
         next=report.next[:3],
         earlier=earlier,
@@ -2172,7 +2265,9 @@ def found_papers(turn):
     thing, source = "paper", PUBMED
     if looked := turn.plan.get("lookups"):
         thing, source = "record", looked[0]["kind"]
-    return f"{n} {thing}{'s' * (n != 1)} from {source}" if n else f"No {thing}s found"
+    whole = len(papers.read_whole(turn))
+    read = f", {'all' if whole == n > 1 else whole} read whole" if whole else ""
+    return f"{n} {thing}{'s' * (n != 1)} from {source}{read}" if n else f"No {thing}s found"
 
 
 def refusal(root, lab):
@@ -2291,7 +2386,9 @@ def free(task, step):
 
 
 def named(step):
-    """Whether a step says what to look up, or has nothing to look up."""
+    """Whether a step has all that the plan left to the results: names to look up, or values."""
+    if step.get("needs") and not step.get("values"):
+        return False
     return step["kind"] != "lookup" or bool(step["names"])
 
 
@@ -2482,6 +2579,11 @@ def start(request):
                 state="planning",
                 review=data.review or bool(repeat),
                 literature=literature,
+                **(
+                    {"abstractsOnly": True}
+                    if literature and papers.switched_off(request.user)
+                    else {}
+                ),
                 databases=databases,
                 suggest=data.suggest and not repeat,
                 approach="",
@@ -2672,8 +2774,9 @@ def edited(task, wanted):
             step = as_step(Step(title=title[:90], question=question), task, written=True)
         elif question != step["question"]:
             step.update(question=question, written=True)
-            # The new wording may build on another step.
+            # The new wording may build on another step, or already say what was to come from papers.
             step.pop("alone", None)
+            step.pop("needs", None)
             if step["kind"] == "lookup":
                 # The names were chosen for another question.
                 step["names"] = []

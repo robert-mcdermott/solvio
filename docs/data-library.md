@@ -55,7 +55,7 @@ Keep papers and manuscripts in Files and ask about them, for example `@me/Papers
 3. Read the line above the message box. It names the model that gets the text. Send the question. No search runs.
 4. Choose a citation such as **1 · Table 2**. The page opens beside the chat with the passage marked. **Text** shows the same paper as plain text.
 
-- **Compare.** One question can use up to five PDFs. Name them all, or write “Compare it with” and add another one.
+- **Compare.** One question can use up to five PDFs. Name them all, or write “Compare it with” and add another one. For a table of up to 20, select the PDFs on the **Files** page and choose **Compare**. [See how](search.md#compare-papers).
 - **Keep asking.** The next question in the chat is about the same PDFs. Select the × beside their names to leave them out and search again.
 - **Add a PDF to an answer.** After a PubMed search, **Add PDF** stands next to each paper that Solvio knows only by its abstract. [See how](search.md#add-your-own-copy).
 

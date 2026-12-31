@@ -17,6 +17,7 @@ import {
   MessageCircle,
   Pencil,
   Search,
+  Table2,
   Trash2,
   Upload,
   UserRound,
@@ -98,11 +99,13 @@ function day(value: string) {
   })
 }
 
-export function FilesPage({ ws, start, ask, openChat, back }: {
+export function FilesPage({ ws, start, ask, compare, openChat, back }: {
   ws: Workspace
   // The file to show first.
   start?: string
   ask: (files: Entry[]) => void
+  // Puts PDFs side by side in a table.
+  compare?: (files: Entry[]) => void
   openChat: (chat: string, turn: string) => void
   back?: () => void
 }) {
@@ -136,6 +139,11 @@ export function FilesPage({ ws, start, ask, openChat, back }: {
   const opened = data?.files.find((f) => f.id === openId)
   const chosen = picked.flatMap((id) => data?.files.find((f) => f.id === id) ?? [])
   const problem = askProblem(chosen)
+  // PDFs of one place can be compared in a table.
+  const comparable =
+    !!compare && !!ws.comparePapers && chosen.length > 1 && chosen.length <= ws.comparePapers.limit &&
+    chosen.every((f) => isPdf(f.name)) &&
+    new Set(chosen.map((f) => f.project).filter(Boolean)).size < 2
   const write = !!data?.write
   const trash = gone !== undefined
   // Counts the views, so that a slow answer doesn't replace a view that was opened later.
@@ -693,6 +701,11 @@ export function FilesPage({ ws, start, ask, openChat, back }: {
                   <button type="button" className="primary" disabled={!!problem} onClick={() => ask(chosen)}>
                     <MessageCircle /> Ask about {chosen.length === 1 ? 'this file' : 'these files'}
                   </button>
+                  {comparable && (
+                    <button type="button" className="subtle" onClick={() => compare!(chosen)}>
+                      <Table2 /> Compare {chosen.length} papers
+                    </button>
+                  )}
                   {write && new Set(chosen.map((f) => f.project)).size === 1 && (
                     <button type="button" className="subtle" disabled={busy} onClick={() => setDialog({ kind: 'move', files: chosen })}>
                       <FolderInput /> Move
@@ -706,7 +719,7 @@ export function FilesPage({ ws, start, ask, openChat, back }: {
                   <button type="button" className="link" onClick={() => setPicked([])}>
                     Clear
                   </button>
-                  {problem && <small>{problem}</small>}
+                  {problem && !comparable && <small>{problem}</small>}
                 </div>
               )}
             </>

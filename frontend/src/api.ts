@@ -850,6 +850,12 @@ export type Turn = {
     pdfs?: (import('./paperFiles').PaperFile & { source: number })[]
     // The answer that this one updates with added papers.
     updateOf?: string
+    // The next papers of the same search, which this answer adds to an earlier one.
+    more?: { sources: number[]; pmids: string[] }
+    readSaved?: number[]
+    // A table that asks the same questions of many papers, and the table that a follow-up is about.
+    comparison?: import('./comparePapers').Comparison
+    tableOf?: string
     // The plan of a research task, or a link to it from one of its steps.
     task?: import('./taskSteps').ResearchTask | { root: string; step?: string }
     sharedContext?: {
@@ -1164,6 +1170,8 @@ export type Workspace = {
     // The workspace reviews searches of PubMed Central first.
     review?: boolean
   } | null
+  // Present where papers can be compared in a table. Without `change` a table stays as it is.
+  comparePapers?: { limit: number; columns: number; change: boolean } | null
   // Present wherever a worker can run generated code. The person can switch it off.
   generatedCode?: {
     online: boolean

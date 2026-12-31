@@ -12,6 +12,8 @@ export type AddPapers = {
   // The model that will read the PDF and write the answer again.
   model: string
   update: (turn: string, papers: { source: number; version: string }[]) => Promise<void>
+  // Reads the next papers of the same search.
+  more: (turn: string) => Promise<void>
 }
 type Copy = {
   source: number
