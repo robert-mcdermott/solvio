@@ -24,7 +24,7 @@ Describe the output you need. Solvio can select a reference database when you as
 
 | Request | What to check |
 | --- | --- |
-| “Find public gene expression datasets for human skin with healthy controls. Include accession numbers.” | Check the GEO series descriptions for tissue, organism, number of samples and comparison groups. Solvio reads dataset metadata for up to six series. The expression matrix requires a separate analysis. |
+| “Find public gene expression datasets for human skin with healthy controls. Include accession numbers.” | Solvio reads what was recorded for the samples of up to 12 studies and says which ones fit. Open one to see its samples and [save its data](#find-public-datasets). |
 | “Where in the human genome is HBB? Include the assembly and stable ID.” | Look for the Ensembl record, gene symbol, assembly, chromosome, interval and strand. Check that the build matches your data. |
 | “What is the reviewed human protein accession for transthyretin?” | Inspect the UniProt citation and symbol. A gene symbol such as `TTR` finds the entry for that gene. With a protein name, search hits can include other proteins that mention the query. |
 
@@ -82,6 +82,40 @@ If a paper is already in your Files, you don’t need to add it. Solvio finds it
 **What is kept.** Solvio stores the text of an open paper once for the whole installation, with its license, and removes it after 30 days without use. The text of your PDF is kept as long as the file, including its time under **Recently deleted**. The passages that an answer cites stay with the chat. **Copy with references** and **Export chat** include them.
 
 **Turn it off.** Choose **Search options → Read whole papers**. Your choice applies to all your new questions. An administrator can [change the number of papers](#papers-per-question). [Research tasks](generated-analysis.md#values-from-papers) read whole papers too, and follow the same choice. Investigations and watches use abstracts.
+
+## Find public datasets
+
+Ask whether someone else has measured what you are interested in. Solvio searches GEO, NCBI’s public database of gene expression studies, and reads what was recorded for the samples of up to 12 of them.
+
+> NQO1 is higher in the airway cells of our smokers than in people who never smoked. Is there a public dataset where I can check that?
+
+1. **See which studies fit.** The list above the answer names the groups in each study, such as **Current smokers (37), never smokers (40)**, and says what is missing. A study that doesn’t fit stays in the list with the reason.
+2. **Open a study.** It opens beside the chat. **Overview** shows what was recorded and in how many samples, with the paper and the authors’ summary. **Samples** lists the people or samples, one per row.
+3. **Choose Save to Files.** Pick a space. Solvio copies the study in the background and saves [two tables](data-library.md#save-a-public-study): the samples and the values. You can leave the page meanwhile.
+4. **Ask about it.** This puts both tables into your next question. A question about the values needs a [worker](workers.md) that can run programs. Without one, you can ask about the samples.
+
+You can also ask a follow-up question, such as “Which of these studies recorded the age of every person?”
+
+### What to know about public datasets
+
+**How the fit is judged.** The model you chose reads your question and the recorded facts, and names the groups. A program then counts the samples in each group. If a count can’t be confirmed in the record, the group isn’t shown. Still, look at the samples before you rely on a study. The authors’ words can be short or unclear, and a study that Solvio didn’t find can be better.
+
+**The same people twice.** Researchers often use samples again in a later study. If two studies in the list share sample numbers, Solvio says how many. Such studies don’t confirm each other.
+
+**When a study can’t be used.** Solvio says why. The common reasons are:
+
+| Reason | What it means |
+| --- | --- |
+| Only raw files | The values have to be computed from sequencing reads or scans first |
+| The authors’ files don’t match the samples | It isn’t certain which value belongs to which sample |
+| Single cells | These studies come in many layouts. If you have the study as an `.h5ad` file, [upload it](chat-analysis.md#ask-about-single-cell-data) |
+| Another kind of study | It didn’t measure gene expression |
+
+**What is sent.** NCBI receives search words and GEO numbers. The model receives your question and the public descriptions, in one or two more calls for each search. Your files are never sent. Solvio only uses open data. It doesn’t sign in anywhere, so studies that need an application, such as those in dbGaP, are not included.
+
+**What is kept.** The record of a study is stored once for the whole installation, without a note of who asked for it. It is removed after 30 days without use.
+
+An administrator can [change the number of studies](#studies-per-question) or turn saving off.
 
 ## Explore ranked PubMed abstracts
 
@@ -1116,6 +1150,7 @@ API clients can send `"reviewSearch": true` on a public `POST /api/chat`. The ev
 | PubMed Central | One query and up to two open-access article requests by PMC ID |
 | [Whole papers](#read-whole-papers) | One PubMed Central ID per request, for up to six papers in an answer and 20 in a [table](#compare-papers). NCBI is asked first, with one repeat on transient failure, and then Europe PMC once. A stored paper needs no request |
 | NCBI Gene and GEO | One query per source and up to one summary request per source, with up to three Gene IDs or six GEO record IDs |
+| [Public datasets](#find-public-datasets) | Up to three GEO queries and one summary request, then a few requests to NCBI’s file server for each of up to 12 studies. A stored record needs no request. Saving copies one table per kind of chip and a list of gene names |
 | Web search | One query to the selected provider, up to five retained snippets, no automatic visits to results |
 | Other public sources | One query each, with the record cap shown in the source picker |
 
@@ -1187,13 +1222,19 @@ Solvio reads up to six [whole papers](#read-whole-papers) for a question. Set `S
 
 A [comparison](#compare-papers) reads up to 20 papers. Set `SOLVIO_PAPERS_PER_COMPARISON` to a number from 2 to 30 to change this, or to `0` to turn comparisons off. A comparison counts as one question in the queue, and hands its slot to others after each four minutes at most.
 
+### Studies per question
+
+Solvio reads the sample descriptions of up to 12 [public studies](#find-public-datasets) for a question. Set `SOLVIO_DATASETS_PER_QUESTION` to a number from 0 to 20 in both web and worker environments to change this. With `0`, answers list studies by title only.
+
+A table that is copied to Files can have up to 2 GiB. Set `SOLVIO_DATASET_MAX_GIB` to a number from 0 to 100 to change this. With `0`, nobody can save a public study. The worker needs about three times the size of a study as free disk space while it copies. Checking a table needs little memory and is stopped at 3 GB. Studies are copied one at a time, and each person can have 10 waiting.
+
 ### Allowed services
 
 Omitting `SOLVIO_SEARCH_SERVICES` enables the supported databases and the selected web provider. An empty value disables all public searches. Use a comma-separated list to enable specific services. Unknown entries prevent startup. Only the selected PubMed provider can supply abstracts. If it is excluded, Literature and automatic research are unavailable. Researchers can still explicitly choose enabled tools in Auto and Deep research. With no tools enabled, use No search or project context.
 
 | Service | Enabled sources |
 | --- | --- |
-| `ncbi` | NCBI Gene and GEO, PubMed when selected, and whole open papers with it |
+| `ncbi` | NCBI Gene and GEO with its [public datasets](#find-public-datasets), PubMed when selected, and whole open papers with it |
 | `europe_pmc` | Open-access PubMed Central excerpts, whole open papers and PubMed when selected |
 | `clinical_trials` | ClinicalTrials.gov |
 | `nih_reporter` | NIH RePORTER projects and awards |

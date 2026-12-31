@@ -29,14 +29,14 @@ def local(settings):
 @pytest.fixture(autouse=True)
 def keep_transaction(monkeypatch):
     """Most tests run in one transaction. On PostgreSQL, closing its connection loses the data."""
-    from solvio import pdf_files, runtime, watches, worker
+    from solvio import dataset_copies, dataset_records, pdf_files, runtime, watches, worker
 
     def close():
         for connection in connections.all(initialized_only=True):
             if not connection.in_atomic_block:
                 connection.close_if_unusable_or_obsolete()
 
-    for module in (pdf_files, runtime, watches, worker):
+    for module in (dataset_copies, dataset_records, pdf_files, runtime, watches, worker):
         monkeypatch.setattr(module, "close_old_connections", close)
 
 

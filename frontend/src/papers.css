@@ -334,6 +334,12 @@
   outline: 2px solid #b98300;
   outline-offset: -2px;
 }
+/* The question box needs its own width beside the panel. */
+@media (max-width: 1340px) {
+  .paper-reader {
+    width: 41%;
+  }
+}
 @media (max-width: 1180px) {
   .paper-reader {
     position: fixed;

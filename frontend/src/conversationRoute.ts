@@ -105,7 +105,13 @@ export function conversationRoute(
     /\b(?:private (?:data|datasets?|records?|results?|files?)|confidential|patient id|(?:my|our) (?:[\w-]+ ){0,4}(?:patients?|data|datasets?|results|files?|cohort|tables?|samples?)|uploaded|attached|this file)\b/i.test(
       q,
     )
-  if (personal && (!namedDatabase || named.length)) return discussion
+  // “Our data show X. Does it hold in another dataset?” asks for a public study. The words of the
+  // search come from the planner, as for any other question.
+  const elsewhere =
+    /\b(?:another|other|independent|external|public(?:ly available)?) (?:[\w-]+ ){0,3}(?:stud(?:y|ies)|data ?sets?|cohorts?)\b/i.test(
+      q,
+    ) && !/\b(?:private|confidential|patient id|uploaded|attached|this file|with (?:my|our))\b/i.test(q)
+  if (personal && (elsewhere ? restricted : !namedDatabase || named.length)) return discussion
   if (!webRequest && !sources.size) {
     for (const source of named) sources.add(source)
     if (

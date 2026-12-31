@@ -102,6 +102,19 @@ test('chat resolves old versions before method selection and keeps project restr
       )
     assert.equal(askBooks('').model.discover, 'association')
     assert.throws(() => askBooks('independent cohorts '), /CSV or TSV/)
+    // The two tables of a public study have no shared ID: the samples of one are columns of the other.
+    const study = ['GSE1_samples.csv', 'GSE1_values.csv.gz'].map((name) => ({
+      ...file,
+      project: null,
+      name,
+      id: name,
+      mention: '@me/' + name,
+      versions: [{ ...version(1), study: 'GSE1' }],
+    }))
+    assert.throws(
+      () => resolveFiles('Is NQO1 higher in smokers? ' + study.map((f) => f.mention).join(' '), { files: study }),
+      (e) => e instanceof UnmatchedRequest && /need a generated program/.test(e.message),
+    )
     const shared = books.map((b) => ({ ...b, project: 'lab', mention: '@lab/' + b.name }))
     assert.equal(
       resolveFiles(

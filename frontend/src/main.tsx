@@ -216,6 +216,8 @@ import { Composer } from './Composer'
 import { hasReviewableClaims } from './citations'
 import { Exchange, Records } from './Reading'
 import { PaperReader } from './PaperReader'
+import { DatasetPanel } from './PublicDatasets'
+import { isStudy } from './geoStudies'
 import { CompareDialog, type CompareRequest } from './CompareDialog'
 import { aboutTable, choices, type Choice } from './comparePapers'
 import { changeTable, type TableChange } from './PaperTable'
@@ -1201,6 +1203,11 @@ function App() {
     requestMode === 'research' || requestMode === 'deep' ? (routeChoice?.tools ?? sources) : []
   const selected = turns.find((t) => t.id === reading?.turn)
   const openPaper = selected && reading && !reading.list ? readPaper(selected, reading.index + 1) : undefined
+  const publicStudy = (turn: Turn, index: number) => {
+    const source = turn.sources[index]
+    return ws.publicDatasets && source?.kind === 'GEO' && isStudy(source.key) ? source : undefined
+  }
+  const openStudy = selected && reading && !reading.list ? publicStudy(selected, reading.index) : undefined
   const openPlace = useCallback(
     ({ turn, source, note }: PaperPlace) => setReading({ turn, index: source - 1, note }), [],
   )
@@ -6731,12 +6738,35 @@ function App() {
           close={() => setReading(null)}
         />
       )}
-      {selected && reading && !openPaper && (
+      {selected && reading && openStudy && (
+        <DatasetPanel
+          accession={openStudy.key}
+          title={openStudy.title}
+          found={selected.plan.datasets?.studies.find((s) => s.source === reading.index + 1)}
+          moment={reading}
+          ws={ws}
+          project={project?.id ?? null}
+          write={editable}
+          all={() => setReading({ ...reading, list: true })}
+          ask={editable && !busy && !awaiting && !blockTable && !file ? (files) => {
+            // A question that is being written stays.
+            const names = files.map((f) => f.mention).join(' ') + ' '
+            setText((old) => (old.includes(names.trim()) ? old : names + old))
+            if (innerWidth <= 1180) setReading(null)
+            focus()
+          } : undefined}
+          openFile={openFiles}
+          close={() => setReading(null)}
+        />
+      )}
+      {selected && reading && !openPaper && !openStudy && (
         <Records
           list={selected.sources}
           active={reading.index}
           setActive={(index) => setReading({ ...reading, index, list: true })}
           read={(index) => readPaper(selected, index + 1)
+            ? () => setReading({ turn: selected.id, index }) : undefined}
+          study={(index) => publicStudy(selected, index)
             ? () => setReading({ turn: selected.id, index }) : undefined}
           bookmarks={ws.bookmarks}
           toggle={toggle}

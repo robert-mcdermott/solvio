@@ -2,6 +2,7 @@ import { QuestionPictures } from './PictureNote'
 import { QuestionPapers } from './PaperNote'
 import { CodeResult } from './CodeResult'
 import { NextPapers, PaperProgress, PapersBehind } from './PapersBehind'
+import { StudiesFound } from './PublicDatasets'
 import { PaperTable, type ChangeTable } from './PaperTable'
 import { noteAt, passageLines, readPaper, shortLabel } from './wholePapers'
 import { MethodSaved } from './MethodSaved'
@@ -55,6 +56,7 @@ import {
   Check,
   CircleCheck,
   Clock3,
+  Database,
   History,
   ChevronDown,
   Copy,
@@ -451,6 +453,7 @@ export function Exchange({
       item.statement === estimate.statement && item.source === estimate.source))
   const estimateArchive = turn.plan.queries?.[0]?.estimateArchive
   const wholePapers = turn.plan.queries?.find((q) => q.readPapers)?.readPapers
+  const studyPlan = turn.plan.queries?.find((q) => q.readDatasets)?.readDatasets
   const findingCalls = turn.plan.queries?.[0]?.extractFindings ? 1 : 0
   const secondReadCalls = turn.plan.queries?.[0]?.secondReading ? 1 : 0
   const screeningCalls = discovery
@@ -1382,6 +1385,18 @@ export function Exchange({
               with up to two more if a call fails.
             </p>
           )}
+          {studyPlan && (
+            <p>
+              Solvio asks {studyPlan.service} for the sample descriptions of up to {studyPlan.limit} studies by their
+              GEO number. {turn.model} reads them with your question in one model call, with one more if that fails.
+              {studyPlan.wider && (
+                <>
+                  {' '}
+                  If the searches find few studies, Solvio also asks for <code>{studyPlan.wider}</code>.
+                </>
+              )}
+            </p>
+          )}
           {turn.plan.orchestrated && turn.plan.queries?.some((q) => q.candidateLimit) && (
             <p>
               Each PubMed topic search ranks up to 48 candidates and retains up to six excerpts for
@@ -1940,6 +1955,9 @@ export function Exchange({
         </div>
       )}
       {running && !!turn.plan.reading?.papers.length && !turn.answer && <PaperProgress turn={turn} />}
+      {turn.plan.datasets && (
+        <StudiesFound turn={turn} open={(index) => inspect(index)} opened={opened?.index} />
+      )}
       {turn.editionStatus?.map(pair => (
         <section key={pair.updatePmid} className="study-findings" aria-label="Review editions">
           <strong>Two editions of the same review</strong>
@@ -2434,6 +2452,7 @@ export function Records({
   toggle,
   close,
   read,
+  study,
   busy,
 }: {
   list: Source[]
@@ -2444,6 +2463,8 @@ export function Records({
   close: () => void
   // Opens a paper that was read whole. Undefined for other sources.
   read: (index: number) => (() => void) | undefined
+  // Shows the samples of a public study. Undefined for other sources.
+  study: (index: number) => (() => void) | undefined
   busy: boolean
 }) {
   const panel = useRef<HTMLElement>(null)
@@ -2521,6 +2542,12 @@ export function Records({
                   <button type="button" className="subtle" onClick={read(i)}>
                     <FileText />
                     Read the paper
+                  </button>
+                )}
+                {study(i) && (
+                  <button type="button" className="subtle" onClick={study(i)}>
+                    <Database />
+                    See its samples
                   </button>
                 )}
                 <p className="excerpt">{s.excerpt || 'Metadata only. No abstract supplied.'}</p>

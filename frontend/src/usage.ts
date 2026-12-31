@@ -65,6 +65,8 @@ const labels = {
   extraction3: 'Evidence extraction · batch 3',
   screenEstimates: 'Statistical evidence extraction',
   analysis: 'Analysis planning',
+  datasets: 'Checking which studies fit',
+  datasetsAgain: 'Checking which studies fit · Second try',
 }
 
 export function estimatedCost(usdAmount: string | null) {

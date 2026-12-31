@@ -278,7 +278,7 @@ A goal can ask for more than your file holds. Solvio then adds a step that reads
 | Database | What a step can look up |
 | --- | --- |
 | ClinicalTrials.gov | Registered trials of a treatment in a condition, with status, phase and planned outcomes |
-| GEO | Public expression datasets on a condition and a tissue or treatment |
+| GEO | Public expression datasets on a condition and a tissue or treatment. [Ask in chat](search.md#find-public-datasets) to compare their samples and save one |
 | UniProt, NCBI Gene | What a human protein or gene does |
 | Ensembl | Type and position of a human gene |
 | Reactome | Human pathways |

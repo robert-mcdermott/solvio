@@ -247,6 +247,23 @@ class Command(BaseCommand):
             """)
             if cursor.fetchone() != (web, web, False, False):
                 raise CommandError("Unexpected PDF privileges. Check library_papers.sql.")
+            cursor.execute("""
+                SELECT has_table_privilege('solvio_publicdataset','SELECT'),
+                       has_table_privilege('solvio_publicdataset','INSERT'),
+                       has_column_privilege('solvio_publicdataset','asked','UPDATE'),
+                       has_column_privilege('solvio_publicdataset','content','UPDATE'),
+                       has_table_privilege('solvio_publicdataset','DELETE'),
+                       row_security_active('solvio_publicdataset'),
+                       has_table_privilege('solvio_datasetcopy','SELECT'),
+                       has_table_privilege('solvio_datasetcopy','DELETE'),
+                       has_table_privilege('solvio_datasetcopy','INSERT'),
+                       has_any_column_privilege('solvio_datasetcopy','UPDATE')
+            """)
+            expected = (True, True, True, not web, not web, True, web, web, False, False)
+            if cursor.fetchone() != expected:
+                raise CommandError(
+                    "Unexpected public dataset privileges. Check public_datasets.sql."
+                )
             for table, policies in POLICIES.items():
                 cursor.execute(
                     """

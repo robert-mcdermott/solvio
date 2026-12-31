@@ -32,6 +32,8 @@ export type Version = Omit<FilePin, 'format'> & {
   created: string
   // A result saved from a chat: the question that has it, and its name there.
   made?: { turn: string; file: string }
+  // The GEO number of the public study that this table came from.
+  study?: string
 }
 export type Entry = {
   id: string
@@ -510,6 +512,10 @@ function routeFiles(
         throw Error('Select different files from a single project.')
       return { goal, inputs, inspect: true, model }
     }
+    if (inputs.length > 1 && inputs.every((f) => f.versions[0].study))
+      throw Error(
+        'The values of a public study need a generated program, and none can run here. Ask about the samples table alone.',
+      )
     if (inputs.length > 1 && !needsValidationFile(goal))
       throw Error(
         'Reference two tables and ask to explore them together, compare groups, correlate columns or fit a regression. Solvio can check for a shared ID.',

@@ -170,3 +170,19 @@ test('an ordinary use of private does not stop a literature search', () => {
   for (const question of ['What papers explain our private data?', 'Find papers for my confidential proposal'])
     assert.equal(route(question).mode, 'chat', question)
 })
+
+test('a finding in one’s own data can be checked in a public study', () => {
+  for (const question of [
+    'NQO1 is higher in our smokers. Does that hold in another study?',
+    'Our data show less CXCL9 after treatment. Is there a public dataset where I can check that?',
+    'Do my results replicate in independent cohorts?',
+  ])
+    assert.equal(route(question).mode, 'research', question)
+  for (const question of [
+    'Is this confidential result seen in other studies?',
+    'Compare the attached table with other cohorts',
+    'Compare another dataset with our samples',
+    'Summarize our data',
+  ])
+    assert.equal(route(question).mode, 'chat', question)
+})

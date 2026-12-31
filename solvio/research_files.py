@@ -198,6 +198,8 @@ def listing(request, lab, *, prepared=None):
         prepared_copy=Q(preparation__isnull=False),
         origin_turn=KT("origin__turn"),
         origin_file=KT("origin__file"),
+        # The number of a public study that was saved from GEO.
+        origin_study=KT("origin__accession"),
     )
     files = list(
         accessible(request, lab)
@@ -234,6 +236,8 @@ def listing(request, lab, *, prepared=None):
                         **(
                             {"made": {"turn": v.origin_turn, "file": v.origin_file}}
                             if v.origin_turn
+                            else {"study": v.origin_study}
+                            if v.origin_study
                             else {}
                         ),
                     }

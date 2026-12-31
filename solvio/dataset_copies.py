@@ -1,0 +1,639 @@
+"""Save a public study to Files: a table of its samples and a table of its values.
+
+The worker does this in the background. It copies the files from NCBI to a working folder,
+continues there after an interruption, lets a separate program check and convert the values, and
+adds both tables in one step. A study is therefore never half saved. The access of the person who
+asked is checked before each request and again when the tables are added.
+"""
+
+import asyncio
+import csv
+import hashlib
+import io
+import json
+import logging
+import shutil
+import sys
+import tempfile
+import uuid
+import zlib
+from datetime import timedelta
+from pathlib import Path
+from time import monotonic
+
+import httpx
+from asgiref.sync import sync_to_async
+from django.conf import settings
+from django.contrib.auth.models import User
+from django.core.exceptions import PermissionDenied
+from django.db import IntegrityError, close_old_connections, transaction
+from django.db.models import F, Q
+from django.http import Http404, HttpRequest, JsonResponse
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from django.views.decorators.http import require_http_methods
+
+from . import geo_files, geo_records
+from . import library_storage as storage
+from . import research_files as files
+from .access import body, error
+from .code_runs import supported
+from .dataset_records import keep, permitted
+from .geo_records import PROBLEMS, Unusable
+from .library_metadata import column_names
+from .models import DatasetCopy, LibraryVersion, PublicDataset
+from .ncbi import NCBI
+from .outbound import AccessChanged, run_access
+from .pdf_files import limited
+from .pdf_text import NotReadable
+from .sources import GEO
+
+log = logging.getLogger(__name__)
+
+KIND = "dataset"
+FOLDER = "Public data"
+GiB = 1024**3
+LEASE = timedelta(minutes=3)
+# When NCBI doesn't answer, a copy waits for the end of its lease and goes on by itself.
+TRIES = 6
+MAX_WAITING = 10
+SHOWN = timedelta(days=1)
+# How long the files of a failed copy wait for another try.
+LEFTOVERS = timedelta(days=2)
+CONVERT_SECONDS = 45 * 60
+CONVERT_MEMORY = 3 * GiB
+# A packed table of numbers is about a third of the plain one.
+UNPACKED = 12
+
+STATED = {
+    "damaged": "The file at NCBI is damaged, so Solvio can’t use it.",
+    "short": "The table at NCBI ends too early, so some values are missing. Nothing was saved.",
+    "words": "The table of values holds words where numbers belong, so Solvio can’t use it.",
+    "empty": "The table of this study holds no values.",
+    "samples": PROBLEMS["layout"],
+    "slow": "Checking this study took too long.",
+    "heavy": "This study needs more memory than the server has.",
+    "disk": files.NO_ROOM,
+    "storage": "The storage for files is unavailable. Try again later.",
+    "access": "You can no longer add files here.",
+    "setup": "Something went wrong while saving. The log of the server says more.",
+}
+
+
+class Refused(Exception):
+    """Why a copy can't be saved, in words for the person who asked."""
+
+
+class Gone(Exception):
+    """The copy was canceled, or another worker has it."""
+
+
+def reason(key):
+    return STATED.get(key) or PROBLEMS.get(key) or STATED["setup"]
+
+
+# The person who asked
+
+
+def requester(row):
+    """A request of the person who asked, so that every later step checks their access again."""
+    user = User.objects.filter(pk=row.uploader, is_active=True).first()
+    if not user:
+        raise PermissionDenied
+    request = HttpRequest()
+    request.user = user
+    lab = row.lab_id or (row.project.lab_id if row.project_id else None)
+    if lab:
+        request.META["HTTP_X_SOLVIO_LAB"] = str(lab)
+    return request, files.space_of(row)
+
+
+def still_allowed(row):
+    if not DatasetCopy.objects.filter(pk=row.pk, claimed=row.claimed).exists():
+        return False
+    try:
+        with transaction.atomic():
+            request, space = requester(row)
+            lab = files.authorize(request, write=True)
+            files.locate(request, lab, space)
+            return permitted(request.user, lab)
+    except (Http404, PermissionDenied):
+        return False
+
+
+# Working files
+
+
+def workplace():
+    """The folder for unfinished copies: beside the files, or in the server's temporary folder."""
+    if not settings.LIBRARY_BUCKET:
+        return storage.root() / "solvio" / "copies"
+    return Path(tempfile.gettempdir()) / "solvio-copies"
+
+
+def clean_up():
+    """Remove what canceled and abandoned copies left behind."""
+    place = workplace()
+    if not place.is_dir() or not supported():
+        return
+    active = DatasetCopy.objects.filter(
+        Q(state="waiting") | Q(state="failed", finished__gt=timezone.now() - LEFTOVERS)
+    )
+    known = {str(pk) for pk in active.values_list("pk", flat=True)}
+    for folder in place.iterdir():
+        if folder.name not in known:
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+# One copy
+
+
+class Progress:
+    """Tells how far a copy is, and holds the claim on it."""
+
+    def __init__(self, row):
+        self.row, self.last, self.before = row, 0.0, 0
+
+    async def __call__(self, got, size=None):
+        if monotonic() - self.last > 1:
+            await self.say(done=self.before + got)
+
+    async def say(self, **fields):
+        self.last = monotonic()
+        if not await sync_to_async(extend)(self.row, fields):
+            raise Gone
+
+
+def extend(row, fields):
+    now = timezone.now()
+    mine = DatasetCopy.objects.filter(pk=row.pk, claimed=row.claimed, state="waiting")
+    if not mine.update(claimed=now, **fields):
+        return False
+    row.claimed = now
+    return True
+
+
+async def held(work, progress):
+    """Wait for a long step while the claim is kept."""
+    task = asyncio.ensure_future(work)
+    try:
+        while not (await asyncio.wait({task}, timeout=20))[0]:
+            await progress.say()
+        return task.result()
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+async def make(row, client):
+    """Copy, check and convert a study. Returns the tables to save."""
+    progress = Progress(row)
+    record = await geo_files.read_study(client, row.accession)
+    await sync_to_async(keep)(row.accession, record)
+    if record["problem"]:
+        raise Unusable(record["problem"])
+    tables = record["tables"]
+    total = sum(t["size"] for t in tables)
+    await progress.say(title=record["title"][:500], stage="copying", size=total)
+    place = workplace() / str(row.pk)
+    place.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if any(t["size"] > settings.DATASET_MAX_COPY for t in tables):
+        raise Unusable("large")
+    if 3 * total > await asyncio.to_thread(room, place):
+        raise Unusable("disk")
+    made = []
+    for n, table in enumerate(tables):
+        folder = place / str(n)
+        folder.mkdir(mode=0o700, exist_ok=True)
+        about = await geo_files.copy(
+            client,
+            table["url"],
+            folder / "values",
+            most=settings.DATASET_MAX_COPY,
+            progress=progress,
+        )
+        progress.before += about["done"]
+        await progress.say(stage="genes", done=progress.before)
+        lists = await geo_files.copy_genes(client, record, table, folder)
+        await progress.say(stage="checking")
+        facts = await held(convert(table, folder, lists), progress)
+        made += await asyncio.to_thread(described, record, table, folder, about, lists, facts)
+    await progress.say(stage="saving")
+    return record, made
+
+
+def room(place):
+    if not settings.LIBRARY_BUCKET:
+        return storage.free_space()
+    return shutil.disk_usage(place).free - GiB
+
+
+async def convert(table, folder, lists):
+    """Let a separate program without Solvio's settings read the values and check them."""
+    task = {
+        "kind": table["source"],
+        "values": str(folder / "values"),
+        "samples": table["samples"],
+        "layout": table.get("layout"),
+        "genes": lists.get("genes"),
+        "human": lists.get("human"),
+        "out": str(folder / "values.csv.gz"),
+        "most": UNPACKED * settings.DATASET_MAX_COPY,
+    }
+    said = await limited(
+        [sys.executable, "-E", "-s", "-m", "solvio.geo_tables"],
+        json.dumps(task).encode(),
+        seconds=CONVERT_SECONDS,
+        most=CONVERT_MEMORY,
+    )
+    facts = json.loads(said)
+    if "error" in facts:
+        raise Unusable(facts["error"])
+    if facts["rows"] < table.get("rows", 0):
+        # The record says how many rows the table has.
+        raise Unusable("short")
+    return facts
+
+
+def sized(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        while chunk := source.read(storage.CHUNK):
+            digest.update(chunk)
+    return dict(path=path, size=path.stat().st_size, sha256=digest.hexdigest())
+
+
+def described(record, table, folder, about, lists, facts):
+    """The two files of a table with everything that says where they came from."""
+    accession, platform = record["accession"], table["platform"]
+    known = {s["sample"]: s for s in record["samples"]}
+    # The rows follow the columns of the values: some programs trust that without looking.
+    order = {n: i for i, n in enumerate(facts["columns"])}
+    numbers = sorted(table["samples"], key=lambda n: order.get(n, len(order)))
+    samples = [known[n] for n in numbers]
+    lacking = set(facts["lacking"])
+    text = io.StringIO()
+    extra = {n: "no" if n in lacking else "yes" for n in table["samples"]} if lacking else None
+    csv.writer(text, lineterminator="\n").writerows(
+        geo_records.rows(record, samples, ("has_values", extra) if extra else None)
+    )
+    path = folder / "samples.csv"
+    path.write_text(text.getvalue(), encoding="utf-8")
+    several = len(record["tables"]) > 1
+    stem = "_".join([accession, *([platform or f"part{folder.name}"] if several else [])])
+    origin = {
+        "kind": KIND,
+        "accession": accession,
+        "title": record["title"],
+        "url": geo_records.PAGE + accession,
+        "pubmed": record["pubmed"],
+        "released": record["released"],
+        "platform": platform,
+        "source": table["source"],
+        "from": table["url"],
+        "changed": about.get("changed"),
+        "read": timezone.now().date().isoformat(),
+        "count": len(samples),
+        "lacking": len(lacking),
+    }
+    kept = ("rows", "first", "blank", "named", "trouble", "low", "high", "whole")
+    values = {k: facts[k] for k in kept}
+    genes = lists.get("list") if facts["names"] == "chip" else None
+    if facts["named"] and not genes and facts["names"]:
+        genes = geo_records.HUMAN_GENES if facts["names"] != "same" else None
+    row = "probe" if facts["first"] == "probe" else "gene"
+    return [
+        {
+            **sized(path),
+            "name": stem + "_samples.csv",
+            "description": f"Samples of {accession}: {record['title']}"[:400],
+            "origin": {**origin, "table": "samples", "samples": numbers},
+        },
+        {
+            "path": folder / "values.csv.gz",
+            "size": facts["size"],
+            "sha256": facts["sha256"],
+            "name": stem + "_values.csv.gz",
+            "description": f"Values of {accession}: {facts['rows']:,} {row}s in "
+            f"{len(facts['columns']):,} samples. {record['title']}"[:400],
+            "origin": {**origin, "table": "values", "genes": genes, **values},
+        },
+    ]
+
+
+# Adding the tables to Files
+
+
+def refusal(answer):
+    return Refused(json.loads(answer.content).get("error") or STATED["setup"])
+
+
+def versions_of(request, space, row, made):
+    """A new version for each table. One that is there already, unchanged, stays as it is."""
+    lab = files.authorize(request, write=True)
+    place = files.locate(request, lab, space)
+    found = []
+    for item in made:
+        name = item["name"]
+        same = files.LibraryFile.objects.filter(
+            **place, folder=row.folder, name=name, deleted=None
+        ).first()
+        latest = same.versions.first() if same else None
+        if latest and latest.sha256 == item["sha256"]:
+            found.append((item, latest, False))
+            continue
+        if latest and (latest.origin or {}).get("accession") != row.accession:
+            raise Refused(
+                f"A file named {name} is already in {row.folder}. Rename or move it, then try again."
+            )
+        version = LibraryVersion(
+            pk=item.get("pk") or uuid.uuid4(),
+            uploader=row.uploader,
+            size=item["size"],
+            sha256=item["sha256"],
+            suffix="." + name.rsplit(".", 1)[1],
+            store=storage.store_id(),
+            origin=item["origin"],
+            columns=item["columns"],
+        )
+        answer = files.allocate(
+            request, space, row.folder, name, str(latest.pk) if latest else None, version
+        )
+        if isinstance(answer, JsonResponse):
+            raise refusal(answer)
+        found.append((item, version, True))
+    return lab, found
+
+
+def publish(row, record, made):
+    """Store both tables and add them in one step."""
+    for item in made:
+        with item["path"].open("rb") as stream:
+            item["columns"] = column_names(item["name"], stream)
+    request, space = requester(row)
+    with transaction.atomic():
+        _, found = versions_of(request, space, row, made)
+    stored = []
+    try:
+        # Never hold a lock while the contents travel to the bucket.
+        for item, version, new in found:
+            if new:
+                item["pk"] = version.pk
+                if files.full_disk(version, version.size):
+                    raise Refused(files.NO_ROOM)
+                stored.append(version)
+                storage.store_file(item["path"], version)
+        with transaction.atomic():
+            lab, found = versions_of(request, space, row, made)
+            for item, version, new in found:
+                if new and (
+                    problem := files.enter(request, lab, space, version, item["description"])
+                ):
+                    raise refusal(problem)
+            done = DatasetCopy.objects.filter(pk=row.pk, claimed=row.claimed, state="waiting")
+            if not done.update(
+                state="ready",
+                stage="",
+                claimed=None,
+                problem="",
+                finished=timezone.now(),
+                result={
+                    "files": [
+                        {"file": str(version.file_id), "name": item["name"], "new": new}
+                        for item, version, new in found
+                    ],
+                    "without": len(record.get("without", [])),
+                },
+            ):
+                raise Gone
+        kept = {version.pk for _, version, _ in found}
+        stored = [v for v in stored if v.pk not in kept]
+    finally:
+        for version in stored:
+            storage.schedule_removal(version)
+
+
+async def run(row):
+    async def guard():
+        return await sync_to_async(still_allowed)(row)
+
+    async def no_inference(stage):
+        raise AccessChanged
+
+    async def fail(text):
+        await sync_to_async(failed)(row, text)
+
+    try:
+        with run_access({GEO: NCBI}, frozenset(), guard, no_inference):
+            async with httpx.AsyncClient(timeout=30, trust_env=False) as client:
+                record, made = await make(row, client)
+        await sync_to_async(publish)(row, record, made)
+    except Gone:
+        pass
+    except asyncio.CancelledError:
+        # The worker stops. The next one goes on from here.
+        await asyncio.shield(sync_to_async(released)(row))
+        raise
+    except (AccessChanged, PermissionDenied, Http404):
+        await fail(STATED["access"])
+    except Refused as exc:
+        await fail(str(exc))
+    except (Unusable, NotReadable) as exc:
+        # A new try fetches the files again, in case something went wrong on the way.
+        await asyncio.to_thread(shutil.rmtree, workplace() / str(row.pk), True)
+        await fail(reason(str(exc)))
+    except httpx.HTTPStatusError as exc:
+        gone = exc.response.status_code < 500 and exc.response.status_code != 429
+        await fail(PROBLEMS["record"]) if gone else await sync_to_async(later)(row)
+    except (httpx.HTTPError, TimeoutError):
+        await sync_to_async(later)(row)
+    except IntegrityError:
+        await fail("These files changed meanwhile. Try again.")
+    except (*storage.ERRORS, zlib.error) as exc:
+        log.warning("A public study could not be stored (%s)", type(exc).__name__)
+        await fail(STATED["storage"])
+    except Exception:
+        log.exception("A public study could not be saved")
+        await fail(STATED["setup"])
+
+
+def mine(row):
+    return DatasetCopy.objects.filter(pk=row.pk, claimed=row.claimed, state="waiting")
+
+
+def failed(row, text):
+    mine(row).update(
+        state="failed", stage="", claimed=None, problem=text[:400], finished=timezone.now()
+    )
+
+
+def later(row):
+    """Leave the copy waiting until its lease ends. What has arrived stays."""
+    if row.tries >= TRIES:
+        failed(row, PROBLEMS["away"])
+    else:
+        mine(row).update(stage="away")
+
+
+def released(row):
+    mine(row).update(claimed=None, tries=F("tries") - 1)
+
+
+def claim():
+    close_old_connections()
+    if not supported():
+        return None
+    free = Q(claimed=None) | Q(claimed__lt=timezone.now() - LEASE)
+    row = (
+        DatasetCopy.objects.filter(free, state="waiting")
+        .select_related("project")
+        .order_by("created")
+        .first()
+    )
+    if not row:
+        return None
+    now = timezone.now()
+    taken = DatasetCopy.objects.filter(pk=row.pk, claimed=row.claimed, state="waiting").update(
+        claimed=now, tries=F("tries") + 1
+    )
+    if not taken:
+        return None
+    row.claimed, row.tries = now, row.tries + 1
+    return row
+
+
+_cleaned = 0.0
+
+
+async def poll():
+    """Save one waiting study. The worker calls this again and again."""
+    global _cleaned
+    if row := await sync_to_async(claim)():
+        await run(row)
+        _cleaned = 0.0
+    if monotonic() - _cleaned > 600 or not _cleaned:
+        _cleaned = monotonic()
+        await sync_to_async(clean_up)()
+
+
+# For the interface
+
+
+def offered(user, lab):
+    """What the interface needs to offer public studies, or None where GEO isn't available."""
+    if not permitted(user, lab):
+        return None
+    return {"save": supported() and bool(settings.DATASET_MAX_COPY)}
+
+
+def state(row):
+    return {
+        "id": row.pk,
+        "accession": row.accession,
+        "title": row.title,
+        "project": files.space_of(row),
+        "folder": row.folder,
+        "state": row.state,
+        "stage": row.stage if row.claimed or row.stage == "away" else "",
+        "done": row.done,
+        "size": row.size,
+        "problem": row.problem,
+        "result": row.result,
+    }
+
+
+def saved(request, lab):
+    """The public studies that are in the files of this workspace."""
+    found = {}
+    versions = LibraryVersion.objects.filter(
+        origin__kind=KIND, file__in=files.accessible(request, lab)
+    ).select_related("file")
+    for version in versions.order_by("file__name", "-number"):
+        origin, file = version.origin, version.file
+        place = found.setdefault(
+            (origin["accession"], files.space_of(file), file.folder),
+            {
+                "accession": origin["accession"],
+                "title": origin["title"],
+                "project": files.space_of(file),
+                "folder": file.folder,
+                "count": 0,
+                "files": {},
+            },
+        )
+        if str(file.pk) not in place["files"]:
+            place["files"][str(file.pk)] = {"file": file.pk, "name": file.name}
+            place["count"] += origin["count"] if origin["table"] == "samples" else 0
+    return [{**place, "files": list(place["files"].values())} for place in found.values()]
+
+
+def own(request, lab):
+    """The copies that this person started in this workspace."""
+    recent = Q(finished=None) | Q(finished__gt=timezone.now() - SHOWN)
+    return DatasetCopy.objects.filter(
+        recent, files.visible(request, lab), uploader=request.user.pk
+    ).order_by("created")
+
+
+def answer(request, lab, **more):
+    return JsonResponse(
+        {
+            "copies": [state(row) for row in own(request, lab)],
+            "saved": saved(request, lab),
+            **more,
+        },
+        headers=files.PRIVATE,
+    )
+
+
+@require_http_methods(["GET", "POST"])
+@transaction.atomic
+def copies(request):
+    """List the studies that are being saved and those that are in Files, or start a copy."""
+    lab = files.authorize(request, write=request.method == "POST")
+    if request.method == "GET":
+        return answer(request, lab)
+    if not (offer := offered(request.user, lab)):
+        return error("GEO isn’t available in this workspace.", 403)
+    if not offer["save"]:
+        return error("Public datasets can’t be saved on this server.", 403)
+    data = body(request)
+    accession = str(data.get("accession") or "").strip().upper()
+    if not geo_records.STUDY.fullmatch(accession):
+        return error("Use a GEO number such as GSE18732.")
+    place = files.locate(request, lab, data.get("project"))
+    if place is None:
+        return error("Choose lab files or a shared project.")
+    folder = data.get("folder") or f"{FOLDER}/{accession}"
+    if not files.valid_folder(folder):
+        return error(files.FOLDER_NAME)
+    waiting = DatasetCopy.objects.filter(state="waiting", uploader=request.user.pk)
+    row = waiting.filter(accession=accession, folder=folder, **place).first()
+    if not row:
+        if waiting.count() >= MAX_WAITING:
+            return error(f"{MAX_WAITING} studies are waiting already. Let one finish first.", 429)
+        known = PublicDataset.objects.filter(pk=accession).exclude(content=None).first()
+        # A new try takes the place of a failed one and uses what has arrived.
+        row = own(request, lab).filter(state="failed", accession=accession, folder=folder).first()
+        if row and all(getattr(row, k) == v for k, v in place.items()):
+            row.state, row.problem, row.tries, row.finished, row.stage = "waiting", "", 0, None, ""
+            row.save()
+        else:
+            row = DatasetCopy.objects.create(
+                accession=accession,
+                folder=folder,
+                uploader=request.user.pk,
+                title=known.content["title"] if known else "",
+                size=sum(t["size"] for t in known.content["tables"]) if known else 0,
+                **place,
+            )
+    return answer(request, lab, copy=str(row.pk))
+
+
+@require_http_methods(["DELETE"])
+@transaction.atomic
+def cancel(request, pk):
+    """Stop a copy, or put away the message about one that ended."""
+    lab = files.authorize(request, write=True)
+    get_object_or_404(own(request, lab), pk=pk).delete()
+    return answer(request, lab)

@@ -1,0 +1,221 @@
+"""Records of public studies in GEO: read once, kept for everyone, and shown to those who may ask.
+
+A record says who was measured and what was noted about them. It holds no values and nothing about
+the people who looked at it. NCBI receives the number of the study, and never a question.
+"""
+
+import asyncio
+import logging
+from datetime import timedelta
+from time import monotonic
+
+import httpx
+from asgiref.sync import sync_to_async
+from django.conf import settings
+from django.db import DatabaseError, close_old_connections, transaction
+from django.db.models import Q
+from django.http import Http404, JsonResponse
+from django.utils import timezone
+from django.views.decorators.http import require_GET
+
+from . import geo_files, geo_records
+from .access import allowed, error, is_guest, scope
+from .geo_records import PROBLEMS, Unusable
+from .models import PublicDataset
+from .ncbi import NCBI
+from .search_policy import search_access
+from .sources import GEO
+
+log = logging.getLogger(__name__)
+
+FRESH = timedelta(days=30)
+# A study that could not be read may be public soon, and NCBI may answer again in a moment.
+AGAIN = timedelta(hours=1)
+SOON = timedelta(seconds=15)
+LEASE = timedelta(minutes=2)
+SECONDS = 60
+PRIVATE = {"Cache-Control": "private, no-store"}
+# Rows of the samples table that the interface gets at once.
+SHOWN = 200
+
+
+def permitted(user, lab):
+    """Whether this workspace may ask GEO."""
+    return (
+        user.is_authenticated
+        and allowed(user)
+        and not is_guest(user)
+        and search_access(lab).services.get(GEO) == NCBI
+    )
+
+
+def current(row):
+    """Whether a row holds a usable answer that needs no new reading."""
+    if not row or not row.fetched:
+        return False
+    lasts = {"": FRESH, "away": SOON}.get(row.problem, AGAIN)
+    return row.fetched > timezone.now() - lasts
+
+
+def touch(row):
+    now = timezone.now()
+    if row.used < now - timedelta(hours=12):
+        PublicDataset.objects.filter(pk=row.pk).update(used=now)
+
+
+def keep(accession, record=None, problem=""):
+    """Store what was read. A failed reading doesn't replace an earlier record."""
+    now = timezone.now()
+    found = dict(asked=None, claimed=None, fetched=now, used=now, problem=problem)
+    if record is not None:
+        found["content"] = geo_records.pack(record)
+    try:
+        PublicDataset.objects.update_or_create(pk=accession, defaults=found)
+    except DatabaseError as exc:
+        log.warning("A public study was read but not stored (%s)", type(exc).__name__)
+
+
+def stored(accession):
+    row = PublicDataset.objects.filter(pk=accession).first()
+    if not current(row):
+        return None
+    touch(row)
+    if row.problem:
+        raise Unusable(row.problem)
+    return geo_records.unpack(row.content)
+
+
+async def obtain(client, accession):
+    """The record of a study, from the last days or from NCBI."""
+    if record := await sync_to_async(stored)(accession):
+        return record
+    try:
+        async with asyncio.timeout(SECONDS):
+            record = await geo_files.read_study(client, accession)
+    except Unusable as exc:
+        await sync_to_async(keep)(accession, problem=str(exc))
+        raise
+    except geo_files.AWAY as exc:
+        log.info("A public study was unavailable (%s)", type(exc).__name__)
+        raise Unusable("away") from None
+    await sync_to_async(keep)(accession, record)
+    return record
+
+
+# Studies that a person looks up by their number. The worker reads them.
+
+
+def claim():
+    close_old_connections()
+    now = timezone.now()
+    due = PublicDataset.objects.filter(
+        Q(claimed=None) | Q(claimed__lt=now - LEASE), asked__isnull=False
+    )
+    row = due.order_by("asked").defer("content").first()
+    taken = row and PublicDataset.objects.filter(pk=row.pk, claimed=row.claimed).update(claimed=now)
+    return row.pk if taken else None
+
+
+async def poll():
+    """Read one study that someone waits for."""
+    if not (accession := await sync_to_async(claim)()):
+        return
+    problem, record = "away", None
+    try:
+        async with (
+            asyncio.timeout(SECONDS),
+            httpx.AsyncClient(timeout=30, trust_env=False) as client,
+        ):
+            record = await geo_files.read_study(client, accession)
+            problem = ""
+    except Unusable as exc:
+        problem = str(exc)
+    except asyncio.CancelledError:
+        await asyncio.shield(sync_to_async(released)(accession))
+        raise
+    except Exception as exc:
+        log.warning("A public study could not be read (%s)", type(exc).__name__)
+    await sync_to_async(keep)(accession, record, problem)
+
+
+def released(accession):
+    PublicDataset.objects.filter(pk=accession).update(claimed=None)
+
+
+_cleaned = 0.0
+
+
+def purge():
+    """Remove records that nobody used for 30 days. Looks at most once an hour."""
+    global _cleaned
+    if _cleaned and monotonic() - _cleaned < 3600:
+        return
+    _cleaned = monotonic()
+    try:
+        PublicDataset.objects.filter(used__lt=timezone.now() - FRESH).delete()
+    except DatabaseError as exc:
+        log.warning("Public study records were not cleaned (%s)", type(exc).__name__)
+
+
+# What the interface shows
+
+
+def described(record, most=SHOWN):
+    """A record for the interface, with the first rows of its samples table."""
+    tables = record["tables"]
+    lines = list(geo_records.rows(record, record["samples"][:most]))
+    shown = {
+        k: record[k]
+        for k in ("accession", "title", "summary", "design", "kinds", "released", "updated")
+    }
+    return {
+        **shown,
+        "pubmed": record["pubmed"],
+        "url": geo_records.PAGE + record["accession"],
+        "organisms": sorted({s["organism"] for s in record["samples"] if s.get("organism")})[:5],
+        "platforms": [p for p in geo_records.groups(record) if p][:20],
+        "count": len(record["samples"]),
+        "facts": geo_records.outline(record, labels=8, facts=400),
+        "columns": lines[0],
+        "rows": lines[1:],
+        "problem": PROBLEMS.get(record["problem"], ""),
+        "tables": [
+            {
+                "source": t["source"],
+                "platform": t["platform"],
+                "samples": len(t["samples"]),
+                "lacking": len(t["lacking"]),
+                "size": t["size"],
+                "name": t.get("name", ""),
+            }
+            for t in tables
+        ],
+        "without": len(record.get("without", [])),
+        "size": sum(t["size"] for t in tables),
+        "tooLarge": any(t["size"] > settings.DATASET_MAX_COPY for t in tables),
+    }
+
+
+@require_GET
+def show(request, accession):
+    """The record of a study. If it isn't here yet, the worker reads it and the browser asks again."""
+    if not geo_records.STUDY.fullmatch(accession):
+        raise Http404
+    with transaction.atomic():
+        lab = scope(request)
+        if not permitted(request.user, lab):
+            return error("GEO isn’t available in this workspace.", 403)
+        row = PublicDataset.objects.filter(pk=accession).first()
+        if not current(row) and not (row and row.asked):
+            now = timezone.now()
+            PublicDataset.objects.get_or_create(pk=accession, defaults=dict(asked=now, used=now))
+            PublicDataset.objects.filter(pk=accession, asked=None).update(asked=now, used=now)
+    if not row or row.content is None:
+        if not current(row):
+            return JsonResponse({"state": "reading"}, headers=PRIVATE)
+        return JsonResponse({"state": "failed", "problem": PROBLEMS[row.problem]}, headers=PRIVATE)
+    # An older record stays useful while NCBI is asked again.
+    touch(row)
+    record = geo_records.unpack(row.content)
+    study = described(record, None if request.GET.get("rows") == "all" else SHOWN)
+    return JsonResponse({"state": "ready", "read": row.fetched, "study": study}, headers=PRIVATE)

@@ -18,6 +18,8 @@ from django.utils import timezone
 from . import (
     code_chat,
     code_runs,
+    dataset_copies,
+    dataset_records,
     finding_evidence,
     lab_methods,
     large_files,
@@ -163,6 +165,7 @@ def claim():
 @sync_to_async
 def expire():
     papers.purge()
+    dataset_records.purge()
     if leased_queue():
         with connection.cursor() as cursor:
             cursor.execute("SELECT to_regprocedure('public.solvio_recover_pipelines()')")
@@ -965,7 +968,11 @@ async def stream_job(turn, route, holds):
         async for snapshot in steps:
             now = monotonic()
             # A paper that was read changes the plan, sometimes without a new stage.
-            stage = snapshot.stage, snapshot.plan.get("reading", {}).get("step")
+            stage = (
+                snapshot.stage,
+                snapshot.plan.get("reading", {}).get("step"),
+                snapshot.plan.get("datasets", {}).get("step"),
+            )
             if snapshot.status == "running" and last_stage == stage and now - last_write < 0.12:
                 continue
             update = dict(
@@ -1070,40 +1077,44 @@ async def work(turn):
         await research_tasks.proceed(turn.thread_id)
 
 
+class Repeated:
+    """Work that is started again and again in the background, one at a time."""
+
+    def __init__(self, start, pause, trouble):
+        self.start, self.pause, self.trouble = start, pause, trouble
+        self.task, self.due = None, 0
+
+    def tick(self):
+        if self.task is not None and self.task.done():
+            if not self.task.cancelled() and (failure := self.task.exception()):
+                log.error("%s (%s)", self.trouble, type(failure).__name__)
+            self.task = None
+        if self.task is None and monotonic() >= self.due:
+            self.task = asyncio.create_task(self.start())
+            self.due = monotonic() + self.pause
+
+    async def stop(self):
+        if self.task is not None:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+
+
 async def serve():
     """Run outside request lifetimes, with atomic claims across worker processes."""
     workers = {}
     last_sweep = 0
-    monitor = None
-    next_poll = 0
-    study = None
-    next_study = 0
-    reader = None
-    next_paper = 0
+    chores = [
+        Repeated(lambda: pdf_files.poll(), 1.5, "Reading a PDF failed"),
+        Repeated(lambda: dataset_records.poll(), 1, "Reading a public study failed"),
+        Repeated(lambda: dataset_copies.poll(), 1.5, "Saving a public study failed"),
+        Repeated(lambda: study_releases.poll(), 3, "Study watch failed"),
+        Repeated(lambda: watches.poll(), 15, "PubMed watch failed"),
+    ]
     try:
         while True:
             try:
-                if reader is not None and reader.done():
-                    if not reader.cancelled() and (failure := reader.exception()):
-                        log.error("Reading a PDF failed (%s)", type(failure).__name__)
-                    reader = None
-                if reader is None and monotonic() >= next_paper:
-                    reader = asyncio.create_task(pdf_files.poll())
-                    next_paper = monotonic() + 1.5
-                if study is not None and study.done():
-                    if not study.cancelled() and (failure := study.exception()):
-                        log.error("Study watch failed (%s)", type(failure).__name__)
-                    study = None
-                if study is None and monotonic() >= next_study:
-                    study = asyncio.create_task(study_releases.poll())
-                    next_study = monotonic() + 3
-                if monitor is not None and monitor.done():
-                    if not monitor.cancelled() and (failure := monitor.exception()):
-                        log.error("PubMed watch failed (%s)", type(failure).__name__)
-                    monitor = None
-                if monitor is None and monotonic() >= next_poll:
-                    monitor = asyncio.create_task(watches.poll())
-                    next_poll = monotonic() + 15
+                for chore in chores:
+                    chore.tick()
                 if monotonic() - last_sweep > 15:
                     await expire()
                     last_sweep = monotonic()
@@ -1125,15 +1136,7 @@ async def serve():
                 await asyncio.sleep(2)
             await asyncio.sleep(0.4)
     finally:
-        if reader is not None:
-            reader.cancel()
-            await asyncio.gather(reader, return_exceptions=True)
-        if study is not None:
-            study.cancel()
-            await asyncio.gather(study, return_exceptions=True)
-        if monitor is not None:
-            monitor.cancel()
-            await asyncio.gather(monitor, return_exceptions=True)
+        await asyncio.gather(*(chore.stop() for chore in chores))
         for _, task in workers.values():
             task.cancel()
         await asyncio.gather(*(task for _, task in workers.values()), return_exceptions=True)

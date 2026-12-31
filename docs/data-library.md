@@ -93,6 +93,28 @@ If a result was made from a table that an earlier step built, the programs of bo
 - **Others can read it.** Everyone who can open the file sees the question, the program and the names of its inputs. In a lab or a shared project, check that these can be shared. The rest of the chat stays private.
 - **Each version has its own.** Choose **Where it came from** beside an older version.
 
+### Save a public study
+
+Choose **Add public dataset** and enter a GEO number such as `GSE994`, or the address of its page. The study opens beside your files with its samples and what was recorded for them. If you don’t know a number yet, [ask in chat](search.md#find-public-datasets).
+
+Choose **Save to Files** and pick a space. Solvio copies the study from NCBI in the background and shows the progress on this page. It goes into a folder such as `Public data/GSE994` with two tables:
+
+| File | What it holds |
+| --- | --- |
+| `GSE994_samples.csv` | One row per sample, with each recorded fact in its own column, in the authors’ words |
+| `GSE994_values.csv.gz` | One row per gene or probe and one column per sample. The digits stay exactly as they are in GEO. A `gene` column is added from NCBI’s or the chip maker’s list if there is one |
+
+The samples have the same order in both tables. If a study used two kinds of chip, each gets its own pair, because their values can’t be compared directly.
+
+- **Where the values come from.** Solvio takes the table in the GEO record. For sequencing studies without one, it takes the counts that NCBI made from the reads, or a table of the authors if its columns clearly match the samples. **Where it came from** says which.
+- **Values are not changed.** They can be counts, intensities or already on a log scale. Check this before you compare groups.
+- **Interrupted copies continue.** If the connection or the server stops, Solvio goes on from the last part. A study is saved whole or not at all.
+- **Missing samples.** If the table lacks some samples, they stay in the samples table and are marked **no** under `has_values`.
+- **New versions.** Open one of the files and choose **Check for a new version**. If GEO has changed the study, the file gets a new version and keeps the old one.
+- **Cite it.** The details of each file show the paper to cite, the link, the date and a checksum.
+
+Solvio can save gene expression studies with a table of values. If it can’t use a study, it [says why](search.md#what-to-know-about-public-datasets). The size counts toward the space, like any upload. In a lab, people who can add files can save a study.
+
 ### Upload a large file
 
 A file over 16 MiB goes up in parts, in the background. You can use the rest of Solvio meanwhile. The sidebar shows how much has arrived, and the **Files** page shows each upload with the time left.

@@ -31,6 +31,7 @@ from .sources import (
     UNIPROT,
     WEB,
     annotation,
+    closeness,
     full_text,
     literature,
     open_article,
@@ -215,10 +216,13 @@ class PublicSearch:
         watch=False,
         screen=False,
         largest=False,
+        closest=(),
+        most=None,
         whole=False,
     ):
-        if (largest and kind != GEO) or (whole and (kind != PMC or linked)):
+        if ((largest or closest) and kind != GEO) or (whole and (kind != PMC or linked)):
             raise AccessChanged
+        self.closest = closest
         self.whole = whole
         self.largest = largest
         if screen and (watch or linked or kind != PUBMED):
@@ -236,6 +240,8 @@ class PublicSearch:
         self.service = service
         self.query = query
         self.limit = topic_screen.LIMIT if screen else WATCH_LIMIT if watch else TOOLS[kind].limit
+        if closest and most:
+            self.limit = most
         self.max_steps = 1 + WATCH_PAGES if watch else self.route.steps(kind)
         self.policy = watch_disclosure() if watch else self.route.disclosure(kind)
         self.requests = 0
@@ -367,8 +373,9 @@ class PublicSearch:
                 yield row, alerts
 
     async def _ncbi(self):
-        # GEO lists the newest series first. A lookup reads more and keeps the largest.
-        read = LARGEST if self.largest else self.limit
+        # GEO lists the newest series first. A lookup reads more and keeps the largest, or those
+        # that are closest to the question.
+        read = LARGEST if self.largest or self.closest else self.limit
         params = {"term": self.query, "retmax": read}
         if self.kind == PUBMED:
             params["sort"] = "relevance"
@@ -409,6 +416,9 @@ class PublicSearch:
         rows = data["result"]
         if self.largest:
             ids = sorted((uid for uid in ids if uid in rows), key=lambda uid: -samples(rows[uid]))
+        elif self.closest:
+            ids = [uid for uid in ids if uid in rows]
+            ids.sort(key=lambda uid: closeness(rows[uid], self.closest))
         return count, summaries_for(self.kind, ids[: self.limit], rows)
 
     async def _europe(self):

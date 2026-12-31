@@ -224,6 +224,10 @@ def origin(request, pk):
             LibraryVersion, pk=pk, file__in=accessible(request, lab), origin__isnull=False
         )
         found = dict(version.origin)
+        if found.get("kind") == "dataset":
+            # A public study has no chat behind it. Its sample numbers stay on the server.
+            found.pop("samples", None)
+            return JsonResponse(found, headers=PRIVATE)
         thread = found.pop("thread")
         ids = {i["version"] for p in found["programs"] for i in p["inputs"] if i.get("version")}
         folders = aliases(request, lab)

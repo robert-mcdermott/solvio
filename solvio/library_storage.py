@@ -282,12 +282,30 @@ def duplicate(source, version):
         new.chmod(0o600)
 
 
+def store_file(path, version):
+    """Keep a finished file of this server as the contents of a version."""
+    if remote(version):
+        send_file(path, version)
+        return
+    new = root() / key(version)
+    new.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        os.link(path, new)
+    except OSError:
+        shutil.copyfile(path, new)
+        new.chmod(0o600)
+
+
 def send(source, version):
     """Copy a file from the folder to the bucket."""
+    send_file(root() / key(source), version)
+
+
+def send_file(path, version):
     from boto3.exceptions import Boto3Error
     from boto3.s3.transfer import TransferConfig
 
-    with (root() / key(source)).open("rb") as stream:
+    with Path(path).open("rb") as stream:
         try:
             client().upload_fileobj(
                 stream,

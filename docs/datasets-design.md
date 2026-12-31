@@ -1,6 +1,6 @@
 # Design: Public datasets
 
-This is a proposal. Nothing here is built yet. Open the [clickable mockup](datasets-mockup.html) in a browser to try it.
+[Step 1](#order-of-work) is built: [find a study in chat](search.md#find-public-datasets) and [save it to Files](data-library.md#save-a-public-study). Steps 2 to 5 are proposals. Open the [clickable mockup](datasets-mockup.html) in a browser to try the whole design.
 
 ## Goal
 
@@ -73,8 +73,10 @@ A [research task](generated-analysis.md#research-tasks) can suggest a dataset. S
 
 | File | Content |
 | --- | --- |
-| `samples.csv` | One row per sample, with every recorded fact in its own column. The original words stay as they are |
-| `values.parquet` | One row per gene or probe and one column per sample. The numbers stay as they are. Gene names are added |
+| `GSE994_samples.csv` | One row per sample, with every recorded fact in its own column. The original words stay as they are |
+| `GSE994_values.csv.gz` | One row per gene or probe and one column per sample. The numbers stay as they are. Gene names are added |
+
+The values are compressed CSV and not Parquet. The digits stay exactly as GEO has them, both Python and R read the file without another package, and the server needs no new software.
 
 The details of both files show the GEO number, the link, the date, the paper to cite and a checksum. The files stay the same even if GEO changes later. **Check for a new version** saves a changed study as version 2.
 

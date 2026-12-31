@@ -854,6 +854,52 @@ class OpenArticle(models.Model):
     content = models.JSONField()
 
 
+class PublicDataset(models.Model):
+    """The record of one public study in GEO, kept once for everyone and only while it is used.
+
+    It has no link to the people or questions that looked at it.
+    """
+
+    accession = models.CharField(max_length=16, primary_key=True)
+    # Set while someone waits for a new reading, and by the worker that does it.
+    asked = models.DateTimeField(null=True, db_index=True)
+    claimed = models.DateTimeField(null=True)
+    fetched = models.DateTimeField(null=True)
+    used = models.DateTimeField(default=timezone.now, db_index=True)
+    # Why the study could not be read, as a short key.
+    problem = models.CharField(max_length=20, blank=True, default="")
+    content = models.JSONField(null=True)
+
+
+class DatasetCopy(models.Model):
+    """A public study on its way to Files. The worker copies, checks and saves it."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.CASCADE)
+    project = models.ForeignKey(Project, null=True, on_delete=models.CASCADE)
+    lab = models.ForeignKey(Lab, null=True, on_delete=models.CASCADE)
+    folder = models.CharField(max_length=200)
+    accession = models.CharField(max_length=16)
+    title = models.CharField(max_length=500, blank=True, default="")
+    # Who asked for it. Their access is checked again before anything is saved.
+    uploader = models.PositiveBigIntegerField()
+    # "waiting", "ready" or "failed". A claimed copy is being worked on.
+    state = models.CharField(max_length=10, default="waiting", db_index=True)
+    stage = models.CharField(max_length=20, blank=True, default="")
+    done = models.PositiveBigIntegerField(default=0)
+    size = models.PositiveBigIntegerField(default=0)
+    problem = models.CharField(max_length=400, blank=True, default="")
+    claimed = models.DateTimeField(null=True)
+    tries = models.PositiveSmallIntegerField(default=0)
+    created = models.DateTimeField(auto_now_add=True)
+    finished = models.DateTimeField(null=True, db_index=True)
+    # The saved files, and what a person should know about them.
+    result = models.JSONField(null=True)
+
+    class Meta:
+        constraints = [one_space("one_dataset_copy_scope")]
+
+
 class StudyRecord(models.Model):
     """What one person decided about their research in a project. Findings stay in the chats."""
 
