@@ -1036,14 +1036,20 @@
   {
    "id": "10e",
    "pmcid": "PMC11667912",
-   "kind": "absent",
+   "kind": "text",
    "conflict": false,
    "question": "How many people were screened for eligibility to recruit the participants of this study?",
-   "answer": "The paper does not report this. It only mentions a poor conversion rate from screening to recruitment and refers to a flow chart in the supplement.",
-   "must": [],
-   "where": "",
-   "quote": "",
-   "note": "Searched: screened, screening, conversion, flow chart, assessed for, eligib, approached, invited. No number of people screened is given."
+   "answer": "2,776 people completed online screening. Of these, 239 met the criteria and attended in-person screening, and 104 were recruited.",
+   "must": [
+    [
+     "2776",
+     "2,776",
+     "2 776"
+    ]
+   ],
+   "where": "Results, first paragraph",
+   "quote": "Of the n = 2776 participants who completed online screening, n = 239 met the criteria",
+   "note": "Corrected after the first run. The question was written as one without an answer, because the author's view of the paper left out this paragraph."
   },
   {
    "id": "11a",

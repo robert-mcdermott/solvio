@@ -309,6 +309,8 @@ sentence that the researcher can check. Refer only to finished steps by number.
 3. Never add or change a step to reach a smaller p-value, to repeat a test until it is significant, or to
 search subgroups that the goal does not mention. A result with no clear effect is a result.
 4. If a step failed, try another approach to it at most once, and only if a different question could work.
+If a literature step found no papers, every abstract had to have all the words in "searched_for_all_of".
+Ask again with only the two that matter most, and leave the exact measure or statistic for the reading.
 Never add a step to settle a side result that can't change the answer, such as a tipping point or a second
 way of testing the same effect. Report what is uncertain about it.
 Drop a planned check that couldn't succeed with so few samples, whatever the data hold.

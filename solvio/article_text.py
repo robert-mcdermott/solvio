@@ -366,7 +366,11 @@ class Reader:
             above = set(map(id, top))
             bodies.extend(self.row(tr) for tr in table.iter("tr") if id(tr) not in above)
         block["n"] = self.next(label + caption)
-        block["head"] = [row for row in heads if any(c["t"] for c in row)]
+        heads = [row for row in heads if any(c["t"] for c in row)]
+        bodies = [row for row in bodies if any(c["t"] for c in row)]
+        while bodies and len(heads) < 4 and names_columns(heads, bodies):
+            heads.append(bodies.pop(0))
+        block["head"] = heads
         for cells in bodies:
             if any(c["t"] for c in cells):
                 block["rows"].append({"n": self.next("".join(c["t"] for c in cells)), "c": cells})
@@ -396,6 +400,38 @@ class Reader:
         words = words or inline(note)
         mark = inline(label)
         return squeeze(f"{mark} {words}") if mark and not words.startswith(mark) else words
+
+
+UNITS = {"mmhg", "min", "kcal", "mol", "mmol", "nmol", "pmol", "and", "ref"}
+
+
+def names(cell):
+    """Whether a table cell reads like a name, such as “4% cream (n=10)”, and not like a value."""
+    words = re.findall(r"[^\W\d_]+", cell["t"])
+    if not re.search(r"\d", cell["t"]):
+        return bool(words)
+    return any(len(word) > 2 and word.casefold() not in UNITS for word in words)
+
+
+def width(cells):
+    return sum(c.get("c", 1) for c in cells)
+
+
+def names_columns(heads, bodies):
+    """Whether the first row of the body names the columns. Some journals put a heading row there."""
+    row = bodies[0]
+    filled = [c for c in row if c["t"]]
+    if len(filled) < 2 or len(bodies) < 2 or not all(map(names, filled)):
+        return False
+    if heads:
+        # The corner is empty, or a heading above reaches into this row.
+        reaches = any(
+            c.get("r", 1) > len(heads) - i for i, cells in enumerate(heads) for c in cells
+        )
+        return not row[0]["t"] or reaches and width(row) < max(map(width, heads))
+    # Without any heading, the rows below must hold values.
+    below = [c for cells in bodies[1:] for c in cells[1:] if c["t"]]
+    return bool(below) and sum(not names(c) for c in below) > len(below) / 2
 
 
 def first(node, path):

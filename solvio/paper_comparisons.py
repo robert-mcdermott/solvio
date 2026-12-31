@@ -46,7 +46,7 @@ LONGEST = 300
 # Characters around a quote that are kept with a cell. The whole text opens beside the table.
 KEPT = 600
 VALUE = 400
-EVIDENCE = 3
+EVIDENCE = 5
 # One turn at the queue: no new paper starts after the first time, and none runs past the second.
 # A claim ends after four minutes.
 STARTS = 90
@@ -78,12 +78,12 @@ Return one JSON object and nothing else:
 
 Give every column once.
 value answers the column for this study in at most 25 words, without a full sentence where a phrase will do. For a result, give the number of each group, then the difference with its interval or p-value, and the time point. Copy every number as the paper prints it. Never calculate, round or convert. If the paper answers only a part, give that part and don't add that the rest isn't stated.
-evidence lists one to three passages that together hold everything in value. p is the number of ONE passage. Each table row, table title, table note and figure caption has its own number. quote is copied from that passage without any change, at most 40 words. For a table row, copy the cells as they are shown, with the name of the row. Never join separate parts and never use an ellipsis.
+evidence lists the passages that together hold everything in value, usually one to three and at most five. A value from several table rows needs every one of them. p is the number of ONE passage. Each table row, table title, table note and figure caption has its own number. quote is copied from that passage without any change, at most 40 words. For a table row, copy the cells as they are shown, with the name of the row. Never join separate parts and never use an ellipsis.
 Use null if the paper doesn't say it. Never fill in what is usual or likely, and never write that something wasn't done only because it isn't mentioned.
 Report what this study did and found. Don't use a passage about the work of others. For a review, give what it reports about the studies that it covers."""
 
 AGAIN = """
-An earlier try gave these columns values that could not be matched with the paper, for the reason in "problem". Copy each quote exactly from one passage and give the number of that passage. Name every passage that a number of the value comes from, up to three, and leave out a number that no passage has, such as a sum of your own. Use null if the paper doesn't say it."""
+An earlier try gave these columns values that could not be matched with the paper, for the reason in "problem". Copy each quote exactly from one passage and give the number of that passage. Name every passage that a number of the value comes from, up to five, and leave out a number that no passage has, such as a sum of your own. Use null if the paper doesn't say it."""
 
 DEFAULT = (
     ("Compared", "What was compared with what?"),
@@ -157,7 +157,9 @@ def shown(entry, cell):
 def written(turn):
     """The table as the text of an answer, and the passage that each of its citations means."""
     table, cites = table_of(turn), {}
-    plain = lambda text: " ".join(re.sub(r"[|\[\]]", " ", text).split())  # noqa: E731
+    # Square brackets mean a citation in an answer, so an interval gets round ones.
+    signs = str.maketrans("[]|", "() ")
+    plain = lambda text: " ".join(text.translate(signs).split())  # noqa: E731
     lines = [
         "| Paper | " + " | ".join(plain(f["name"]) for f in table["fields"]) + " |",
         "| " + " | ".join(["---"] * (len(table["fields"]) + 1)) + " |",

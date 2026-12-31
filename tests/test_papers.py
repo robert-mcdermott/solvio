@@ -88,6 +88,15 @@ def test_rows_carry_their_columns_groups_and_title():
         ("in 40% of people", "in 40% [12] of people", "in 40% [12] of people"),
         ("quit rate", "quit rateᵇ fell", "quit rate"),
         ("10^5 cells", "10⁵ cells", "10⁵ cells"),
+        # Brackets that a model leaves out. The note shows the ones of the paper.
+        (
+            "aOR = 1.31, 95% CI 1.03",
+            "an (aOR) = 1.31, 95% CI (1.03)",
+            "(aOR) = 1.31, 95% CI (1.03)",
+        ),
+        ("OR (aOR) = 1.31", "(adjusted OR (aOR) = 1.31; p", "OR (aOR) = 1.31"),
+        ("12 5", "12 (5) people", "12 (5)"),
+        ("125 people", "12(5) people", None),
         # Changed words or numbers, and parts of other words or numbers.
         ("65 of 206 people", "At 6 months, 64 of 206 people quit", None),
         ("64 of 206 persons", "At 6 months, 64 of 206 people quit", None),
@@ -134,6 +143,63 @@ def test_notes_keep_only_what_the_paper_says():
     assert notes[3]["others"] is True
     with pytest.raises(ValueError):
         papers.notes_from("No notes today", content)
+
+
+def test_column_names_can_be_quoted():
+    content = paper()
+    row, title = passage(content, "12 months"), passage(content, "Smoke-free at each visit")
+    reply = {
+        "notes": [
+            dict(p=f"P{row}", says="Two groups were compared.", quote="Calls | Usual care"),
+            dict(p=f"P{title}", says="", quote="Columns | Visit | Calls | Usual care"),
+            dict(p=f"P{row}", says="", quote="Calls | No care"),
+        ]
+    }
+    notes, failed, _ = papers.notes_from(json.dumps(reply), content)
+    assert failed == 1 and len(notes) == 1
+    assert notes[0]["p"] == title and notes[0]["columns"] and notes[0]["kind"] == "title"
+    assert notes[0]["quote"] == "Visit | Calls | Usual care" and notes[0]["says"]
+    assert (
+        notes[0]["text"] == "Table 2. Smoke-free at each visit. Columns: Visit | Calls | Usual care"
+    )
+
+
+def test_a_row_can_be_quoted_with_the_name_of_its_group():
+    def row(*cells):
+        return "<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
+
+    table = (
+        "<sec><title>Results</title><table-wrap><label>Table 3</label><table><thead>"
+        + row("", "Calls", "Usual care")
+        + "</thead><tbody>"
+        + "<tr><td>Men</td></tr>"
+        + row("Adjusted HR", "0.59 (0.25, 1.37)", "1.00")
+        + "<tr><td>Women</td></tr>"
+        + row("Adjusted HR", "0.97 (0.38, 2.43)", "1.00")
+        + "</tbody></table></table-wrap></sec>"
+    )
+    content = paper(body=BODY.replace("</body>", table + "</body>"))
+    found = papers.passages(content)
+    men = next(n for n, x in found.items() if "0.59" in x["text"])
+
+    def kept(quote):
+        return papers.check(dict(p=f"P{men}", says="", quote=quote), found)
+
+    note = kept("Men | Adjusted HR | 0.59 (0.25, 1.37)")
+    assert note["quote"] == "Adjusted HR | 0.59 (0.25, 1.37) | 1.00"
+    assert note["text"].startswith("Table 3. Men: ") and note["kind"] == "row"
+    assert kept("Men\nAdjusted HR | 0.59 (0.25, 1.37) | 1.00")
+    # The name of the group alone says nothing, and another group's name is wrong.
+    assert not kept("Men") and not kept("Women | Adjusted HR | 0.59 (0.25, 1.37)")
+
+
+def test_the_answer_knows_that_notes_were_left_out():
+    turn = reading((1, []))
+    entry = turn.plan["reading"]["papers"][0]
+    assert "notesLeftOut" not in papers.for_answer(turn, [{"excerpt": "x"}])[0]
+    entry["failed"] = 2
+    assert papers.for_answer(turn, [{"excerpt": "x"}])[0]["notesLeftOut"] == 2
+    assert "notesLeftOut" in papers.guide(turn)
 
 
 def test_long_paper_keeps_the_abstract_and_what_the_question_asks():

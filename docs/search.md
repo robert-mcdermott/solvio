@@ -73,7 +73,7 @@ If a paper is already in your Files, you don’t need to add it. Solvio finds it
 
 ### What to know about whole papers
 
-**What “Quote matches the paper” means.** The model notes the exact words or table row behind each finding. A program looks for them in the paper and leaves out a note if a word or number differs. So the words are in the paper. Whether they support the statement is for you to judge. The model can still pick a less important result or miss one.
+**What “Quote matches the paper” means.** The model notes the exact words or table row behind each finding. A program looks for them in the paper and leaves out a note if a word or number differs. So the words are in the paper. Whether they support the statement is for you to judge. The model can still pick a less important result or miss one. If a note was left out, the answer can say that something is missing and that you should look in the paper. In a [test with 100 questions](accuracy.md#questions-about-papers), two models had 99 and 100 answers right.
 
 **When only the abstract is used.** In a trial, about four in ten PubMed results were open. For the others Solvio uses the abstract, and does the same if a paper can’t be fetched or read in time. Solvio tells the model to write “the excerpt doesn’t show it” in that case, and not “the paper doesn’t report it”. Very long papers are read in the parts that fit the question, and the list names them. Figures and supplementary files aren’t read. Read the original before you rely on a result.
 

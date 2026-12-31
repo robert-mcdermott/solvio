@@ -16,6 +16,7 @@ import { PdfPages } from './PdfPages'
 import {
   byline,
   counted,
+  headLine,
   highlights,
   noteAt,
   pageMarks,
@@ -94,11 +95,19 @@ function PaperBlock({ block, used, current }: { block: Block; used: PaperNote[];
           <table>
             {block.head.length > 0 && (
               <thead>
-                {block.head.map((cells, i) => (
-                  <tr key={i}>
-                    <Cells cells={cells.map((c) => ({ ...c, h: true }))} />
-                  </tr>
-                ))}
+                {block.head.map((cells, i) => {
+                  // A note about the column names, which often give the size of each group.
+                  const notes = at(block.n).filter((note) => note.columns && note.quote === headLine(cells))
+                  return (
+                    <tr
+                      key={i}
+                      className={notes.length ? 'used' : undefined}
+                      data-now={(current && notes.includes(current)) || undefined}
+                    >
+                      <Cells cells={cells.map((c) => ({ ...c, h: true }))} />
+                    </tr>
+                  )
+                })}
               </thead>
             )}
             <tbody>
@@ -287,7 +296,7 @@ export function PaperReader({
         ) : current ? (
           <span className="paper-match">
             <Check size={15} aria-hidden="true" />
-            {current.kind === 'row' ? 'Row matches the paper' : 'Quote matches the paper'}
+            {current.kind === 'row' || current.columns ? 'Row matches the paper' : 'Quote matches the paper'}
           </span>
         ) : (
           <span>

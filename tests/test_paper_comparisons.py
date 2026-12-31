@@ -232,6 +232,29 @@ def test_a_value_needs_its_passage_and_its_numbers():
         paper_comparisons.filled("[]", fields, content)
 
 
+def test_an_interval_keeps_its_brackets_in_the_answer(desk):
+    turn = desk.table(2)
+    cell = turn.plan["comparison"]["cells"]["1"]["f2"]
+    cell["value"] = "5.26 [−3.52, 14.05] | p = 0.2"
+    text, _ = paper_comparisons.written(turn)
+    # In square brackets it would read as a citation.
+    assert "| 5.26 (−3.52, 14.05) p = 0.2 [1] |" in text
+
+
+def test_a_value_can_rest_on_several_rows():
+    content = paper()
+    fields = [dict(id="f1", name="All visits")]
+    found = papers.passages(content)
+    rows = [(f"P{n}", x["text"]) for n, x in found.items() if x["kind"] == "row"]
+    first = note(content, "We assigned 412 people")
+    three = [(first["p"], "We assigned 412 people")] * 3
+    value = f"412 people; {rows[-1][1]}"
+    cells, missed = paper_comparisons.filled(
+        json.dumps(dict(cells=[row("f1", value, *three, rows[-1])])), fields, content
+    )
+    assert not missed and len(cells["f1"]["notes"]) == 2
+
+
 def test_a_doubtful_cell_is_asked_again_and_then_left_out(desk):
     d = desk
 

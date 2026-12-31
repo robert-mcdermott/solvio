@@ -188,3 +188,51 @@ def test_text_before_the_first_heading_is_not_part_of_the_abstract():
     ):
         content = articles(wrap(f"<body>{body}</body>"))["PMC1234"]
         assert [b["t"] for b in content["blocks"] if b["k"] == "h"] == names
+
+
+def grid(head, *rows):
+    def line(cells):
+        return "<tr>" + "".join(f"<td{a}>{t}</td>" for t, a in cells) + "</tr>"
+
+    top = f"<thead>{line(head)}</thead>" if head else ""
+    return (
+        f"<table-wrap><label>Table 1</label><table>{top}<tbody>"
+        + "".join(line([(t, "") for t in row]) for row in rows)
+        + "</tbody></table></table-wrap>"
+    )
+
+
+@pytest.mark.parametrize(
+    ("table", "heads", "first"),
+    [
+        # The second heading row stands among the values.
+        (
+            grid(
+                [("", ""), ("Before", ' colspan="2"'), ("After", ' colspan="2"')],
+                ["", "4% cream (n=10)", "Placebo (n=10)", "4% cream (n=10)", "Placebo (n=10)"],
+                ["Score", "15.4 ± 6.7", "9.1 ± 1.4", "10.4 ± 5.1", "7.1 ± 1.2"],
+            ),
+            2,
+            "Score",
+        ),
+        (
+            grid(
+                [("Measure", ' rowspan="2"'), ("Calls", ' colspan="2"')],
+                ["Mean", "P value"],
+                ["Weight", "71", "0.2"],
+            ),
+            2,
+            "Weight",
+        ),
+        # No heading is marked at all.
+        (grid(None, ["Visit", "Calls", "Usual care"], ["3 months", "34%", "25%"]), 1, "3 months"),
+        # Rows of values and tables of words stay as they are.
+        (grid([("Visit", ""), ("Calls", "")], ["", "34 (17%)"], ["6 months", "31%"]), 1, ""),
+        (grid([("Item", ""), ("Text", "")], ["Aim", "Stop"], ["Way", "Calls"]), 1, "Aim"),
+        (grid(None, ["Aim", "Stop smoking"], ["Way", "Phone calls"]), 0, "Aim"),
+        (grid(None, ["Weight", "71 kg"], ["Height", "170 cm"]), 0, "Weight"),
+    ],
+)
+def test_heading_rows_among_the_values(table, heads, first):
+    block = read(table)["blocks"][-1]
+    assert len(block["head"]) == heads and block["rows"][0]["c"][0]["t"] == first

@@ -5,6 +5,7 @@ import {
   blankPages,
   byline,
   citedNotes,
+  headLine,
   highlights,
   noteAt,
   pageMarks,
@@ -169,4 +170,8 @@ test('a table cites the passages of its cells', () => {
   assert.deepEqual(usedNotes(turn, 1).map((u) => u.note.id), [3, 1])
   assert.deepEqual(usedNotes(turn, 2), [])
   assert.deepEqual(passageLines(turn), ['[1] Results · “quote 3”', '[1] Results · “quote 1”'])
+})
+
+test('a row of column names reads as the note quotes it', () => {
+  assert.equal(headLine([{ t: 'Visit' }, { t: 'Calls\n(n = 38)', c: 2 }]), 'Visit | Calls / (n = 38)')
 })

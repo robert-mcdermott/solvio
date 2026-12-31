@@ -93,7 +93,10 @@ words, or 500 with a table, unless the researcher asks for more. When papers dis
 name the differences in design that the notes show.
 You may say that these papers were read whole. notReported lists what the question asks for and the
 reader couldn't find in the whole paper. For any other gap, or a record without notes, say that the
-excerpt doesn't show it, never that the paper doesn't report it."""
+excerpt doesn't show it, never that the paper doesn't report it.
+notesLeftOut counts notes of a record that were dropped because their quote wasn't in the paper word
+for word. One of them could hold what you can't find, also something in notReported. Then say that
+the notes don't show it and that the paper should be checked, never that the paper doesn't report it."""
 
 AGAIN = """
 Your earlier answers in this chat may rest on notes that aren't repeated here. Never withdraw or
@@ -247,7 +250,8 @@ def passages(content):
             title = ". ".join(filter(None, [label, block["caption"]]))
             heads = " | ".join(columns(block).values())
             place = dict(where=label, label=label)
-            found[block["n"]] = dict(text=title, more=heads, kind="title", **place)
+            lines = [" | ".join(map(flat, head)) for head in block["head"]]
+            found[block["n"]] = dict(text=title, more=heads, heads=lines, kind="title", **place)
             notes = " ".join(note["t"] for note in block["notes"])
             for row, group, full in table_rows(block):
                 unsure = {"unsure": True} if row.get("u") else {}
@@ -256,6 +260,8 @@ def passages(content):
                     full=f"{group}: {full}" if group else full,
                     more=" ".join([title, heads, group, notes]),
                     title=title,
+                    group=group,
+                    table=block["n"],
                     kind="row",
                     **place,
                     **unsure,
@@ -348,6 +354,8 @@ FOLD = str.maketrans(
         "|": " ",
         "\u00ad": None,
         "\u200b": None,
+        # Models write "OR = 1.3" for "(OR) = 1.3". The note keeps the brackets of the paper.
+        **dict.fromkeys("()[]{}", " "),
     }
 )
 # Marks that a quote may leave out: reference numbers and the letters of footnotes.
@@ -386,6 +394,24 @@ def fold(text, *, references=True):
     return "".join(letters), places
 
 
+def whole_brackets(text, start, end):
+    """The same place with the bracket that opens or closes right beside it."""
+    for left, right in ("()", "[]"):
+        opened = closed = 0
+        for letter in text[start:end]:
+            if letter == left:
+                opened += 1
+            elif letter == right and opened:
+                opened -= 1
+            elif letter == right:
+                closed += 1
+        if closed and text[:start].endswith(left):
+            start -= 1
+        if opened and text[end:].startswith(right):
+            end += 1
+    return start, end
+
+
 def find(quote, text):
     """Where the quote stands in the text, word for word, or None."""
     quote = quote.strip().strip("\"'“”‘’").strip().rstrip(".;,")
@@ -408,7 +434,7 @@ def find(quote, text):
             if text[first].isdigit() and re.search(r"\d[.,·]$", text[:first]):
                 inside = True
             if not inside:
-                return first, last + 1
+                return whole_brackets(text, first, last + 1)
             start = folded.find(wanted_text, start + 1)
     return None
 
@@ -477,6 +503,24 @@ def around(text, span, most):
     return ("…" if start else "") + text[start:end].strip() + ("…" if end < len(text) else "")
 
 
+def headings(quote, n, found):
+    """The table and its row of column names that a quote comes from. They often give group sizes."""
+    table = found[n].get("table", n)
+    quote = re.sub(r"^\W*columns\s*\|", "", quote, flags=re.I)
+    for head in found[table].get("heads", ()):
+        if find(quote, head):
+            return table, head
+    return None
+
+
+def grouped(quote, passage):
+    """Whether a quote is a table row together with the name of its group, which stands above it."""
+    if not (group := passage.get("group")):
+        return None
+    span = find(quote, f"{group} | {passage['text']}")
+    return (0, len(passage["text"])) if span and span[1] > len(group) + 3 else None
+
+
 def check(note, found, shown=None, most=KEPT_TEXT):
     """A note with the paper's own words, or None if its quote isn't there."""
     if not isinstance(note, dict):
@@ -488,7 +532,11 @@ def check(note, found, shown=None, most=KEPT_TEXT):
     n = int(number[1])
     if shown is not None and n not in shown:
         return None
-    span = find(quote, found[n]["text"]) if n in found else None
+    span = (find(quote, found[n]["text"]) or grouped(quote, found[n])) if n in found else None
+    if not span and n in found and (named := headings(quote, n, found)):
+        n, head = named
+        found = {**found, n: {**found[n], "text": head, "title": found[n]["text"]}}
+        span = 0, len(head)
     if not span and len(quote) >= 25:
         # The words can be right and the number wrong. Accept that only if one place has them.
         places = [
@@ -502,7 +550,7 @@ def check(note, found, shown=None, most=KEPT_TEXT):
         return None
     passage = found[n]
     says = " ".join(says.split())
-    known = numbers(passage["text"] + " " + passage.get("more", ""))
+    known = numbers(" ".join([passage["text"], passage.get("more", ""), passage.get("title", "")]))
     if len(says) > 420 or not values(says) <= known:
         says = ""
     kept = {
@@ -519,6 +567,9 @@ def check(note, found, shown=None, most=KEPT_TEXT):
         kept["quote"] = passage["text"][:600]
         if passage.get("unsure"):
             kept["check"] = True
+    elif "title" in passage:
+        kept["columns"] = True
+        kept["text"] = f"{passage['title'].rstrip('.')}. Columns: {passage['text']}"[:most]
     if note.get("own") is False:
         kept["others"] = True
     return kept
@@ -954,6 +1005,8 @@ def for_answer(turn, records):
         record["read"] = "whole paper" if entry["state"] == "whole" else "parts of the paper"
         if entry.get("missing"):
             record["notReported"] = entry["missing"]
+        if entry.get("failed"):
+            record["notesLeftOut"] = entry["failed"]
         if entry.get("blank"):
             record["pagesWithoutText"] = entry["blank"][:20]
         if not entry["notes"]:
@@ -979,7 +1032,8 @@ GROUP = re.compile(rf"\[\s*({ONE}(?:\s*[,;]\s*{ONE})*)\s*\]")
 OPEN = re.compile(r"\[(?:[\d\s:,;–-]{0,80}|\s*\d{1,3}[\s:]+[A-Za-z]{0,12}\s*)$")
 # Models sometimes cite a field of a record, as in [1 notReported]. That means the whole paper.
 FIELD = re.compile(
-    r"\[\s*(\d{1,3})[\s:]+(?:notReported|notesFound|notes|missing|excerpt|abstract)\s*\]", re.I
+    r"\[\s*(\d{1,3})[\s:]+(?:notReported|notesFound|notesLeftOut|notes|missing|excerpt|abstract)\s*\]",
+    re.I,
 )
 PLAIN = re.compile(r"\[(\d{1,8})\]")
 
@@ -1102,7 +1156,9 @@ def carry(turn, prior):
     if not report or not report["papers"]:
         return
     # What the earlier question couldn't find says nothing about this one.
-    papers = [{k: v for k, v in e.items() if k != "missing"} for e in report["papers"]]
+    papers = [
+        {k: v for k, v in e.items() if k not in ("missing", "failed")} for e in report["papers"]
+    ]
     most = getattr(turn, "_papers", 0)
     if not most or "reuseFrom" in turn.plan:
         turn.plan["reading"] = {"step": 1, "papers": papers}

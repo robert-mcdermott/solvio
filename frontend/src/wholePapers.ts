@@ -15,6 +15,8 @@ export type PaperNote = {
   others?: boolean
   // The rows of this table of a PDF were hard to tell apart.
   check?: boolean
+  // The quote is a row of column names of the table.
+  columns?: boolean
 }
 
 export type ReadPaper = {
@@ -252,6 +254,9 @@ export function passageExport(turn: Pick<Turn, 'plan' | 'model'>) {
     ? ['### Cited passages', 'From papers that ' + turn.model + ' read whole.', ...lines.map((l) => '> ' + l)]
     : []
 }
+
+/** A row of column names as a note quotes it. */
+export const headLine = (cells: Pick<Cell, 't'>[]) => cells.map((c) => c.t.replaceAll('\n', ' / ')).join(' | ')
 
 /** Split a passage at its quotes. `now` is the quote that is being looked at. */
 export function highlights(text: string, notes: PaperNote[], current?: PaperNote) {
