@@ -35,6 +35,7 @@ from . import (
     code_scales,
     code_tables,
     interval_ends,
+    large_files,
     methods,
     notebooks,
     research_files,
@@ -334,17 +335,22 @@ def examine(run, plan, contents=None):
         seen.problems = [code_runs.REASONS[seen.reply.reason]]
         return seen
     outputs = {f.name: f for f in seen.reply.files}
+    counted = large_files.counted(run)
     if "result.json" not in outputs:
         seen.problems = ["The program did not write out/result.json."]
         return seen
-    seen.result, seen.problems = read_result(outputs["result.json"].content(), contents)
+    seen.result, seen.problems = read_result(
+        outputs["result.json"].content(), contents, plan["files"]
+    )
     if not seen.result:
         seen.unreadable = True
         return seen
     if seen.result.status == "cannot_answer":
         seen.declined = seen.result.reason or "The program found that these files can’t answer it."
         return seen
-    seen.checks = check(seen.result, plan["files"], plan["requirements"], outputs, contents)
+    seen.checks = check(
+        seen.result, plan["files"], plan["requirements"], outputs, contents, counted
+    )
     for item in seen.checks:
         if item["name"] == INTERVALS:
             item["problems"] += code_ranks.problems(seen.result, contents)
@@ -398,12 +404,17 @@ def load(turn):
 
         # The program that is to be repeated on other data.
         turn.first_program = repeats.programs_of(again["first"])[0]
-    return runs, prior, [r for r in every if "purpose" in r.plan]
+    turn.large = large_files.guide(plan["files"], code_runs.CHAT_SECONDS)
+    others = (None, large_files.PURPOSE)
+    return runs, prior, [r for r in every if r.plan.get("purpose") not in others]
 
 
 def originals(plan):
-    """The uploaded files, which stay on the server until the question finishes."""
-    ids = {f["input"]: f["name"] for f in plan["files"]}
+    """The uploaded files, which stay on the server until the question finishes.
+
+    Large ones are only on the worker, so nothing here can read them.
+    """
+    ids = {f["input"]: f["name"] for f in plan["files"] if not f.get("mounted")}
     contents = {
         ids[str(i.pk)]: code_files.contents(i)
         for i in CodeInput.objects.filter(pk__in=ids).only("data")
@@ -446,6 +457,7 @@ def task(turn, prior, runs=MAX_RUNS, guide=methods.GUIDE, first=True):
     text = json.dumps(payload, ensure_ascii=False)
     if language != "r":
         text += guide
+    text += getattr(turn, "large", "")
     if background := plan.get("background"):
         text += (
             "\n\nThis question is one step of a larger piece of research. Answer only this question. Where "
@@ -910,7 +922,7 @@ async def verify(turn, run, prior, checking, call):
 @sync_to_async
 def repeat(run, plan):
     contents = originals(plan)
-    if not contents:
+    if contents is None:
         return None, "The uploaded files were removed."
     return code_checks.repeat_job(
         run, code_runs.result(run).seconds, plan, saved_result(plan), contents
@@ -1027,7 +1039,8 @@ def conclude(turn, why=""):
         next((f.content() for f in reply.files if f.name == "checks.json"), None) if reply else None
     )
     if raw:
-        plan["checks"] += code_checks.read_repeats(raw, first, originals(plan))
+        whole = large_files.mounts(plan["files"])
+        plan["checks"] += code_checks.read_repeats(raw, first, originals(plan), bool(whole))
     else:
         note = (
             "repeat" in runs and runs["repeat"].state in code_runs.FINISHED and runs["repeat"].note
@@ -1164,7 +1177,7 @@ def answered(turn, seen, runs, prose, removed):
     result = seen.result
     outputs = {f.name: f for f in seen.reply.files}
     captions = {i.path.rsplit("/", 1)[-1]: i.caption for i in result.files}
-    checks = [dict(name=c["name"], problems=c["problems"][:6]) for c in seen.checks]
+    checks = [dict(c, problems=c["problems"][:6]) for c in seen.checks]
     shown = []
     for name, item in outputs.items():
         if name == "result.json":
@@ -1298,7 +1311,8 @@ def write_up(plan, model):
         ]
     for f in plan["files"]:
         if f.get("notes"):
-            lines += ["", f"**Read from Excel** · {f['name']}: " + " ".join(f["notes"])]
+            how = "How the file was read" if f.get("converted") else "Read from Excel"
+            lines += ["", f"**{how}** · {f['name']}: " + " ".join(f["notes"])]
         if made := f.get("made"):
             lines += ["", f"**Made by an earlier step** · {f['name']}: {origin(made)}"]
     extra = [c for c in plan["checks"] if c.get("note")]
@@ -1322,6 +1336,9 @@ def described(item):
 
 def simple_name(name, taken=()):
     stem, _, suffix = name.rpartition(".")
+    if packed := re.search(r"(?i)\.(csv|tsv)$", stem) if suffix.lower() == "gz" else None:
+        # Programs tell a compressed table by both parts, as in data.csv.gz.
+        stem, suffix = stem[: packed.start()], packed[1] + ".gz"
     stem = re.sub(r"[^A-Za-z0-9_-]+", "_", stem).strip("_-")[:60] or "data"
     chosen, n = f"{stem}.{suffix.lower()}", 1
     # Some systems can't keep two names that differ only in case.
@@ -1364,6 +1381,78 @@ def told(text):
     return [n for n in (" ".join(n.split())[:300] for n in whole) if n]
 
 
+class TooDense(ValueError):
+    pass
+
+
+def as_table(name, data):
+    """A table as programs get it: its contents, how they are stored and what they hold."""
+    about = {}
+    if name.lower().endswith((".csv.gz", ".tsv.gz")):
+        about = dict(
+            notes=[f"{name} was unpacked."], converted=dict(sha256=storage.digest(data), size=len(data))
+        )
+        name = name[:-3]
+        try:
+            data = code_files.unpacked(data)
+        except OverflowError as exc:
+            raise TooDense(LARGE_UPLOAD) from exc
+        except ValueError as exc:
+            raise Unreadable(str(exc)) from exc
+    elif name.lower().endswith(".parquet"):
+        raise Unreadable("A worker has to read Parquet files. " + large_files.SAVE_FIRST)
+    about = {**code_data.described(name, data), **about}
+    packed = code_files.packed(data)
+    if len(packed) > MAX_PACKED:
+        raise TooDense(code_files.TOO_DENSE)
+    return data, packed, about
+
+
+LARGE_UPLOAD = "Use a file of up to 50 MB here. For a larger one: " + large_files.SAVE_FIRST
+
+
+def fetched(version):
+    """The contents of a library file for a question, or None if only a worker can read it."""
+    if large_files.stays(version):
+        return None
+    try:
+        return as_table(version.file.name, storage.read(version))
+    except TooDense:
+        return None
+
+
+def attached(user, lab, version, table):
+    """Attach a library file: a copy that travels with the job, or a reference to a large one."""
+    if table is None:
+        return large_files.attach(user, lab, version)
+    data, packed, about = table
+    return CodeInput.objects.create(
+        owner=user,
+        lab=lab,
+        name=version.file.name,
+        size=len(data),
+        sha256=storage.digest(data),
+        profile=about,
+        version=version.pk,
+        data=packed,
+    )
+
+
+def again(request, lab, file):
+    """Attach a library file that an earlier question read, or None if it is gone or changed."""
+    wanted = (file.get("converted") or file)["sha256"]
+    found = LibraryVersion.objects.select_related("file").filter(
+        sha256=wanted, file__in=research_files.accessible(request, lab)
+    )
+    version = found.filter(pk=file.get("version")).first() or found.first()
+    if not version:
+        return None
+    try:
+        return attached(request.user, lab, version, fetched(version))
+    except (*storage.ERRORS, Unreadable):
+        return None
+
+
 @require_POST
 def inputs(request):
     """Receive one approved file. Nothing runs until the question is submitted."""
@@ -1372,7 +1461,8 @@ def inputs(request):
     with transaction.atomic():
         lab = scope(request, lock=True)
         bind_workspace(request.user.pk, lab.pk if lab else None)
-        if not code_runs.ready(request.user, lab):
+        workers = code_runs.available(request.user, lab)
+        if not workers or not workers["enabled"]:
             return error("Generated code isn’t available or is switched off.", 403)
         upload = request.FILES.get("file")
         version = None
@@ -1385,37 +1475,45 @@ def inputs(request):
             except (ValueError, LibraryVersion.DoesNotExist):
                 return error("Choose an available file.", 404)
     name, size = (version.file.name, version.size) if version else (upload.name, upload.size)
-    if not size or size > MAX_INPUT:
-        return error("Use a file of up to 50 MB.", 413)
+    if not size or not version and size > MAX_INPUT:
+        return error(LARGE_UPLOAD, 413)
+    if not name.lower().endswith(TABLES):
+        return error("Use a CSV, TSV or Parquet file.")
     try:
-        data = storage.read(version) if version else upload.read()
-        described_as = code_data.described(name, data)
+        table = fetched(version) if version else as_table(name, upload.read())
     except storage.ERRORS:
         return error("File unavailable or checksum mismatch.", 503)
+    except TooDense as exc:
+        return error(str(exc), 413)
     except Unreadable as exc:
         return error(str(exc))
-    data, raw = code_files.packed(data), data
-    if len(data) > MAX_PACKED:
-        return error(code_files.TOO_DENSE, 413)
+    if table is None and version.size > workers["space"]:
+        return error(large_files.NO_WORKER, 409)
     if upload and (notes := told(request.POST.get("notes") or "[]")):
-        described_as["notes"] = notes
+        table[2]["notes"] = notes
     with transaction.atomic():
         lab = scope(request, lock=True)
         bind_workspace(request.user.pk, lab.pk if lab else None)
         kept = CodeInput.objects.filter(owner=request.user).exclude(profile__has_key="made")
-        if code_files.stored(kept) + len(data) > MAX_KEPT:
+        if code_files.stored(kept) + (len(table[1]) if table else 0) > MAX_KEPT:
             return error("Too many recent uploads. They are removed after 24 hours.", 413)
-        item = CodeInput.objects.create(
-            owner=request.user,
-            lab=lab,
-            name=" ".join(name.split())[:120],
-            size=len(raw),
-            sha256=hashlib.sha256(raw).hexdigest(),
-            profile=described_as,
-            version=version.pk if version else None,
-            data=data,
-        )
+        if version:
+            item = attached(request.user, lab, version, table)
+        else:
+            data, packed, about = table
+            item = CodeInput.objects.create(
+                owner=request.user,
+                lab=lab,
+                name=" ".join(name.split())[:120],
+                size=len(data),
+                sha256=storage.digest(data),
+                profile=about,
+                data=packed,
+            )
     return reply(**described(item))
+
+
+TABLES = (".csv", ".tsv", ".csv.gz", ".tsv.gz", ".parquet")
 
 
 class Second(BaseModel):
@@ -1518,7 +1616,10 @@ def gather_files(request, lab, thread, data, plan):
             raise Refused(error("Choose a generated analysis from this chat.", 409))
         before = parent.plan["generated"]
         # A saved method may have read a relabeled copy. Start from the attached file.
-        ids = ids or [f.get("source", f["input"]) for f in restore(thread, before["files"])]
+        ids = ids or [
+            f.get("source", f["input"])
+            for f in reattached(request, lab, restore(thread, before["files"]))
+        ]
         if before.get("result") or "method" in before:
             plan["parent"] = str(parent.pk)
         if base := before.get("method", {}).get("id") or before.get("base"):
@@ -1537,18 +1638,43 @@ def gather_files(request, lab, thread, data, plan):
                 409,
             )
         )
-    if sum(found[i].size for i in ids) > MAX_INPUT:
+    versions = LibraryVersion.objects.select_related("file").filter(
+        pk__in=[i.version for i in found.values() if i.version],
+        file__in=research_files.accessible(request, lab),
+    )
+    items = large_files.lift([found[i] for i in ids], {v.pk: v for v in versions})
+    sent = [i for i in items if not i.profile.get("mounted")]
+    if sum(i.size for i in sent) > MAX_INPUT:
         raise Refused(error(code_files.TOO_LARGE, 413))
-    if code_files.stored(CodeInput.objects.filter(pk__in=ids)) > MAX_PACKED:
+    if code_files.stored(CodeInput.objects.filter(pk__in=[i.pk for i in sent])) > MAX_PACKED:
         raise Refused(error(code_files.TOO_DENSE, 413))
     plan["files"] = []
-    for i in ids:
-        name = simple_name(found[i].name, [f["name"] for f in plan["files"]])
-        file = pinned(found[i], name)
+    for item in items:
+        name = simple_name(large_files.called(item), [f["name"] for f in plan["files"]])
+        file = pinned(item, name)
         if file.get("made"):
             # Its step number belongs to a task that has ended or to one that goes on without this.
             file["made"] = dict(file["made"], before=True)
         plan["files"].append(file)
+    if large := large_files.mounts(plan["files"]):
+        workers = code_runs.available(request.user, lab)
+        if not workers or large_files.total(large) > workers["space"]:
+            raise Refused(error(large_files.NO_WORKER, 409))
+
+
+def reattached(request, lab, files):
+    """The files of an earlier question, with library files that the server let go of after a day."""
+    ids = [f["input"] for f in files]
+    there = {str(pk) for pk in CodeInput.objects.filter(pk__in=ids).values_list("pk", flat=True)}
+    return [
+        dict(f, input=str(item.pk))
+        if f["input"] not in there
+        and f.get("version")
+        and not f.get("source")
+        and (item := again(request, lab, f))
+        else f
+        for f in files
+    ]
 
 
 def pinned(item, name, **extra):
@@ -1737,6 +1863,9 @@ def attempts(request, pk):
     for run in turn.code_runs.order_by("created").defer("transfer"):
         output = code_runs.result(run)
         purpose = run.plan.get("purpose", "")
+        if purpose == large_files.PURPOSE:
+            # Solvio's own program, which only reads the file.
+            continue
         problems = steps[own]["problems"] if not purpose and own < len(steps) else []
         own += not purpose
         listed.append(

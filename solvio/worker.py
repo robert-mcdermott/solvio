@@ -20,6 +20,7 @@ from . import (
     code_runs,
     finding_evidence,
     lab_methods,
+    large_files,
     pipeline_execution,
     pipeline_proposals,
     pipeline_readiness,
@@ -803,6 +804,14 @@ async def write_code(turn, route, holds):
         second = partial(code_chat.ask, chosen, turn.reviewer["reasoning"], partial(beat, turn))
     kept = turn.plan["generated"]
     try:
+        # A worker reads a large file once before the first question about it.
+        reading = await sync_to_async(large_files.prepare)(turn)
+        if reading is True:
+            return
+        if reading:
+            job = code_chat.Job("python", reading[0], large_files.PURPOSE, reading[1])
+            await queue_programs(turn, [job], [], holds)
+            return
         if kept.get("kind") == "method":
             outcome = await lab_methods.prepare(turn, partial(ask, system=lab_methods.PROMPT))
         elif kind := research_tasks.PROMPTS.get(kept.get("kind")):
@@ -822,7 +831,7 @@ async def write_code(turn, route, holds):
             await hand_on(turn, outcome.become, turn.usage[saved:], holds)
             return
         fields = outcome.fields
-    except PolicyError as exc:
+    except (PolicyError, large_files.CannotRead) as exc:
         fields = dict(status="failed", notice=str(exc))
     except (ProviderError, BudgetDenied) as exc:
         fields = dict(status="failed", notice=str(exc))

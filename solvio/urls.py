@@ -23,6 +23,7 @@ from . import (
     lab_compute,
     lab_methods,
     labs,
+    large_files,
     library_pilot,
     library_preparation,
     library_uploads,
@@ -109,6 +110,8 @@ def python_asset(request, digest, name):
 
 urlpatterns = [
     path("api/worker", worker_pool.poll),
+    path("api/worker/file", large_files.part),
+    path("api/worker/files", large_files.kept),
     path("api/worker/setup", worker_setup.script),
     path("api/worker/enroll", worker_setup.enroll),
     path("api/worker/source", worker_setup.sources),

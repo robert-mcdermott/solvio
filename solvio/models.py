@@ -693,6 +693,8 @@ class LibraryVersion(models.Model):
     release = models.CharField(max_length=48, null=True)
     preparation = models.JSONField(null=True)
     columns = models.JSONField(null=True)
+    # What a worker found in a file that is too large for this server: rows, and columns with types.
+    profile = models.JSONField(null=True)
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     file = models.ForeignKey(LibraryFile, related_name="versions", on_delete=models.CASCADE)
     number = models.PositiveIntegerField()
@@ -764,9 +766,11 @@ def remove_library_upload(sender, instance, **kwargs):
 
 @receiver(pre_delete, sender=LibraryVersion)
 def remove_library_version(sender, instance, **kwargs):
+    from .large_files import forget
     from .library_storage import schedule_removal
 
     schedule_removal(instance)
+    forget(instance)
 
 
 class LabComputation(models.Model):
@@ -836,12 +840,13 @@ class CodeInput(models.Model):
     lab = models.ForeignKey(Lab, null=True, on_delete=models.CASCADE)
     created = models.DateTimeField(auto_now_add=True, db_index=True)
     name = models.CharField(max_length=120)
-    size = models.PositiveIntegerField()
+    size = models.PositiveBigIntegerField()
     sha256 = models.CharField(max_length=64)
     # Row count and column names with types. No values.
     profile = models.JSONField()
     # The library version it was copied from, if any.
     version = models.UUIDField(null=True)
+    # Empty for a stored file that a worker fetches by itself.
     data = models.BinaryField(editable=False)
 
 
@@ -928,6 +933,12 @@ class ComputeAgent(models.Model):
     code_run = models.OneToOneField(CodeRun, null=True, on_delete=models.SET_NULL)
     # The image for generated programs, as last reported by this worker.
     code_image = models.CharField(max_length=71, blank=True)
+    # Room for the stored files of one job, in bytes. Zero for a worker that can't fetch them.
+    file_space = models.PositiveBigIntegerField(default=0)
+    # Checksums of the files that it keeps, as last reported.
+    files = models.JSONField(default=list)
+    # A file was deleted, so the worker has to compare its copies with what is still stored.
+    recheck = models.BooleanField(default=False)
     key = models.CharField(max_length=32, blank=True)
     phase = models.CharField(max_length=16, blank=True)
     output = models.BinaryField(default=bytes)

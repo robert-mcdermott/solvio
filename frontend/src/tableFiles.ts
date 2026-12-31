@@ -21,6 +21,12 @@ export const MAX_TABLES = 5
 export const MAX_BYTES = 50_000_000
 
 export const isTable = (name: string) => /\.(csv|tsv)$/i.test(name) || isWorkbook(name)
+// A program can also read these, once they are saved in Files.
+export const isSavedTable = (name: string) => isTable(name) || /\.(?:(?:csv|tsv)\.gz|parquet)$/i.test(name)
+// Saved files that a worker fetches and keeps, rather than getting them with each job.
+export const isKept = (f: { name: string; size: number }) => f.size > MAX_BYTES || /\.parquet$/i.test(f.name)
+// Saved files that this browser doesn’t read.
+export const needsProgram = (f: { name: string; size: number }) => isKept(f) || /\.gz$/i.test(f.name)
 export const bytes = (files: { size: number }[]) => files.reduce((total, f) => total + f.size, 0)
 
 export type Opened = { tables: File[]; left: string[] }
@@ -29,7 +35,9 @@ export type Opened = { tables: File[]; left: string[] }
 export async function openTables(files: File[]): Promise<Opened> {
   const found: Opened = { tables: [], left: [] }
   for (const file of files) {
-    if (!isTable(file.name)) throw Error('Choose CSV, TSV or Excel tables.')
+    if (!isTable(file.name))
+      throw Error('Choose CSV, TSV or Excel tables.' +
+        (isSavedTable(file.name) ? ' For other formats, save the file on the Files page and type @ to use it.' : ''))
     if (!isWorkbook(file.name)) {
       found.tables.push(file)
       continue

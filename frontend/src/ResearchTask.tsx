@@ -15,7 +15,7 @@ import {
 import { useState } from 'react'
 import { labId, type Turn } from './api'
 import { CodeProgress } from './CodeResult'
-import { excluded, outputLink, shown, type GeneratedPlan } from './generatedCode'
+import { excluded, filesLabel, outputLink, shown, type GeneratedPlan } from './generatedCode'
 import {
   asksFor,
   kindOf,
@@ -242,9 +242,7 @@ export function ResearchTaskCard({
     <>
       <div className="question">{turn.question}</div>
       <small>
-        {turn.plan.generated!.files
-          .map((f) => f.original + ' · ' + shown(f.rows) + ' rows')
-          .join(', ')}
+        {filesLabel(turn.plan.generated!.files)}
       </small>
       {planning && turn.status === 'running' ? (
         <CodeProgress

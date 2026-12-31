@@ -25,8 +25,8 @@ from django.utils.http import content_disposition_header
 from django.utils.text import slugify
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from . import large_files, worker_pool
 from . import library_storage as storage
-from . import worker_pool
 from .access import allowed, body, error, is_guest, projects, scope, writable
 from .audit import record
 from .db_scope import bind_workspace
@@ -544,6 +544,7 @@ def manage(request, pk):
         log(lab, request.user, "delete", file, latest)
         file.deleted = timezone.now()
         file.save(update_fields=["deleted"])
+        large_files.recheck()
         return listing(request, lab)
     name, folder = data.get("name", file.name), data.get("folder", file.folder)
     if not valid_name(name) or not name.lower().endswith(latest.suffix):
@@ -671,6 +672,7 @@ def folders(request):
             log(lab, request.user, "delete", file, file.versions.all()[0])
         LibraryFile.objects.filter(pk__in=[f.pk for f in files]).update(deleted=timezone.now())
         LibraryFolder.objects.filter(pk__in=[f.pk for f in below]).delete()
+        large_files.recheck()
         return listing(request, lab)
     to = data.get("to")
     if not to or not valid_folder(to) or (to + "/").startswith(path + "/"):

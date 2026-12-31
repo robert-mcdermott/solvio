@@ -844,6 +844,7 @@ def test_only_listed_workspaces_and_roles_can_use_it(desk, client, settings):
         "online": False,
         "workers": waiting,
         "seconds": 600,
+        "space": 0,
         "enabled": True,
     } and offered(**lab)
     d.pool.poll(**d.ready)

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { ResearchModel } from './api'
 import { fileSize, type CodeLanguage, type CodeWorker } from './generatedCode'
+import { bytes, isKept } from './tableFiles'
 import { WorkerStatus } from './WorkerStatus'
 import { quoted } from './requestMatch'
 
@@ -50,7 +51,7 @@ export function CodeOffer({
   offer: CodeRequest
   model: ResearchModel
   models: ResearchModel[]
-  worker: { online: boolean; workers: CodeWorker[]; seconds: number }
+  worker: { online: boolean; workers: CodeWorker[]; seconds: number; space: number }
   refresh: () => Promise<unknown>
   // The public databases that a task may search in this workspace.
   searches: string[]
@@ -70,6 +71,8 @@ export function CodeOffer({
   const second = check ? models.find((m) => m.id === other) : undefined
   const parent = offer.parent
   const one = offer.files.length === 1
+  const kept = offer.files.filter(isKept)
+  const noRoom = bytes(kept) > worker.space
   // A change to one analysis stays one analysis.
   const choice = !parent?.answered
   return (
@@ -168,7 +171,17 @@ export function CodeOffer({
         {one ? 'goes' : 'go'} to the server and the worker. {second ? 'Both models receive' : 'The model receives'}{' '}
         your question, the column names and types, and whatever the program prints, reports or draws, which can include
         values from {one ? 'the file' : 'the files'}.
+        {kept.length > 0 && (
+          <> The worker fetches {listed(kept.map((f) => f.name))} before the first question and keeps a copy for later
+          ones. The copy is removed when the file is deleted from Files, or after 14 days without use.</>
+        )}
       </p>
+      {noRoom && (
+        <p role="alert">
+          No worker has room for {kept.length === 1 ? 'a file' : 'files'} this large. An administrator can update a
+          worker, or give it more space for files, on the Workers page.
+        </p>
+      )}
       <WorkerStatus workers={worker.workers} refresh={refresh} />
       {!worker.online && (
         <p role="alert">
@@ -234,10 +247,10 @@ export function CodeOffer({
           onChange={(e) => setCheck(e.target.checked)}
         />
         <span>
-          <strong>{several ? 'Check each answer' : 'Check the answer'}</strong> · Solvio runs the program again, tries it on copies with
-          a shuffled outcome, and compares it with a second program written without seeing the
-          first. You can read the answer while these run. They take up to 4 more runs and usually a
-          minute or two.
+          <strong>{several ? 'Check each answer' : 'Check the answer'}</strong> · Solvio runs the program again
+          {kept.length ? ' and' : ', tries it on copies with a shuffled outcome, and'} compares it with a second
+          program written without seeing the first. You can read the answer while these run. They take up to 4 more runs
+          and {kept.length ? 'longer for a large file' : 'usually a minute or two'}.
         </span>
       </label>
       {check && models.length > 1 && (
@@ -271,7 +284,7 @@ export function CodeOffer({
         <p role="status">{status || 'Sending…'}</p>
       ) : (
         <div className="task-actions">
-          <button className="primary" type="submit" disabled={!question.trim()}>
+          <button className="primary" type="submit" disabled={!question.trim() || noRoom}>
             {several ? (review ? 'Plan the steps' : 'Start research') : 'Write and run code'}
           </button>
           <button className="link" type="button" onClick={cancel}>

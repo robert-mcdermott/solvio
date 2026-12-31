@@ -43,7 +43,7 @@ func TestLocalPolicy(t *testing.T) {
 func TestPollRetainsUnacknowledgedResult(t *testing.T) {
 	c := testConfig()
 	id := strings.Repeat("3", 64)
-	last := message{strings.Repeat("c", 32), "complete", []byte("response")}
+	last := message{key: strings.Repeat("c", 32), state: "complete", data: []byte("response")}
 	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" || r.URL.Path != "/api/worker" || r.Header.Get("Authorization") != "Bearer "+c.Token ||
 			r.Header.Get("X-Solvio-Key") != last.key || r.Header.Get("X-Solvio-Installation") != id ||

@@ -37,6 +37,9 @@ RUNS = dict(same=2, half=3, shuffle=40)
 SECONDS = 180
 # Copies of larger files are tested two at a time.
 LARGE = 10_000_000
+# For a program that reads files of any size once more.
+LONG = 540
+UNCHANGED = "This needs altered copies, and Solvio doesn’t make them of files this large."
 # Fewer shuffled runs than this can't tell chance from a fault.
 ENOUGH = 10
 REPEAT = "Gives the same numbers when run again"
@@ -327,6 +330,8 @@ def repeat_job(run, seconds, plan, result, contents):
     """The program and extra input that test one finished run, or why it can't be tested."""
     if re.search(r"/work\b", run.program):
         return None, "The program uses fixed folders, so it can’t run on a changed copy."
+    if any(f.get("mounted") for f in plan["files"]):
+        return once_more(run, seconds, plan)
     tables, dates = {}, {}
     for name in [f["name"] for f in plan["files"]]:
         header, rows = table(name, contents[name])
@@ -366,6 +371,24 @@ def repeat_job(run, seconds, plan, result, contents):
     if sum(map(len, contents.values())) > LARGE:
         # Every copy is read into memory, by the check and by the program.
         spec["slots"] = 2
+    return RUNNER.read_text(), {"solvio_checks.json": json.dumps(spec).encode(), **beside}
+
+
+def once_more(run, seconds, plan):
+    """Run a program for large files again as it is. No copy of them fits beside the program."""
+    beside = methods.attached(run.program) if run.language == "python" else {}
+    spec = dict(
+        language=run.language,
+        program=run.program,
+        files=[dict(name=f["name"], linked=bool(f.get("mounted")), shuffle=[]) for f in plan["files"]],
+        runs=dict(same=1),
+        seconds=LONG,
+        each=LONG,
+        beside=list(beside),
+        threads=True,
+    )
+    if seconds > 0.8 * LONG:
+        return None, "The program takes too long to run again."
     return RUNNER.read_text(), {"solvio_checks.json": json.dumps(spec).encode(), **beside}
 
 
@@ -433,8 +456,8 @@ def typical(e, seen, ranges):
     )
 
 
-def read_repeats(raw, result, contents=None):
-    """Turn the report from the repeat runs into three checks."""
+def read_repeats(raw, result, contents=None, large=False):
+    """Turn the report from the repeat runs into three checks. Large files are only read again."""
     try:
         report = Repeats.model_validate(strict(raw.decode("utf-8")))
     except (ValueError, UnicodeError, RecursionError, ValidationError):
@@ -448,6 +471,9 @@ def read_repeats(raw, result, contents=None):
             found[run.kind].append(
                 [matching(run.estimates, i, result.estimates) for i in range(len(result.estimates))]
             )
+    if large:
+        others = [untested(name, UNCHANGED) for name in (DEPENDS, SHUFFLE)]
+        return [repeated(found["same"], result), *others]
     # A column that the program made was never shuffled, so its estimate can't have faded.
     made = not_in_files(result, [], contents) if contents else []
     halves = linked(opened(contents)) if contents and len(contents) > 1 else {}

@@ -48,15 +48,16 @@ test('what a worker runs and has', () => {
     '20 CPUs · 122 GB memory · aarch64 · Podman',
   )
   assert.equal(
-    limitsLabel({ cpus: 1, memoryMB: 1536, seconds: 600 }),
-    'Each program gets up to 1 CPU, 1.5 GB and 10 min',
+    limitsLabel({ cpus: 1, memoryMB: 1536, seconds: 600, filesGB: 1500 }),
+    'Each program gets up to 1 CPU, 1.5 GB and 10 min · keeps up to 1,500 GB of files',
   )
+  assert.match(limitsLabel({ cpus: 2, memoryMB: 1024, seconds: 60, filesGB: 0 }), /keeps no files$/)
 })
 
 test('form values become limits', () => {
   const form = new FormData()
-  for (const [k, v] of Object.entries({ cpus: '8', memory: '1.5', minutes: '20' })) form.set(k, v)
-  assert.deepEqual(limitsFrom(form), { cpus: 8, memoryMB: 1536, seconds: 1200 })
+  for (const [k, v] of Object.entries({ cpus: '8', memory: '1.5', minutes: '20', files: '200' })) form.set(k, v)
+  assert.deepEqual(limitsFrom(form), { cpus: 8, memoryMB: 1536, seconds: 1200, filesGB: 200 })
 })
 
 test('a local address is recognized', () => {

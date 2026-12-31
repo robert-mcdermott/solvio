@@ -54,6 +54,13 @@ class Limits(Contract):
     cpus: int = Field(default=4, ge=1, le=64)
     memoryMB: int = Field(default=8192, ge=512, le=262144)
     seconds: int = Field(default=600, ge=60, le=3600)
+    # Disk space for the large files that programs read. Zero refuses them.
+    filesGB: int = Field(default=50, ge=0, le=100_000)
+
+
+def full(limits):
+    """The limits with the standard value for one that is newer than the worker."""
+    return Limits.model_validate(limits).model_dump()
 
 
 class Choice(Contract):
@@ -168,6 +175,13 @@ def describe(request, agent, now):
     )
     if not agent.managed:
         return item
+    settings_differ = agent.ready and (
+        any(facts.get(k) != setup[k] for k in ("code", "builtin"))
+        or full(facts.get("limits") or {}) != full(setup["limits"])
+    )
+    newer = "Solvio has a newer version of this worker's programs."
+    if setup["code"] and "filesGB" not in (facts.get("limits") or {}):
+        newer += " Until you update, it can't read files over 50 MB."
     updating = agent.ready and agent.step and agent.step_at > now - SILENT
     return item | dict(
         step=agent.step if updating or not agent.ready else "",
@@ -175,12 +189,12 @@ def describe(request, agent, now):
         expires=agent.code_expires if agent.code_hash else None,
         connection=setup["connection"],
         host=setup["host"],
-        limits=setup["limits"],
+        limits=full(setup["limits"]),
         machine=facts.get("machine"),
-        update="Solvio has a newer version of this worker's programs."
+        update=newer
         if agent.ready and facts.get("release") != bundle()[1]
         else "The new settings apply after an update."
-        if agent.ready and any(facts.get(k) != setup[k] for k in ("limits", "code", "builtin"))
+        if settings_differ
         else "",
         command="" if agent.code_hash else command(request, agent),
     )
@@ -459,7 +473,7 @@ def progress(request, agent):
             name=agent.alias,
             code=setup["code"],
             builtin=setup["builtin"],
-            limits=setup["limits"],
+            limits=full(setup["limits"]),
             connected=bool(agent.ready and agent.seen and agent.seen > agent.ready),
         ),
         headers={"Cache-Control": "no-store"},

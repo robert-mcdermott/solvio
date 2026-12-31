@@ -13,7 +13,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from . import code_files, several_tests
+from . import code_files, large_files, several_tests
 from .code_contract import Estimate, Loose, Unreadable, columns_of, cut, number, table
 from .models import CodeInput, CodeRun, Turn
 from .research_report import with_interval
@@ -261,17 +261,18 @@ def shared_rows(first, now):
 
 def overlap(user, entry, files):
     """The largest share of new rows that the first files hold. None if no pair could be compared."""
-    first = CodeInput.objects.filter(
+    held = CodeInput.objects.exclude(profile__has_key="mounted")
+    first = held.filter(
         owner=user, sha256__in=[f["sha256"] for f in entry["files"]], size__lte=MOST_COMPARED
     )
     unique = {i.sha256: i for i in first}
-    new = CodeInput.objects.filter(
-        owner=user, pk__in=[f["input"] for f in files], size__lte=MOST_COMPARED
-    )
+    new = held.filter(owner=user, pk__in=[f["input"] for f in files], size__lte=MOST_COMPARED)
     found = []
     for a in unique.values():
-        held = (a.name, code_files.contents(a))
-        found += [shared_rows(held, (b.name, code_files.contents(b))) for b in new]
+        one = (large_files.called(a), code_files.contents(a))
+        found += [
+            shared_rows(one, (large_files.called(b), code_files.contents(b))) for b in new
+        ]
     return max((f for f in found if f is not None), default=None)
 
 
@@ -281,10 +282,17 @@ SAME = (
 )
 
 
+def prints(files):
+    """The checksums of files, and of those that they were unpacked or converted from."""
+    return {f["sha256"] for f in files} | {
+        f["converted"]["sha256"] for f in files if f.get("converted")
+    }
+
+
 def newness(user, entry, entries, files):
     """A reason to refuse the files, or what the researcher should know about them."""
-    now = {f["sha256"] for f in files}
-    if now & {f["sha256"] for f in entry["files"]}:
+    now = prints(files)
+    if now & prints(entry["files"]):
         return SAME, {}
     share = overlap(user, entry, files)
     if share is not None and share >= 0.5:
@@ -293,7 +301,7 @@ def newness(user, entry, entries, files):
             + SAME.split(". ")[1],
             {},
         )
-    before = [e for e in entries if now & {f["sha256"] for f in e["files"]}]
+    before = [e for e in entries if now & prints(e["files"])]
     return "", dict(
         shared=share, **({"seen": [e["asked"][:300] for e in before]} if before else {})
     )
@@ -346,7 +354,9 @@ def quartiles(cells):
 
 def contents(files):
     """The header and rows of each file that is still stored and not too large, by its id."""
-    held = CodeInput.objects.filter(pk__in=[f["input"] for f in files], size__lte=MOST_COMPARED)
+    held = CodeInput.objects.exclude(profile__has_key="mounted").filter(
+        pk__in=[f["input"] for f in files], size__lte=MOST_COMPARED
+    )
     data = {str(i.pk): code_files.contents(i) for i in held}
     found = {}
     for f in files:

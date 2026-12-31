@@ -452,6 +452,9 @@ button.file-name:hover b {
   border: 1px solid var(--line);
   border-radius: 10px;
 }
+.file-note {
+  margin: 14px 0 0;
+}
 .file-go {
   display: flex;
   flex-wrap: wrap;

@@ -14,6 +14,11 @@ kind=${7:-numeric} cpus=${8:-1} memory=${9:-768} seconds=${10:-120} runtime=${11
 [[ "$kind" == numeric || ( "$kind" == code && "$device" == cpu ) ]]
 [[ "$cpus" =~ ^[0-9]{1,2}$ && "$memory" =~ ^[0-9]{3,6}$ && "$seconds" =~ ^[0-9]{2,4}$ ]]
 [[ "$runtime" =~ ^[a-z][a-z0-9-]{0,31}$ ]]
+# Stored files that this job reads, by checksum. The agent has fetched and checked them.
+files=("${@:12}")
+for file in ${files[@]+"${files[@]}"}; do
+    [[ "$kind" == code && "$file" =~ ^[0-9a-f]{64}$ ]] || exit 65
+done
 mkdir -p jobs
 exec 9>jobs/lock
 flock -w 5 9 || exit 75
@@ -156,6 +161,13 @@ else
     # container-specific label even though the file is read-only.
     mount_mode=ro
     if [[ -e /sys/fs/selinux/enforce ]]; then mount_mode=ro,Z; fi
+    mounts=()
+    for file in ${files[@]+"${files[@]}"}; do
+        # An engine would make an empty folder in place of a missing file.
+        [[ -f "files/$file" && ! -L "files/$file" ]] || exit 65
+        # Later jobs share the copy, so its label can't belong to one container.
+        mounts+=(--volume "$root/files/$file:/files/$file:${mount_mode/Z/z}")
+    done
     limits=(--cpus 1 --memory 768m --pids-limit 96 --tmpfs /tmp:rw,nosuid,nodev,size=128m)
     if [[ "$kind" == code ]]; then
         # Scratch space counts toward memory. The log carries the reply, so bound it too.
@@ -173,7 +185,7 @@ else
     fi
     "$engine" create --name "$name" --label "solvio.input=$checksum" --label "solvio.pool=$pool" \
         --network none --read-only --cap-drop ALL --security-opt no-new-privileges "${limits[@]}" \
-        --volume "$root/$job/input:/input.json:$mount_mode" --pull never ${gpu[@]+"${gpu[@]}"} "$image" >/dev/null
+        --volume "$root/$job/input:/input.json:$mount_mode" ${mounts[@]+"${mounts[@]}"} --pull never ${gpu[@]+"${gpu[@]}"} "$image" >/dev/null
 fi
 touch "$job/started"
 # Podman leaves a monitor process behind. It must not inherit the lock, or every

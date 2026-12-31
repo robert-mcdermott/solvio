@@ -31,6 +31,8 @@ PATHS = {("POST", b"/api/worker")} | {
         ("POST", b"enroll"),
         ("POST", b"progress"),
         ("POST", b"ready"),
+        ("GET", b"file"),
+        ("POST", b"files"),
     )
 }
 LIMIT = 40_000_000

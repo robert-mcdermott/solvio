@@ -6,6 +6,7 @@ import {
   elapsed,
   excluded,
   fileSize,
+  filesLabel,
   interval,
   keepsDataLocal,
   outputLink,
@@ -78,6 +79,11 @@ test('formats numbers without hiding size or precision', () => {
   assert.equal(pValue(), '')
   assert.equal(excluded([{ n: 35, reason: 'Not female.' }, { n: 2, reason: 'no value' }]), '35 (Not female), 2 (no value)')
   assert.equal(elapsed(125_400) + ' ' + elapsed(-5), '2:05 0:00')
+  assert.equal(fileSize(5.1e9), '5.1 GB')
+  assert.equal(
+    filesLabel([{ original: 'small.csv', size: 40, rows: 1200 }, { original: 'big.parquet', size: 5.1e9 }]),
+    'small.csv · 1,200 rows, big.parquet · 5.1 GB',
+  )
   assert.equal(fileSize(912) + fileSize(2400) + fileSize(2_450_000), '912 bytes2 KB2.5 MB')
 })
 

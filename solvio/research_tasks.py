@@ -38,6 +38,7 @@ from . import (
     directions,
     interval_ends,
     lab_methods,
+    large_files,
     repeats,
     report_files,
     research_report,
@@ -738,7 +739,9 @@ def reads(step, question, files, made, promised, last=False):
     limit = f"A step can read up to {MAX_FILES} files and 50 MB."
 
     def fit(chosen):
-        size = sum(names[n.casefold()]["size"] for n in chosen)
+        # Large files stay on the worker and don't travel with a step.
+        sent = [f for n in chosen if not (f := names[n.casefold()]).get("mounted")]
+        size = sum(f["size"] for f in sent)
         return len(chosen) <= MAX_FILES and size <= MAX_INPUT
 
     chosen = []
@@ -890,11 +893,11 @@ def fits(wanted, file, item):
     for c in file["columns"]:
         names.setdefault(c["name"].casefold(), []).append(c["name"])
     match = [names.get(c["name"].casefold(), []) for c in wanted["columns"]]
-    if not item or any(len(m) != 1 for m in match):
+    if not item or file.get("mounted") or any(len(m) != 1 for m in match):
         return None
     columns = {c["name"]: m[0] for c, m in zip(wanted["columns"], match, strict=True)}
     data, _, wrong, unknown = lab_methods.fitted(
-        item.name, code_files.contents(item), wanted, columns, {}
+        large_files.called(item), code_files.contents(item), wanted, columns, {}
     )
     if wrong or unknown or lab_methods.suits(wanted, profile(wanted["name"], data, every=True)):
         return None

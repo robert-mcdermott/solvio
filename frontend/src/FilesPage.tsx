@@ -37,7 +37,8 @@ import {
   type Sort,
   usedBytes,
 } from './fileSpaces'
-import { MAX_BYTES } from './tableFiles'
+import { isKept, isSavedTable, MAX_BYTES } from './tableFiles'
+import { isWorkbook } from './workbook'
 import { libraryFile, MAX_READ, saveFile, type Entry, type Inventory, type Version } from './libraryInput'
 import { uploadLibraryFiles } from './libraryUpload'
 import { ownSpace, UploadList, uploads, useReceived } from './UploadList'
@@ -673,6 +674,7 @@ export function FilesPage({ ws, ask, back }: {
           file={opened}
           place={[title(opened.project), opened.folder].filter(Boolean).join(' / ')}
           mine={opened.by === ws.name}
+          space={ws.generatedCode?.enabled ? ws.generatedCode.space : undefined}
           write={write}
           busy={busy}
           close={() => setOpenId('')}
@@ -815,10 +817,23 @@ function Deleted({ files, keep, title, write, busy, restore, erase }: {
   )
 }
 
-function Details({ file, place, mine, write, busy, close, ask, save, describe, replace }: {
+// Who can read a file that is not simply sent along with a question.
+function reading({ name }: Entry, size: number, space?: number) {
+  if (isSavedTable(name) && !isWorkbook(name) && isKept({ name, size }) && space !== undefined)
+    return space >= size
+      ? 'Ask about this file in chat, and a program reads it on a worker. The worker keeps a copy until the file is deleted here or goes unused for 14 days.'
+      : 'No worker has room for this file yet. An administrator can update a worker, or give it more space for files, on the Workers page.'
+  if (size > MAX_READ) return 'This file is too large to analyze in Solvio. You can keep it here, share it and download it.'
+  if (size > MAX_BYTES)
+    return 'Programs written by a model can’t read this file, because it is larger than 50 MB. Some built-in analyses can.'
+}
+
+function Details({ file, place, mine, space, write, busy, close, ask, save, describe, replace }: {
   file: Entry
   place: string
   mine: boolean
+  // The bytes of files that a worker can keep, if programs can run here.
+  space?: number
   write: boolean
   busy: boolean
   close: () => void
@@ -846,6 +861,7 @@ function Details({ file, place, mine, write, busy, close, ask, save, describe, r
     return () => document.removeEventListener('keydown', key)
   }, [])
   const latest = file.versions[0]
+  const note = reading(file, latest.size, space)
   return (
     <aside className="file-detail" role="dialog" aria-label={file.name}>
       <header>
@@ -870,13 +886,7 @@ function Details({ file, place, mine, write, busy, close, ask, save, describe, r
           <Download /> Download
         </button>
       </div>
-      {latest.size > MAX_BYTES && (
-        <p className="muted">
-          {latest.size > MAX_READ
-            ? 'This file is too large to analyze in Solvio. You can keep it here, share it and download it.'
-            : 'Programs written by a model can’t read this file, because it is larger than 50 MB. Some built-in analyses can.'}
-        </p>
-      )}
+      {note && <p className="muted file-note">{note}</p>}
       <section>
         <h3>Description</h3>
         <p>
@@ -1045,7 +1055,10 @@ function Preview({ file }: { file: Entry }) {
       )}
       {shown?.kind === null && (
         <p className="muted">
-          {shown.why ?? 'There is no preview for this kind of file. You can store, share and download it.'}
+          {shown.why ??
+            (isSavedTable(file.name)
+              ? 'There is no preview for this kind of table.'
+              : 'There is no preview for this kind of file. You can store, share and download it.')}
         </p>
       )}
     </section>

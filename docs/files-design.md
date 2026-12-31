@@ -1,6 +1,6 @@
 # Design: Files
 
-Step 1, the [Files page](data-library.md#keep-files-in-one-place), and step 2, [large uploads](data-library.md#upload-a-large-file) and [S3 storage](data-library.md#use-an-s3-bucket), are built. The later steps are planned. Open the [clickable mockup](files-mockup.html) in a browser to see the first draft of the page.
+These steps are built: the [Files page](data-library.md#keep-files-in-one-place), [large uploads](data-library.md#upload-a-large-file) with [S3 storage](data-library.md#use-an-s3-bucket), and [large files for programs](chat-analysis.md#ask-about-a-large-file). The later steps are planned. Open the [clickable mockup](files-mockup.html) in a browser to see the first draft of the page.
 
 ## Goal
 
@@ -88,18 +88,18 @@ flowchart LR
 
 **Everything goes through Solvio, not directly to S3.** An earlier idea was to let browsers and workers talk to S3 themselves. Going through Solvio gives one path for both kinds of storage, works behind a firewall or an SSH tunnel, and needs no browser access to the bucket. The cost is that Solvio’s network carries every file. If that proves too slow, direct transfers can be added for S3 without changing the page.
 
-**Running a program.** Today a job carries its files inside the request, which is why they have to be small.
+**Running a program.** A job carries small files inside the request. Large ones stay in the library, and the worker fetches them.
 
 1. The job names each file by checksum and size.
 2. The worker asks Solvio for the files it doesn’t have. Solvio gives a worker only the files of the job it was assigned.
 3. The worker checks each file and keeps the copy for later questions.
 4. The program sees only its own files, read-only, and has no network and no storage credentials.
 
-**Copies on workers.** A worker keeps up to 50 GB by default and removes the least recently used files first. Unused copies go after 14 days. When a file is deleted forever, Solvio tells each worker to remove its copy, at once if it’s online and otherwise when it next connects. Before a lab uses a worker, it should know that its files are copied there.
+**Copies on workers.** A worker keeps up to 50 GB by default and removes the least recently used files first. Unused copies go after 14 days. When a file is deleted, Solvio tells each worker to remove its copy, at once if it’s online and otherwise when it next connects. After a restore, a worker fetches the file again. Before a lab uses a worker, it should know that its files are copied there.
 
 **Memory.** A program has 8 GB by default, and a single-cell file often needs several times its size on disk. Solvio estimates this from the file’s description. If the worker has too little, it says so before the run and suggests a subset. Administrators can raise the limit per worker.
 
-**Older workers.** They keep working for small files. Large files need the new worker version, and the Workers page will say which ones to update.
+**Older workers.** They keep working for small files. Large files need the new worker version, and the Workers page says which ones to update.
 
 ## Single-cell files
 
@@ -136,7 +136,7 @@ Each step is useful alone and gets its own review.
 | --- | --- | --- |
 | **1. Files page** (built) | The page, folders, lab space, previews of tables, recently deleted | Owner, editor and reader each see and change only what the table above allows, on SQLite and PostgreSQL. Today’s references still work |
 | **2. Large uploads and S3** (built) | Resumable uploads up to 10 GB, larger limits, `check_storage`, `move_files` | A 10 GB upload survives a dropped connection. A test bucket on AWS passes. A move that is interrupted twice loses nothing |
-| **3. Full-size files for programs** | Workers fetch and keep files, Parquet and compressed tables | A question about a 5 GB file runs on both processor types. Deleting the file removes the workers’ copies. One lab can’t reach another’s copy |
+| **3. Full-size files for programs** (built) | Workers fetch and keep files, Parquet and compressed tables | A question about a 5 GB file runs on both processor types. Deleting the file removes the workers’ copies. One lab can’t reach another’s copy |
 | **4. Single-cell data** | `.h5ad` previews and questions | Known results are found again in a public dataset, counted by patient |
 | **5. Results and agents** | Save to Files, where a file came from, agents that suggest files | A saved table leads back to its chat, inputs, program and model |
 

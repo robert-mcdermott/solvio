@@ -38,6 +38,8 @@ type codePolicy struct {
 	CPUs     int
 	MemoryMB int
 	Seconds  int
+	// Space for stored files that programs read. Zero refuses them.
+	FilesGB *int
 }
 type config struct {
 	Server string
@@ -51,6 +53,7 @@ type config struct {
 type message struct {
 	key, state string
 	data       []byte
+	why        string
 }
 
 var client = &http.Client{Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -69,11 +72,16 @@ func (p *codePolicy) valid(numeric string) bool {
 			*field = standard
 		}
 	}
+	if p.FilesGB == nil {
+		standard := 50
+		p.FilesGB = &standard
+	}
 	if p.Runtime == "" {
 		p.Runtime = "default"
 	}
 	return image(p.Image) && p.Image != numeric && runtimeName.MatchString(p.Runtime) && p.CPUs >= 1 && p.CPUs <= 64 &&
-		p.MemoryMB >= 512 && p.MemoryMB <= 262144 && p.Seconds >= 10 && p.Seconds <= 3600
+		p.MemoryMB >= 512 && p.MemoryMB <= 262144 && p.Seconds >= 10 && p.Seconds <= 3600 &&
+		*p.FilesGB >= 0 && *p.FilesGB <= 100000
 }
 
 func (c config) valid() bool {
@@ -90,7 +98,7 @@ func (c config) valid() bool {
 	// A worker can run generated programs only, and then has no image for built-in ones.
 	return sha.MatchString(c.Token) && (image(c.Image) || c.Image == "" && c.Code != nil) && c.Code.valid(c.Image) && (c.Engine == "docker" || c.Engine == "podman") && (c.GPU == nil || (*c.GPU >= 0 && *c.GPU < 64))
 }
-func (c config) execute(action, key, hash, device, kind string, input []byte) (message, error) {
+func (c config) execute(action, key, hash, device, kind string, input []byte, files ...string) (message, error) {
 	if !job.MatchString(key) || !sha.MatchString(hash) || (action != "submit" && action != "lookup" && action != "cancel") {
 		return message{}, errors.New("invalid instruction")
 	}
@@ -108,13 +116,13 @@ func (c config) execute(action, key, hash, device, kind string, input []byte) (m
 	case "code":
 		if c.Code == nil {
 			log.Print("generated code is not enabled on this worker")
-			return message{key, "failed", nil}, nil
+			return message{key: key, state: "failed"}, nil
 		}
 		if device != "cpu" {
 			return message{}, errors.New("unapproved device")
 		}
 		args[4] = c.Code.Image
-		args = append(args, c.Code.args()...)
+		args = append(append(args, c.Code.args()...), files...)
 	default:
 		return message{}, errors.New("unknown job kind")
 	}
@@ -137,7 +145,7 @@ func (c config) execute(action, key, hash, device, kind string, input []byte) (m
 	default:
 		return message{}, errors.New("unknown local status")
 	}
-	return message{key, state, body}, nil
+	return message{key: key, state: state, data: body}, nil
 }
 func (p *codePolicy) args() []string {
 	return []string{"code", strconv.Itoa(p.CPUs), strconv.Itoa(p.MemoryMB), strconv.Itoa(p.Seconds), p.Runtime}
@@ -179,16 +187,17 @@ func (a *availability) ready(c config) bool {
 	return a.free
 }
 func (c config) poll(install string, last message, gpu *availability) (message, error) {
-	req, e := http.NewRequest("POST", c.Server+"/api/worker", bytes.NewReader(last.data))
+	req, e := c.request("POST", "/api/worker", install, last.data)
 	if e != nil {
 		return last, e
 	}
-	req.Header.Set("Authorization", "Bearer "+c.Token)
-	req.Header.Set("X-Solvio-Installation", install)
-	req.Header.Set("X-Solvio-Image", c.Image)
 	req.Header.Set("X-Solvio-Parts", "1")
 	if c.Code != nil {
 		req.Header.Set("X-Solvio-Code", c.Code.Image)
+		req.Header.Set("X-Solvio-Files", strconv.FormatInt(c.space(), 10))
+	}
+	if kept.job != "" {
+		req.Header.Set("X-Solvio-Held", kept.job)
 	}
 	if last.key == "" {
 		if e := resume(req.Header); e != nil {
@@ -198,6 +207,9 @@ func (c config) poll(install string, last message, gpu *availability) (message, 
 	if last.key != "" {
 		req.Header.Set("X-Solvio-Key", last.key)
 		req.Header.Set("X-Solvio-State", last.state)
+		if last.why != "" {
+			req.Header.Set("X-Solvio-Why", last.why)
+		}
 	} else if gpu.ready(c) {
 		req.Header.Set("X-Solvio-Free", "yes")
 	}
@@ -216,9 +228,23 @@ func (c config) poll(install string, last message, gpu *availability) (message, 
 	if e != nil || len(data) > 2_100_000 {
 		return last, errors.New("incomplete or oversized input")
 	}
+	if res.Header.Get("X-Solvio-Check") == "files" {
+		kept.report = true
+	}
 	action := res.Header.Get("X-Solvio-Action")
 	if action == "idle" {
 		return message{}, nil
+	}
+	if action == "files" {
+		key := res.Header.Get("X-Solvio-Key")
+		why, e := kept.collect(c, install, key, data)
+		if e != nil {
+			return message{}, e
+		}
+		if why != "" {
+			return message{key: key, state: "failed", why: why}, nil
+		}
+		return message{state: "transferring"}, nil
 	}
 	if action == "part" {
 		data, e = receive(res.Header, data)
@@ -236,6 +262,7 @@ func (c config) poll(install string, last message, gpu *availability) (message, 
 	if action == "ack" {
 		if job.MatchString(last.key) && last.state != "running" {
 			os.RemoveAll(filepath.Join("jobs", last.key))
+			kept.job, kept.files = "", nil
 		}
 		return message{}, nil
 	}
@@ -244,7 +271,11 @@ func (c config) poll(install string, last message, gpu *availability) (message, 
 	if kind == "" {
 		kind = "numeric"
 	}
-	return c.execute(action, res.Header.Get("X-Solvio-Key"), res.Header.Get("X-Solvio-Checksum"), res.Header.Get("X-Solvio-Device"), kind, data)
+	var files []string
+	if kept.job == res.Header.Get("X-Solvio-Key") {
+		files = kept.files
+	}
+	return c.execute(action, res.Header.Get("X-Solvio-Key"), res.Header.Get("X-Solvio-Checksum"), res.Header.Get("X-Solvio-Device"), kind, data, files...)
 }
 func identity() string {
 	b, e := os.ReadFile("installation")
@@ -334,6 +365,7 @@ func main() {
 			}
 		}
 		last = next
+		kept.tend(c, install)
 		time.Sleep(delay)
 	}
 }

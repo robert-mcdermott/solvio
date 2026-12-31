@@ -1151,6 +1151,8 @@ export type Workspace = {
     online: boolean
     workers: import('./generatedCode').CodeWorker[]
     seconds: number
+    // The bytes of files that a worker can keep. Zero if none can.
+    space: number
     enabled: boolean
   } | null
   scatterPilot?: boolean

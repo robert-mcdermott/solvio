@@ -51,7 +51,7 @@ import { FilesPage } from './FilesPage'
 import { UploadBadge } from './UploadList'
 import { asksForCode, keepsDataLocal, namesRunner } from './generatedCode'
 import { TableComposer } from './TableComposer'
-import { addTables, bytes, isTable, MAX_BYTES, MAX_TABLES, openTables, originalTable, tableTypes, withoutMentions, type TableDraft } from './tableFiles'
+import { addTables, bytes, isKept, isSavedTable, isTable, MAX_BYTES, needsProgram, MAX_TABLES, openTables, originalTable, tableTypes, withoutMentions, type TableDraft } from './tableFiles'
 import { isWorkbook, reading as sheetReading, tableNotes } from './workbook'
 import { calculateForChat, chatCalculationGoal, correctionFactors, needsValidationFile } from './chatCalculation'
 import { predictionFollowup, intervalFollowup, outcomeFollowup } from './regressionPlan'
@@ -3282,8 +3282,13 @@ function App() {
         },
       )
     }
-    if (entry.project && clinical) return stream(clinical.roles)
     const batchRoles = entry.project && streamingRoles(goal, sizes)
+    // A program reads files that this browser can’t, unless an enabled runner has a method for the question.
+    const runner = inspect ? ws.anndataPilot || ws.labInvestigations : ws.labCompute &&
+      !!(entry.project && (clinical || batchRoles || inputs.length === 1 && projectRegression(goal, sizes[0])))
+    if (!runner && inputs.some(f => needsProgram({ name: f.name, size: f.versions[0].size })) &&
+      codeForLibrary(question, goal, inputs)) return
+    if (entry.project && clinical) return stream(clinical.roles)
     if (batchRoles) return stream(batchRoles)
     const adjusted = entry.project && inputs.length === 1 && projectRegression(goal, entry.versions[0].size)
     if (adjusted) {
@@ -3818,7 +3823,9 @@ function App() {
 
   function proposeCode(question: string, files: CodeRequest['files'], options: Partial<CodeRequest> = {}) {
     if (!codeReady(question) || busy || pending || files.some(f => !f.file && !f.version)) return false
-    if (bytes(files) > MAX_BYTES) return false
+    // The server leaves saved files on a worker if they are too large together.
+    const sent = codeWorker?.space ? files.filter(f => f.file) : files.filter(f => !f.version || !isKept(f))
+    if (bytes(sent) > MAX_BYTES) return false
     setError('')
     offerCode({
       question, files, parts: [], language: asksForCode(question) ?? 'auto', ...options,
@@ -3831,10 +3838,10 @@ function App() {
     !hasMention(goal) && !namesRunner(goal) &&
     new Set(inputs.map(f => f.project).filter(Boolean)).size < 2 &&
     new Set(inputs.map(f => f.id)).size === inputs.length &&
-    inputs.length <= MAX_TABLES && inputs.every(f => isTable(f.name))
+    inputs.length <= MAX_TABLES && inputs.every(f => isSavedTable(f.name))
 
   const workbookQuestion = (goal: string, inputs: LibraryEntry[]) =>
-    inputs.some(f => isWorkbook(f.name)) && together(goal, inputs)
+    inputs.some(f => isWorkbook(f.name)) && inputs.every(f => isTable(f.name)) && together(goal, inputs)
 
   // Open a saved workbook here and show its sheets beside the question. Nothing is sent yet.
   async function openLibrary(question: string, goal: string, inputs: LibraryEntry[]) {
@@ -3863,7 +3870,7 @@ function App() {
       void openLibrary(question, goal, inputs)
       return true
     }
-    return together(goal, inputs) &&
+    return together(goal, inputs) && !inputs.some(f => isWorkbook(f.name)) &&
       proposeCode(question, inputs.map(f => ({ name: f.name, size: f.versions[0].size, version: f.versions[0].id })),
         { project: inputs.find(f => f.project)?.project ?? undefined })
   }
@@ -3992,7 +3999,7 @@ function App() {
       if (!ids) return
       // Give the checks the closest built-in result, calculated here from the same file.
       const only = check && !parent && files.length === 1 ? files[0] : undefined
-      const reference = only && !steps
+      const reference = only && !steps && !needsProgram(only)
         ? await readFile(only).then(readDataset).then(table => builtInReference(table, question)).catch(() => undefined)
         : undefined
       if (!current()) return
@@ -4099,7 +4106,7 @@ function App() {
         void runOneOf([source, ...more], goal, accepted).catch(report)
       } : undefined
       if (code([], undefined, fits)) return
-      if (bytes(names) > MAX_BYTES) throw Error('Use tables of up to 50 MB in total.')
+      if (bytes(names) > MAX_BYTES) throw Error('Use tables of up to 50 MB in total. Save larger ones on the Files page and type @ to use them.')
       if (fits) return runOneOf([source, ...more], goal, accepted)
       throw Error('Solvio’s built-in methods read one table at a time. Remove the tables this question doesn’t need.' + codeHint)
     }

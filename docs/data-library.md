@@ -18,7 +18,7 @@ Choose a space at the top of the **Files** page.
 - **Find.** Search by name, description or column. The search covers all folders of the space.
 - **Ask.** Choose **Ask about this file**, or check up to four files and ask about them together. A chat opens with the references filled in.
 - **Rename, move or copy.** Open the menu at the end of a row. A copy goes to another space where you can add files, and starts with version 1.
-- **Delete.** Deleted files stay under **Recently deleted** for 30 days, or for the time that your administrator set. Choose **Restore** to get one back. **Delete forever** removes every version at once and can’t be undone. Deleted files still count toward the space.
+- **Delete.** Deleted files stay under **Recently deleted** for 30 days, or for the time that your administrator set. Choose **Restore** to get one back. **Delete forever** removes every version at once and can’t be undone. Copies on workers go as soon as you delete the file, and are fetched again after a restore. Deleted files still count toward the space.
 
 The **Files** button beside the message box opens a smaller list of the same files, so that you can pick one while you write.
 
@@ -34,7 +34,7 @@ A file over 16 MiB goes up in parts, in the background. You can use the rest of 
 
 An unfinished upload reserves its full size in the space. Choose the cross to cancel it and free the space.
 
-Storing a file and analyzing it have different limits. Built-in analyses read files of up to 256 MiB, and programs that a model writes read up to 50 MB. See the [limits for each format](#what-solvio-can-do-with-each-format). A larger file can be kept, shared, copied and downloaded.
+Storing a file and analyzing it have different limits. Built-in analyses read files of up to 256 MiB. Programs that a model writes can read [CSV, TSV and Parquet tables of any stored size](chat-analysis.md#ask-about-a-large-file) if a [worker has room](workers.md#copies-of-large-files) for them. See the [limits for each format](#what-solvio-can-do-with-each-format). Any other file can be kept, shared, copied and downloaded.
 
 ### Who can change a file
 

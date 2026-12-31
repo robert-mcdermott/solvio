@@ -17,6 +17,7 @@ import {
   elapsed,
   excluded,
   fileSize,
+  filesLabel,
   interval,
   outputLink,
   pValue,
@@ -177,7 +178,7 @@ export function CodeResult({
     <>
       <div className="question">{turn.question}</div>
       <small>
-        {plan.files.map((f) => f.original + ' · ' + shown(f.rows) + ' rows').join(', ')}
+        {filesLabel(plan.files)}
       </small>
       {running && !checking && (
         <CodeProgress plan={plan} stage={progress || 'Waiting to start'} since={turn.created} />
@@ -374,7 +375,7 @@ export function CodeResult({
             .filter((f) => f.notes?.length)
             .map((f) => (
               <p key={f.input}>
-                <strong>Read from Excel</strong> · {f.name}: {f.notes!.join(' ')}
+                <strong>{f.converted ? 'How the file was read' : 'Read from Excel'}</strong> · {f.name}: {f.notes!.join(' ')}
               </p>
             ))}
           {plan.files

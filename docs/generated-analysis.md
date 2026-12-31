@@ -147,7 +147,7 @@ Two programs that read the wrong column agree with each other, so a second progr
 - **Times** must be numbers in columns with a name such as `death_day` or `followup_months`. Dates aren’t compared.
 - **Impossible values** are known for 15 common measurements, such as age, BMI, heart rate, blood pressure, sodium and haemoglobin. Solvio goes by the column name, and only if the middle value is usual for a person. Codes such as −99 or 999 must repeat and lie far from every other value.
 - **A gene on the Y chromosome** or a deleted gene also jumps from zero, and the note says so.
-- **Tables** with more than 200,000 rows or 30 million cells aren’t looked at.
+- **Tables** with more than 200,000 rows or 30 million cells aren’t looked at, nor are [files that stay on the worker](chat-analysis.md#ask-about-a-large-file).
 
 ## Reproducing a result
 
@@ -382,6 +382,7 @@ A difference doesn’t show which table is right. It often means that the questi
 - **Replace your judgment.** An answer can pass every check and still use a method that doesn’t suit the study. Read the method and the exclusions before you use a result.
 - **Guide patient care.** Results are for research only.
 - **Use GPUs, a cluster or the internet.** Programs run on a worker’s processors without a network.
-- **Take files of any size.** A question can have five CSV or TSV tables, or [Excel sheets](chat-analysis.md#use-an-excel-workbook), up to 50 MB together and about 10 MB once compressed.
+- **Read every format.** A question can have five tables: CSV, TSV or [Excel sheets](chat-analysis.md#use-an-excel-workbook) of up to 50 MB together, or [larger CSV, TSV and Parquet files](chat-analysis.md#ask-about-a-large-file) from the library. R programs can’t read a large Parquet file, so the model uses Python for those.
+- **Fit everything in memory.** A program has 8 GB unless your administrator changed the limit. For a larger file it reads the columns it needs, in pieces. A method that needs all rows at once may not fit.
 - **Show you the code before it runs.** The code appears with the result.
 - **Count tests across chats.** The correction covers one research task.

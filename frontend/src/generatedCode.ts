@@ -4,10 +4,15 @@ export type CodeInput = {
   name: string
   original: string
   size: number
-  rows: number
-  columns: { name: string; type: string; blank: number }[]
-  // How the browser read this table from a workbook.
+  // Missing until a worker has read a large file for the first time.
+  rows?: number
+  columns?: { name: string; type: string; blank: number }[]
+  // The worker keeps this file, because it is too large to send with each job.
+  mounted?: boolean
+  // How this table was read from a workbook or a compressed file.
   notes?: string[]
+  // The saved file that was unpacked or converted.
+  converted?: { sha256: string; size: number }
   // The step of a research task that made this table.
   made?: {
     step: number
@@ -198,8 +203,16 @@ export function fileSize(bytes: number) {
     ? bytes + ' bytes'
     : bytes < 1e6
       ? Math.round(bytes / 1000) + ' KB'
-      : (bytes / 1e6).toFixed(1) + ' MB'
+      : bytes < 1e9
+        ? (bytes / 1e6).toFixed(1) + ' MB'
+        : (bytes / 1e9).toFixed(1) + ' GB'
 }
+
+// The rows of a large file are unknown until a worker has read it once.
+export const filesLabel = (files: CodeInput[]) =>
+  files
+    .map((f) => f.original + ' · ' + (f.rows === undefined ? fileSize(f.size) : shown(f.rows) + ' rows'))
+    .join(', ')
 
 export function checkCounts(checks: CodeCheck[]) {
   const failed = checks.filter((c) => c.problems.length).length
