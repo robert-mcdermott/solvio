@@ -1,6 +1,6 @@
 # Public search services
 
-Solvio sends PubMed abstract queries directly to NCBI by default. Administrators can choose Europe PMC instead. Both routes cover international publications. Topic searches cover all affiliations and study locations. Direct NCBI also supports [publication counts by author affiliation](#pubmed-inventories). A search never switches services after a failure.
+Solvio sends PubMed abstract queries directly to NCBI by default. Administrators can choose Europe PMC instead. Both routes cover international publications. Topic searches cover all affiliations and study locations. Direct NCBI also supports [publication counts by author affiliation](#pubmed-inventories). A search never switches services after a failure. Only the [text of open papers](#read-whole-papers) has a second service.
 
 ## Understanding search counts
 
@@ -29,6 +29,27 @@ Describe the output you need. Solvio can select a reference database when you as
 | “What is the reviewed human protein accession for transthyretin?” | Inspect the UniProt citation and symbol. A gene symbol such as `TTR` finds the entry for that gene. With a protein name, search hits can include other proteins that mention the query. |
 
 Ask “Which of those include controls?” or “Put those in a table with citations.” When the composer says **Use previous sources**, Solvio sends the retained records to the model with their original numbering. It makes no fresh database request. The answer covers only those records. If the original set is unavailable, reopen the original answer. A new question such as “Find recent papers about this protein” can switch sources in the same chat.
+
+## Read whole papers
+
+Many papers can be read freely. After a PubMed search in chat, Solvio reads up to six of them from the first word to the last, including the tables and figure captions. It can then answer with details that an abstract leaves out, such as a dose, a subgroup or how an outcome was measured.
+
+Ask “Do text message reminders improve blood pressure control?” and send it.
+
+1. **Watch it read.** Solvio lists the papers it found and shows which ones it is reading. This adds about 20 to 60 seconds.
+2. **Follow a citation.** A label such as **3 · Table 2** opens paper 3 beside the chat, at the row that the statement rests on. The arrows lead to the other passages that the answer cites. **What the model noted** gives the model’s own reading of the passage.
+3. **See what the answer rests on.** Open **Papers behind this answer**. Each paper is marked **Read whole**, **Read in part** or **Only the abstract**, with the reason. A citation of an abstract has a different color.
+4. **Ask more.** Choose **Ask about this paper**, or name it, as in “In paper 3, how many people dropped out?” Solvio reads that paper again with your new question in mind.
+
+**What “Quote matches the paper” means.** The model notes the exact words or table row behind each finding. A program looks for them in the paper and leaves out a note if a word or number differs. So the words are in the paper. Whether they support the statement is for you to judge. The model can still pick a less important result or miss one.
+
+**When only the abstract is used.** In a trial, about four in ten PubMed results were open. For the others Solvio uses the abstract, and does the same if a paper can’t be fetched or read in time. Solvio tells the model to write “the excerpt doesn’t show it” in that case, and not “the paper doesn’t report it”. Very long papers are read in the parts that fit the question, and the list names them. Figures and supplementary files aren’t read. Read the original before you rely on a result.
+
+**What is sent.** NCBI, or Europe PMC if that fails, receives the PubMed Central ID of each paper. The model you chose receives your question and the paper’s text, in one call per paper, with up to two more if a call fails. The calls count toward [model usage](models.md#usage-and-cost-estimates) and any [lab budget](models.md#daily-model-budgets). With **Review searches**, the plan names the services before anything is sent.
+
+**What is kept.** Solvio stores the text of an open paper once for the whole installation, with its license, and removes it after 30 days without use. The passages that an answer cites stay with the chat. **Copy with references** and **Export chat** include them.
+
+**Turn it off.** Choose **Search options → Read whole papers**. Your choice applies to all your new questions. An administrator can [change the number of papers](#papers-per-question). Research tasks, investigations and watches use abstracts.
 
 ## Explore ranked PubMed abstracts
 
@@ -347,7 +368,7 @@ For example, ask “Where does the funding agency post changes to grant reportin
 1. The model generates search terms from the current question. For a direct follow-up such as “And for a resubmission?” after an R01 deadline search, the web planner can also use the immediately preceding public web query. This requires the same provider and workspace policy. Previous chat text, file contents and result snippets stay out of the web query planner. Keep details that shouldn’t leave your organization out of your message. In a personal chat, Send starts the search. Enable **Review searches** for a preview. Lab web searches pause before sending terms.
 2. Solvio requests one page of results from the configured search provider. It retains up to five distinct HTTPS links with titles and snippets. Solvio never follows these links automatically. A listing count describes the returned page. Retrieval time records when Solvio searched. It cannot establish publication time or guarantee the newest result.
 3. **Web** citations are labeled in amber. Open one to see the domain, provider, retrieval date and unverified snippet. Select **Open original page** to visit that site in your browser. Check authorship, publication date and subsequent changes before relying on a claim. Even a link to a journal or agency remains a web snippet when found this way.
-4. **PubMed** marks an indexed abstract, **PMC** an article excerpt and **Trial registry** a registration. Review study quality and applicability separately. A registration describes planned work and does not establish results. Deep research leaves web citations for manual review. Publication timelines and study evidence tables exclude web snippets.
+4. **PubMed** marks an indexed abstract, **PMC** an article excerpt, a label such as **3 · Results** a passage of a paper that was read whole, and **Trial registry** a registration. Review study quality and applicability separately. A registration describes planned work and does not establish results. Deep research leaves web citations for manual review. Publication timelines and study evidence tables exclude web snippets.
 
 Web-assisted answers remain visible in chat history. For questions without web search, Solvio excludes them from later answer context and does not silently reuse a mixed set of numbered sources. To revisit a specific source, open its citation in the original answer. Material you explicitly attach or select as project context can still include web content.
 
@@ -1061,6 +1082,7 @@ API clients can send `"reviewSearch": true` on a public `POST /api/chat`. The ev
 | Saved paper registration | One separately approved ClinicalTrials.gov lookup for the ID in the selected PubMed excerpt |
 | Find papers | Separately approved lookups. Up to five core projects with four pages of 500 links each. Up to ten selected PubMed IDs in two NCBI batches with at most one transient retry per batch |
 | PubMed Central | One query and up to two open-access article requests by PMC ID |
+| [Whole papers](#read-whole-papers) | One PubMed Central ID per request, for up to six papers. NCBI is asked first, with one repeat on transient failure, and then Europe PMC once. A stored paper needs no request |
 | NCBI Gene and GEO | One query per source and up to one summary request per source, with up to three Gene IDs or six GEO record IDs |
 | Web search | One query to the selected provider, up to five retained snippets, no automatic visits to results |
 | Other public sources | One query each, with the record cap shown in the source picker |
@@ -1115,7 +1137,7 @@ The chat and Markdown transcript name the sources reused after recovery. Search 
 
 ## Configure retrieval
 
-**Choose the abstract provider.** PubMed abstract queries go to NCBI by default. To send them to Europe PMC, set `SOLVIO_PUBMED_PROVIDER=europe_pmc` in both web and worker environments. Check deployment allowlists and lab permissions. A lab pinned to the other provider must approve the new route before using it. Deep research can still send terms and article IDs to Europe PMC for open-access excerpts. To permit only NCBI and ClinicalTrials.gov, use this example.
+**Choose the abstract provider.** PubMed abstract queries go to NCBI by default. To send them to Europe PMC, set `SOLVIO_PUBMED_PROVIDER=europe_pmc` in both web and worker environments. Check deployment allowlists and lab permissions. A lab pinned to the other provider must approve the new route before using it. Deep research can still send terms and article IDs to Europe PMC for open-access excerpts, and [whole papers](#read-whole-papers) come from Europe PMC if NCBI can’t send them. To permit only NCBI and ClinicalTrials.gov, use this example.
 
 ```dotenv
 SOLVIO_PUBMED_PROVIDER=ncbi
@@ -1127,14 +1149,18 @@ Replace the contact with a monitored operator email. It goes to NCBI with the to
 
 Drain queued work and restart every web and worker process together. Refresh open tabs. Check **Sources** and **Data privacy**. Public search jobs carry the server's search configuration fingerprint. Workers reject a changed fingerprint before calling the model. Saved results and their original search dates remain available, including when a follow-up reuses a numbered source.
 
+### Papers per question
+
+Solvio reads up to six [whole papers](#read-whole-papers) for a question. Set `SOLVIO_PAPERS_PER_QUESTION` to a number from 0 to 12 in both web and worker environments to change this. With `0`, answers use abstracts only. Each paper is one more model call, usually of about 20,000 tokens and up to 70,000 for a long paper. Up to three run at a time. A model with a small context window reads a paper in part, or uses the abstract.
+
 ### Allowed services
 
 Omitting `SOLVIO_SEARCH_SERVICES` enables the supported databases and the selected web provider. An empty value disables all public searches. Use a comma-separated list to enable specific services. Unknown entries prevent startup. Only the selected PubMed provider can supply abstracts. If it is excluded, Literature and automatic research are unavailable. Researchers can still explicitly choose enabled tools in Auto and Deep research. With no tools enabled, use No search or project context.
 
 | Service | Enabled sources |
 | --- | --- |
-| `ncbi` | NCBI Gene, GEO and PubMed when selected |
-| `europe_pmc` | Open-access PubMed Central excerpts and PubMed when selected |
+| `ncbi` | NCBI Gene and GEO, PubMed when selected, and whole open papers with it |
+| `europe_pmc` | Open-access PubMed Central excerpts, whole open papers and PubMed when selected |
 | `clinical_trials` | ClinicalTrials.gov |
 | `nih_reporter` | NIH RePORTER projects and awards |
 | `openalex` | OpenAlex |
@@ -1154,7 +1180,7 @@ These controls apply to Solvio's retrieval requests across the deployment. Model
 A lab owner can set lab-wide permissions in **Workspaces → Limits**. This affects every member, including the owner. Personal workspaces remain independent. The server settings above always apply.
 
 - **Follow server settings** includes sources added later. This is the default.
-- **Only selected sources** pins each approved source to its current service. A server change from Europe PMC to NCBI removes PubMed access until the owner approves the new route. Full-text excerpts require a separate PubMed Central approval. Without PubMed, researchers can select other approved sources manually. Clear all sources to disable public search while retaining No search and project context.
+- **Only selected sources** pins each approved source to its current service. A server change from Europe PMC to NCBI removes PubMed access until the owner approves the new route. Full-text excerpts and whole papers require a separate PubMed Central approval. Whole papers then come from NCBI too, if the lab’s PubMed searches go there. Without PubMed, researchers can select other approved sources manually. Clear all sources to disable public search while retaining No search and project context.
 - Changing source access or review rules stops the lab’s queued, running and pending public searches. Model-only and project collection jobs continue. Workers check permissions at each outbound research request, including secondary fetches. An already dispatched request cannot be recalled. Previously saved evidence remains readable under the existing chat and project access rules.
 - **Daily lab limit** counts accepted questions in all modes, model analysis plans and related terms requests across all members. A single question counts once even when it entails several model or database calls. Failed, stopped and deleted requests still count. Rejected submissions do not count. The count resets at midnight UTC. Reopen the panel for the latest count.
 - Leave the limit blank for unlimited use. Zero blocks new questions, model analysis plans and related terms requests. A limit change alone preserves running requests and the day's count. The limit measures requests, so it cannot guarantee a maximum token count or dollar spend.
@@ -1165,7 +1191,7 @@ The owner’s **Activity** tab records policy changes and queued modes, requeste
 
 Under **Only selected sources**, set the rule for each source. **Disabled** prevents new lookups. **Allowed** lets the author choose whether to review plans, except in Investigation mode where approval is always required. **Review first** requires the author to check the proposed queries before any public retrieval. **Review all enabled** applies that rule to every currently enabled source and leaves disabled sources off. Select **Save limits** to apply changes.
 
-The rule follows the actual plan. For example, a lab might allow PubMed and require review for ClinicalTrials.gov. A PubMed-only search proceeds normally. If the planner adds the registry, Solvio pauses both searches and lists every destination, exact query and possible fallback. Only the researcher who started the chat can approve or cancel the plan. The owner sees policy changes and decision metadata in Activity. The chat and proposed queries stay private to their author within Solvio.
+The rule follows the actual plan. For example, a lab might allow PubMed and require review for ClinicalTrials.gov. A PubMed-only search proceeds normally. If the planner adds the registry, Solvio pauses both searches and lists every destination, exact query and possible fallback. If PubMed Central needs a review, Solvio reads whole papers only in a search that you reviewed. For other questions it uses abstracts and says so. Only the researcher who started the chat can approve or cancel the plan. The owner sees policy changes and decision metadata in Activity. The chat and proposed queries stay private to their author within Solvio.
 
 The selected model receives the question before review. Already retrieved records can be reused without another approval when no new public lookup is needed. Researcher approval does not replace your organization’s rules for its data.
 

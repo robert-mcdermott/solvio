@@ -530,6 +530,10 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
         record IDs to selected databases, which are outside your organization. Keep names and
         details that shouldn’t leave it out of those questions. {automatic}{' '}
         {fullText && 'PubMed Central excerpts come from Europe PMC.'}{' '}
+        {ws.wholePapers &&
+          'To read open papers whole, Solvio asks ' +
+            ws.wholePapers.services.join(' or ') +
+            ' for them by PubMed Central ID and sends the text to the model you chose. The text is removed after 30 days without use. '}
         {trials &&
           'ClinicalTrials.gov provides study descriptions, recruitment status and planned outcomes.'}{' '}
         {ws.tools.some((t) => t.toolId === 'search_nih_reporter') &&

@@ -182,6 +182,11 @@ LIBRARY_KEEP_DELETED = int(os.getenv("SOLVIO_KEEP_DELETED_DAYS", "30"))
 if not 1 <= LIBRARY_KEEP_DELETED <= 365:
     raise ImproperlyConfigured("Set SOLVIO_KEEP_DELETED_DAYS to a number from 1 to 365.")
 
+# How many open-access papers one question reads whole. With 0, answers use abstracts only.
+PAPERS_PER_QUESTION = int(os.getenv("SOLVIO_PAPERS_PER_QUESTION", "6"))
+if not 0 <= PAPERS_PER_QUESTION <= 12:
+    raise ImproperlyConfigured("Set SOLVIO_PAPERS_PER_QUESTION to a number from 0 to 12.")
+
 
 def gibibytes(name, default):
     amount = int(os.getenv(name) or default)

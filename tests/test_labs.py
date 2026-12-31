@@ -629,7 +629,7 @@ def test_lab_budget_counts_prior_usage_terms_unknown_and_rollover(team, priced):
 def test_lab_budget_stops_review_but_retains_answer(team, priced, monkeypatch):
     owner, _, reader, _ = team
 
-    async def records(kind, terms):
+    async def records(kind, terms, **options):
         return [{"kind": kind, "count": 1}], [
             {"key": "PMID 1", "kind": kind, "excerpt": "Test observation"}
         ]
@@ -901,8 +901,10 @@ def test_planned_sources_drive_mandatory_review(team, monkeypatch, mode, tools, 
         calls.append("plan")
         return ["example", "terms"], "ClinicalTrials.gov" if trials else None
 
-    async def retrieve(kind, terms, *, screen=False):
+    async def retrieve(kind, terms, *, screen=False, whole=False):
         assert screen == (mode == "research" and not tools and not trials)
+        # Papers found in PubMed Central are read whole, so their excerpts aren't fetched.
+        assert whole == (kind == "PubMed Central")
         calls.append(kind)
         return [{"kind": kind, "count": 0}], []
 

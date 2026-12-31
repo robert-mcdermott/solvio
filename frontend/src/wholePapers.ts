@@ -1,0 +1,207 @@
+import type { Source, Turn } from './api'
+
+export type PaperNote = {
+  id: number
+  // The number of the passage in the paper.
+  p: number
+  where: string
+  label: string
+  kind: 'text' | 'row' | 'title' | 'note' | 'figure'
+  // The paper’s own words, and the whole passage where an answer cites it.
+  quote: string
+  text?: string
+  // What the model wrote about it.
+  says: string
+  others?: boolean
+}
+
+export type ReadPaper = {
+  source: number
+  state: 'waiting' | 'getting' | 'reading' | 'whole' | 'part' | 'abstract'
+  why?: string
+  pmcid?: string
+  service?: string
+  license?: string
+  manuscript?: boolean
+  passages?: number
+  tables?: number
+  notes?: PaperNote[]
+  // How many notes there are, while the notes themselves are not sent.
+  found?: number
+  failed?: number
+  missing?: string[]
+  parts?: string[]
+}
+
+export type PaperReading = {
+  step: number
+  papers: ReadPaper[]
+  // The workspace wants to review such searches first.
+  held?: boolean
+  // For each source, the note of its first, second, … citation in the answer.
+  cites?: Record<string, (number | null)[]>
+}
+
+export type Cell = { t: string; c?: number; r?: number; h?: boolean }
+export type Block =
+  | { k: 'h'; t: string; d: number }
+  | { k: 'p'; n: number; t: string; item?: string; formula?: boolean; file?: boolean }
+  | { k: 'f'; n: number; label: string; t: string }
+  | {
+      k: 't'
+      n: number
+      label: string
+      caption: string
+      head: Cell[][]
+      rows: { n: number; c: Cell[] }[]
+      notes: { n: number; t: string }[]
+      picture?: boolean
+    }
+export type PaperText = {
+  title: string
+  authors: string
+  journal: string
+  year: number | string | null
+  license: string
+  manuscript: boolean
+  pmcid: string
+  service: string
+  fetched: string
+  blocks: Block[]
+}
+
+const reasons: Record<string, string> = {
+  none: 'No open copy',
+  closed: 'The text isn’t open',
+  limit: 'More papers than one question reads',
+  failed: 'The text couldn’t be retrieved',
+  expired: 'The text is no longer stored',
+  other: 'The text belongs to another paper',
+  time: 'Reading took too long',
+  budget: 'Not enough lab budget',
+  model: 'The model couldn’t read it',
+  window: 'Too long for this model',
+}
+
+export const wasRead = (paper?: ReadPaper) => paper?.state === 'whole' || paper?.state === 'part'
+
+export function readPaper(turn: Pick<Turn, 'plan'>, source: number) {
+  const paper = turn.plan.reading?.papers.find((p) => p.source === source)
+  return wasRead(paper) ? paper : undefined
+}
+
+/** The passage behind one citation. `at` counts the citations of this source from 1. */
+export function noteAt(reading: PaperReading | undefined, source: number, at: number) {
+  const id = reading?.cites?.[source]?.[at - 1]
+  return id
+    ? reading?.papers.find((p) => p.source === source)?.notes?.find((n) => n.id === id)
+    : undefined
+}
+
+/** Each passage of a paper that the answer cites, once, with its first citation. */
+export function citedNotes(reading: PaperReading | undefined, source: number) {
+  const seen = new Map<number, { note: PaperNote; at: number }>()
+  reading?.cites?.[source]?.forEach((id, i) => {
+    const note = noteAt(reading, source, i + 1)
+    if (id && note && !seen.has(id)) seen.set(id, { note, at: i + 1 })
+  })
+  return [...seen.values()]
+}
+
+export function shortLabel(label: string) {
+  let plain = label.replace(/^(?:\d+(?:\.\d+)*\.?|[IVX]+\.)\s+/, '').replace(/[\s.:]+$/, '')
+  // “RESULTS AND DISCUSSION” and “TABLE 3”, but not “DNA extraction”.
+  if (/^(?:(?:[A-Z]{4,}|AND|OF|THE|FOR|IN|FIG\.?|&|\d+)\s?)+$/.test(plain))
+    plain = plain[0] + plain.slice(1).toLowerCase()
+  if (plain.length <= 24) return plain
+  const cut = plain.slice(0, 23)
+  return cut.slice(0, cut.lastIndexOf(' ') > 10 ? cut.lastIndexOf(' ') : 23) + '…'
+}
+
+export function paperReason(paper: ReadPaper) {
+  return paper.why ? (reasons[paper.why] ?? '') : ''
+}
+
+export function progressLine(paper: ReadPaper) {
+  if (paper.state === 'waiting') return 'Waiting'
+  if (paper.state === 'getting') return 'Getting the text'
+  if (paper.state === 'reading')
+    return (
+      'Reading ' +
+      counted(paper.passages ?? 0, 'passage') +
+      (paper.tables ? ' and ' + counted(paper.tables, 'table') : '')
+    )
+  if (paper.state === 'abstract') return paperReason(paper) + '. Using the abstract'
+  return counted(paper.notes?.length ?? paper.found ?? 0, 'passage') + ' noted for the answer'
+}
+
+export const counted = (n: number, word: string) =>
+  n.toLocaleString('en-US') + ' ' + word + (n === 1 ? '' : 's')
+
+export function readingSummary(reading: PaperReading) {
+  const whole = reading.papers.filter((p) => p.state === 'whole').length
+  const part = reading.papers.filter((p) => p.state === 'part').length
+  const rest = reading.papers.length - whole - part
+  return [
+    whole && whole + ' read whole',
+    part && part + ' read in part',
+    rest && counted(rest, 'abstract'),
+  ]
+    .filter(Boolean)
+    .join(', ')
+}
+
+export function quotesLine(turn: Pick<Turn, 'plan'>) {
+  const reading = turn.plan.reading
+  const n =
+    reading?.papers.reduce((sum, p) => sum + citedNotes(reading, p.source).length, 0) ?? 0
+  if (!n) return ''
+  return n === 1 ? 'The cited passage matches its paper' : 'All ' + n + ' cited passages match their papers'
+}
+
+/** The cited passages in plain text, for copies and exports. */
+export function passageLines(turn: Pick<Turn, 'plan'>) {
+  const reading = turn.plan.reading
+  if (!reading) return []
+  return reading.papers.flatMap((p) =>
+    citedNotes(reading, p.source).map(
+      ({ note }) =>
+        '[' + p.source + '] ' + note.where + ' · “' +
+        (note.kind === 'row' && note.text ? note.text : note.quote) + '”',
+    ),
+  )
+}
+
+export function passageExport(turn: Pick<Turn, 'plan' | 'model'>) {
+  const lines = passageLines(turn)
+  return lines.length
+    ? ['### Cited passages', 'From papers that ' + turn.model + ' read whole.', ...lines.map((l) => '> ' + l)]
+    : []
+}
+
+/** Split a passage at its quotes. `now` is the quote that is being looked at. */
+export function highlights(text: string, notes: PaperNote[], current?: PaperNote) {
+  const ranges = notes
+    .flatMap((note) => {
+      const start = text.indexOf(note.quote)
+      return start < 0 ? [] : [{ start, end: start + note.quote.length, now: note === current }]
+    })
+    .sort((a, b) => a.start - b.start || b.end - a.end)
+  const edges = [...new Set([0, text.length, ...ranges.flatMap((r) => [r.start, r.end])])].sort(
+    (a, b) => a - b,
+  )
+  return edges.slice(0, -1).map((start, i) => {
+    const inside = ranges.filter((r) => r.start <= start && r.end >= edges[i + 1])
+    return {
+      text: text.slice(start, edges[i + 1]),
+      mark: inside.length > 0,
+      now: inside.some((r) => r.now),
+    }
+  })
+}
+
+export function byline(source: Pick<Source, 'authors' | 'publicationYear'>) {
+  const names = source.authors.split(/,\s*/).filter(Boolean)
+  const who = names.length > 2 ? names[0] + ' and others' : names.join(' and ')
+  return [who.replace(/\.$/, ''), source.publicationYear].filter(Boolean).join(', ')
+}

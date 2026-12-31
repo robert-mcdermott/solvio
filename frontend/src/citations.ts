@@ -264,24 +264,38 @@ export function citationCsv(turn: Pick<Turn, 'sources' | 'review' | 'reviewer' |
   )
 }
 
-/** Only link prose citations. Bracketed indexes inside code belong to the program. */
-export function linkCitations(answer: string) {
+/**
+ * Only link prose citations. Bracketed indexes inside code belong to the program.
+ * With `numbered`, each link also says which citation of its source it is, counting every one in
+ * the answer, linked or not, as the server does.
+ */
+export function linkCitations(answer: string, numbered = false) {
   let fence = ''
+  const seen: Record<string, number> = {}
+  const count = (text: string) => {
+    if (numbered)
+      for (const [, n] of text.matchAll(/\[(\d{1,8})\]/g)) seen[n] = (seen[n] ?? 0) + 1
+  }
   return answer
     .split('\n')
     .map((line) => {
       const token = line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1]
       if (fence) {
         if (token?.startsWith(fence) && line.trim() === token) fence = ''
+        count(line)
         return line
       }
       if (token) {
         fence = token
+        count(line)
         return line
       }
-      return line.replace(/`+[^`\n]*`+|\[(\d{1,8})\](?!\()/g, (match, n) =>
-        n ? '[' + n + '](#record-' + n + ')' : match,
-      )
+      return line.replace(/`+[^`\n]*`+|\[(\d{1,8})\](\()?/g, (match, n, target) => {
+        count(match)
+        return n && !target
+          ? '[' + n + '](#record-' + n + (numbered ? '-' + seen[n] : '') + ')'
+          : match
+      })
     })
     .join('\n')
 }

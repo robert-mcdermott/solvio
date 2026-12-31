@@ -21,6 +21,7 @@ from . import (
     finding_evidence,
     lab_methods,
     large_files,
+    papers,
     pictures,
     pipeline_execution,
     pipeline_proposals,
@@ -158,6 +159,7 @@ def claim():
 
 @sync_to_async
 def expire():
+    papers.purge()
     if leased_queue():
         with connection.cursor() as cursor:
             cursor.execute("SELECT to_regprocedure('public.solvio_recover_pipelines()')")
@@ -881,6 +883,7 @@ async def stream_job(turn, route, holds):
     last_write = 0
     last_stage = None
     saved = len(turn.usage)
+    turn._papers = papers.limit(turn)
     if turn.plan.get("pictures"):
         if not await update_job(turn, stage="Opening the picture"):
             return
@@ -904,11 +907,9 @@ async def stream_job(turn, route, holds):
     async with aclosing(steps) as steps:
         async for snapshot in steps:
             now = monotonic()
-            if (
-                snapshot.status == "running"
-                and last_stage == snapshot.stage
-                and now - last_write < 0.12
-            ):
+            # A paper that was read changes the plan, sometimes without a new stage.
+            stage = snapshot.stage, snapshot.plan.get("reading", {}).get("step")
+            if snapshot.status == "running" and last_stage == stage and now - last_write < 0.12:
                 continue
             update = dict(
                 status=snapshot.status,
@@ -917,7 +918,7 @@ async def stream_job(turn, route, holds):
                 notice=snapshot.notice,
             )
             pending = []
-            if last_stage != snapshot.stage or snapshot.status != "running":
+            if last_stage != stage or snapshot.status != "running":
                 pending = turn.usage[saved:]
                 update.update(
                     retrieval=snapshot.retrieval,
@@ -930,7 +931,7 @@ async def stream_job(turn, route, holds):
             if not await update_job(turn, pending=pending, holds=holds, **update):
                 return
             saved += len(pending)
-            last_write, last_stage = now, snapshot.stage
+            last_write, last_stage = now, stage
 
 
 # Each restart repeats the interrupted model call, which may already have been billed.

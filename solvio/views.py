@@ -53,6 +53,7 @@ from . import (
     worker_pool,
     worker_setup,
 )
+from . import papers as open_papers
 from .access import (
     Attachment,
     allowed,
@@ -177,6 +178,7 @@ def workspace(request):
             "labCompute": bool(lab and str(lab.pk) in worker_pool.labs()),
             "scatterPilot": scatter_pilot.available(request),
             "generatedCode": code_runs.available(request.user, lab),
+            "wholePapers": open_papers.describe(request.user, lab),
             "entraSession": "entra_binding" in request.session,
             "signInProvider": "entra"
             if "entra_binding" in request.session
@@ -517,6 +519,8 @@ def replay_search(data, thread):
             "topicScreen",
             "window",
             "retryOf",
+            "readPapers",
+            "reading",
         }
     ):
         return None
@@ -1883,6 +1887,8 @@ def chat(request):
                 plan.update(retry_plan)
             if data.no_search:
                 plan["noSearch"] = True
+            if search and data.mode in open_papers.MODES and open_papers.switched_off(request.user):
+                plan["abstractsOnly"] = True
             if cohort:
                 plan.update(
                     cohortEvidence=evidence_context,

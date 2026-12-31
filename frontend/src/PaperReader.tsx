@@ -1,0 +1,328 @@
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { ArrowUpRight, Check, ChevronDown, ChevronUp, Library, MessageCircle, X } from 'lucide-react'
+import { api, type Source, type Turn } from './api'
+import {
+  byline,
+  citedNotes,
+  counted,
+  highlights,
+  noteAt,
+  type Block,
+  type Cell,
+  type PaperNote,
+  type PaperText,
+  type ReadPaper,
+} from './wholePapers'
+
+function Lines({ text }: { text: string }) {
+  return text.split('\n').map((line, i) => (
+    <Fragment key={i}>
+      {i > 0 && <br />}
+      {line}
+    </Fragment>
+  ))
+}
+
+function Cells({ cells }: { cells: Cell[] }) {
+  return cells.map((cell, i) => {
+    const Tag = cell.h ? 'th' : 'td'
+    return (
+      <Tag key={i} colSpan={cell.c} rowSpan={cell.r}>
+        <Lines text={cell.t} />
+      </Tag>
+    )
+  })
+}
+
+function Passage({ text, notes, current }: { text: string; notes: PaperNote[]; current?: PaperNote }) {
+  if (!notes.length) return text
+  return highlights(text, notes, current).map((part, i) =>
+    part.mark ? (
+      <mark key={i} data-now={part.now || undefined}>
+        {part.text}
+      </mark>
+    ) : (
+      <Fragment key={i}>{part.text}</Fragment>
+    ),
+  )
+}
+
+function PaperBlock({ block, used, current }: { block: Block; used: PaperNote[]; current?: PaperNote }) {
+  const at = (n: number) => used.filter((note) => note.p === n)
+  if (block.k === 'h') {
+    const Tag = block.d === 1 ? 'h3' : 'h4'
+    return <Tag>{block.t}</Tag>
+  }
+  if (block.k === 'p')
+    return (
+      <p className={block.item ? 'paper-item' : undefined}>
+        {block.item && <span aria-hidden="true">{block.item}</span>}
+        <span>
+          <Passage text={block.t} notes={at(block.n)} current={current} />
+        </span>
+      </p>
+    )
+  if (block.k === 'f')
+    return (
+      <p className="paper-caption">
+        {block.label && <b>{block.label}. </b>}
+        <Passage text={block.t} notes={at(block.n)} current={current} />
+      </p>
+    )
+  const title = [block.label, block.caption].filter(Boolean).join('. ')
+  return (
+    <figure>
+      <figcaption>
+        <Passage text={title} notes={at(block.n)} current={current} />
+      </figcaption>
+      {block.picture && <p className="fine">This table is a picture. Open the paper to see it.</p>}
+      {(block.head.length > 0 || block.rows.length > 0) && (
+        <div className="table-wrap" tabIndex={0} role="region" aria-label={block.label || 'Table'}>
+          <table>
+            {block.head.length > 0 && (
+              <thead>
+                {block.head.map((cells, i) => (
+                  <tr key={i}>
+                    <Cells cells={cells.map((c) => ({ ...c, h: true }))} />
+                  </tr>
+                ))}
+              </thead>
+            )}
+            <tbody>
+              {block.rows.map((row) => {
+                const notes = at(row.n)
+                return (
+                  <tr
+                    key={row.n}
+                    className={notes.length ? 'used' : undefined}
+                    data-now={(current && notes.includes(current)) || undefined}
+                  >
+                    <Cells cells={row.c} />
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {block.notes.map((note) => (
+        <p className="fine" key={note.n}>
+          <Passage text={note.t} notes={at(note.n)} current={current} />
+        </p>
+      ))}
+    </figure>
+  )
+}
+
+/** The paper beside the chat, with the passages that the answer cites. */
+export function PaperReader({
+  turn,
+  source,
+  number,
+  paper,
+  at,
+  go,
+  list,
+  ask,
+  close,
+}: {
+  turn: Turn
+  source: Source
+  number: number
+  paper: ReadPaper
+  // Which citation of this paper is open, counted from 1.
+  at?: number
+  go: (at: number) => void
+  list: () => void
+  ask?: () => void
+  close: () => void
+}) {
+  const panel = useRef<HTMLElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const trigger = useRef<Element | null>(null)
+  const [text, setText] = useState<PaperText | null>()
+  const [problem, setProblem] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  const used = citedNotes(turn.plan.reading, number)
+  const current = at ? noteAt(turn.plan.reading, number, at) : undefined
+  const place = used.findIndex(({ note }) => note === current)
+  const path = 'runs/' + turn.id + '/papers/' + number
+
+  useEffect(() => {
+    let live = true
+    setText(undefined)
+    setProblem('')
+    api<{ paper: PaperText | null }>(path).then(
+      (found) => live && setText(found.paper),
+      (e) => live && setProblem(e instanceof Error ? e.message : 'The paper could not be opened.'),
+    )
+    return () => {
+      live = false
+    }
+  }, [path, attempt])
+
+  // Remember what opened the paper, so that closing it goes back there.
+  useEffect(() => {
+    if (!panel.current?.contains(document.activeElement)) {
+      trigger.current = document.activeElement
+      heading.current?.focus({ preventScroll: true })
+    }
+  }, [path, at])
+  useEffect(
+    () => () => {
+      const from = trigger.current
+      if (from instanceof HTMLElement && from.isConnected) from.focus({ preventScroll: true })
+    },
+    [],
+  )
+  useEffect(() => {
+    panel.current?.querySelector('[data-now]')?.scrollIntoView({ block: 'center' })
+  }, [text, current])
+
+  function step(by: number) {
+    const next = place < 0 ? (by > 0 ? 0 : used.length - 1) : (place + by + used.length) % used.length
+    go(used[next].at)
+  }
+  return (
+    <aside ref={panel} className="paper-reader" aria-label={'Paper ' + number + '. ' + source.title}>
+      <header>
+        <div className="paper-head">
+          <span className="paper-number">{number}</span>
+          <div>
+            <h2 ref={heading} tabIndex={-1}>
+              {source.title}
+            </h2>
+            <p className="fine">
+              {[
+                byline(source),
+                text?.journal,
+                paper.manuscript ? 'Author manuscript' : paper.license,
+                text && 'Retrieved from ' + text.service + ' on ' + new Date(text.fetched).toLocaleDateString(),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          </div>
+          <button type="button" className="icon" title="Close paper" onClick={close}>
+            <X />
+          </button>
+        </div>
+        <div className="paper-links">
+          {paper.pmcid && (
+            <a
+              className="link"
+              target="_blank"
+              rel="noreferrer"
+              href={'https://pmc.ncbi.nlm.nih.gov/articles/' + paper.pmcid + '/'}
+            >
+              Open in PubMed Central
+              <ArrowUpRight size={15} />
+            </a>
+          )}
+          {ask && (
+            <button type="button" className="link" onClick={ask}>
+              <MessageCircle size={15} />
+              Ask about this paper
+            </button>
+          )}
+          <button type="button" className="link" onClick={list}>
+            <Library size={15} />
+            All sources
+          </button>
+        </div>
+      </header>
+      <div className="paper-used" aria-live="polite">
+        {current ? (
+          <span className="paper-match">
+            <Check size={15} aria-hidden="true" />
+            {current.kind === 'row' ? 'Row matches the paper' : 'Quote matches the paper'}
+          </span>
+        ) : (
+          <span>
+            {used.length
+              ? counted(used.length, 'passage') + ' cited in this answer'
+              : 'No passage of this paper is cited in this answer'}
+          </span>
+        )}
+        {used.length > 0 && (
+          <>
+            {place >= 0 && (
+              <span>
+                {place + 1} of {used.length}
+              </span>
+            )}
+            <button
+              type="button"
+              className="icon"
+              title="Previous passage"
+              disabled={used.length < 2 && place >= 0}
+              onClick={() => step(-1)}
+            >
+              <ChevronUp />
+            </button>
+            <button
+              type="button"
+              className="icon"
+              title="Next passage"
+              disabled={used.length < 2 && place >= 0}
+              onClick={() => step(1)}
+            >
+              <ChevronDown />
+            </button>
+          </>
+        )}
+        {!current && !!paper.missing?.length && (
+          <p>
+            <b>What the model didn’t find here.</b> {paper.missing.join('. ')}.
+          </p>
+        )}
+        {current && (current.says || current.others) && (
+          <p>
+            {current.says && (
+              <>
+                <b>What the model noted.</b> {current.says}
+              </>
+            )}
+            {current.others && ' The paper reports this from other studies.'}
+          </p>
+        )}
+      </div>
+      <div className="paper-text" tabIndex={0} role="region" aria-label="Text of the paper">
+        {problem ? (
+          <p role="alert">
+            {problem}{' '}
+            <button type="button" className="link" onClick={() => setAttempt(attempt + 1)}>
+              Try again
+            </button>
+          </p>
+        ) : text === undefined ? (
+          <p role="status">Opening the paper…</p>
+        ) : text ? (
+          text.blocks.map((block, i) => (
+            <PaperBlock key={i} block={block} used={used.map((u) => u.note)} current={current} />
+          ))
+        ) : (
+          <>
+            <p className="notice">
+              The text was removed after 30 days without use. {used.length > 0
+                ? 'These are the passages that the answer cites.'
+                : 'Open the paper in PubMed Central to read it.'}
+            </p>
+            {used.map(({ note }) => (
+              <Fragment key={note.id}>
+                <h3>{note.where}</h3>
+                <p>
+                  {note.kind === 'row' ? (
+                    <mark data-now={note === current || undefined}>{note.text ?? note.quote}</mark>
+                  ) : (
+                    <Passage text={note.text ?? note.quote} notes={[note]} current={current} />
+                  )}
+                </p>
+              </Fragment>
+            ))}
+          </>
+        )}
+      </div>
+    </aside>
+  )
+}

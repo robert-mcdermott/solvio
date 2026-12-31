@@ -214,10 +214,13 @@ import { RunCenter } from './RunCenter'
 import { Composer } from './Composer'
 import { hasReviewableClaims } from './citations'
 import { Exchange, Records } from './Reading'
+import { PaperReader } from './PaperReader'
+import { readPaper } from './wholePapers'
 import '@fontsource-variable/dm-sans'
 import '@fontsource-variable/source-serif-4'
 import './style.css'
 import './projects.css'
+import './papers.css'
 
 type LibraryRun = {
   goal: string; question?: string; test?: File; project?: string
@@ -483,6 +486,9 @@ function App() {
   const [reading, setReading] = useState<{
     turn: string
     index: number
+    // The citation that was chosen, and whether to list all sources instead of the paper.
+    at?: number
+    list?: boolean
   } | null>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
@@ -1163,6 +1169,7 @@ function App() {
   const tools =
     requestMode === 'research' || requestMode === 'deep' ? (routeChoice?.tools ?? sources) : []
   const selected = turns.find((t) => t.id === reading?.turn)
+  const openPaper = selected && reading && !reading.list ? readPaper(selected, reading.index + 1) : undefined
   const report = (e: unknown) => setError(e instanceof Error ? e.message : String(e))
   const [signinFailed, setSigninFailed] = useState(false)
   const close = () => {
@@ -3826,6 +3833,12 @@ function App() {
       setWs((w) => ({ ...w, ...saved }))
     } catch (e) { report(e) }
   }
+  async function switchPapers(enabled: boolean) {
+    try {
+      const saved = await api<Pick<Workspace, 'wholePapers'>>('whole-papers', 'POST', { enabled })
+      setWs((w) => ({ ...w, ...saved }))
+    } catch (e) { report(e) }
+  }
   async function checkWorkers() {
     const lab = ws.lab?.id
     const { generatedCode: now } = await api<Pick<Workspace, 'generatedCode'>>('code/settings')
@@ -4779,6 +4792,11 @@ function App() {
           change: on => void switchCode(on),
           refresh: checkWorkers,
         } : undefined}
+        wholePapers={ws.wholePapers?.enabled === undefined ? undefined : {
+          enabled: ws.wholePapers.enabled,
+          limit: ws.wholePapers.limit,
+          change: on => void switchPapers(on),
+        }}
         manageWorkers={ws.canManageWorkers ? () => show('workers') : undefined}
         researchTable={codeWorker && target?.version ? () => {
           if (tableBlocked)
@@ -5829,7 +5847,8 @@ function App() {
                       busy={busy || awaiting}
                       decide={decide}
                       deciding={!!deciding}
-                      inspect={(index) => setReading({ turn: t.id, index })}
+                      inspect={(index, at) => setReading({ turn: t.id, index, at })}
+                      opened={reading?.turn === t.id ? reading : undefined}
                       searchRecovery={recoverSearch(t)}
                       suggestedSearch={suggestedSearch(t)}
                       retry={() => {
@@ -6521,11 +6540,30 @@ function App() {
           updated={updateProject}
         />
       )}
-      {selected && reading && (
+      {selected && reading && openPaper && (
+        <PaperReader
+          turn={selected}
+          source={selected.sources[reading.index]}
+          number={reading.index + 1}
+          paper={openPaper}
+          at={reading.at}
+          go={(at) => setReading({ ...reading, at })}
+          list={() => setReading({ ...reading, at: undefined, list: true })}
+          ask={editable && !busy && !awaiting && selected.id === turns.at(-1)?.id ? () => {
+            setText('In paper ' + (reading.index + 1) + ', ')
+            if (innerWidth <= 1180) setReading(null)
+            focus()
+          } : undefined}
+          close={() => setReading(null)}
+        />
+      )}
+      {selected && reading && !openPaper && (
         <Records
           list={selected.sources}
           active={reading.index}
-          setActive={(index) => setReading({ ...reading, index })}
+          setActive={(index) => setReading({ ...reading, index, list: true })}
+          read={(index) => readPaper(selected, index + 1)
+            ? () => setReading({ turn: selected.id, index }) : undefined}
           bookmarks={ws.bookmarks}
           toggle={toggle}
           close={() => setReading(null)}

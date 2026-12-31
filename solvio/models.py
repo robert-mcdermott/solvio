@@ -814,6 +814,21 @@ class Preference(models.Model):
     )
     # Offer to write and run a program when no built-in method fits.
     generated_code = models.BooleanField(default=True)
+    # Read open-access papers whole when a question searches the literature.
+    whole_papers = models.BooleanField(default=True)
+
+
+class OpenArticle(models.Model):
+    """The text of one open-access article, kept once for everyone and only while it is used.
+
+    It has no link to the questions that read it. An answer keeps the passages that it cites.
+    """
+
+    pmcid = models.CharField(max_length=16, primary_key=True)
+    service = models.CharField(max_length=20)
+    fetched = models.DateTimeField()
+    used = models.DateTimeField(db_index=True)
+    content = models.JSONField()
 
 
 class StudyRecord(models.Model):

@@ -1,5 +1,7 @@
 import { QuestionPictures } from './PictureNote'
 import { CodeResult } from './CodeResult'
+import { PaperProgress, PapersBehind } from './PapersBehind'
+import { noteAt, passageLines, readPaper, shortLabel } from './wholePapers'
 import { MethodSaved } from './MethodSaved'
 import { Reproduced } from './Reproduced'
 import { NextStep, ReportView, ResearchTaskCard } from './ResearchTask'
@@ -40,7 +42,8 @@ import { exclusionText, sourceLabel, referenceLine, searchCoverage, fullPubMedSe
 import { StudyMap } from './StudyMap'
 import { TopicScreen } from './TopicScreen'
 import { PublicationAlerts } from './PublicationAlerts'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
@@ -113,47 +116,74 @@ function LeadPapers({
   )
 }
 
-function Answer({ turn, inspect }: { turn: Turn; inspect: (index: number) => void }) {
-  const text = linkCitations(turn.answer)
+export type Inspect = (index: number, at?: number) => void
+type Opened = { index: number; at?: number }
+
+const AnswerContext = createContext<{ turn: Turn; inspect: Inspect; opened?: Opened } | null>(null)
+
+function Citation({ href, children }: { href?: string; children?: ReactNode }) {
+  const { turn, inspect, opened } = useContext(AnswerContext)!
+  const reading = turn.plan.reading
+  const [, n, at] = href?.match(/^#record-(\d+)(?:-(\d+))?$/) ?? []
+  const index = Number(n) - 1
+  const record = turn.sources[index]
+  if (!record)
+    return href?.startsWith('#record-') ? (
+      <span className="invalid" title="Unmatched citation">
+        [?]
+      </span>
+    ) : (
+      <>{children}</>
+    )
+  const note = at ? noteAt(reading, index + 1, Number(at)) : undefined
+  if (note)
+    return (
+      <button
+        className="cite"
+        aria-current={(opened?.index === index && opened.at === Number(at)) || undefined}
+        title={(note.says || note.quote) + '\n' + record.title}
+        aria-label={'Open paper ' + (index + 1) + ', ' + note.where}
+        onClick={() => inspect(index, Number(at))}
+      >
+        {index + 1} · {shortLabel(note.label)}
+      </button>
+    )
+  const anyRead = reading?.papers.some((p) => readPaper(turn, p.source))
+  return (
+    <button
+      className="cite"
+      data-web={record.kind === 'Web search'}
+      data-abstract={anyRead && !readPaper(turn, index + 1)}
+      title={record.title}
+      aria-label={'Open ' + sourceLabel(record) + ' source ' + (index + 1)}
+      onClick={() => inspect(index)}
+    >
+      {sourceLabel(record)} {index + 1}
+    </button>
+  )
+}
+
+// New functions on each render would replace every citation, and the keyboard would lose its place.
+const answerPlugins = [remarkGfm]
+const answerParts = {
+  img: () => null,
+  a: Citation,
+  table: ({ children }: { children?: ReactNode }) => (
+    <div className="table-wrap">
+      <table>{children}</table>
+    </div>
+  ),
+}
+
+function Answer({ turn, inspect, opened }: { turn: Turn; inspect: Inspect; opened?: Opened }) {
+  const text = linkCitations(turn.answer, !!turn.plan.reading)
   return (
     <div className="markdown">
-      <Markdown
-        remarkPlugins={[remarkGfm]}
-        skipHtml
-        components={{
-          img: () => null,
-          a: ({ href, children }) => {
-            const index = Number(href?.match(/^#record-(\d+)$/)?.[1]) - 1
-            const record = turn.sources[index]
-            if (!record)
-              return href?.startsWith('#record-') ? (
-                <span className="invalid" title="Unmatched citation">
-                  [?]
-                </span>
-              ) : (
-                <>{children}</>
-              )
-            return (
-              <button
-                className="cite"
-                data-web={record.kind === 'Web search'}
-                title={record.title}
-                aria-label={'Open ' + sourceLabel(record) + ' source ' + (index + 1)}
-                onClick={() => inspect(index)}
-              >
-                {sourceLabel(record)} {index + 1}
-              </button>
-            )
-          },
-          table: ({ children }) => (
-            <div className="table-wrap">
-              <table>{children}</table>
-            </div>
-          ),
-        }}
-      >
-        {text}
-      </Markdown>
+      <AnswerContext value={{ turn, inspect, opened }}>
+        <Markdown remarkPlugins={answerPlugins} skipHtml components={answerParts}>
+          {text}
+        </Markdown>
+      </AnswerContext>
     </div>
   )
 }
@@ -253,6 +283,7 @@ export function Exchange({
   visible,
   progress,
   inspect,
+  opened,
   retry,
   suggestedSearch,
   searchRecovery,
@@ -321,7 +352,9 @@ export function Exchange({
   deciding: boolean
   turn: Turn
   progress: string
-  inspect: (index: number) => void
+  inspect: Inspect
+  // The source and citation that are open beside the chat.
+  opened?: Opened
   retry: () => void
   searchRecovery?: Recovery
   suggestedSearch?: { source: string; review: () => void }
@@ -404,6 +437,7 @@ export function Exchange({
     !turn.checkedConclusion?.items.some(item =>
       item.statement === estimate.statement && item.source === estimate.source))
   const estimateArchive = turn.plan.queries?.[0]?.estimateArchive
+  const wholePapers = turn.plan.queries?.find((q) => q.readPapers)?.readPapers
   const findingCalls = turn.plan.queries?.[0]?.extractFindings ? 1 : 0
   const secondReadCalls = turn.plan.queries?.[0]?.secondReading ? 1 : 0
   const screeningCalls = discovery
@@ -424,7 +458,8 @@ export function Exchange({
       checkedAnswer(turn) +
         (turn.plan.scatterCode ? '\n\n' + turn.plan.scatterCode : '') +
         '\n\n' +
-        turn.sources.map(referenceLine).join('\n'),
+        turn.sources.map(referenceLine).join('\n') +
+        passageLines(turn).map((line, i) => (i ? '\n' : '\n\nCited passages\n') + line).join(''),
     )
     setCopied(true)
     setTimeout(() => setCopied(false), 1800)
@@ -1293,6 +1328,13 @@ export function Exchange({
               {turn.plan.queries[0].reviseConclusion && ' If needed, Solvio can revise once and check the new citations and conclusion before showing the answer. This uses up to three more calls.'}
             </p>
           )}
+          {wholePapers && (
+            <p>
+              After the search, Solvio asks {wholePapers.services.join(' or ')} for the text of up to{' '}
+              {wholePapers.limit} open papers by PubMed Central ID. {turn.model} reads them in one model call each,
+              with up to two more if a call fails.
+            </p>
+          )}
           {turn.plan.orchestrated && turn.plan.queries?.some((q) => q.candidateLimit) && (
             <p>
               Each PubMed topic search ranks up to 48 candidates and retains up to six excerpts for
@@ -1850,6 +1892,7 @@ export function Exchange({
           {progress || 'Response in progress'}
         </div>
       )}
+      {running && !!turn.plan.reading?.papers.length && !turn.answer && <PaperProgress turn={turn} />}
       {turn.editionStatus?.map(pair => (
         <section key={pair.updatePmid} className="study-findings" aria-label="Review editions">
           <strong>Two editions of the same review</strong>
@@ -2005,7 +2048,8 @@ export function Exchange({
                 <Answer turn={turn} inspect={inspect} />
               </details>
             </section>
-          ) : <Answer turn={turn} inspect={inspect} />)}
+          ) : <Answer turn={turn} inspect={inspect} opened={opened} />)}
+          {turn.status === 'complete' && <PapersBehind turn={turn} model={turn.model} inspect={inspect} />}
           {turn.status === 'complete' && turn.plan.scatterCode && (
             <>
               <p className="fine">Enable the local 3D Python pilot to run this draft.</p>
@@ -2334,6 +2378,7 @@ export function Records({
   bookmarks,
   toggle,
   close,
+  read,
   busy,
 }: {
   list: Source[]
@@ -2342,6 +2387,8 @@ export function Records({
   bookmarks: Source[]
   toggle: (record: Source) => void
   close: () => void
+  // Opens a paper that was read whole. Undefined for other sources.
+  read: (index: number) => (() => void) | undefined
   busy: boolean
 }) {
   const panel = useRef<HTMLElement>(null)
@@ -2412,6 +2459,12 @@ export function Records({
                   {s.service && ' · Retrieved via ' + s.service}
                   {s.doi && ' · DOI ' + s.doi}
                 </p>
+                {read(i) && (
+                  <button type="button" className="subtle" onClick={read(i)}>
+                    <FileText />
+                    Read the paper
+                  </button>
+                )}
                 <p className="excerpt">{s.excerpt || 'Metadata only. No abstract supplied.'}</p>
                 {s.url && (
                   <a target="_blank" rel="noreferrer" href={s.url}>

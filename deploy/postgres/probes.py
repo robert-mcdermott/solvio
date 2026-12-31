@@ -46,6 +46,7 @@ from solvio.models import (
     LiteratureWatch,
     Membership,
     OIDCIdentity,
+    OpenArticle,
     Paper,
     Preference,
     Project,
@@ -350,6 +351,7 @@ def upgrade():
         cursor.execute(Path("deploy/postgres/generated_code.sql").read_text())
         cursor.execute(Path("deploy/postgres/study_records.sql").read_text())
         cursor.execute(Path("deploy/postgres/file_spaces.sql").read_text())
+        cursor.execute(Path("deploy/postgres/open_papers.sql").read_text())
         cursor.execute(Path("deploy/postgres/artifacts.sql").read_text())
         cursor.execute(Path("deploy/postgres/evidence.sql").read_text())
         cursor.execute(Path("deploy/postgres/study_review.sql").read_text())
@@ -415,6 +417,25 @@ def generated_code(guest):
     # Deleting a project looks for its study records.
     assert guest.delete(f"/api/projects/{project}").status_code in (200, 204)
     print("Generated code stayed hidden while accounts and chats could be deleted")
+
+
+def open_papers():
+    """The worker keeps public texts. The web service reads them and marks their use."""
+    now = timezone.now()
+    row = dict(pmcid="PMC1", service="NCBI", fetched=now, used=now, content={"version": 1})
+    connect("solvio_web")
+    denied(lambda: OpenArticle.objects.create(**row))
+    connect("solvio_worker")
+    OpenArticle.objects.create(**row)
+    connect("solvio_web")
+    assert OpenArticle.objects.get().service == "NCBI"
+    assert OpenArticle.objects.update(used=now) == 1
+    denied(lambda: OpenArticle.objects.update(content={}))
+    denied(lambda: OpenArticle.objects.all().delete())
+    connect("solvio_worker")
+    assert OpenArticle.objects.all().delete()[0] == 1
+    connect("solvio_web")
+    print("Texts of open papers were stored by the worker and only read by the web service")
 
 
 def lab_files(owner, editor, reader, outsider, lab, root):
@@ -1163,6 +1184,7 @@ def main():
     rejected_login("worker")
     guest = Client()
     generated_code(guest)
+    open_papers()
     trial_review(guest)
     dataset_approval(guest)
     request(guest, "projects", title="Transient")

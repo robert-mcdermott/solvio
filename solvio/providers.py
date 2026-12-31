@@ -113,6 +113,7 @@ def output_limit(
     extended_planning=False,
     screening=False,
     program=False,
+    papers=False,
 ):
     # Some models charge hidden reasoning against the same generation budget.
     if program:
@@ -131,6 +132,9 @@ def output_limit(
         limit = 2048 if route.levels or extended_planning else 512
     else:
         limit = 16384 if route.levels and effort not in ("off", "none") else 4096
+        if papers:
+            # Models that reason without being asked weigh up to 84 passages first.
+            limit = max(limit, 10240)
     return min(limit, route.context_window // 2) if route.context_window else limit
 
 
@@ -362,6 +366,7 @@ async def generate(
     effort="default",
     stage="answer",
     response_schema: dict | None = None,
+    papers=False,
 ) -> AsyncIterator[str]:
     route = route or routes()["default"]
     limit = output_limit(
@@ -372,6 +377,7 @@ async def generate(
         extended_planning=extended_planning,
         screening=stage.startswith("screen"),
         program=stage.startswith("code"),
+        papers=papers,
     )
     if route.context_window:
         available = route.context_window - cost(system, messages)
@@ -391,6 +397,9 @@ async def generate(
             code = getattr(exc, "response", {}).get("Error", {}).get("Code")
             if code == "ValidationException":
                 raise Rejected("Bedrock rejected this request. Check the model’s limits.") from exc
+            # In the middle of a reply the name starts with a small letter.
+            if str(code).casefold() in ("throttlingexception", "toomanyrequestsexception"):
+                raise RateLimited() from exc
             raise ProviderError("Check Bedrock access, model ID and region.") from exc
         return
 

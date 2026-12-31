@@ -1,6 +1,6 @@
 # Design: Whole papers
 
-This is a proposal. Nothing here is built yet. Open the [clickable mockup](papers-mockup.html) in a browser to try it.
+Step 1, [open-access papers in chat](search.md#read-whole-papers), is built. The later steps are planned. Open the [clickable mockup](papers-mockup.html) in a browser to see the first draft.
 
 ## Goal
 
@@ -8,7 +8,7 @@ Solvio reads whole papers, both open-access articles and the PDFs in your Files.
 
 ## What changes
 
-| Gap | Today | With this design |
+| Gap | Before | With this design |
 | --- | --- | --- |
 | Papers in a research task | PubMed abstracts | The whole paper where it’s available, up to six per step |
 | Open-access papers in chat | Excerpts from up to two, about a tenth of the text | All sections, tables, figure captions and the data statement |
@@ -104,7 +104,7 @@ If a paper names a dataset, such as a GEO number, the paper view shows it as a l
 
 | Part | Change |
 | --- | --- |
-| Search | NCBI as a second route for PubMed Central. A lab that approved only Europe PMC must approve NCBI too |
+| Search | NCBI as a second route for PubMed Central. A lab needs to have approved PubMed Central, and PubMed through NCBI for that route |
 | Papers | A new table for text in numbered passages, with source, license and date |
 | Reading | One reader for structured articles and one for PDFs. Both give the same passages |
 | Sources in an answer | A citation can name a passage. Saved answers keep working with their excerpts |
@@ -119,15 +119,17 @@ Each step is useful alone and gets its own review.
 
 | Step | What you get | Done when |
 | --- | --- | --- |
-| **1. Open-access papers** | Whole papers in chat research, and the paper beside the answer | In 50 papers, every section and table row matches the source. Changed words or numbers in a quote are caught. One service can fail without stopping a question |
+| **1. Open-access papers** (built) | Whole papers in chat research, and the paper beside the answer | In 50 papers, every section and table row matches the source. Changed words or numbers in a quote are caught. One service can fail without stopping a question |
 | **2. Your PDFs** | Upload, page view, questions with `@`, **Add PDF** | For 30 papers that exist in both forms, the PDF gives at least 98% of the words in order, and every table value is right or marked. Damaged files fail with a clear message |
 | **3. Tasks and comparisons** | Whole papers in research tasks, and tables of up to 20 papers | A task uses a value from a paper in a later step and links to it. A comparison of 20 papers survives a restart |
 | **4. Accuracy** | Published results | Questions and answers written before the test, for 20 papers. Some questions have no answer in the paper, and in some the abstract and tables differ. The results are published whatever they are |
 | **5. Guides and release** | Version 0.18.0 | Guides, website and screenshots show the feature |
 
-## Choices to confirm
+Step 1 was compared with the source files of 78 open papers. All 5,471 table rows and 1,344 sections matched. This shows that the text is complete, not that answers are right, which is the subject of step 4.
 
-| Choice | Proposed |
+## Choices
+
+| Choice | Decision |
 | --- | --- |
 | Papers read per question | Six to start. Step 4 tests whether reading more changes the answers |
 | PDFs and the model | The text goes to the model you chose, with a note and no extra approval |

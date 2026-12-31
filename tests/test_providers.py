@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from botocore.exceptions import ClientError
 
 from solvio import providers
 from solvio.catalog import ENDPOINTS, make_route
@@ -134,11 +135,34 @@ async def test_bedrock(settings, monkeypatch):
     assert stream.closed
 
 
+@pytest.mark.parametrize(
+    ("code", "error"),
+    [
+        ("ThrottlingException", providers.RateLimited),
+        ("throttlingException", providers.RateLimited),
+        ("ValidationException", providers.Rejected),
+        ("AccessDeniedException", providers.ProviderError),
+    ],
+)
+async def test_bedrock_errors(settings, monkeypatch, code, error):
+    settings.PROVIDER = "bedrock"
+
+    def refuse(*args):
+        raise ClientError({"Error": {"Code": code}}, "ConverseStream")
+
+    monkeypatch.setattr(providers, "open_bedrock", refuse)
+    with pytest.raises(providers.ProviderError) as caught:
+        async for _ in providers.generate("sys", []):
+            pass
+    assert type(caught.value) is error
+
+
 def test_passage_budget_accounts_for_reasoning_and_small_contexts():
     route = SimpleNamespace(levels=["low", "high"], context_window=32000)
     assert providers.output_limit(route, True, "default") == 2048
     assert providers.output_limit(route, True, "default", passages=True) == 8192
     assert providers.output_limit(route, False, "off", passages=True) == 8192
+    assert providers.output_limit(route, False, "off", papers=True) == 10240
     assert providers.output_limit(route, True, "default", passages=True, screening=True) == 16000
     route.context_window = 6000
     assert providers.output_limit(route, True, "low", passages=True) == 3000

@@ -8,6 +8,7 @@ import type { ReactNode, RefObject } from 'react'
 import {
   ArrowUp,
   BookMarked,
+  BookOpenText,
   Check,
   ClipboardCheck,
   ChevronDown,
@@ -175,6 +176,7 @@ export function Composer({
   anndataPilot,
   bootstrapPilot,
   code,
+  wholePapers,
   manageWorkers,
   researchTable,
   methods,
@@ -266,6 +268,8 @@ export function Composer({
     change: (enabled: boolean) => void
     refresh: () => Promise<unknown>
   }
+  // Absent where papers can't be read whole, or without a personal switch.
+  wholePapers?: { enabled: boolean; limit: number; change: (enabled: boolean) => void }
   manageWorkers?: () => void
   methods?: { count: number; waiting: number; open: () => void }
   browsePipelines?: (query: string) => void
@@ -955,6 +959,25 @@ export function Composer({
               >
                 <Globe size={16} />
                 <span>General web search · {webOn ? 'Included' : manual || mode !== 'research' ? 'Off' : 'Auto'}</span>
+              </button>
+            )}
+            {wholePapers && (mode === 'research' || mode === 'deep' || mode === 'papers') && (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={wholePapers.enabled}
+                onClick={() => wholePapers.change(!wholePapers.enabled)}
+              >
+                <BookOpenText size={16} />
+                <span>
+                  Read whole papers
+                  <small>
+                    {wholePapers.enabled
+                      ? 'Up to ' + wholePapers.limit + ' open papers for each question'
+                      : 'Off. Answers use abstracts, which is faster'}
+                  </small>
+                </span>
+                <span className="switch" aria-hidden="true" />
               </button>
             )}
             {!file && mode === 'papers' && tools.some((t) => t.publicationSearch) && (
