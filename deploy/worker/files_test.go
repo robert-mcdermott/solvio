@@ -328,3 +328,24 @@ func TestFilesAreMountedReadOnly(t *testing.T) {
 		}
 	}
 }
+
+// Only an image that can open single-cell files says so, and the worker asks the engine once.
+func TestWorkerSaysWhetherItsImageOpensSingleCellFiles(t *testing.T) {
+	defer func() { single.known, single.cells = false, false }()
+	for said, expected := range map[string]bool{"1": true, "": false, "<no value>": false} {
+		single.known, single.cells = false, false
+		folder := t.TempDir()
+		engine, asked := filepath.Join(folder, "docker"), filepath.Join(folder, "asked")
+		script := fmt.Sprintf("#!/bin/sh\necho x >> '%s'\necho '%s'\n", asked, said)
+		if err := os.WriteFile(engine, []byte(script), 0700); err != nil {
+			t.Fatal(err)
+		}
+		c := config{Engine: engine, Code: &codePolicy{Image: "sha256:" + strings.Repeat("a", 64)}}
+		if c.cells() != expected || c.cells() != expected {
+			t.Fatalf("a label of %q should give %v", said, expected)
+		}
+		if data, _ := os.ReadFile(asked); len(data) != 2 {
+			t.Fatalf("the engine was asked %d times", len(data)/2)
+		}
+	}
+}

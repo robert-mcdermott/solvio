@@ -50,6 +50,21 @@ type config struct {
 	GPU    *int
 	Code   *codePolicy
 }
+
+// Whether the image for programs can open single-cell files. It says so in a label, which older
+// images lack. The image can't change while the agent runs, so one answer is enough.
+var single struct{ known, cells bool }
+
+func (c config) cells() bool {
+	if !single.known {
+		ctx, stop := context.WithTimeout(context.Background(), 8*time.Second)
+		defer stop()
+		out, err := exec.CommandContext(ctx, c.Engine, "image", "inspect", "--format", `{{index .Config.Labels "solvio.cells"}}`, c.Code.Image).Output()
+		single.known, single.cells = err == nil, err == nil && string(bytes.TrimSpace(out)) == "1"
+	}
+	return single.cells
+}
+
 type message struct {
 	key, state string
 	data       []byte
@@ -195,6 +210,9 @@ func (c config) poll(install string, last message, gpu *availability) (message, 
 	if c.Code != nil {
 		req.Header.Set("X-Solvio-Code", c.Code.Image)
 		req.Header.Set("X-Solvio-Files", strconv.FormatInt(c.space(), 10))
+		if c.cells() {
+			req.Header.Set("X-Solvio-Cells", "1")
+		}
 	}
 	if kept.job != "" {
 		req.Header.Set("X-Solvio-Held", kept.job)

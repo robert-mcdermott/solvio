@@ -305,7 +305,9 @@ def test_preview_shows_only_the_beginning(store):
     }
     assert preview("wide.json", b"[" + b"1," * 90000)["text"] == "[" + ("1," * 200)[:399]
     assert preview("broken.csv.gz", b"not gzip") == {"kind": None}
-    assert preview("cells.h5ad", b"\x89HDF") == {"kind": None}
+    # Only a worker opens single-cell files, and there is none.
+    refused = preview("cells.h5ad", b"\x89HDF")
+    assert refused["kind"] is None and "No worker is available here" in refused["why"]
 
 
 def test_a_file_belongs_to_exactly_one_space(team):

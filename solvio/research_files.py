@@ -466,6 +466,7 @@ def enter(request, lab, space, version, description=""):
         file.save(force_insert=True)
     version.save(force_insert=True)
     log(lab, request.user, "upload", file, version)
+    large_files.added(request.user, lab, version)
 
 
 def publish_file(
@@ -764,9 +765,12 @@ def beginning(version):
     return (text[: text.rfind("\n") + 1] or text if more else text), more
 
 
-@require_GET
+@require_http_methods(["GET", "POST"])
 def preview(request, pk):
-    """The first rows or lines. It is for looking only, so the checksum isn't checked."""
+    """The first rows or lines. It is for looking only, so the checksum isn't checked.
+
+    A worker opens single-cell files, and POST asks it to.
+    """
     with transaction.atomic():
         lab = authorize(request)
         version = get_object_or_404(
@@ -775,6 +779,9 @@ def preview(request, pk):
             file__in=accessible(request, lab),
         )
         name = version.file.name.lower().removesuffix(".gz")
+        if name.endswith(large_files.CELLS):
+            look = large_files.preview if request.method == "POST" else large_files.seen
+            return JsonResponse(look(request.user, lab, version), headers=PRIVATE)
         table = name.endswith((".csv", ".tsv"))
         if not table and not name.endswith(TEXT):
             return JsonResponse({"kind": None}, headers=PRIVATE)

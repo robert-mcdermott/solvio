@@ -32,6 +32,7 @@ from pydantic import (
 )
 
 from . import (
+    code_cells,
     code_data,
     code_files,
     code_runs,
@@ -582,6 +583,11 @@ async def converse(turn, call, messages, stage, parse):
 
 
 # What the models see
+
+
+def cells_rules(files):
+    """What the planner should know about single-cell files."""
+    return dict(rules_for_single_cells=code_cells.PLANNING) if large_files.single(files) else {}
 
 
 def described(files):
@@ -1148,6 +1154,7 @@ async def plan_task(turn, call):
     payload = dict(
         goal=turn.question,
         files=described(files),
+        **cells_rules(files),
         literature=task["literature"],
         **databases_for(task),
         methods=[
@@ -1290,6 +1297,7 @@ async def decide(turn, call):
         goal=root.question,
         approach=task["approach"],
         files=described(files),
+        **cells_rules(files),
         finished_steps=finished_steps(task, turns),
         planned_steps=[
             dict(

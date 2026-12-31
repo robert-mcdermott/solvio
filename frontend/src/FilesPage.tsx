@@ -37,7 +37,8 @@ import {
   type Sort,
   usedBytes,
 } from './fileSpaces'
-import { isKept, isSavedTable, MAX_BYTES } from './tableFiles'
+import { CellsPreview, type CellsFile } from './CellsPreview'
+import { isCells, isKept, isSavedTable, keptProblem, MAX_BYTES } from './tableFiles'
 import { isWorkbook } from './workbook'
 import { libraryFile, MAX_READ, saveFile, type Entry, type Inventory, type Version } from './libraryInput'
 import { uploadLibraryFiles } from './libraryUpload'
@@ -674,7 +675,7 @@ export function FilesPage({ ws, ask, back }: {
           file={opened}
           place={[title(opened.project), opened.folder].filter(Boolean).join(' / ')}
           mine={opened.by === ws.name}
-          space={ws.generatedCode?.enabled ? ws.generatedCode.space : undefined}
+          worker={ws.generatedCode?.enabled ? ws.generatedCode : undefined}
           write={write}
           busy={busy}
           close={() => setOpenId('')}
@@ -818,22 +819,25 @@ function Deleted({ files, keep, title, write, busy, restore, erase }: {
 }
 
 // Who can read a file that is not simply sent along with a question.
-function reading({ name }: Entry, size: number, space?: number) {
-  if (isSavedTable(name) && !isWorkbook(name) && isKept({ name, size }) && space !== undefined)
-    return space >= size
-      ? 'Ask about this file in chat, and a program reads it on a worker. The worker keeps a copy until the file is deleted here or goes unused for 14 days.'
-      : 'No worker has room for this file yet. An administrator can update a worker, or give it more space for files, on the Workers page.'
+function reading({ name }: Entry, size: number, worker?: { space: number; cells: number }) {
+  if (isSavedTable(name) && !isWorkbook(name) && isKept({ name, size }) && worker)
+    return (
+      keptProblem([{ name, size }], worker) ??
+      'Ask about this file in chat, and a program reads it on a worker. The worker keeps a copy until the file is deleted here or goes unused for 14 days.'
+    )
+  if (isCells(name))
+    return 'You can keep this file here, share it and download it. Questions about it need a worker that can run programs.'
   if (size > MAX_READ) return 'This file is too large to analyze in Solvio. You can keep it here, share it and download it.'
   if (size > MAX_BYTES)
     return 'Programs written by a model can’t read this file, because it is larger than 50 MB. Some built-in analyses can.'
 }
 
-function Details({ file, place, mine, space, write, busy, close, ask, save, describe, replace }: {
+function Details({ file, place, mine, worker, write, busy, close, ask, save, describe, replace }: {
   file: Entry
   place: string
   mine: boolean
   // The bytes of files that a worker can keep, if programs can run here.
-  space?: number
+  worker?: { space: number; cells: number }
   write: boolean
   busy: boolean
   close: () => void
@@ -861,7 +865,7 @@ function Details({ file, place, mine, space, write, busy, close, ask, save, desc
     return () => document.removeEventListener('keydown', key)
   }, [])
   const latest = file.versions[0]
-  const note = reading(file, latest.size, space)
+  const note = reading(file, latest.size, worker)
   return (
     <aside className="file-detail" role="dialog" aria-label={file.name}>
       <header>
@@ -946,7 +950,11 @@ type Shown =
   | { kind: 'text'; text: string; more: boolean }
   | { kind: 'image'; image: ImageBitmap }
   | { kind: 'sheets'; sheets: { name: string; rows: number; table: string[][] }[] }
-  | { kind: null; why?: string }
+  | ({ kind: 'cells' } & CellsFile)
+  // A worker opens this file, or will once it is asked to.
+  | { kind: 'reading'; stage: string }
+  | { kind: 'unread' }
+  | { kind: null; why?: string; again?: boolean }
 const IMAGE = /\.(png|jpe?g|gif|webp)$/i
 const MiB = 1024 ** 2
 
@@ -980,15 +988,29 @@ async function look(file: Entry): Promise<Shown> {
 function Preview({ file }: { file: Entry }) {
   const [shown, setShown] = useState<Shown>()
   const [sheet, setSheet] = useState(0)
+  const [tries, setTries] = useState(0)
   useEffect(() => {
     let live = true
-    look(file)
-      .then((found) => live && setShown(found))
-      .catch((e) => live && setShown({ kind: null, why: (e as Error).message }))
+    let timer = 0
+    const ask = () => api<Shown>('files/versions/' + file.versions[0].id + '/preview', 'POST')
+    async function next(first: boolean) {
+      let found: Shown
+      try {
+        found = first && tries ? await ask() : await look(file)
+        if (found.kind === 'unread') found = await ask()
+      } catch (e) {
+        found = { kind: null, why: (e as Error).message }
+      }
+      if (!live) return
+      setShown(found)
+      if (found.kind === 'reading') timer = window.setTimeout(() => void next(false), 2500)
+    }
+    void next(true)
     return () => {
       live = false
+      window.clearTimeout(timer)
     }
-  }, [])
+  }, [tries])
   const open = shown?.kind === 'sheets' ? shown.sheets[sheet] : undefined
   const table =
     shown?.kind === 'table'
@@ -998,12 +1020,16 @@ function Preview({ file }: { file: Entry }) {
     <section>
       <h3>
         {!table
-          ? 'Preview'
+          ? shown?.kind === 'cells' ? 'Cells' : 'Preview'
           : open
             ? open.rows > table.rows.length ? 'First rows of ' + open.rows.toLocaleString() : 'All rows'
             : shown?.kind === 'table' && shown.more ? 'First rows' : 'All rows'}
       </h3>
       {!shown && <p role="status">Opening the preview…</p>}
+      {shown?.kind === 'reading' && (
+        <p role="status">{shown.stage}… You can leave this page. The result is kept with the file.</p>
+      )}
+      {shown?.kind === 'cells' && <CellsPreview file={shown} />}
       {shown?.kind === 'sheets' && shown.sheets.length > 1 && (
         <select aria-label="Sheet" value={sheet} onChange={(e) => setSheet(+e.target.value)}>
           {shown.sheets.map((s, i) => (
@@ -1058,7 +1084,12 @@ function Preview({ file }: { file: Entry }) {
           {shown.why ??
             (isSavedTable(file.name)
               ? 'There is no preview for this kind of table.'
-              : 'There is no preview for this kind of file. You can store, share and download it.')}
+              : 'There is no preview for this kind of file. You can store, share and download it.')}{' '}
+          {shown.again && (
+            <button type="button" className="link" onClick={() => setTries(tries + 1)}>
+              Try again
+            </button>
+          )}
         </p>
       )}
     </section>

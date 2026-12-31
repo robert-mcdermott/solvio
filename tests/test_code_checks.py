@@ -1020,3 +1020,57 @@ def test_a_built_in_result_is_kept_for_comparison(desk):  # noqa: F811
     # The program says B minus A is 3. The built-in method says A minus B is.
     assert turn.plan["generated"]["passed"] is False
     assert "Mean change, B minus A is 3, but A minus B is 3." in turn.answer
+
+
+def test_genes_that_rise_are_part_of_those_that_differ():
+    """With few donors, two sound programs draw the line in different places."""
+
+    def program(total, up, down):
+        estimates = [
+            dict(name="Genes that differ at a 5% false discovery rate", value=total, p=0.003),
+            dict(name="Higher in smokers", value=up, how="Of the genes that differ."),
+            dict(name="Lower in smokers", value=down, how="Of the genes that differ."),
+        ]
+        return Result.model_validate(dict(status="answered", estimates=estimates))
+
+    def named(first, second):
+        return [
+            r["name"]
+            for r in code_checks.compare(first, second)[1]
+            if r.get("differs") == "different values"
+        ]
+
+    assert not named(program(21, 12, 9), program(13, 10, 3))
+    assert named(program(21, 12, 9), program(3, 3, 0)) == [
+        "Genes that differ at a 5% false discovery rate",
+        "Higher in smokers",
+        "Lower in smokers",
+    ]
+    assert named(program(400, 390, 10), program(380, 190, 190)) == [
+        "Higher in smokers",
+        "Lower in smokers",
+    ]
+
+
+def test_a_number_of_genes_close_to_the_cut_off_is_no_conflict_if_the_genes_agree():
+    def program(total, up, change=2.0, p=1e-6):
+        estimates = [
+            dict(name="Genes that differ at a 5% false discovery rate", value=total, p=p),
+            dict(name="Higher in smokers", value=up, how="Of the genes that differ."),
+        ]
+        estimates += [
+            dict(
+                name=f"{gene}, log2 fold change", value=change, low=change - 0.5, high=change + 0.5
+            )
+            for gene in ("ALDH3A1", "AKR1C1", "AKR1C2")
+        ]
+        return Result.model_validate(dict(status="answered", estimates=estimates))
+
+    check, rows = code_checks.compare(program(19, 14), program(8, 4))
+    assert not check["problems"] and "draw the line in different places" in check["note"]
+    assert "(19 and 8)" in check["note"] and "(14 and 4)" in check["note"]
+    assert [r["differs"] for r in rows[:2]] == ["counted differently"] * 2
+    # The genes disagree, one program finds nothing, or the numbers are far apart.
+    assert code_checks.compare(program(19, 14), program(8, 4, change=-1))[0]["problems"]
+    assert code_checks.compare(program(19, 14), program(7, 4, p=0.4))[0]["problems"]
+    assert code_checks.compare(program(89, 50), program(4, 4))[0]["problems"]

@@ -937,6 +937,8 @@ class ComputeAgent(models.Model):
     file_space = models.PositiveBigIntegerField(default=0)
     # Checksums of the files that it keeps, as last reported.
     files = models.JSONField(default=list)
+    # Its image for programs can open single-cell files. An older image lacks the packages.
+    cells = models.BooleanField(default=False)
     # A file was deleted, so the worker has to compare its copies with what is still stored.
     recheck = models.BooleanField(default=False)
     key = models.CharField(max_length=32, blank=True)

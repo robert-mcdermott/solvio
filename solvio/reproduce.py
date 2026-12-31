@@ -419,8 +419,9 @@ def start(request):
                     409,
                 )
             large = large_files.mounts(files)
-            if large and large_files.total(large) > code_runs.available(request.user, lab)["space"]:
-                return error(large_files.NO_WORKER, 409)
+            workers = code_runs.available(request.user, lab)
+            if large and (why := large_files.refused(workers, large)):
+                return error(why, 409)
             if missing:
                 names = ", ".join(f["original"] for f in missing)
                 if data.attached:

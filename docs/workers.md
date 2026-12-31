@@ -99,7 +99,7 @@ Adding, updating or removing a worker needs no restart of Solvio and doesn’t d
 
 ## Copies of large files
 
-Files of up to 50 MB travel with each job and are deleted when it ends. For a larger file from the [library](data-library.md), and for Parquet files, the worker fetches a copy and keeps it, so that the next question starts at once.
+Files of up to 50 MB travel with each job and are deleted when it ends. For a larger file from the [library](data-library.md), and for Parquet and `.h5ad` files, the worker fetches a copy and keeps it, so that the next question starts at once.
 
 - **Which files.** Solvio gives a worker only the files of the job it has at that moment. The lab, project and person must still have access.
 - **How much.** Up to 50 GB unless you change **Space for files** in the worker’s settings. The worker removes the least recently used copies first, and always leaves 10% of the disk or 10 GiB free, whichever is smaller. Enter 0 to keep none. Large files then need another worker.
@@ -117,6 +117,7 @@ The first question about a file waits for the transfer. A fast connection betwee
 | `curl` can’t connect | The worker can’t reach that address. Open the address on the worker, or choose **Over SSH** if Solvio runs on your own computer. |
 | The worker stops when you sign out | Ask an administrator of the server to run `sudo loginctl enable-linger YOUR-ACCOUNT` |
 | “No worker has room for files this large” in a chat | [Update the worker](#look-after-your-workers) if the page offers it. Otherwise give it more **Space for files** in its settings, or free disk space on that server. |
+| “No worker can open single-cell files yet” | [Update the worker](#look-after-your-workers). The new version adds the packages for `.h5ad` files. |
 | Installed but not connected | On the worker, run `journalctl --user -u solvio-worker -n 20` to see why |
 | “No systemd service manager” | The command prints the line that starts the worker. Keep it running with the tool you normally use. |
 | “This machine is already a worker” for another Solvio | Remove that one first, or put `SOLVIO_WORKER_DIR=~/.solvio-worker-2` before `SOLVIO_CODE` to have both |

@@ -284,7 +284,7 @@ def test_the_checks_run_the_program_again_on_the_same_file(bench):
     checks = {c["name"]: c for c in plan["checks"]}
     assert "once" in checks["Gives the same numbers when run again"]["note"]
     for name in ("Numbers come from the data", "Finds no effect when the outcome is shuffled"):
-        assert checks[name]["skipped"] and "this large" in checks[name]["note"]
+        assert checks[name]["skipped"] and "very large" in checks[name]["note"]
     assert plan["label"] == "Generated code · checks passed"
 
 

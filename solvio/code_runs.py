@@ -10,6 +10,7 @@ from datetime import timedelta
 from typing import Annotated, Literal
 
 from django.db import connection, transaction
+from django.db.models import BooleanField, ExpressionWrapper, Q
 from django.utils import timezone
 from pydantic import Field, model_validator
 
@@ -155,6 +156,8 @@ def available(user, lab):
         seconds=CHAT_SECONDS,
         # The most that one question can read from files that stay on a worker.
         space=max(agent.file_space for agent in agents),
+        # The same for single-cell files, which older workers can't open.
+        cells=max(agent.file_space if agent.cells else 0 for agent in agents),
         enabled=not Preference.objects.filter(user=user, generated_code=False).exists(),
     )
 
@@ -180,6 +183,12 @@ def chat_allowed(run, config):
 
 
 def allowed(run, lab, config):
+    if "preview" in run.plan:
+        # Solvio's own reader describes a stored file, and the program came from nobody.
+        home = run.plan["preview"]["lab"]
+        found = Lab.objects.filter(pk=home).first() if home else None
+        gone = bool(home) and not found
+        return enabled(lab, config) and not gone and workspace_allowed(run.author, found, config)
     if "chat" in run.plan:
         # The person confirmed that these files are public when they approved the run.
         return enabled(lab, config) and chat_allowed(run, config)
@@ -193,7 +202,18 @@ def allowed(run, lab, config):
 
 
 def submit(
-    user, lab, language, program, files, *, seconds=600, turn=None, purpose="", mounts=(), count=0
+    user,
+    lab,
+    language,
+    program,
+    files,
+    *,
+    seconds=600,
+    turn=None,
+    purpose="",
+    mounts=(),
+    count=0,
+    preview=None,
 ):
     """Queue one program with named input files. The caller has the researcher's approval.
 
@@ -228,6 +248,7 @@ def submit(
             **({"chat": str(turn.pk)} if turn else {}),
             **({"purpose": purpose} if purpose else {}),
             **({"mounts": mounts} if mounts else {}),
+            **({"preview": preview} if preview else {}),
         ),
     )
     if not allowed(run, lab, config):
@@ -235,7 +256,9 @@ def submit(
             "This lab, account or file is not approved for generated code on remote workers."
         )
     # The program that describes a file gets its place and not a name for it.
-    links = {m["name"]: large_files.path(m) for m in mounts} if purpose != large_files.PURPOSE else {}
+    links = (
+        {m["name"]: large_files.path(m) for m in mounts} if purpose != large_files.PURPOSE else {}
+    )
     reader = large_files.READER.read_text() if count else ""
     language, program, files = code_files.job(language, program, files, links, reader, count)
     request = json.dumps(
@@ -275,6 +298,8 @@ def close(run, state, note, *, output=b""):
     run.state, run.note, run.output, run.transfer = state, note, output, b""
     run.finished = timezone.now()
     run.save()
+    if "preview" in run.plan:
+        large_files.previewed(run)
     if run.turn_id:
         # Hand the question back to the research worker to read the outcome.
         Turn.objects.filter(pk=run.turn_id, status="running").update(
@@ -344,9 +369,10 @@ def cancel(run):
 
 
 # Shown while a check of a finished answer runs.
+READING = "Reading the file on a worker"
 CHECKING = {
-    large_files.PURPOSE: "Reading the file on a worker",
-    "repeat": "Checking the answer · running it again on shuffled data",
+    large_files.PURPOSE: READING,
+    "repeat": "Checking the answer · running it again",
     "second": "Checking the answer · running a second program",
     "example": "Running the example",
     "trial": "Running the method on the example",
@@ -406,6 +432,9 @@ def release(agent):
     agent.save(update_fields=["code_run", "key", "phase"])
 
 
+LATER = ExpressionWrapper(Q(plan__has_key="preview"), output_field=BooleanField())
+
+
 def claim(agent, lab, config, image):
     """Give an idle worker the oldest permitted run it is able to execute."""
     if not enabled(lab, config) or image not in config.programs or not agent.multipart:
@@ -416,7 +445,8 @@ def claim(agent, lab, config, image):
         CodeRun.objects.select_for_update(of=("self",))
         .select_related("author")
         .filter(lab=lab, state="queued")
-        .order_by("created")[:20]
+        # Questions go before previews of files.
+        .order_by(LATER, "created")[:20]
     ):
         if not allowed(run, lab, config):
             close(run, "failed", "Access changed before this run started.")
@@ -439,6 +469,9 @@ def claim(agent, lab, config, image):
 
 def show(run, stage=""):
     """Say what the worker does for a question. Without a stage, it runs the program."""
+    if "preview" in run.plan:
+        CodeRun.objects.filter(pk=run.pk, state="running").update(note=stage or READING)
+        return
     if not run.turn_id:
         return
     if not stage and not (stage := CHECKING.get(run.plan.get("purpose"))):
@@ -527,7 +560,11 @@ def tidy(now):
     for run in orphans.filter(state__in=ACTIVE).only("pk", "lab_id"):
         cancel(run)
     orphans.filter(state__in=FINISHED).delete()
-    for run in CodeRun.objects.filter(state="queued", created__lt=now - QUEUE).exclude(turn=None):
+    # What a preview found is kept with the file.
+    previews = CodeRun.objects.filter(plan__has_key="preview")
+    previews.filter(state__in=FINISHED, created__lt=now - KEEP_INPUTS).delete()
+    late = CodeRun.objects.filter(state="queued", created__lt=now - QUEUE)
+    for run in late.filter(~Q(turn=None) | Q(plan__has_key="preview")):
         with transaction.atomic():
             Lab.objects.select_for_update().get(pk=run.lab_id)
             run = CodeRun.objects.select_for_update().filter(pk=run.pk, state="queued").first()

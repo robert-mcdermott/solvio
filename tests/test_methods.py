@@ -59,6 +59,7 @@ def test_a_released_version_never_changes():
         "v1.py": "ba11c05df5fd9c64508aa1f1a45752330e4fe748fcd4032e758c3fa026eb7677",
         "v2.py": "7f83ea5ba71de659b2e785419e844ca21dac275a3150f757cf07b40029b665fe",
         "v3.py": "26e7c3ee64aaba5fa9a10257a862df657dec769e5ad261d61dccdc71114a23dd",
+        "v4.py": "25b14718bc033974acdeea15e471b9662cf16aa48d611ad49b40e2b33286d2cd",
     }
 
 
@@ -70,9 +71,19 @@ def test_the_guide_matches_the_methods():
         study = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "Study")
         for f in study.body:
             if isinstance(f, ast.FunctionDef):
-                known[f.name] = {a.arg for a in f.args.args + f.args.kwonlyargs}
-    calls = re.findall(r"\bs\.(\w+)\(((?:[^()]|\([^()]*\))*)\)", methods.GUIDE)
-    assert {name for name, _ in calls} >= {*methods.NAMES, "read", "save", "covers", "estimate"}
+                # One that passes on **more still takes the arguments of the earlier version.
+                before = known.get(f.name, set()) if f.args.kwarg else set()
+                known[f.name] = before | {a.arg for a in f.args.args + f.args.kwonlyargs}
+    calls = re.findall(r"\bs\.(\w+)\(((?:[^()]|\([^()]*\))*)\)", methods.GUIDE + methods.CELLS)
+    assert {name for name, _ in calls} >= {
+        *methods.NAMES,
+        "read",
+        "save",
+        "covers",
+        "estimate",
+        "cells",
+        "expression",
+    }
     for name, given in calls:
         assert name in known, name
         for word in re.findall(r"(\w+)=", re.sub(r'"[^"]*"', "", given)):

@@ -869,7 +869,9 @@ def prepare_method(request):
             if not made.get("passed"):
                 return error("Correct the failed checks before you save this as a method.", 409)
             if any(f.get("mounted") for f in made["files"]):
-                return error("An analysis of a file this large can’t be saved as a method yet.", 409)
+                return error(
+                    "An analysis of a file this large can’t be saved as a method yet.", 409
+                )
             if any(f.get("wide") for f in made["files"]):
                 return error("Tables with over 400 columns can’t be saved as a method yet.", 409)
             if not made["result"]["estimates"]:
@@ -968,7 +970,11 @@ def method_plan(user, lab, found, chosen):
     if len(stored) != len(chosen):
         raise Refused(error("The files are no longer on the server. Attach them again.", 409))
     if any(i.profile.get("mounted") for i in stored.values()):
-        raise Refused(error("Saved methods can’t read files this large, or Parquet files.", 409))
+        raise Refused(
+            error(
+                "Saved methods can’t read files this large, or Parquet and single-cell files.", 409
+            )
+        )
     if sum(i.size for i in stored.values()) > MAX_INPUT:
         raise Refused(error(code_files.TOO_LARGE, 413))
     files, matched, problems, unknown = [], [], [], []

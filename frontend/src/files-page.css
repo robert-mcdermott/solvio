@@ -493,6 +493,16 @@ button.file-name:hover b {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+.file-sum {
+  margin-bottom: 10px;
+}
+.file-facts {
+  display: grid;
+  gap: 5px;
+  margin: 12px 0 0;
+  padding-left: 18px;
+  color: var(--muted);
+}
 .file-tags {
   display: flex;
   flex-wrap: wrap;

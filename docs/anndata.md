@@ -1,5 +1,7 @@
 # Inspect an AnnData file
 
+To ask your own questions about an `.h5ad` file, such as which genes differ between groups, see [single-cell data in chat](chat-analysis.md#ask-about-single-cell-data). This page covers fixed checks that a local installation can run with Podman.
+
 Before comparing cohorts, check whether observations can be linked to donors, samples and visits. You can inspect a file in Data Chat or from the command line. Both use a local rootless Podman runner. Inspection in Data Chat is optional, off by default and limited to personal workspaces on a single-user local installation. It is not available in labs or production. Build the analysis image from the checkout that you run.
 
 ## What is a donor?

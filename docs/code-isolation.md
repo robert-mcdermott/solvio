@@ -40,7 +40,8 @@ Add gVisor to any server that runs generated code, especially one shared by seve
 ## Files and retention
 
 - Files of up to 50 MB in total travel with the job. Above 10 MB in total they are sent compressed, and may take up 10 MB in that form. Text tables shrink to between a half and a fifth, so most tables of 25 MB fit, and many of 50 MB.
-- Library files over 50 MB, Parquet files, and files that don’t fit together in one job stay in Files. The worker asks Solvio for them, and Solvio gives a worker only the files of the job it has at that moment. The worker checks each file against its checksum and mounts it read-only. A program sees only its own files, as in `in/readings.csv`.
+- Library files over 50 MB, Parquet and `.h5ad` files, and files that don’t fit together in one job stay in Files. The worker asks Solvio for them, and Solvio gives a worker only the files of the job it has at that moment. The worker checks each file against its checksum and mounts it read-only. A program sees only its own files, as in `in/readings.csv`.
+- A new `.h5ad` file goes to a worker as soon as it is uploaded, for its preview. A fixed Solvio program reads it in the same kind of container, because a damaged file could harm the program that opens it.
 - [The worker keeps those copies](workers.md#copies-of-large-files) for later questions. They go when the file is deleted from Files.
 - The job’s copy of the inputs is deleted when the run ends. Uploads are deleted after 24 hours. Deleting a chat stops its program and removes the code and results.
 - [Built-in methods](chat-analysis.md#try-statistics-in-chat) keep attached files in the browser. Writing code sends the original file to the server and the worker, and the approval card says so every time.

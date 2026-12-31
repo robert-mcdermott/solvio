@@ -14,7 +14,7 @@ Choose a space at the top of the **Files** page.
 
 - **Upload.** Choose **Upload** or drop files on the page. A file can have up to 10 GiB, or the limit that your administrator set. [Large files](#upload-a-large-file) continue after an interruption.
 - **Folders.** Choose **New folder** to sort the files of a space. The folder becomes part of the reference, as in `@lab/baseline/sleep.csv`. Folders can be five levels deep.
-- **Look inside.** Choose a filename to see the first rows of a CSV, TSV or Excel file, the first lines of a text file, or an image. The panel also shows the columns, the description and every version.
+- **Look inside.** Choose a filename to see the first rows of a CSV, TSV or Excel file, the first lines of a text file, an image, or the cells, donors and labels of a [single-cell file](chat-analysis.md#ask-about-single-cell-data). The panel also shows the columns, the description and every version.
 - **Find.** Search by name, description or column. The search covers all folders of the space.
 - **Ask.** Choose **Ask about this file**, or check up to four files and ask about them together. A chat opens with the references filled in.
 - **Rename, move or copy.** Open the menu at the end of a row. A copy goes to another space where you can add files, and starts with version 1.
@@ -34,7 +34,7 @@ A file over 16 MiB goes up in parts, in the background. You can use the rest of 
 
 An unfinished upload reserves its full size in the space. Choose the cross to cancel it and free the space.
 
-Storing a file and analyzing it have different limits. Built-in analyses read files of up to 256 MiB. Programs that a model writes can read [CSV, TSV and Parquet tables of any stored size](chat-analysis.md#ask-about-a-large-file) if a [worker has room](workers.md#copies-of-large-files) for them. See the [limits for each format](#what-solvio-can-do-with-each-format). Any other file can be kept, shared, copied and downloaded.
+Storing a file and analyzing it have different limits. Built-in analyses read files of up to 256 MiB. Programs that a model writes can read [CSV, TSV and Parquet tables](chat-analysis.md#ask-about-a-large-file) and [`.h5ad` files](chat-analysis.md#ask-about-single-cell-data) of any stored size if a [worker has room](workers.md#copies-of-large-files) for them. See the [limits for each format](#what-solvio-can-do-with-each-format). Any other file can be kept, shared, copied and downloaded.
 
 ### Who can change a file
 
@@ -366,7 +366,7 @@ Solvio keeps each file in its original format. **Upload up to 10 GiB per file** 
 | VCF | Count records, sample columns, filter categories, multiallelic records, single-base substitutions and length-changing alleles. The last two counts cover biallelic A/C/G/T records across all filter values. Each multiallelic row counts once. Genotypes and clinical significance are outside this inventory. |
 | Parquet | Inspect columns, summarize a numeric field or fit a model using top-level columns. |
 | HDF5, H5, HDF | Inspect datasets and shapes, summarize a numeric vector or matrix, or analyze aligned numeric vectors. Ask for a header check to read the signature and superblock version byte in the browser. |
-| H5AD | Check the HDF5 header in the browser or use the separate AnnData inventory below. |
+| H5AD | Preview the cells and labels, and [ask any question](chat-analysis.md#ask-about-single-cell-data), with a [worker](workers.md). Check the HDF5 header in the browser or use the separate AnnData inventory below. |
 | RData, RDA, RDS | Identify common wrappers or serialization headers. Solvio does not deserialize R objects or run embedded code. |
 | Other extensions | File size, version history and native download. |
 

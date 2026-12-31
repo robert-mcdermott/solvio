@@ -31,6 +31,7 @@ from .large_tables import (
 )
 
 KINDS = (".csv", ".tsv")
+BLANK = (*MISSING, "none")
 
 
 def decoded(name, data):
@@ -57,7 +58,9 @@ def table(name, data):
         raise Unreadable("This file is empty.")
     if len(header) > MAX_COLUMNS:
         raise Unreadable(f"Use a table with up to {MAX_COLUMNS:,} columns.")
-    return [tidy(label) for label in header], (r for r in rows if r and (len(r) > 1 or r[0].strip()))
+    return [tidy(label) for label in header], (
+        r for r in rows if r and (len(r) > 1 or r[0].strip())
+    )
 
 
 def profile(name, data, *, every=False):
@@ -129,6 +132,8 @@ def columns_of(file):
     said = dict(notes=file["notes"]) if file.get("notes") else {}
     if file.get("mounted"):
         said["megabytes"] = round(file["size"] / 1e6)
+    if about := file.get("cells"):
+        said["single_cell"] = {k: v for k, v in about.items() if k != "loads"}
     if file.get("look"):
         said["data_problems"] = [f["text"] for f in file["look"]]
     if made := file.get("made"):
@@ -223,6 +228,19 @@ def count_filled(name, data, groups, choices):
                 for i, chosen in enumerate(sets):
                     sizes[i] += chosen <= full
     return counts
+
+
+def count_units(name, data, group):
+    """The different values of a column among the rows of a group, such as its patients."""
+    header, rows = table(name, data)
+    if not {*group.where, group.each} <= set(header):
+        return None
+    at, found = header.index(group.each), Counter()
+    wanted = [(header.index(c), v) for c, v in group.where.items()]
+    for row in rows:
+        if at < len(row) and all(c < len(row) and same(row[c], v) for c, v in wanted):
+            found[row[at].strip()] += 1
+    return sum(n >= group.least for unit, n in found.items() if unit.casefold() not in BLANK)
 
 
 def cut(limit):
@@ -335,6 +353,10 @@ class Group(Loose):
     where: dict[Annotated[str, cut(120)], Annotated[str, cut(200)]] = Field(
         default_factory=dict, max_length=6
     )
+    # A column whose different values n counts instead of rows, such as the patients of these cells,
+    # and the fewest rows that each of them has.
+    each: Annotated[str, cut(120)] = ""
+    least: Annotated[int, Field(ge=1, le=10**9), BeforeValidator(lambda v: scalar(v) or 1)] = 1
     # Columns whose blank rows were left out for this group.
     without_blanks_in: Annotated[
         list[Annotated[str, cut(120)]], Field(max_length=200), BeforeValidator(several)
@@ -458,11 +480,14 @@ def recounted(name, data, result, groups, out):
     """For each group: its rows, those without blanks for each choice of columns, and unknown columns."""
     header = table(name, data)[0]
     counts = count_groups(name, data, groups)
+    counts = [
+        count_units(name, data, g) if g.each else n for g, n in zip(groups, counts, strict=True)
+    ]
     # Most sizes fit at once. Look at the blanks only for the others.
     odd = [
         (g, analysed(result, g, header))
         for g, n in zip(groups, counts, strict=True)
-        if n and not n - out <= g.n <= n
+        if n and not g.each and not n - out <= g.n <= n
     ]
     odd = [(g, sets) for g, sets in odd if all(s <= set(header) for s in sets)]
     kept = {}
@@ -479,7 +504,8 @@ def on_worker(groups, counted):
     """The same, as Solvio's reader counted a large file on the worker."""
     found = []
     for g in groups:
-        seen = next((c for c in counted if c.where == g.where), None)
+        mine = (g.where, g.each, g.least)
+        seen = next((c for c in counted if (c.where, c.each, c.least) == mine), None)
         if not seen:
             return None
         n = seen.exact if seen.exact == g.n and seen.alike is not None else seen.alike
@@ -500,9 +526,9 @@ def check_groups(result, contents, counts=None):
     by_file = {}
     for g in result.groups:
         name = g.file.rsplit("/", 1)[-1] or (names[0] if len(names) == 1 else "")
-        if g.where and name in names:
+        if (g.where or g.each) and name in names:
             by_file.setdefault(name, []).append(g)
-        elif g.where:
+        elif g.where or g.each:
             problems.append(f"groups: “{g.label}” names no input file.")
     for name, groups in by_file.items():
         out = excluded.get(name, 0)
@@ -511,13 +537,20 @@ def check_groups(result, contents, counts=None):
         elif not (sizes_of := on_worker(groups, counts[name] or [])):
             continue
         for g, (n, sizes, unknown) in zip(groups, sizes_of, strict=True):
-            rule = " and ".join(f"{c} is {v}" for c, v in g.where.items())
+            rule = " and ".join(f"{c} is {v}" for c, v in g.where.items()) or "any value"
             if n is None:
                 problems.append(f"groups: “{g.label}” uses a column that {name} does not have.")
             elif not n:
                 problems.append(f"groups: no row of {name} has {rule}. Use the file’s own values.")
             elif n - out <= g.n <= n:
                 continue
+            elif g.each:
+                at_least = f" with at least {g.least} rows" if g.least > 1 else ""
+                problems.append(
+                    f"groups: “{g.label}” has {g.n}. {name} has {n} different values of {g.each}"
+                    f"{at_least} where {rule}. Correct the count and anything computed from it, or the "
+                    "conditions in where."
+                )
             elif unknown:
                 problems.append(
                     f"groups: “{g.label}” has “{unknown[0]}” in without_blanks_in, which {name} does "
@@ -595,6 +628,9 @@ def same_names(result):
 
 def advice(result, files, contents=None):
     """What would let a later check run. The numbers can be right without it."""
+    if large(files):
+        # Solvio doesn't shuffle these.
+        return same_names(result)
     return same_names(result) + [
         f"{e.name}: shuffle names “{column}”, which is not a column of the file, so Solvio can’t test "
         "this estimate by shuffling. Name the file’s own column that it was made from. If it was made "
@@ -674,11 +710,7 @@ def check(result, files, requirements, produced, contents=None, counted=None):
         dict(name="Rows read match the file", problems=rows),
         dict(name="Rows used and excluded add up", problems=sums),
         # The upload may have expired, so an old result can't be recounted.
-        *(
-            [group_sizes(result, contents, counts)]
-            if contents is not None
-            else []
-        ),
+        *([group_sizes(result, contents, counts)] if contents is not None else []),
         dict(name=INTERVALS, problems=numbers),
         dict(name="Estimates, statistics and intervals agree in direction", problems=direction),
         dict(name="Each part of the question is accounted for", problems=parts),

@@ -8,7 +8,7 @@ For questions that the built-in methods don’t cover, Solvio can [write and run
 
 A local, single-user installation can also run a few fixed analyses in containers: [bootstrap intervals and regression checks](bootstrap-pilot.md), [repeated visits](visit-pilot.md) and a [3D scatter plot of synthetic data](scatter-pilot.md). These are off by default. See [where analyses run](#where-analyses-run).
 
-For an `.h5ad` file, [inspect AnnData in Data Chat](anndata.md#inspect-in-data-chat). This optional feature is off by default and needs a local installation. It sends the entire file to local Podman after approval. [Plan quality checks from a question](anndata.md#plan-from-a-question) in your browser or explicitly send the question alone to a model. Review the fields and approve a separate run to [compare donor coverage across conditions and visits](anndata.md#check-donor-coverage), [summarize donor medians](anndata.md#summarize-donor-medians) or [compare measurements within the same participants at two visits](anndata.md#compare-two-visits). Download a figure or printable report. You can [save the workflow](anndata.md#reuse-a-workflow) and review it against another inspected file.
+For single-cell data, [save the `.h5ad` file in Files and ask](#ask-about-single-cell-data). A program on a worker answers. A local installation can also run fixed quality checks with [AnnData inspection in Data Chat](anndata.md#inspect-in-data-chat). This optional feature is off by default and needs a local installation. It sends the entire file to local Podman after approval. [Plan quality checks from a question](anndata.md#plan-from-a-question) in your browser or explicitly send the question alone to a model. Review the fields and approve a separate run to [compare donor coverage across conditions and visits](anndata.md#check-donor-coverage), [summarize donor medians](anndata.md#summarize-donor-medians) or [compare measurements within the same participants at two visits](anndata.md#compare-two-visits). Download a figure or printable report. You can [save the workflow](anndata.md#reuse-a-workflow) and review it against another inspected file.
 
 In local development, open a project chat and type `/workflow` to [reuse a project measurement](hpc-testing.md#reuse-a-project-measurement). Choose one numeric column from a CSV or TSV, confirm missing values and units and save the input for the project. With the optional Nextflow runner, approve each calculation in chat and download the verified histogram and run record there.
 
@@ -109,12 +109,31 @@ If the files can’t answer the question, Solvio says what is missing instead of
 
 A program can read tables of several gigabytes. Upload the file on the [Files page](data-library.md#upload-a-large-file), then choose **Ask about this file**, or type `@` in the message box and pick it.
 
-- **Formats.** CSV, TSV and Parquet, and CSV or TSV compressed with gzip, such as `readings.csv.gz`. Save a large Excel sheet as CSV first.
+- **Formats.** CSV, TSV and Parquet, and CSV or TSV compressed with gzip, such as `readings.csv.gz`. Save a large Excel sheet as CSV first. For `.h5ad` files, see [single-cell data](#ask-about-single-cell-data).
 - **The first question takes longer.** A worker fetches the file once and reads it to find the rows, columns and blanks. The chat shows how much has arrived. On a 100 Mbit/s connection between Solvio and the worker, 5 GB takes about 7 minutes.
 - **Later questions start sooner.** The worker keeps its copy. It removes it when the file is deleted from Files, when it needs the space, or after 14 days without use.
 - **Fewer checks.** Solvio counts the groups in the file, runs the program again once and compares it with a second program. It doesn’t try [shuffled copies](generated-analysis.md#checks), which the answer says, or look for [problems in the data](generated-analysis.md#problems-in-the-data).
 
 A program still has 10 minutes and, by default, 8 GB of memory. If it runs out, ask about fewer columns or rows, or ask your administrator to [raise the limits](workers.md#look-after-your-workers).
+
+### Ask about single-cell data
+
+Upload an `.h5ad` file on the [Files page](data-library.md#upload-a-large-file). A worker reads it, and the page shows the number of cells, genes and donors, and how many cells and donors have each label. Then choose **Ask about this file**.
+
+> Which genes differ between current and never smokers in basal cells?
+
+> Do people with type 2 diabetes have a lower share of beta cells? Adjust for age and sex.
+
+> Show the stored UMAP colored by cell type, and the expression of INS and GCG.
+
+- **Donors are compared, not cells.** The cells of one donor are alike, so thousands of cells from three patients are still three patients. For a comparison between groups, the program adds up the counts of each donor’s cells, or works out the share of each cell type in every donor. A cell-by-cell test finds [many differences that aren’t there](accuracy.md#cells-and-donors).
+- **Check the donor column.** The page names the column that seems to hold the donor or sample. If your file has none, groups can’t be compared fairly, and the answer has a warning.
+- **Raw counts.** Comparisons of genes need them, in `X`, `raw` or a layer. If the file has none, the program compares average normalized values and says so.
+- **Few cells.** A donor needs at least 10 cells of a type, unless too few donors would be left. The answer says how many were left out.
+- **Size.** Programs read a file of several gigabytes in pieces. For new clusters or a new map of a large file, they use a random subset of the cells and say so. The page shows how much memory the file would need.
+- **What the model sees.** Column names and types, the labels of cells and donors, such as cell types and diagnoses, with their numbers, and whatever the program prints or draws. It doesn’t get the table of cells.
+
+For an open question, choose **Several steps**. Solvio can then compare cell types and genes, adjust for age or sex, and write one report. [How the methods work](generated-analysis.md#single-cell-data).
 
 ### Reproduce a result
 
@@ -161,7 +180,7 @@ Open **How this was checked** for each result and the two programs side by side.
 | **Checks passed** | Read the method and exclusions before you use the result. The checks can’t show that the method suits your study design, and no person has reviewed the program. |
 | **Partly checked** | Solvio only compared the result with itself and your file. The other checks were skipped, stopped or didn’t finish. |
 | **Checks failed** | Read the reasons at the top. The answer may be wrong, the second program may be wrong, or the two may have answered slightly different questions. In [testing](accuracy.md#how-well-the-checks-work), the checks wrongly flagged up to about 1 in 8 correct answers. |
-| **With a warning** | The program [removed rows as duplicates](generated-analysis.md#removed-duplicates). Check that they are copies and not separate measurements with equal values. The warning above the answer shows what changes if they are kept. |
+| **With a warning** | The program [removed rows as duplicates](generated-analysis.md#removed-duplicates). Check that they are copies and not separate measurements with equal values. The warning above the answer shows what changes if they are kept. With single-cell data, it can also mean that the program [compared cells instead of donors](#ask-about-single-cell-data). |
 | **Not tested** | A check didn’t apply, for example shuffling a sample size calculation. This doesn’t fail the answer. |
 
 [How often the checks catch faults and raise false alarms](accuracy.md#how-well-the-checks-work).

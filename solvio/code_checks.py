@@ -39,7 +39,7 @@ SECONDS = 180
 LARGE = 10_000_000
 # For a program that reads files of any size once more.
 LONG = 540
-UNCHANGED = "This needs altered copies, and Solvio doesn’t make them of files this large."
+UNCHANGED = "This needs altered copies, and Solvio doesn’t make them of single-cell files or very large ones."
 # Fewer shuffled runs than this can't tell chance from a fault.
 ENOUGH = 10
 REPEAT = "Gives the same numbers when run again"
@@ -380,7 +380,9 @@ def once_more(run, seconds, plan):
     spec = dict(
         language=run.language,
         program=run.program,
-        files=[dict(name=f["name"], linked=bool(f.get("mounted")), shuffle=[]) for f in plan["files"]],
+        files=[
+            dict(name=f["name"], linked=bool(f.get("mounted")), shuffle=[]) for f in plan["files"]
+        ],
         runs=dict(same=1),
         seconds=LONG,
         each=LONG,
@@ -910,14 +912,17 @@ def unlike(a, b):
     return low < 0.05 <= high and high > 5 * low
 
 
-def clash(a, b):
-    """How two estimates of one quantity disagree, or an empty string."""
+def clash(a, b, whole=0):
+    """How two estimates of one quantity disagree, or an empty string.
+
+    whole is the size of the larger number that a count is a part of.
+    """
     if CLUSTERS.search(a.name) and a.value == int(a.value):
         return "" if a.value == b.value else "different values"
     if counted(a):
         # Sound methods draw the line in slightly different places.
         gap = abs(a.value - b.value)
-        return "different values" if gap > max(5, 0.4 * max(a.value, b.value)) else ""
+        return "different values" if gap > max(5, 0.4 * max(a.value, b.value, whole)) else ""
     if re.search(r"(?i)\bp[- ]?values?\b", a.name):
         # One program may give the p-value itself and the other the statistic it belongs to.
         a, b = (e.p if e.p is not None else e.value for e in (a, b))
@@ -946,6 +951,19 @@ def clash(a, b):
     if None not in (a.p, b.p) and unlike(a.p, b.p):
         return "different p-values"
     return ""
+
+
+def steady(pairs):
+    """Whether the two programs agree on single results, at least three, such as the change of a gene."""
+    single = [p for p in pairs if p[1] and not counted(p[0]) and not about_the_method(p[0])]
+    return len(single) >= 3 and not any(clash(*p) for p in single)
+
+
+def near_the_line(a, b):
+    """Whether two numbers of features could differ only because many lie close to the cut-off."""
+    if not counted(a) or CLUSTERS.search(a.name) or None not in (a.p, b.p) and unlike(a.p, b.p):
+        return False
+    return max(a.value, b.value) <= 3 * min(a.value, b.value)
 
 
 def key(name):
@@ -995,21 +1013,33 @@ def compare(first, second, features=()):
     aside = {id(e) for e, other in pairs if other and about_the_method(e)}
     if not any(other and id(e) not in aside for e, other in pairs):
         aside = set()
-    rows, problems, counts = [], [], []
+    rows, problems, counts, lines = [], [], [], []
+    # The last number of features, such as the genes that differ. Those that rise and those that fall
+    # come after it and are parts of it.
+    whole, loose, agree = None, False, steady(pairs)
     for e, other in pairs:
         row = dict(name=e.name, first=described(e), second=described(other) if other else "")
-        if other:
-            row["differs"] = clash(e, other)
         rows.append(row)
-        if other and row["differs"] and id(e) in aside:
+        if not other:
+            continue
+        part = whole and counted(e) and e.p is None
+        part = part and e.value <= whole[0].value and other.value <= whole[1].value
+        row["differs"] = clash(e, other, max(w.value for w in whole) if part else 0)
+        near = agree and near_the_line(e, other) or part and loose
+        if counted(e) and e.p is not None:
+            whole, loose = (e, other), bool(row["differs"] and near)
+        if row["differs"] and id(e) in aside:
             row["differs"] = "counted differently"
             counts.append(e.name)
-        elif other and row["differs"]:
+        elif row["differs"] and near:
+            row["differs"] = "counted differently"
+            lines.append(f"{e.name} ({number(e.value)} and {number(other.value)})")
+        elif row["differs"]:
             problems.append(
                 f"{e.name}: this program gives {row['first']}. A second program gives "
                 f"{row['second']}."
             )
-        elif other and apart(e, other):
+        elif apart(e, other):
             row["differs"] = "slightly different"
     compared = sum("differs" in r for r in rows)
     near = sum(r.get("differs") == "slightly different" for r in rows)
@@ -1023,6 +1053,11 @@ def compare(first, second, features=()):
         notes.append(
             f"The programs count {this} differently: {listed(counts)}. {it} how the analysis was done,"
             " not what the data show."
+        )
+    if lines:
+        notes.append(
+            f"The programs draw the line in different places: {listed(lines)}. They agree on the "
+            "single results, so treat those close to the cut-off with care."
         )
     used = {r.file.rsplit("/", 1)[-1]: r.used for r in second.rows}
     # Two programs that keep different rows disagree about the data, even if the results are near.

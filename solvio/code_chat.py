@@ -26,6 +26,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from pydantic import BaseModel, Field, ValidationError
 
 from . import (
+    code_cells,
     code_checks,
     code_data,
     code_duplicates,
@@ -120,7 +121,7 @@ R_PACKAGES = (
 R_MISSING = "not installed in R: apeglm, ashr, fgsea, clusterProfiler, org.Mm.eg.db"
 PYTHON_PACKAGES = (
     "numpy pandas scipy statsmodels matplotlib seaborn scikit-learn umap-learn lmfit biopython "
-    "pyarrow openpyxl"
+    "pyarrow openpyxl anndata scanpy igraph leidenalg"
 ).split()
 
 PROMPT = """You answer a researcher's question about data files by writing complete Python or R programs.
@@ -323,6 +324,8 @@ class Seen:
     duplicates: dict | None = None
     # What to say about problems in the data that the program passed over.
     data: dict | None = None
+    # What to say about comparing people or their cells.
+    people: dict | None = None
     # A result file was present but did not follow the contract.
     unreadable: bool = False
 
@@ -366,10 +369,12 @@ def examine(run, plan, contents=None):
     seen.advice += code_duplicates.advice(seen.result, contents)
     seen.scales = code_scales.advice(run.program, contents)
     seen.scales += code_data.advice(run.program, plan["files"])
+    seen.scales += code_cells.advice(run.program, seen.result, plan["files"])
     seen.advice += code_data.leading(seen.result, plan["files"])
     seen.advice += seen.scales
     seen.duplicates = code_duplicates.check(seen.result, contents)
     seen.data = code_data.check(run.program, seen.result, plan["files"])
+    seen.people = code_cells.check(run.program, seen.result, plan["files"])
     for name, item in outputs.items():
         if name.lower().endswith(".png") and not png_size(item.content()):
             seen.problems.append(f"{name} is not a readable PNG.")
@@ -382,6 +387,9 @@ def load(turn):
     every = list(turn.code_runs.order_by("created").defer("transfer"))
     runs = [r for r in every if "purpose" not in r.plan]
     plan = turn.plan["generated"]
+    if large_files.single(plan["files"]):
+        # R can't open these files. Python calls it for edgeR and DESeq2.
+        plan["language"] = "python"
     prior = None
     if parent := plan.get("parent"):
         source = Turn.objects.filter(pk=parent, thread_id=turn.thread_id).first()
@@ -457,6 +465,8 @@ def task(turn, prior, runs=MAX_RUNS, guide=methods.GUIDE, first=True):
     text = json.dumps(payload, ensure_ascii=False)
     if language != "r":
         text += guide
+        if guide and large_files.single(plan["files"]):
+            text += methods.CELLS
     text += getattr(turn, "large", "")
     if background := plan.get("background"):
         text += (
@@ -569,7 +579,8 @@ def feedback(seen, runs, left):
     report["failed_checks" if seen.result else "problems"] = seen.problems
     if seen.advice:
         report["advice"] = seen.advice[:6]
-    told = [c["warning"] for c in (seen.duplicates, seen.data) if c and "warning" in c]
+    kept = (seen.duplicates, seen.data, seen.people)
+    told = [c["warning"] for c in kept if c and "warning" in c]
     if told and not seen.advice:
         report["shown_to_the_reader"] = " ".join(told)
     report["files_written"] = [f.name for f in reply.files]
@@ -1014,7 +1025,10 @@ def second_task(turn, prior, made=None):
         text += "\n\nIt changes an earlier question, which was: " + prior["question"]
     result = saved_result(plan)
     wanted = dict(report=code_checks.quantities(result))
-    text += code_checks.TASK + "\n" + json.dumps(wanted, ensure_ascii=False)
+    text += code_checks.TASK
+    if large_files.single(plan["files"]):
+        text += code_cells.second(result, plan["files"])
+    text += "\n" + json.dumps(wanted, ensure_ascii=False)
     if made:
         captions = {o["name"]: o.get("caption", "") for o in plan["outputs"]}
         reported = {e.value for e in result.estimates} | {g.n for g in result.groups}
@@ -1192,6 +1206,8 @@ def answered(turn, seen, runs, prose, removed):
     # Someone reviewed how a lab method treats duplicates and gaps.
     if "method" not in turn.plan["generated"]:
         checks += [c for c in (seen.duplicates, seen.data) if c]
+    if seen.people:
+        checks.append(seen.people)
     turn.plan["generated"].update(
         passed=not any(c["problems"] for c in checks),
         prose=prose,
@@ -1390,7 +1406,8 @@ def as_table(name, data):
     about = {}
     if name.lower().endswith((".csv.gz", ".tsv.gz")):
         about = dict(
-            notes=[f"{name} was unpacked."], converted=dict(sha256=storage.digest(data), size=len(data))
+            notes=[f"{name} was unpacked."],
+            converted=dict(sha256=storage.digest(data), size=len(data)),
         )
         name = name[:-3]
         try:
@@ -1399,8 +1416,9 @@ def as_table(name, data):
             raise TooDense(LARGE_UPLOAD) from exc
         except ValueError as exc:
             raise Unreadable(str(exc)) from exc
-    elif name.lower().endswith(".parquet"):
-        raise Unreadable("A worker has to read Parquet files. " + large_files.SAVE_FIRST)
+    elif name.lower().endswith((".parquet", large_files.CELLS)):
+        kind = "Parquet" if name.lower().endswith(".parquet") else "single-cell"
+        raise Unreadable(f"A worker has to read {kind} files. {large_files.SAVE_FIRST}")
     about = {**code_data.described(name, data), **about}
     packed = code_files.packed(data)
     if len(packed) > MAX_PACKED:
@@ -1478,7 +1496,7 @@ def inputs(request):
     if not size or not version and size > MAX_INPUT:
         return error(LARGE_UPLOAD, 413)
     if not name.lower().endswith(TABLES):
-        return error("Use a CSV, TSV or Parquet file.")
+        return error("Use a CSV, TSV, Parquet or .h5ad file.")
     try:
         table = fetched(version) if version else as_table(name, upload.read())
     except storage.ERRORS:
@@ -1487,8 +1505,10 @@ def inputs(request):
         return error(str(exc), 413)
     except Unreadable as exc:
         return error(str(exc))
-    if table is None and version.size > workers["space"]:
-        return error(large_files.NO_WORKER, 409)
+    if table is None:
+        about = dict(name=version.file.name, sha256=version.sha256, size=version.size)
+        if why := large_files.refused(workers, [about]):
+            return error(why, 409)
     if upload and (notes := told(request.POST.get("notes") or "[]")):
         table[2]["notes"] = notes
     with transaction.atomic():
@@ -1513,7 +1533,7 @@ def inputs(request):
     return reply(**described(item))
 
 
-TABLES = (".csv", ".tsv", ".csv.gz", ".tsv.gz", ".parquet")
+TABLES = (".csv", ".tsv", ".csv.gz", ".tsv.gz", ".parquet", large_files.CELLS)
 
 
 class Second(BaseModel):
@@ -1657,9 +1677,8 @@ def gather_files(request, lab, thread, data, plan):
             file["made"] = dict(file["made"], before=True)
         plan["files"].append(file)
     if large := large_files.mounts(plan["files"]):
-        workers = code_runs.available(request.user, lab)
-        if not workers or large_files.total(large) > workers["space"]:
-            raise Refused(error(large_files.NO_WORKER, 409))
+        if why := large_files.refused(code_runs.available(request.user, lab), large):
+            raise Refused(error(why, 409))
 
 
 def reattached(request, lab, files):

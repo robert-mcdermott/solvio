@@ -503,6 +503,7 @@ def poll(request):
     # A changing number of free bytes says no more than one rounded to 100 MB.
     known = agent.code_image and re.fullmatch(r"[0-9]{1,15}", space)
     agent.file_space = int(space) // 10**8 * 10**8 if known else 0
+    agent.cells = bool(agent.code_image) and request.headers.get("X-Solvio-Cells") == "1"
     agent.save(
         update_fields=[
             "installation",
@@ -511,6 +512,7 @@ def poll(request):
             "multipart",
             "code_image",
             "file_space",
+            "cells",
         ]
     )
     response = work(request, agent, lab)

@@ -144,7 +144,7 @@ def test_groups_are_counted_as_the_server_counts_them(tmp_path, monkeypatch):
     large_tables.count_groups({"t.csv": str(path)})
     found = json.loads((tmp_path / "out/solvio_counts.json").read_text())["t.csv"]
     known = [g for g in result.groups if g.where and "dose" not in g.where]
-    assert found.pop(0) == dict(where={"dose": "1"}, alike=None)
+    assert found.pop(0) == dict(where={"dose": "1"}, each="", least=1, alike=None)
     assert [f["where"] for f in found] == [g.where for g in known]
     for f, g in zip(found, known, strict=True):
         n = count_groups("t.csv", GROUPS.encode(), [g])[0]

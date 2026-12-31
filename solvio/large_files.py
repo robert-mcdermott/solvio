@@ -26,6 +26,7 @@ from .models import CodeInput, CodeRun, ComputeAgent, LibraryVersion, Turn
 PART = 16 << 20
 READER = Path(__file__).with_name("large_tables.py")
 PURPOSE = "describe"
+CELLS = ".h5ad"
 MAX_KEPT = 1000
 # A worker without the files waits this long for one that has them.
 PREFER = timedelta(seconds=20)
@@ -43,6 +44,11 @@ NO_WORKER = (
     "No worker has room for files this large. An administrator can update a worker, or give it more "
     "space for files, on the Workers page."
 )
+NO_CELLS = (
+    "No worker can open single-cell files yet. An administrator can update a worker on the Workers "
+    "page."
+)
+NONE = "No worker is available here. An administrator can add one on the Workers page."
 SAVE_FIRST = "Save it on the Files page first, then type @ to use it."
 
 
@@ -68,7 +74,23 @@ def total(files):
 
 def stays(version):
     """Whether only a worker can read this file: it is large, or in a format of its own."""
-    return version.size > code_files.MAX_INPUT or version.file.name.lower().endswith(".parquet")
+    own = (".parquet", CELLS)
+    return version.size > code_files.MAX_INPUT or version.file.name.lower().endswith(own)
+
+
+def single(files):
+    """The single-cell files among these."""
+    return [f for f in files if f["name"].lower().endswith(CELLS)]
+
+
+def refused(workers, files):
+    """Why no worker can read these files, or None. workers comes from code_runs.available."""
+    if not workers:
+        return NONE
+    if single(files) and not workers["cells"]:
+        return NO_CELLS
+    space = workers["cells" if single(files) else "space"]
+    return NO_WORKER if total(files) > space else None
 
 
 def attach(user, lab, version, reuse=True):
@@ -138,10 +160,11 @@ def limits(files):
 
 
 def guide(files, seconds):
-    """What a model has to know to write a program for large files."""
-    large = mounts(files)
+    """What a model has to know to write a program for files that stay on the worker."""
+    cells = "".join(cells_guide(f) for f in single(files))
+    large = mounts([f for f in files if f not in single(files)])
     if not large:
-        return ""
+        return cells
     held = limits(large)
     names = " and ".join(f"in/{f['name']} ({gigabytes(f['size'])})" for f in large)
     minutes = min(seconds, held["seconds"]) // 60
@@ -155,7 +178,62 @@ def guide(files, seconds):
         "R can't read Parquet here. Keep columns with few values as categories. A run may take a few "
         f"minutes, and stops after {minutes}. Read the file once if you can. The files can't be "
         "changed. After the program, Solvio counts the rows of each group in the file, so give "
-        "“where” for every group that column values can define."
+        "“where” for every group that column values can define." + cells
+    )
+
+
+def whole(file):
+    """What a single-cell file takes in memory, what a program has, in GB, and whether it fits."""
+    about = file.get("cells") or {}
+    loads = about.get("loads", file["size"] * 3) / 2**30
+    memory = limits([file])["memoryMB"] / 1024
+    # Programs copy the matrix at least once, and need room for their own work.
+    return loads, memory, 2.5 * loads < memory
+
+
+def cells_guide(file):
+    """The same for a single-cell file. A program can load a small one and reads others in pieces."""
+    about = file.get("cells") or {}
+    loads, memory, fits = whole(file)
+    size = f"{loads:.1f}" if loads >= 0.1 else "under 0.1"
+    who = about.get("patient")
+    return (
+        f"\n\nSingle-cell file: in/{file['name']}, an AnnData file. Its rows are cells and “columns” "
+        "are the labels of cells, in obs. “single_cell” says what else it holds: the matrix with raw "
+        "counts, the labels with their number of cells and donors, the column that names the donor "
+        "or sample, the columns that describe donors, and the stored maps in obsm. Write Python, "
+        "because R can’t open the file. Python can run edgeR or DESeq2 with subprocess and Rscript.\n"
+        f"- Its matrices take {size} GB in memory. The program has {memory:.3g} GB in all. "
+        + (
+            "It can load the file with anndata.read_h5ad(path), without backed.\n"
+            if fits
+            else "Never load it whole. Read obs and var with anndata.io.read_elem(f[“obs”]) on an "
+            "h5py.File. Read the matrix in slices of about 5,000 cells with "
+            "anndata.io.sparse_dataset(f[path])[start:stop], keep the genes and cells that you need, "
+            "and add up as you go. For a new map or clustering, take a random subset of at most "
+            "30,000 cells and say so.\n"
+        )
+        + "- Cells of one donor are alike, so they are not independent. "
+        + (
+            f"Compare groups of donors with one value for each {who}, never with one for each cell: "
+            "add up the raw counts of its cells in each cell type, or work out its share of each cell "
+            "type. That holds for tests, intervals and models. "
+            if who
+            else "No column seems to name the donor. If one does, use one value for each donor when "
+            "you compare groups. If none does, say in the answer that cells were compared as if they "
+            "were independent, and that this makes a result look more certain than it is. "
+        )
+        + "Differences between cell types inside the same donors can be described cell by cell.\n"
+        "- Leave “shuffle” out. Solvio doesn’t shuffle the values in these files.\n"
+        "- In “rows”, count cells: read is every cell of the file, and used those behind the result.\n"
+        "- In “groups”, where can hold any labels, such as the disease and the cell type. If n counts "
+        "donors, name their column in “each”, and in “least” the fewest cells that a donor needed: "
+        '{"label": "patients, B cells", "file": "f.h5ad", "where": {"disease": "asthma", '
+        '"cell_type": "B cell"}, "each": "donor_id", "least": 10, "n": 6}. Solvio counts them again.\n'
+        "- Use the stored labels and maps. Cluster again, or make a new map, only if the question asks "
+        "for it. scanpy, igraph and leidenalg are installed.\n"
+        "- Name genes by symbol. Labels such as an unknown cell type are not blanks: say what you did "
+        "with them."
     )
 
 
@@ -181,6 +259,8 @@ class Counted(BaseModel):
     """One group: the rows that match in any spelling and exactly, and those without blanks."""
 
     where: dict[str, str]
+    each: str = ""
+    least: int = 1
     alike: int | None = None
     exact: int = 0
     filled: list[tuple[list[str], int]] = Field(default_factory=list, max_length=60)
@@ -227,8 +307,8 @@ def prepare(turn):
     return READER.read_text(), {"solvio_describe.json": json.dumps(asked).encode()}
 
 
-def learn(turn, plan, run):
-    """Keep what the worker found, so that the next question starts at once."""
+def reported(run):
+    """What the reader found in each file, by checksum, and the files that it wrote."""
     from . import code_runs
 
     reply = code_runs.result(run)
@@ -236,22 +316,33 @@ def learn(turn, plan, run):
     try:
         found = json.loads(outputs["files.json"].content())
     except (KeyError, ValueError):
-        return
+        return {}, {}
+    return {k: v for k, v in found.items() if isinstance(v, dict)}, outputs
+
+
+def learn(turn, plan, run):
+    """Keep what the worker found, so that the next question starts at once."""
+    found, outputs = reported(run)
     for f in unread(plan):
         about = found.get(f["sha256"])
-        if not isinstance(about, dict):
+        if not about:
             continue
         if why := about.get("unreadable"):
             raise CannotRead(f"{f['original']}: {str(why)[:200]}")
-        rows = LibraryVersion.objects.filter(sha256=f["sha256"])
-        # An upload finds no columns in a Parquet file.
-        empty = rows.filter(Q(columns=None) | Q(columns=[]))
-        empty.update(columns=[c["name"] for c in about["columns"]])
+        rows = with_columns(f["sha256"], about)
         text = outputs.get(f["sha256"] + ".csv.gz") if about.pop("plain", False) else None
         if text and convert(plan, f, text.content()):
             continue
         rows.update(profile=about)
         settle(f, about)
+
+
+def with_columns(sha256, about):
+    """The versions with these contents. An upload finds no columns in a file of this kind."""
+    rows = LibraryVersion.objects.filter(sha256=sha256)
+    empty = rows.filter(Q(columns=None) | Q(columns=[]))
+    empty.update(columns=[c["name"] for c in about["columns"]])
+    return rows
 
 
 def settle(file, about):
@@ -282,6 +373,92 @@ def convert(plan, file, packed):
     return True
 
 
+# Previews of single-cell files, which only a worker can open
+
+
+def previews(version):
+    recent = timezone.now() - timedelta(days=1)
+    runs = CodeRun.objects.filter(plan__preview__sha256=version.sha256, created__gt=recent)
+    return runs.defer("transfer", "output").order_by("-created")
+
+
+def seen(user, lab, version):
+    """What the Files page can show of a single-cell file now."""
+    from . import code_runs
+
+    if about := known(version.sha256):
+        file = dict(name=CELLS, size=version.size, sha256=version.sha256, cells=about["cells"])
+        loads, memory, fits = whole(file)
+        return dict(
+            kind="cells",
+            rows=about["rows"],
+            columns=[c["name"] for c in about["columns"]],
+            loads=round(loads, 1),
+            memory=round(memory, 1),
+            fits=fits,
+            **{k: v for k, v in about["cells"].items() if k != "loads"},
+        )
+    run = previews(version).first()
+    if run and run.state in ("queued", "running"):
+        waits = run.state == "queued"
+        return dict(kind="reading", stage="Waiting for a worker" if waits else run.note)
+    why = refused(code_runs.available(user, lab), [dict(name=CELLS, sha256="", size=version.size)])
+    if why:
+        return dict(
+            kind=None, why="There is no preview, because a worker has to open this file. " + why
+        )
+    return dict(kind=None, why=run.note, again=True) if run else dict(kind="unread")
+
+
+def preview(user, lab, version):
+    """Have a worker describe a single-cell file, unless one did or does."""
+    from . import code_runs
+    from .compute_backend import PolicyError
+    from .models import Lab
+    from .worker_pool import policy
+
+    now = seen(user, lab, version)
+    if now["kind"] != "unread" and not now.get("again"):
+        return now
+    file = dict(name="file" + CELLS, size=version.size, sha256=version.sha256)
+    file["version"] = str(version.pk)
+    asked = {version.sha256: [file["name"], path(file)]}
+    try:
+        code_runs.submit(
+            user,
+            Lab.objects.get(pk=policy().lab),
+            "python",
+            READER.read_text(),
+            {"solvio_describe.json": json.dumps(asked).encode()},
+            purpose=PURPOSE,
+            mounts=[file],
+            preview=dict(sha256=version.sha256, lab=str(lab.pk) if lab else ""),
+        )
+    except PolicyError as exc:
+        return dict(kind=None, why=str(exc))
+    return seen(user, lab, version)
+
+
+def added(user, lab, version):
+    """Describe a new single-cell file at once, if a worker can."""
+    from .code_runs import supported
+
+    if version.suffix == CELLS and supported():
+        transaction.on_commit(lambda: preview(user, lab, version), robust=True)
+
+
+def previewed(run):
+    """Keep what a worker found in a file that nobody asked about yet."""
+    sha256 = run.plan["preview"]["sha256"]
+    about = reported(run)[0].get(sha256, {})
+    if "columns" in about:
+        with_columns(sha256, about).update(profile=about)
+    elif run.state != "cancelled" and run.note != DELETED:
+        CodeRun.objects.filter(pk=run.pk).update(
+            note=str(about.get("unreadable") or NOT_READ + run.note)[:240]
+        )
+
+
 # Choosing a worker
 
 
@@ -293,7 +470,7 @@ def suits(agent, run, images):
     files = run.plan.get("mounts")
     if not files:
         return True
-    if agent.file_space < total(files):
+    if agent.file_space < total(files) or single(files) and not agent.cells:
         return False
     lacking = total([f for f in files if f["sha256"] not in agent.files])
     if not lacking:
@@ -307,6 +484,7 @@ def suits(agent, run, images):
         code_image__in=images,
         file_space__gte=total(files),
         seen__gt=now - timedelta(seconds=20),
+        **(dict(cells=True) if single(files) else {}),
     ).exclude(pk=agent.pk)
     for held, *jobs in others.values_list("files", "run", "code_run"):
         if total([f for f in files if f["sha256"] not in held]) < lacking:
@@ -332,6 +510,8 @@ def listed(run):
 
 
 def names(run):
+    if "preview" in run.plan:
+        return "the file"
     return " and ".join(f["name"] for f in run.plan["mounts"][:3])
 
 
@@ -358,7 +538,11 @@ def part(request):
         .filter(pk=agent.code_run_id, state="running")
         .first()
     )
-    item = next((f for f in run.plan.get("mounts", ()) if f["sha256"] == sha256), None) if run else None
+    item = (
+        next((f for f in run.plan.get("mounts", ()) if f["sha256"] == sha256), None)
+        if run
+        else None
+    )
     if not item or run.plan.get("cancel_requested"):
         return HttpResponse(status=409)
     try:

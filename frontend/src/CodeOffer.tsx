@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ResearchModel } from './api'
 import { fileSize, type CodeLanguage, type CodeWorker } from './generatedCode'
-import { bytes, isKept } from './tableFiles'
+import { isCells, isKept, keptProblem } from './tableFiles'
 import { WorkerStatus } from './WorkerStatus'
 import { quoted } from './requestMatch'
 
@@ -51,7 +51,7 @@ export function CodeOffer({
   offer: CodeRequest
   model: ResearchModel
   models: ResearchModel[]
-  worker: { online: boolean; workers: CodeWorker[]; seconds: number; space: number }
+  worker: { online: boolean; workers: CodeWorker[]; seconds: number; space: number; cells: number }
   refresh: () => Promise<unknown>
   // The public databases that a task may search in this workspace.
   searches: string[]
@@ -72,7 +72,8 @@ export function CodeOffer({
   const parent = offer.parent
   const one = offer.files.length === 1
   const kept = offer.files.filter(isKept)
-  const noRoom = bytes(kept) > worker.space
+  const cells = offer.files.some((f) => isCells(f.name))
+  const noRoom = keptProblem(offer.files, worker)
   // A change to one analysis stays one analysis.
   const choice = !parent?.answered
   return (
@@ -169,19 +170,15 @@ export function CodeOffer({
       <p>
         <strong>Where your data goes.</strong> {offer.files.map((f) => f.name + ' (' + fileSize(f.size) + ')').join(', ')}{' '}
         {one ? 'goes' : 'go'} to the server and the worker. {second ? 'Both models receive' : 'The model receives'}{' '}
-        your question, the column names and types, and whatever the program prints, reports or draws, which can include
-        values from {one ? 'the file' : 'the files'}.
+        your question, the column names and types,{' '}
+        {cells && 'the labels of cells and donors, such as cell types and diagnoses, with their numbers, '}
+        and whatever the program prints, reports or draws, which can include values from {one ? 'the file' : 'the files'}.
         {kept.length > 0 && (
           <> The worker fetches {listed(kept.map((f) => f.name))} before the first question and keeps a copy for later
           ones. The copy is removed when the file is deleted from Files, or after 14 days without use.</>
         )}
       </p>
-      {noRoom && (
-        <p role="alert">
-          No worker has room for {kept.length === 1 ? 'a file' : 'files'} this large. An administrator can update a
-          worker, or give it more space for files, on the Workers page.
-        </p>
-      )}
+      {noRoom && <p role="alert">{noRoom}</p>}
       <WorkerStatus workers={worker.workers} refresh={refresh} />
       {!worker.online && (
         <p role="alert">
@@ -268,23 +265,25 @@ export function CodeOffer({
           </select>
         </label>
       )}
-      <label className="code-language">
-        Language{' '}
-        <select
-          value={language}
-          disabled={busy}
-          onChange={(e) => choose(e.target.value as CodeLanguage)}
-        >
-          <option value="auto">Whichever suits</option>
-          <option value="python">Python</option>
-          <option value="r">R</option>
-        </select>
-      </label>
+      {!cells && (
+        <label className="code-language">
+          Language{' '}
+          <select
+            value={language}
+            disabled={busy}
+            onChange={(e) => choose(e.target.value as CodeLanguage)}
+          >
+            <option value="auto">Whichever suits</option>
+            <option value="python">Python</option>
+            <option value="r">R</option>
+          </select>
+        </label>
+      )}
       {busy ? (
         <p role="status">{status || 'Sending…'}</p>
       ) : (
         <div className="task-actions">
-          <button className="primary" type="submit" disabled={!question.trim() || noRoom}>
+          <button className="primary" type="submit" disabled={!question.trim() || !!noRoom}>
             {several ? (review ? 'Plan the steps' : 'Start research') : 'Write and run code'}
           </button>
           <button className="link" type="button" onClick={cancel}>

@@ -36,6 +36,24 @@ BLOCK = 32 << 20
 QUOTING = "This table could not be read. Check its quoting."
 NO_ROWS = "This file has column names but no rows."
 INDEX = re.compile(r"__index_level_\d+__")
+CELLS = ".h5ad"
+# Values of a label, such as cell types, that are listed with their number of cells and people.
+MAX_LABELS = 40
+IDENTIFIER = r"[ _.-]?(id|no|nr|number|name|code|label|identifier)?"
+# Columns that say which donor, a person or an animal, a cell came from. A sample is the next best thing.
+PATIENTS = (
+    r"(donor|patient|subject|participant|individual|person|animal|mouse|rat)" + IDENTIFIER,
+    r"(bio)?(sample|specimen|biopsy)" + IDENTIFIER + r"|orig[ _.]?ident|replicate" + IDENTIFIER,
+)
+# Columns of the genes that hold their symbols, the most usual first.
+SYMBOLS = (
+    "feature_name", "gene_symbols", "gene_symbol", "gene_name", "gene_names", "symbol", "symbols",
+    "gene_short_name", "hgnc_symbol", "features",
+)  # fmt: skip
+NOT_CELLS = (
+    "This isn’t a single-cell file that Solvio can read. Save it with a recent version of AnnData."
+)
+CUT_SHORT = "The end of this file is missing. Copy or download it again, then upload it."
 
 
 class Unreadable(ValueError):
@@ -369,8 +387,190 @@ class Parquet:
             yield columns
 
 
+def said(value):
+    """A label as a program would write it. pandas turns the cluster 1 into 1.0 beside a blank."""
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
+def matrix_kind(node):
+    """What the numbers of a matrix look like, from a sample of its entries that aren't zero."""
+    import numpy as np
+
+    values = node["data"] if hasattr(node, "keys") else node
+    count = values.shape[0]
+    step = 25_000 if values.ndim == 1 else max(1, 25_000 // max(1, values.shape[1]))
+    starts = sorted({int(i * max(0, count - step) / 7) for i in range(8)})
+    found = (
+        np.concatenate([np.ravel(values[s : s + step]) for s in starts]) if count else np.zeros(0)
+    )
+    found = found[found != 0]
+    if not len(found):
+        return "empty"
+    if not np.isfinite(found).all():
+        return "holds blanks"
+    if (found < 0).any():
+        return "scaled"
+    if (found == np.round(found)).all():
+        return "raw counts" if found.max() > 1 else "zeros and ones"
+    return "log-normalized" if found.max() <= 25 else "not whole numbers"
+
+
+class Cells:
+    """The table of cells of an AnnData file. Its genes stay in the file, however many there are."""
+
+    def __init__(self, path, name):
+        import h5py
+
+        try:
+            self.file = h5py.File(path)
+        except OSError as exc:
+            raise Unreadable(CUT_SHORT if "truncated" in str(exc) else NOT_CELLS) from exc
+        if not {"obs", "var"} <= set(self.file):
+            raise Unreadable(NOT_CELLS)
+        self.path = path
+        self.table = self.frame("obs")
+        self.header = [tidy(str(c)) for c in self.table]
+
+    def frame(self, part):
+        import anndata
+        import pandas as pd
+
+        try:
+            found = anndata.io.read_elem(self.file[part])
+            if isinstance(found, pd.DataFrame):
+                return found
+        except Exception as exc:
+            print(f"{part}: {type(exc).__name__}: {str(exc)[:300]}")
+        # Older versions of AnnData stored their tables another way.
+        try:
+            found = anndata.read_h5ad(self.path, backed="r")
+        except Exception as exc:
+            raise Unreadable(NOT_CELLS) from exc
+        return found.raw.var if part == "raw/var" else getattr(found, part)
+
+    def numeric(self, i):
+        import pandas as pd
+
+        kind = self.table.dtypes.iloc[i]
+        return pd.api.types.is_numeric_dtype(kind) and not pd.api.types.is_bool_dtype(kind)
+
+    def column(self, i, most):
+        return Typed(most, "number") if self.numeric(i) else Column(most)
+
+    def cells(self, i, text=False):
+        """One column for pyarrow, as text unless it holds numbers."""
+        import pandas as pd
+        import pyarrow as pa
+
+        values = self.table.iloc[:, i]
+        if self.numeric(i) and not text:
+            return pa.array(values, from_pandas=True)
+        if not isinstance(values.dtype, pd.CategoricalDtype):
+            values = values.astype("category")
+        names = pa.array([said(c) for c in values.cat.categories], pa.string())
+        codes = pa.array(values.cat.codes.to_numpy("int64"), mask=(values.cat.codes < 0).to_numpy())
+        return pa.DictionaryArray.from_arrays(codes, names).cast(pa.string())
+
+    def blocks(self, wanted=None, text=False):
+        if len(self.table):
+            yield [
+                self.cells(i, text) for i in (range(len(self.header)) if wanted is None else wanted)
+            ]
+
+    def matrices(self):
+        found = ["X", "raw/X"] + ["layers/" + k for k in self.file.get("layers", ())]
+        return {path: self.file[path] for path in found[:20] if path in self.file}
+
+    def patient(self, distinct):
+        """The column that names the person of each cell, or the sample if there is none."""
+        for rule in PATIENTS:
+            for name in self.table:
+                plain = re.sub(r"(?<=[a-z])(?=[A-Z])", "_", str(name)).lower()
+                if re.fullmatch(rule, plain) and 1 < distinct[name] <= len(self.table) / 2:
+                    return name
+        return None
+
+    def facts(self):
+        """What a table does not have: genes, matrices, maps, and which labels describe people."""
+        import pandas as pd
+
+        obs, var = self.table, self.frame("var")
+        distinct = {c: obs[c].nunique() for c in obs}
+        patient = self.patient(distinct)
+        people = distinct.get(patient, 0)
+        fixed = []
+        if patient is not None:
+            rows = obs.groupby(patient, observed=True)
+            fixed = [
+                c for c in obs if c != patient and distinct[c] > 1 and rows[c].nunique().max() < 2
+            ]
+        labels = {}
+        for i, c in enumerate(obs):
+            # A label that few people share, such as an exact age, can tell who they are.
+            named = c == patient or c in fixed and distinct[c] > people / 2 and people > 4
+            plain = (
+                not self.numeric(i) or distinct[c] <= 12 and pd.api.types.is_integer_dtype(obs[c])
+            )
+            if named or not plain or not 1 < distinct[c] <= MAX_LABELS or "ontology_term" in str(c):
+                continue
+            rows = obs.groupby(c, observed=True)
+            sizes = rows.size().sort_values(ascending=False, kind="stable")
+            who = rows[patient].nunique() if patient is not None else {}
+            labels[tidy(str(c))] = [
+                [tidy(said(k)), int(n), int(who[k]) if len(who) else 0]
+                for k, n in sizes.items()
+                if n and said(k).strip().lower() not in MISSING
+            ]
+        matrices, loads = [], 0
+        for path, node in self.matrices().items():
+            sparse = hasattr(node, "keys")
+            shape = (
+                node.attrs.get("shape", node.attrs.get("h5sparse_shape")) if sparse else node.shape
+            )
+            parts = [node[k] for k in ("data", "indices")] if sparse else [node]
+            loads += sum(p.size * p.dtype.itemsize for p in parts)
+            matrices.append(
+                dict(
+                    path=path,
+                    kind=matrix_kind(node),
+                    genes=int(shape[1]),
+                    filled=int(parts[0].size),
+                )
+            )
+        whole = [m["path"] for m in matrices if m["kind"] == "raw counts"]
+        named = [p for p in whole if re.search(r"(?i)count|raw|umi", p)]
+        own = self.frame("raw/var") if "raw/var" in self.file else var
+        lower = {str(c).lower(): str(c) for c in own}
+        kept = {k: self.file[k] for k in ("obsm", "uns") if k in self.file}
+        return dict(
+            genes=len(var),
+            gene_ids=[tidy(str(g)) for g in own.index[:3]],
+            symbols=next((lower[s] for s in SYMBOLS if s in lower), ""),
+            matrices=matrices,
+            counts=(named or whole or [""])[0],
+            loads=loads,
+            maps=[
+                tidy(str(k))
+                for k, v in kept.get("obsm", {}).items()
+                if len(getattr(v, "shape", ())) == 2
+            ][:12],
+            results=[
+                tidy(str(k))
+                for k, v in kept.get("uns", {}).items()
+                if hasattr(v, "keys") and len(v)
+            ][:12],
+            patient=tidy(str(patient)) if patient is not None else "",
+            patients=int(people),
+            of_patient=[tidy(str(c)) for c in fixed][:60],
+            labels=labels,
+        )
+
+
 def table(path, name):
-    return (Parquet if name.lower().endswith(".parquet") else Text)(path, name)
+    kinds = {".parquet": Parquet, CELLS: Cells}
+    return kinds.get(Path(name.lower()).suffix, Text)(path, name)
 
 
 def threads():
@@ -398,7 +598,8 @@ def describe(path, name):
     if not count:
         raise Unreadable(NO_ROWS)
     facts = [c.fact(label, count) for c, label in zip(columns, source.header, strict=True)]
-    return summed_up(count, facts)
+    more = dict(cells=source.facts()) if isinstance(source, Cells) else {}
+    return dict(summed_up(count, facts), **more)
 
 
 def to_text(path, target):
@@ -469,6 +670,7 @@ class Entry:
         where = entry.get("where") or {}
         self.where = {tidy(str(k)): " ".join(str(v).split())[:200] for k, v in where.items()}
         self.n = entry.get("n")
+        self.each, self.least = text("each", 120), entry.get("least") or 1
 
 
 def count(path, name, groups, result):
@@ -477,20 +679,26 @@ def count(path, name, groups, result):
 
     source = table(path, name)
     at = {label: i for i, label in reversed(list(enumerate(source.header)))}
-    groups = [g for g in groups if g.where]
-    known = [g for g in groups if set(g.where) <= set(at)]
-    other = [dict(where=g.where, alike=None) for g in groups if g not in known]
+    groups = [g for g in groups if g.where or g.each]
+    known = [g for g in groups if {*g.where, *filter(None, [g.each])} <= set(at)]
+    other = [
+        dict(where=g.where, each=g.each, least=g.least, alike=None)
+        for g in groups
+        if g not in known
+    ]
     choices = [
-        [s for s in analysed(result, g, source.header) if s <= set(at)][:60] for g in known
+        [] if g.each else [s for s in analysed(result, g, source.header) if s <= set(at)][:60]
+        for g in known
     ]
     asked = {c for sets in choices for s in sets for c in s}
-    wanted = sorted({at[c] for c in asked.union(*(g.where for g in known))})
+    units = {g.each for g in known if g.each}
+    wanted = sorted({at[c] for c in asked.union(units, *(g.where for g in known))})
     if not wanted:
         return other
 
     def read():
         """Each block as cells by label, without the spaces around them."""
-        text = dict(text=True) if isinstance(source, Parquet) else {}
+        text = {} if isinstance(source, Text) else dict(text=True)
         for block in source.blocks(wanted, **text):
             yield block and {
                 source.header[i]: pc.utf8_trim_whitespace(pc.fill_null(cells, ""))
@@ -505,12 +713,28 @@ def count(path, name, groups, result):
             exact = e if exact is None else pc.and_(exact, e)
         return alike, exact
 
-    found, words = [[0, 0] for _ in known], set()
+    def add_units(group, sizes, cells):
+        """Count the rows of each unit, such as the cells of each patient."""
+        names = cells[group.each]
+        parts = rows_of(group, cells) if group.where else (None, None)
+        for size, rows in zip(sizes, parts, strict=True):
+            for item in pc.value_counts(names if rows is None else names.filter(rows)):
+                name = item["values"].as_py()
+                if name.lower() not in (*MISSING, "none"):
+                    size[name] += item["counts"].as_py()
+
+    def fresh():
+        return [[Counter(), Counter()] if g.each else [0, 0] for g in known], set()
+
+    found, words = fresh()
     for cells in read():
         if cells is None:
-            found, words = [[0, 0] for _ in known], set()
+            found, words = fresh()
             continue
         for g, n in zip(known, found, strict=True):
+            if g.each:
+                add_units(g, n, cells)
+                continue
             for i, rows in enumerate(rows_of(g, cells)):
                 n[i] += pc.sum(rows).as_py() or 0
         for column in asked - words:
@@ -520,6 +744,9 @@ def count(path, name, groups, result):
             low = pc.utf8_lower(others)
             if pc.any(pc.invert(pc.is_in(low, value_set=blanks("none")))).as_py():
                 words.add(column)
+    for g, n in zip(known, found, strict=True):
+        if g.each:
+            n[:] = [sum(size >= g.least for size in units.values()) for units in n]
     # Most sizes fit at once. Look at the blanks only for the others.
     odd = [i for i, (g, n) in enumerate(zip(known, found, strict=True)) if g.n not in n]
     filled = {i: [0] * len(choices[i]) for i in odd}
@@ -545,6 +772,8 @@ def count(path, name, groups, result):
     return other + [
         dict(
             where=g.where,
+            each=g.each,
+            least=g.least,
             unknown=[c for c in g.without_blanks_in if c not in at],
             alike=n[0],
             exact=n[1],

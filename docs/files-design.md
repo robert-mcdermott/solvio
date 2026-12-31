@@ -1,6 +1,6 @@
 # Design: Files
 
-These steps are built: the [Files page](data-library.md#keep-files-in-one-place), [large uploads](data-library.md#upload-a-large-file) with [S3 storage](data-library.md#use-an-s3-bucket), and [large files for programs](chat-analysis.md#ask-about-a-large-file). The later steps are planned. Open the [clickable mockup](files-mockup.html) in a browser to see the first draft of the page.
+These steps are built: the [Files page](data-library.md#keep-files-in-one-place), [large uploads](data-library.md#upload-a-large-file) with [S3 storage](data-library.md#use-an-s3-bucket), [large files for programs](chat-analysis.md#ask-about-a-large-file), and [single-cell data](chat-analysis.md#ask-about-single-cell-data). The last step is planned. Open the [clickable mockup](files-mockup.html) in a browser to see the first draft of the page.
 
 ## Goal
 
@@ -97,16 +97,16 @@ flowchart LR
 
 **Copies on workers.** A worker keeps up to 50 GB by default and removes the least recently used files first. Unused copies go after 14 days. When a file is deleted, Solvio tells each worker to remove its copy, at once if it’s online and otherwise when it next connects. After a restore, a worker fetches the file again. Before a lab uses a worker, it should know that its files are copied there.
 
-**Memory.** A program has 8 GB by default, and a single-cell file often needs several times its size on disk. Solvio estimates this from the file’s description. If the worker has too little, it says so before the run and suggests a subset. Administrators can raise the limit per worker.
+**Memory.** A program has 8 GB by default, and a single-cell file often needs several times its size on disk. Solvio estimates this from the file’s description. If the worker has too little, the Files page says so before the run, and programs read the file in pieces or use a subset. Administrators can raise the limit per worker.
 
 **Older workers.** They keep working for small files. Large files need the new worker version, and the Workers page says which ones to update.
 
 ## Single-cell files
 
-- The program image gains `anndata` and `scanpy`.
+- The program image has `anndata` and `scanpy`.
 - After upload, a fixed program on a worker reads the number of cells and genes, the labels and the stored results. It runs in the same container as generated programs, because a damaged file could harm the program that opens it. Without a worker, the file can be stored but not previewed.
 - The model sees label names, types and counts per label, as it does for tables today. It doesn’t see cells or patient rows.
-- Comparisons between groups must count patients, not cells. The tested methods get a function that adds up counts per patient and cell type, and Solvio warns if a program compares cells directly.
+- Comparisons between groups must count donors, not cells. The tested methods add up counts per donor and cell type and compare the shares of cell types. Solvio warns if a program compares cells directly, or if a result is more certain than its number of donors allows.
 
 ## Agents and files
 
@@ -137,7 +137,7 @@ Each step is useful alone and gets its own review.
 | **1. Files page** (built) | The page, folders, lab space, previews of tables, recently deleted | Owner, editor and reader each see and change only what the table above allows, on SQLite and PostgreSQL. Today’s references still work |
 | **2. Large uploads and S3** (built) | Resumable uploads up to 10 GB, larger limits, `check_storage`, `move_files` | A 10 GB upload survives a dropped connection. A test bucket on AWS passes. A move that is interrupted twice loses nothing |
 | **3. Full-size files for programs** (built) | Workers fetch and keep files, Parquet and compressed tables | A question about a 5 GB file runs on both processor types. Deleting the file removes the workers’ copies. One lab can’t reach another’s copy |
-| **4. Single-cell data** | `.h5ad` previews and questions | Known results are found again in a public dataset, counted by patient |
+| **4. Single-cell data** (built) | `.h5ad` previews and questions | [Known results are found again](accuracy.md#single-cell-data) in a public dataset, counted by donor |
 | **5. Results and agents** | Save to Files, where a file came from, agents that suggest files | A saved table leads back to its chat, inputs, program and model |
 
 **Later.** Connect a bucket or shared folder that a lab already has, read-only, without copying it. This needs a rule for files that change outside Solvio.

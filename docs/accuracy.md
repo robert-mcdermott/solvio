@@ -195,6 +195,29 @@ On 10 made-up studies of each kind, with 6 to 12 samples, 8,000 genes and 300 th
 
 The made-up counts follow the model that edgeR and DESeq2 assume, so real data can differ.
 
+### Single-cell data
+
+Two public datasets with results that are well known. Each answer came from a question in plain words, with Claude Haiku 5.5, and counted donors.
+
+| Question | What the answer found | What is known |
+| --- | --- | --- |
+| [Pancreatic islets](https://doi.org/10.1038/s44318-026-00744-w), 245,878 cells of 48 donors: genes that differ between women and men in beta cells | 39 genes. Those on the Y chromosome are lower in women, and XIST and TSIX higher | The same genes, by their place on the chromosomes |
+| Islets: share of beta cells in type 2 diabetes | 31.0% against 43.7% without diabetes (difference −12.7 points, 95% CI −20.9 to −4.5) | Beta cells are fewer in type 2 diabetes |
+| Islets: insulin in beta cells | Lower in type 2 diabetes, as is SLC2A2 | Both are lower in type 2 diabetes |
+| [Airway of smokers](https://doi.org/10.1126/sciadv.aaw3413), 796 cells of 12 donors: genes in basal cells | 9 genes, led by ALDH3A1, AKR1C2 and AKR1C1, which are higher in smokers | These genes break down compounds in smoke |
+| Airway: shares of cell types | Fewer club cells in smokers (11.6% against 42.5%). More goblet cells (20.0% against 1.2%), though not clearly so after correction for nine cell types | Smoking goes with more goblet and fewer club cells |
+
+All but the insulin result were calculated again with a separate script that uses none of Solvio’s code. The shares were the same. So were the genes tested and their fold changes, with slightly more genes past the 5% line: 42 instead of 39 in the islets and 10 instead of 9 in the airway. These are few questions on tidy files, so they show that the methods work and not how often an answer is right.
+
+### Cells and donors
+
+The 17 donors without diabetes were split at random into two groups, ten times. No gene should differ between them in beta cells.
+
+| Comparison | Genes called different, at a 5% false discovery rate |
+| --- | --- |
+| Cell by cell, with a rank-sum test on 4,000 cells | 5% to 15% of 1,500 common genes |
+| Solvio’s method, with one sum for each donor | None of 15,817 genes, in all ten splits |
+
 ## Run the tests yourself
 
 ### Run the question set

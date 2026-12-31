@@ -62,7 +62,7 @@ flowchart TB
 
 **What programs can use.** One image holds everything, and a program can’t install more:
 
-- **Python:** NumPy, pandas, SciPy, statsmodels, Matplotlib, seaborn, scikit-learn, umap-learn, lmfit and Biopython.
+- **Python:** NumPy, pandas, SciPy, statsmodels, Matplotlib, seaborn, scikit-learn, umap-learn, lmfit and Biopython. For single-cell data, AnnData, Scanpy, igraph and leidenalg.
 - **R:** the tidyverse, survival, lme4, lmerTest, emmeans, ggrepel and pheatmap.
 - **Bioinformatics in R:** limma, edgeR, DESeq2 and sva, with human gene and Gene Ontology annotation. There is no apeglm, ashr, fgsea, clusterProfiler or mouse annotation.
 
@@ -77,6 +77,7 @@ Checks look for wrong answers that run without errors. They catch calculation er
 - **Numbers** are finite, intervals contain their estimate and p-values lie between 0 and 1.
 - **Directions.** Estimates, test statistics and stated directions agree in sign.
 - **The interval of a Hodges-Lehmann difference** is as wide as it says. Programs often write this formula by hand, and a common slip halves the margin. Solvio tests the interval on the values in the file. It needs two groups of at least five that column values define, and one outcome column. With many equal values a slip can go unnoticed.
+- **Donors, not cells.** With [single-cell data](#single-cell-data), a warning appears if a program compares cells as if they were independent.
 - **Requirements and numbers.** Every requirement has an answer. Every number in the answer is in the result.
 
 **After the answer appears.** Clear **Check the answer** on the card to skip these.
@@ -189,6 +190,8 @@ Generated programs can call a small set of methods that Solvio maintains and tes
 | **Clusters** | Finds the number of groups, which can be one, or uses the number you ask for. | How many rows each group has, which features are high or low in it, how clear the gaps between groups are and how stable the groups are. |
 | **Differences** | Compares every feature between two groups, with adjustment for batch. | Difference, interval and adjusted p-value for each feature, and a volcano plot. Uses moderated t-tests, as in limma. |
 | **Sequencing counts** | Compares raw RNA-seq counts between two groups, with adjustment for batch. Runs edgeR, or DESeq2 or limma-voom on request. | Log2 fold change, interval and adjusted p-value for each gene, how many genes had too few counts to test, and a volcano plot. |
+| **Donor sums** | Adds up the raw counts of each donor’s cells, by cell type, in a [single-cell file](#single-cell-data). | One row for each donor, for **Sequencing counts**, and how many donors had too few cells. |
+| **Shares of cell types** | Compares how common each cell type is between two groups of donors, with adjustment for age, sex and the like. | Difference in percentage points, interval and corrected p-value for each type, and a chart with a dot for each donor. |
 | **Enriched sets** | Finds the Gene Ontology processes, functions or locations that a list of human genes shares, or sets from an attached table. | Fold enrichment and adjusted p-value for each set, the genes in it, and a chart. Uses the tested genes as the background. |
 | **Heatmap** | Shows the features that vary most. | The share of the variance they hold. |
 
@@ -217,6 +220,18 @@ edgeR is the default because, in tests, it found nearly as many real differences
 - **Shuffled groups.** In a small study, some shuffled copies keep most samples in their real group, and strong effects show through. So the check looks at how many genes a typical copy still finds, not at whether any copy finds one.
 - **A group named “none”.** Among words, `none` is a group, such as an untreated dose. Among numbers it is a blank.
 - **Pathways.** For the Gene Ontology, the background is the tested genes that have an annotation. For your own sets it is every tested gene. Enrichment tests ignore that genes in a set tend to change together, so their p-values are too small when a list is weak. The annotation dates from 2022.
+
+### Single-cell data
+
+A test that treats cells as independent finds [many differences that aren’t there](accuracy.md#cells-and-donors), because the cells of one donor are alike. So these methods use one value for each donor.
+
+- **Genes.** The raw counts of a donor’s cells of one type are added up. edgeR then compares the donors. A donor needs at least 10 cells of the type. The model lowers this only if a group would have fewer than three donors, and says so. Added controls (ERCC) are left out.
+- **Shares.** Each donor’s cells are counted by type. Welch’s t-test compares the shares, or a linear model with robust standard errors if you adjust. Shares add up to 100%, so a rise in one type lowers the others. How cells were sorted before sequencing changes them as well.
+- **Adjustment.** Genes and shares can be adjusted for what describes a donor, such as age, sex or BMI. Ages are often stored as text, such as “45-year-old stage”. The program turns them into numbers first. As text, every age would be its own group, and most donors would drop out of the comparison, so the methods refuse that.
+- **Group sizes.** They count donors, and Solvio counts them again in the file.
+- **Warnings.** Solvio warns if a program compares cells across groups of donors, if the file names no donors, or if a result is far more certain than the number of donors allows. It can miss a subtler case, such as a model that allows too little for differences between donors.
+- **Fewer checks.** Solvio runs the program again and compares it with a second program. It doesn’t make shuffled copies of these files.
+- **Files.** `.h5ad` files with dense or sparse matrices. The model writes Python, because R can’t open them. Convert Seurat objects to `.h5ad` first.
 
 ### Wide tables
 
@@ -382,7 +397,7 @@ A difference doesn’t show which table is right. It often means that the questi
 - **Replace your judgment.** An answer can pass every check and still use a method that doesn’t suit the study. Read the method and the exclusions before you use a result.
 - **Guide patient care.** Results are for research only.
 - **Use GPUs, a cluster or the internet.** Programs run on a worker’s processors without a network.
-- **Read every format.** A question can have five tables: CSV, TSV or [Excel sheets](chat-analysis.md#use-an-excel-workbook) of up to 50 MB together, or [larger CSV, TSV and Parquet files](chat-analysis.md#ask-about-a-large-file) from the library. R programs can’t read a large Parquet file, so the model uses Python for those.
+- **Read every format.** A question can have five tables: CSV, TSV or [Excel sheets](chat-analysis.md#use-an-excel-workbook) of up to 50 MB together, or [larger CSV, TSV and Parquet files](chat-analysis.md#ask-about-a-large-file) from the library, and [`.h5ad` files](#single-cell-data). R programs can’t read a large Parquet file, so the model uses Python for those.
 - **Fit everything in memory.** A program has 8 GB unless your administrator changed the limit. For a larger file it reads the columns it needs, in pieces. A method that needs all rows at once may not fit.
 - **Show you the code before it runs.** The code appears with the result.
 - **Count tests across chats.** The correction covers one research task.
