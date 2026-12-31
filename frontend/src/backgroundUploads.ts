@@ -41,11 +41,13 @@ export type Upload = Place & {
   file?: File
   // Bytes that arrived or are on their way.
   sent: number
-  state: 'waiting' | 'sending' | 'offline' | 'paused' | 'checking' | 'changed' | 'failed'
+  state: 'waiting' | 'sending' | 'offline' | 'paused' | 'checking' | 'changed' | 'labeled' | 'failed'
   message?: string
   // Seconds until it is complete, if known.
   left?: number
   until?: string
+  // The version that the person chose to follow after a change.
+  follows?: string
 }
 export type Transport = {
   start: (details: object) => Promise<Stored>
@@ -177,6 +179,8 @@ export class Uploads {
     for (const s of stored) {
       const known = this.items.find((u) => u.id === s.id)
       if (known) {
+        // Someone can have renamed the folder.
+        known.folder = s.folder
         if (!known.file && known.state === 'paused')
           Object.assign(known, { sent: s.received, until: s.until })
         continue
@@ -254,16 +258,27 @@ export class Uploads {
     if (!item) return
     try {
       const { files } = await this.transport.list()
-      const current = files.find(
-        (f) =>
-          f.project === projectOf(item.space) &&
-          (f.folder ?? '') === item.folder &&
-          f.name === item.name,
-      )
+      const current =
+        // The same file, also if it was renamed or moved.
+        files.find((f) => f.versions.some((v) => v.id === item.previous)) ??
+        files.find(
+          (f) =>
+            f.project === projectOf(item.space) &&
+            (f.folder ?? '') === item.folder &&
+            f.name === item.name,
+        )
       await this.check(item, current?.versions[0].id ?? '')
     } catch (e) {
       this.set(item, { state: 'changed', message: explain(e) })
     }
+  }
+
+  // The file has a version with this label already, so save this one without it.
+  async unlabel(key: number) {
+    const item = this.find(key)
+    if (!item) return
+    item.release = undefined
+    await this.check(item, item.follows, null)
   }
 
   // Repeat a request until it gets an answer. A lost connection has no limit, a failing server has.
@@ -400,14 +415,18 @@ export class Uploads {
   }
 
   // The server reads the complete file for its checksum. That can take minutes.
-  private async check(item: Upload, previous?: string) {
+  private async check(item: Upload, previous?: string, release?: null) {
+    item.follows = previous
     const stop = new AbortController()
     this.stops.set(item.key, stop)
     this.set(item, { state: 'checking', sent: 0 })
     try {
       for (let failed = 0; ; ) {
         const answer = await this.transport
-          .finish(item.id!, previous === undefined ? {} : { previous })
+          .finish(item.id!, {
+            ...(previous === undefined ? {} : { previous }),
+            ...(release === undefined ? {} : { release }),
+          })
           .catch(async (e) => {
             if (statusOf(e) !== 404 && !passing(statusOf(e))) throw e
             // The answer may have been lost after the file was saved.
@@ -438,7 +457,7 @@ export class Uploads {
       const changed = statusOf(e) === 409
       if (changed) this.tell()
       this.set(item, {
-        state: changed ? 'changed' : 'failed',
+        state: changed ? 'changed' : statusOf(e) === 422 ? 'labeled' : 'failed',
         sent: item.size,
         message: changed
           ? 'Someone changed or added this file while yours was on its way.'

@@ -86,7 +86,7 @@ export function UploadList({ title, report }: {
       {list.map((u) => {
         const share = Math.min(100, (u.sent / u.size) * 100)
         const place = [title(u.space && u.space !== 'lab' ? u.space : null), u.folder]
-        const halted = u.state === 'failed' || u.state === 'changed'
+        const halted = u.state === 'failed' || u.state === 'changed' || u.state === 'labeled'
         return (
           <div className={'file-upload' + (halted ? ' halted' : '')} key={u.key}>
             <div>
@@ -111,6 +111,11 @@ export function UploadList({ title, report }: {
             {u.state === 'changed' && (
               <button type="button" className="subtle" onClick={() => void uploads.replace(u.key)}>
                 Save as newer version
+              </button>
+            )}
+            {u.state === 'labeled' && (
+              <button type="button" className="subtle" onClick={() => void uploads.unlabel(u.key)}>
+                Save without the label
               </button>
             )}
             {(u.state === 'failed' || (u.state === 'paused' && u.file)) && (

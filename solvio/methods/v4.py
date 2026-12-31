@@ -23,6 +23,8 @@ BLANK = [m for m in MISSING if m != "none"]
 CELLS = ".h5ad"
 # RNA of a known amount that laboratories add to every cell.
 SPIKED = re.compile(r"(?i)ercc-\d{5}\b")
+# The name of the index of a table of cells.
+PLACE = "cell in the file"
 # Entries of the matrix that are read at a time.
 PIECE = 10_000_000
 # The most numbers in one table of sums, about 1.6 GB.
@@ -106,7 +108,8 @@ class Study(solvio_v3.Study):
                 # Older versions of AnnData stored their tables another way.
                 old = anndata.read_h5ad(Path("in") / name, backed="r")
                 table, genes = old.obs, old.raw.var if old.raw is not None else old.var
-            table = table.reset_index(drop=True)
+            # The number of a cell in the file. The name shows later that nobody numbered the rows again.
+            table.index = pd.RangeIndex(len(table), name=PLACE)
             table.columns = [" ".join(str(c).split())[:120] for c in table]
             for column in table:
                 if isinstance(table[column].dtype, pd.CategoricalDtype):
@@ -217,13 +220,24 @@ class Study(solvio_v3.Study):
                     total += np.bincount(place, weights=values, minlength=len(total))
         return total.reshape(count, size), genes, path
 
+    def _file_of(self, cells):
+        """The file of a table of cells, after making sure that its rows can still be found there."""
+        name = cells.attrs.get("file")
+        if name not in self.genes:
+            raise Problem("Give this a table from s.cells, as it is or with fewer rows.")
+        if cells.index.name != PLACE or not cells.index.is_unique:
+            raise Problem(
+                "The rows of this table were numbered again, for example by reset_index or merge, so its "
+                "cells can't be found in the file. Filter the table from s.cells and keep its index. To "
+                "add a column, use map, as in c['new'] = c['old'].map(...)."
+            )
+        return name
+
     # One row per donor
 
     def _donors(self, cells, patient, by, keep):
         """The donor, and the cell type if asked, of every cell, with the columns to keep."""
-        name = cells.attrs.get("file")
-        if name not in self.genes:
-            raise Problem("Give this a table from s.cells, as it is or with fewer rows.")
+        name = self._file_of(cells)
         for column in (patient, *by, *keep):
             if column not in cells:
                 raise Problem(f"There is no column named {column!r}.")
@@ -247,7 +261,8 @@ class Study(solvio_v3.Study):
         Return the table and its genes, for counts. With mean=True it holds the mean of the normalized
         values instead, for differential. A row needs at least this many cells.
         """
-        by, keep = several(by), [c for c in several(keep) if c not in (patient, by)]
+        by = several(by)
+        keep = [c for c in several(keep) if c not in (patient, *by)]
         name, cells, keys, same = self._donors(cells, patient, by, keep)
         grouped = cells.groupby(keys, observed=True, sort=True)
         size, number = grouped.size(), grouped.ngroup()
@@ -553,9 +568,7 @@ class Study(solvio_v3.Study):
         """
         import h5py
 
-        name = cells.attrs.get("file")
-        if name not in self.genes:
-            raise Problem("Give this a table from s.cells, as it is or with fewer rows.")
+        name = self._file_of(cells)
         genes = several(genes)
         with h5py.File(Path("in") / name) as file:
             path = self._matrix_of(file, True)

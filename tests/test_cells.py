@@ -112,6 +112,14 @@ def test_a_file_from_before_is_read_when_someone_looks(lung):
     assert d.look(file).json()["kind"] == "cells"
 
 
+def test_the_same_contents_under_another_name_are_read_again(lung):
+    d = lung
+    file = d.save("old.h5ad", FILE)
+    LibraryVersion.objects.update(profile=dict(rows=3, columns=ABOUT["columns"]))
+    assert d.look(file).json() == dict(kind="unread")
+    assert d.look(file, "post").json()["kind"] == "reading"
+
+
 def test_an_older_worker_keeps_the_file_without_a_preview(lung):
     d = lung
     del d.ready["HTTP_X_SOLVIO_CELLS"]

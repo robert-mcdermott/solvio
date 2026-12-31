@@ -435,19 +435,31 @@ def release(agent):
 LATER = ExpressionWrapper(Q(plan__has_key="preview"), output_field=BooleanField())
 
 
+def waiting(lab):
+    """The queued runs of a lab, a few at a time. Those that a worker can't take hide none behind them."""
+    seen = []
+    while True:
+        # Questions go before previews of files.
+        found = list(
+            CodeRun.objects.select_for_update(of=("self",))
+            .select_related("author")
+            .filter(lab=lab, state="queued")
+            .exclude(pk__in=seen)
+            .order_by(LATER, "created")[:20]
+        )
+        yield from found
+        if len(found) < 20:
+            return
+        seen += [run.pk for run in found]
+
+
 def claim(agent, lab, config, image):
     """Give an idle worker the oldest permitted run it is able to execute."""
     if not enabled(lab, config) or image not in config.programs or not agent.multipart:
         return False
     if agent.paused or agent.draining:
         return False
-    for run in (
-        CodeRun.objects.select_for_update(of=("self",))
-        .select_related("author")
-        .filter(lab=lab, state="queued")
-        # Questions go before previews of files.
-        .order_by(LATER, "created")[:20]
-    ):
+    for run in waiting(lab):
         if not allowed(run, lab, config):
             close(run, "failed", "Access changed before this run started.")
             continue

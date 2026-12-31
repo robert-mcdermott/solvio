@@ -11,6 +11,7 @@ from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from solvio import research_files
 from solvio.models import Lab, LibraryFile, LibraryFolder, Membership, Project, ProjectRestriction
 from solvio.research_files import purge, valid_folder
 
@@ -190,6 +191,60 @@ def test_folders(store):
     [gone] = me.deleted().values()
     listed = me.call("post", "/deleted/" + gone["id"]).json()
     assert "First/Base/Été" in {f["path"] for f in listed["folders"]}
+
+
+def test_a_file_that_is_still_arriving_moves_with_its_folder(team):
+    owner, editor, _, _ = team
+    first = editor.add("data.csv", project="lab", folder="Raw/Deep").json()["files"][0]
+    new = b"x\n1\n"
+    details = dict(size=len(new), modified=1, project="lab", folder="Raw/Deep")
+
+    def begin(name, **more):
+        path = (
+            "/uploads/"
+            + editor.call("post", "/uploads", {"name": name, **details, **more}).json()["id"]
+        )
+        sent = editor.client.put(
+            "/api/files" + path + "/1",
+            new,
+            content_type="application/octet-stream",
+            HTTP_X_SOLVIO_LAB=str(editor.lab.pk),
+        )
+        assert sent.status_code == 200, sent.content
+        return path
+
+    before = first["versions"][0]["id"]
+    version = begin("data.csv", previous=before)
+    other, last = begin("other.csv"), begin("last.csv", folder="Raw data")
+    move = {"project": "lab", "path": "Raw", "to": "Baseline"}
+    # The deepest folder of an upload has to stay valid too.
+    assert owner.call("patch", "/folders", {**move, "to": "a/b/c/d/e"}).status_code == 400
+    assert owner.call("patch", "/folders", move).status_code == 200
+    assert editor.call("post", other, {}).status_code == 200
+    file = editor.files()["data.csv"]
+    assert editor.change(file, name="renamed.csv", folder="").status_code == 200
+    listed = editor.call("post", version, {})
+    assert listed.status_code == 200, listed.content
+    files = editor.files()
+    assert (files["other.csv"]["folder"], files["renamed.csv"]["folder"]) == ("Baseline/Deep", "")
+    assert [v["number"] for v in files["renamed.csv"]["versions"]] == [2, 1]
+    assert {f["path"] for f in listed.json()["folders"]} == {"Baseline", "Baseline/Deep"}
+    # A folder whose name only begins the same stays.
+    assert editor.call("post", last, {}).status_code == 200
+    assert editor.files()["last.csv"]["folder"] == "Raw data"
+
+
+def test_a_file_is_not_restored_into_a_full_space(store, monkeypatch):
+    me = Person("me")
+    me.add("a.csv")
+    first = me.files()["a.csv"]
+    me.remove(first)
+    me.add("b.csv")
+    monkeypatch.setattr(research_files, "MAX_FILES", 1)
+    full = me.call("post", "/deleted/" + first["id"])
+    assert full.status_code == 409 and "limit" in full.json()["error"]
+    monkeypatch.setattr(research_files, "MAX_FILES", 2)
+    assert me.call("post", "/deleted/" + first["id"]).status_code == 200
 
 
 def test_an_editor_deletes_only_a_folder_of_their_own_files(team):

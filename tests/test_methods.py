@@ -59,7 +59,7 @@ def test_a_released_version_never_changes():
         "v1.py": "ba11c05df5fd9c64508aa1f1a45752330e4fe748fcd4032e758c3fa026eb7677",
         "v2.py": "7f83ea5ba71de659b2e785419e844ca21dac275a3150f757cf07b40029b665fe",
         "v3.py": "26e7c3ee64aaba5fa9a10257a862df657dec769e5ad261d61dccdc71114a23dd",
-        "v4.py": "25b14718bc033974acdeea15e471b9662cf16aa48d611ad49b40e2b33286d2cd",
+        "v4.py": "b9fc29458966bb73ec57f20aa9b17da1a250b34003b9cd17a60a75dca7896ca0",
     }
 
 

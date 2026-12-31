@@ -220,13 +220,14 @@ class Command(BaseCommand):
                 SELECT has_column_privilege('solvio_libraryfile','folder','UPDATE'),
                        has_column_privilege('solvio_libraryfile','deleted','UPDATE'),
                        has_column_privilege('solvio_libraryfile','lab_id','UPDATE'),
+                       has_column_privilege('solvio_libraryupload','folder','UPDATE'),
                        has_column_privilege('solvio_libraryupload','parts','UPDATE'),
                        has_column_privilege('solvio_libraryupload','size','UPDATE'),
                        has_function_privilege(
                          to_regprocedure('public.solvio_space_role(uuid,integer,uuid)'),'EXECUTE')
             """)
             web = service == "web"
-            if cursor.fetchone() != (web, web, False, web, False, web):
+            if cursor.fetchone() != (web, web, False, web, web, False, web):
                 raise CommandError("Unexpected file privileges. Check file_spaces.sql.")
             for table, policies in POLICIES.items():
                 cursor.execute(

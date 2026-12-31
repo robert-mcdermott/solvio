@@ -500,7 +500,14 @@ def large_uploads(owner, editor, reader, outsider, lab, root):
         denied(lambda: LibraryUpload.objects.update(name="other.csv"))
     with transaction.atomic():
         bind_workspace(people["owner"], lab)
-        assert LibraryUpload.objects.update(checked=1) == 0
+        denied(lambda: LibraryUpload.objects.update(checked=1))
+    with transaction.atomic():
+        bind_workspace(people["owner"], lab)
+        # An upload moves with its folder, also if somebody else renames that.
+        assert LibraryUpload.objects.update(folder="Moved") == 1
+    with transaction.atomic():
+        bind_workspace(people["owner"], lab)
+        assert LibraryUpload.objects.update(folder="") == 1
     with transaction.atomic():
         bind_workspace(people["other"])
         assert not LibraryUpload.objects.exists()

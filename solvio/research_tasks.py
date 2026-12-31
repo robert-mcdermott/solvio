@@ -2617,11 +2617,9 @@ def change(request, pk, data):
     elif data.action == "continue":
         if not text and task.get("asked"):
             return error("Answer the question to continue.")
-        if task.get("suggested"):
-            if data.files is None:
-                return error("Add the suggested files, or go on without them.")
-            add_files(request, lab, root, data.files)
-        elif data.files:
+        if task.get("suggested") and data.files is None:
+            return error("Add the suggested files, or go on without them.")
+        if data.files and not task.get("suggested"):
             return error("Start a new question to use other files.", 409)
         if not task["steps"]:
             # Nothing is planned yet, so plan again with what is now known.
@@ -2629,6 +2627,9 @@ def change(request, pk, data):
                 return error("Another answer is still running in this chat. Try again then.", 409)
             if why := refusal(root, lab):
                 return error(why, 409)
+        if task.get("suggested"):
+            add_files(request, lab, root, data.files)
+        if not task["steps"]:
             task["state"] = "planning"
             Turn.objects.filter(pk=root.pk).update(
                 plan=root.plan, status="running", started=None, notice="", stage="Waiting to start"

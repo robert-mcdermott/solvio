@@ -15,8 +15,8 @@ Choose a space at the top of the **Files** page.
 - **Upload.** Choose **Upload** or drop files on the page. A file can have up to 10 GiB, or the limit that your administrator set. [Large files](#upload-a-large-file) continue after an interruption.
 - **Folders.** Choose **New folder** to sort the files of a space. The folder becomes part of the reference, as in `@lab/baseline/sleep.csv`. Folders can be five levels deep.
 - **Look inside.** Choose a filename to see the first rows of a CSV, TSV or Excel file, the first lines of a text file, an image, or the cells, donors and labels of a [single-cell file](chat-analysis.md#ask-about-single-cell-data). The panel also shows the columns, the description and every version.
-- **Find.** Search by name, description or column. The search covers all folders of the space.
-- **Ask.** Choose **Ask about this file**, or check up to four files and ask about them together. A chat opens with the references filled in. You can also [ask about a picture](#ask-about-a-picture).
+- **Find.** Search by name, description or column. The search covers all your spaces and their folders.
+- **Ask.** Choose **Ask about this file**, or check up to five files and ask about them together. A chat opens with the references filled in. You can also [ask about a picture](#ask-about-a-picture).
 - **Rename, move or copy.** Open the menu at the end of a row. A copy goes to another space where you can add files, and starts with version 1.
 - **Delete.** Deleted files stay under **Recently deleted** for 30 days, or for the time that your administrator set. Choose **Restore** to get one back. **Delete forever** removes every version at once and can’t be undone. Copies on workers go as soon as you delete the file, and are fetched again after a restore. Deleted files still count toward the space.
 
@@ -1272,7 +1272,7 @@ Files are kept in a folder on the server or in one private S3 bucket. The featur
 | When space runs out | Uploads stop while some of the disk is still free | Only the limits below apply |
 
 - **Folder.** Solvio uses `.solvio/library`. To choose another place, set `SOLVIO_LIBRARY_ROOT` to a private, persistent directory outside any static or public document root. Only Solvio should manage that directory. The files in it have random names, and a file that you copy into it doesn’t appear in Solvio. Uploads stop when less than 10% of the disk or 10 GiB is free, whichever is smaller.
-- **Sizes.** A file can have 10 GiB, the files of one person 20 GiB, and those of a lab or a project 100 GiB each. Change this with `SOLVIO_MAX_FILE_GIB`, `SOLVIO_PERSONAL_SPACE_GIB` and `SOLVIO_SHARED_SPACE_GIB`. Earlier versions, recently deleted files and unfinished uploads count too. `SOLVIO_LIBRARY_QUOTA_MIB` sets one limit for every space and replaces the last two.
+- **Sizes.** A file can have 10 GiB, the files of one person 20 GiB, and those of a lab or a project 100 GiB each. Change this with `SOLVIO_MAX_FILE_GIB`, `SOLVIO_PERSONAL_SPACE_GIB` and `SOLVIO_SHARED_SPACE_GIB`. Earlier versions, recently deleted files and unfinished uploads count too. `SOLVIO_LIBRARY_QUOTA_MIB` sets one limit for every space and replaces the last two. It has to be 1 or more.
 - **Numbers.** Each space accepts 1,000 files with up to 50 versions each, and 200 folders. A person can have 20 unfinished uploads in each space.
 - **Proxies.** A proxy in front of Solvio must accept requests of 32 MB, or of 60 MB if people attach files of up to 50 MB directly to a chat.
 - **Recently deleted files** are kept for 30 days. Set `SOLVIO_KEEP_DELETED_DAYS` to a number from 1 to 365 to change this. The worker removes files whose time is over, and unfinished uploads after 7 days. An upload also clears its space of expired files first. With the [restricted PostgreSQL profile](postgres.md), the worker can't read files, so schedule `uv run manage.py clean_library` with a maintenance role.

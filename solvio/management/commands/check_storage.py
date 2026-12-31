@@ -50,7 +50,8 @@ class Command(BaseCommand):
         self.stdout.write(f"Files are kept in {place}.")
         if not self.try_it("Files can be written, read and removed.", "Check the folder's owner."):
             return
-        if stat.S_IMODE(place.stat().st_mode) & 0o077:
+        # A private folder above it, such as .solvio, keeps others out as well.
+        if all(stat.S_IMODE(p.stat().st_mode) & 0o077 for p in (place, *place.parents)):
             self.note(f"Other accounts on this server may open the folder. Run chmod 700 {place}")
         free = storage.free_space()
         if free > 0:

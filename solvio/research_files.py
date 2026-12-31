@@ -410,9 +410,11 @@ def allocate(request, space, folder, name, previous, version, *, upload=None):
                 409,
             )
         if version.release and file.versions.filter(release=version.release).exists():
-            return error(
-                "This file already has a version in that release. Use a new release label.", 409
-            )
+            # Its contents have arrived already, so the browser offers to save it without the label.
+            taken = "This file already has a version in that release."
+            if upload:
+                return error(taken, 422)
+            return error(taken + " Use a new release label.", 409)
         if latest.number >= MAX_VERSIONS:
             return error("Version limit reached. Use another filename.")
         version.number = latest.number + 1
@@ -420,13 +422,14 @@ def allocate(request, space, folder, name, previous, version, *, upload=None):
         if previous:
             return error("Select the same filename for a new version.", 409)
         if files.count() >= MAX_FILES:
-            return error("File limit reached for this library.")
+            return error(FULL)
         file = LibraryFile(name=name, folder=folder, **place)
         version.number = 1
     version.file = file
     return lab
 
 
+FULL = f"This space has {MAX_FILES:,} files, which is the limit. Delete some first."
 RELEASE = "Use a short release label on a new version of an existing file."
 
 
@@ -638,6 +641,8 @@ def recover(request, pk):
             f"There is a newer file named {file.name} in the same folder. Rename or move that one first.",
             409,
         )
+    if LibraryFile.objects.filter(**place, deleted=None).count() >= MAX_FILES:
+        return error(FULL, 409)
     if not keep_folder(place, file.folder):
         return error(TOO_MANY_FOLDERS)
     file.deleted = None
@@ -699,7 +704,11 @@ def folders(request):
         return error(FOLDER_NAME)
     if known.filter(path=to).exists():
         return error("This folder already exists.", 409)
-    if any(not valid_folder(to + f.path[len(path) :]) for f in below):
+    arriving = [
+        u for u in LibraryUpload.objects.filter(**place) if (u.folder + "/").startswith(inside)
+    ]
+    paths = [*(f.path for f in below), *(u.folder for u in arriving)]
+    if any(not valid_folder(to + p[len(path) :]) for p in paths):
         return error(FOLDER_NAME)
     parent = to.rpartition("/")[0]
     if not keep_folder(place, parent):
@@ -711,6 +720,9 @@ def folders(request):
         file.folder = to + file.folder[len(path) :]
         file.save(update_fields=["folder"])
         log(lab, request.user, "move", file, file.versions.all()[0])
+    # Files that are still arriving go to the new folder too.
+    for upload in arriving:
+        LibraryUpload.objects.filter(pk=upload.pk).update(folder=to + upload.folder[len(path) :])
     return listing(request, lab)
 
 

@@ -5,6 +5,7 @@ file once for its checksum. The browser keeps asking until that is done. The thr
 the database, so each step is still authorized by the request of the person who uploads.
 """
 
+import logging
 import math
 import threading
 import uuid
@@ -23,6 +24,8 @@ from . import research_files as files
 from .access import body, error
 from .library_metadata import LIMIT, column_names
 from .models import LibraryUpload, LibraryVersion
+
+log = logging.getLogger(__name__)
 
 PART = 16 << 20
 # A bucket accepts up to 10,000 parts.
@@ -262,7 +265,8 @@ def again(request, pk, lost):
 
 def finish(request, pk):
     """Check a complete upload and turn it into a version of a file."""
-    previous = body(request).get("previous")
+    data = body(request)
+    previous = data.get("previous")
     with transaction.atomic():
         lab = files.authorize(request, write=True)
         item = own(request, lab, pk)
@@ -281,15 +285,26 @@ def finish(request, pk):
         forget(item.pk)
         if isinstance(check.problem, storage.PartsLost):
             return again(request, pk, check.upload.multipart)
-        return error(UNAVAILABLE, 503)
+        if isinstance(check.problem, storage.ERRORS):
+            return error(UNAVAILABLE, 503)
+        log.error("An upload could not be checked", exc_info=check.problem)
+        return error("Solvio could not check this file. The log of the server says why.")
     space = files.space_of(item)
     try:
         with transaction.atomic():
             lab = files.authorize(request, write=True)
             item = own(request, lab, pk, lock=True)
+            # Someone can have moved or renamed the file, and this is still its next version.
+            follows = item.previous and LibraryVersion.objects.filter(
+                pk=item.previous, file__in=files.accessible(request, lab)
+            ).select_related("file")
+            if follows and (last := follows.first()) and last.suffix == item.suffix:
+                if files.space_of(last.file) == space:
+                    item.folder, item.name = last.file.folder, last.file.name
             version = LibraryVersion(
                 pk=item.pk,
-                release=item.release,
+                # The person can drop a label that the file has got meanwhile.
+                release=None if data.get("release", "") is None else item.release,
                 uploader=item.uploader,
                 size=item.size,
                 sha256=check.sha256,

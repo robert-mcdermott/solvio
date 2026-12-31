@@ -99,7 +99,7 @@ export function FilesPage({ ws, start, ask, openChat, back }: {
   const [error, setError] = useState('')
   const [project, setProject] = useState<string | null>(null)
   const [path, setPath] = useState('')
-  const [gone, setGone] = useState<Gone[]>()
+  const [gone, setGone] = useState<Gone[] | 'loading' | 'failed'>()
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState('')
   const [sort, setSort] = useState<Sort>({ by: 'name', down: false })
@@ -126,6 +126,8 @@ export function FilesPage({ ws, start, ask, openChat, back }: {
   const problem = askProblem(chosen)
   const write = !!data?.write
   const trash = gone !== undefined
+  // Counts the views, so that a slow answer doesn't replace a view that was opened later.
+  const views = useRef(0)
 
   async function refresh() {
     try {
@@ -178,7 +180,11 @@ export function FilesPage({ ws, start, ask, openChat, back }: {
     return () => document.removeEventListener('click', outside)
   }, [menu])
 
+  const without = (id: string) =>
+    setGone((list) => (Array.isArray(list) ? list.filter((f) => f.id !== id) : list))
+
   function visit(next: string | null, folder = '') {
+    views.current++
     setProject(next)
     setPath(folder)
     setGone(undefined)
@@ -310,12 +316,15 @@ export function FilesPage({ ws, start, ask, openChat, back }: {
 
   async function showDeleted() {
     visit(project, path)
-    setGone([])
+    const view = views.current
+    setGone('loading')
     try {
       const { files } = await api<{ files: Gone[] }>('files/deleted')
-      if (live.current) setGone(files)
+      if (live.current && view === views.current) setGone(files)
     } catch (e) {
-      if (live.current) setError((e as Error).message)
+      if (!live.current || view !== views.current) return
+      setGone('failed')
+      setError((e as Error).message)
     }
   }
 
@@ -468,7 +477,7 @@ export function FilesPage({ ws, start, ask, openChat, back }: {
                 void change(
                   async () => {
                     const next = await restore([file])
-                    setGone((list) => list?.filter((f) => f.id !== file.id))
+                    without(file.id)
                     return next
                   },
                   { text: file.name + ' is back in ' + title(file.project) + '.' },
@@ -766,7 +775,7 @@ export function FilesPage({ ws, start, ask, openChat, back }: {
                             }, { text: 'Copied to ' + target!.label + '.' })
                           : await change(async () => {
                               await api('files/deleted/' + dialog.file.id, 'DELETE')
-                              setGone((list) => list?.filter((f) => f.id !== dialog.file.id))
+                              without(dialog.file.id)
                             }, { text: dialog.file.name + ' was deleted forever.' })
             if (saved) setDialog(undefined)
           }}
@@ -781,7 +790,7 @@ function label(files: { name: string }[]) {
 }
 
 function Deleted({ files, keep, title, write, busy, restore, erase }: {
-  files: Gone[]
+  files: Gone[] | 'loading' | 'failed'
   keep: number
   title: (project: string | null) => string
   write: boolean
@@ -795,7 +804,9 @@ function Deleted({ files, keep, title, write, busy, restore, erase }: {
         Deleted files stay here for {keep} days. Saved answers keep their results, but can’t be run again without the
         file.
       </p>
-      {files.length ? (
+      {files === 'loading' ? (
+        <p role="status">Loading…</p>
+      ) : files === 'failed' ? null : files.length ? (
         <div className="file-list">
           {files.map((f) => {
             const days = Math.max(1, Math.ceil((Date.parse(f.until) - Date.now()) / 86_400_000))

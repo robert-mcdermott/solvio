@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+import uuid
 from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -382,6 +383,24 @@ def test_older_workers_get_no_large_files_and_keep_their_other_work(bench):
     offer = d.pool.poll(**old)
     assert offer["X-Solvio-Action"] == "part"
     assert json.loads(gzip.decompress(offer.content))["program"] == "print('hello')\n"
+
+
+def test_jobs_that_a_worker_cannot_take_hide_none_behind_them(bench):
+    d = bench
+    d.ask(files=[d.attach(d.save()).json()["id"]])
+    d.step()
+    large = CodeRun.objects.get()
+    for _ in range(45):
+        large.pk = uuid.uuid4()
+        large.save(force_insert=True)
+    d.ask("Small", files=[d.upload("few.csv", b"arm,change\nA,1\n").json()["id"]])
+    d.script = [program()]
+    d.step()
+    d.ready["HTTP_X_SOLVIO_FILES"] = "100"
+    offer = d.pool.poll(**d.ready)
+    assert offer["X-Solvio-Action"] == "part"
+    assert json.loads(gzip.decompress(offer.content))["program"] == "print('hello')\n"
+    assert CodeRun.objects.filter(state="queued").count() == 46
 
 
 def test_a_worker_that_has_the_file_goes_first(bench):

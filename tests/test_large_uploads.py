@@ -6,6 +6,7 @@ import os
 import uuid
 from datetime import timedelta
 from io import BytesIO, StringIO
+from pathlib import Path
 
 import pytest
 from botocore.exceptions import ClientError, ReadTimeoutError
@@ -15,6 +16,7 @@ from django.utils import timezone
 from solvio import library_storage as storage
 from solvio import library_uploads as uploads
 from solvio import research_files
+from solvio.library_metadata import column_names
 from solvio.management.commands import check_storage, move_files
 from solvio.models import (
     Lab,
@@ -311,6 +313,21 @@ def test_a_new_version_can_have_a_release_label(place):
     assert start(person, previous=str(uuid.uuid4()), modified=9).status_code == 409
 
 
+def test_a_label_that_was_used_meanwhile_can_be_dropped(place):
+    person = Person("owner")
+    first = person.add("large.csv").json()["files"][0]["versions"][0]["id"]
+    upload = start(person, previous=first, release="wave-2").json()
+    send(person, upload, 1, 2, 3)
+    taken = whole(person, data=b"x\n1\n", modified=9, previous=first, release="wave-2")
+    assert taken.status_code == 200, taken.content
+    assert finish(person, upload).status_code == 409
+    second = taken.json()["files"][0]["versions"][0]["id"]
+    refused = finish(person, upload, previous=second)
+    assert refused.status_code == 422 and "release" in refused.json()["error"]
+    done = finish(person, upload, previous=second, release=None).json()["files"][0]["versions"]
+    assert [(v["number"], v.get("release")) for v in done] == [(3, None), (2, "wave-2"), (1, None)]
+
+
 def test_a_full_disk_stops_uploads_but_keeps_what_arrived(place, monkeypatch):
     person = Person("owner")
     upload = start(person).json()
@@ -359,7 +376,15 @@ def test_a_check_that_fails_can_be_repeated(place, monkeypatch):
 
     monkeypatch.setattr(storage, "assemble", fail)
     assert finish(person, upload).status_code == 503
+    # A mistake in Solvio isn't an outage, so the log names it.
     monkeypatch.setattr(storage, "assemble", assemble)
+    monkeypatch.setattr(uploads, "column_names", lambda *a, **k: [][0])
+    monkeypatch.setattr(uploads.log, "error", lambda *a, exc_info: noted.append(exc_info))
+    noted = []
+    wrong = finish(person, upload)
+    assert wrong.status_code == 400 and "log of the server" in wrong.json()["error"]
+    assert isinstance(noted[0], IndexError)
+    monkeypatch.setattr(uploads, "column_names", column_names)
     # Finishing the parts twice in the bucket is harmless.
     assemble(LibraryUpload.objects.get())
     assert finish(person, upload).json()["files"]
@@ -574,6 +599,12 @@ def test_a_damaged_or_deleted_file_does_not_stop_a_move(folder, settings, monkey
 def test_check_storage_says_what_to_fix(folder, settings, monkeypatch):
     text, done = run("check_storage")
     assert done and "There is room for" in text and not list(folder.rglob("*.check"))
+    folder.chmod(0o755)
+    assert "may open the folder" not in run("check_storage")[0]
+    # Every folder above it lets others in too.
+    with monkeypatch.context() as m:
+        m.setattr(Path, "parents", property(lambda p: ()))
+        assert "may open the folder" in run("check_storage")[0]
     Person("owner").add("a.csv")
     monkeypatch.setattr(storage, "free_space", lambda: 0)
     text, done = run("check_storage")

@@ -116,7 +116,8 @@ c = s.cells("lung.h5ad", maps=["X_umap"])     # adds X_umap_1 and X_umap_2, for 
   for their expression in cells, average e for each donor and compare these averages.
 - If the file holds no raw counts, per_donor(..., mean=True) gives mean normalized values. Use
   differential on them, with scale="log-normalized".
-- To filter cells, use pandas, as in c[c["tissue"] == "lung"]. Use exclude for cells that are left out for
+- To filter cells, use pandas, as in c[c["tissue"] == "lung"]. Keep the index, which says where each cell is
+  in the file: no reset_index or merge. To add a column, use map. Use exclude for cells that are left out for
   their quality. save works out the rest.
 - For a figure of a stored map, draw each label in its own color, with small points and a legend."""
 

@@ -246,6 +246,38 @@ test('a name that was saved meanwhile needs a decision', async () => {
   assert.deepEqual(s.received, ['large.h5ad'])
 })
 
+test('a label that the file has already can be dropped', async () => {
+  const s = server()
+  const finish = s.transport.finish
+  const asked = []
+  s.transport.finish = async (id, details) => {
+    asked.push(details)
+    if (details.previous !== 'theirs') throw error(409, 'This file changed.')
+    if (details.release !== null) throw error(422, 'This file already has a version in that release.')
+    return finish(id, details)
+  }
+  s.uploads.add(file(), { ...place, previous: 'first', release: 'wave-2' })
+  await tick()
+  // The file has another name by now.
+  s.files.push({ name: 'renamed.h5ad', project: null, folder: '', versions: [{ id: 'theirs' }, { id: 'first' }] })
+  await s.uploads.replace(s.uploads.snapshot()[0].key)
+  await tick()
+  const [item] = s.uploads.snapshot()
+  assert.deepEqual([item.state, item.message], ['labeled', 'This file already has a version in that release.'])
+  await s.uploads.unlabel(item.key)
+  await tick()
+  assert.deepEqual(asked.at(-1), { previous: 'theirs', release: null })
+  assert.deepEqual(s.received, ['large.h5ad'])
+})
+
+test('an upload follows its folder', async () => {
+  const s = server()
+  const stored = { id: 'u1', name: 'large.h5ad', size: 10, part: 4, project: null, folder: 'Raw', received: 0, missing: [1, 2, 3] }
+  s.uploads.adopt([stored])
+  s.uploads.adopt([{ ...stored, folder: 'Baseline' }])
+  assert.deepEqual(s.uploads.snapshot().map((u) => u.folder), ['Baseline'])
+})
+
 test('a start that is refused shows why and can be dismissed', async () => {
   const s = server({ start: async () => { throw error(413, 'There is not enough space left here.') } })
   s.uploads.add(file(), place)

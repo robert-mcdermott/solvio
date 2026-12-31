@@ -5,7 +5,7 @@ import json
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 
-from solvio import suggested_files
+from solvio import research_tasks, suggested_files
 from solvio.models import (
     CodeInput,
     LabEvent,
@@ -108,6 +108,21 @@ def test_a_suggested_file_is_used_only_after_approval(shelf):
     first = Turn.objects.get(pk=task["turn"])
     assert names(first) == ["trial.csv", "ages.csv"]
     assert first.plan["generated"]["files"][1]["version"] == str(ages.pk)
+
+
+def test_the_log_names_only_files_that_were_added(shelf, monkeypatch):
+    d = shelf
+    ages = d.keep("ages.csv")
+    root = d.propose("@me/ages.csv")
+    item = d.attach(ages)
+    other = Turn.objects.create(thread=root.thread, question="Meanwhile", status="running")
+    assert d.act(root, "continue", files=[item]).status_code == 409
+    other.delete()
+    monkeypatch.setattr(research_tasks, "refusal", lambda *a: "No worker is ready.")
+    assert d.act(root, "continue", files=[item]).status_code == 409
+    monkeypatch.undo()
+    assert names(root) == ["trial.csv"]
+    assert not LabEvent.objects.filter(action="Suggested files added").exists()
 
 
 def test_going_on_without_a_suggested_file(shelf):

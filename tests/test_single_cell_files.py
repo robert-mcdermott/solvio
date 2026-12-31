@@ -362,6 +362,47 @@ def test_added_controls_are_not_genes(study):
     assert any("4 added controls (ERCC) aren't genes" in note for note in s.assumptions)
 
 
+def test_a_table_that_was_numbered_again_is_refused(study):
+    """Its rows would point to the counts of other cells."""
+    data = made()
+    written(Path("in"), data=data)
+    s = study.Study()
+    c = s.cells("lung.h5ad")
+    some = c[c["cell_type"] == "B cell"].sort_values("score")
+    d, x = s.per_donor(some, "donor_id")
+    mine = (data[0]["cell_type"] == "B cell").to_numpy()
+    donors = data[0]["donor_id"].to_numpy()
+    sums = [data[2][mine & (donors == name)].sum(axis=0) for name in d["donor_id"]]
+    assert np.allclose(d[x].to_numpy(), sums)
+    ages = pd.DataFrame(dict(donor_id=[f"P{i}" for i in range(DONORS)], bmi=range(DONORS)))
+    for other in (
+        some.reset_index(drop=True),
+        some.merge(ages, on="donor_id"),
+        some.set_index("leiden"),
+        pd.concat([some, some]),
+    ):
+        other.attrs["file"] = "lung.h5ad"
+        for use in (
+            lambda t: s.per_donor(t, "donor_id"),
+            lambda t: s.composition(t, "donor_id", "cell_type", "disease", "asthma", "normal"),
+            lambda t: s.expression(t, ["G5"]),
+        ):
+            with pytest.raises(study.Problem, match="numbered again"):
+                use(other)
+    # A new column doesn't change the rows.
+    c["old"] = c["donor_id"].map(lambda name: int(name[1:]) > 4)
+    assert len(s.per_donor(c[c["old"]], "donor_id")[0]) == 5
+
+
+def test_a_column_named_twice_is_kept_once(study):
+    written(Path("in"))
+    s = study.Study()
+    c = s.cells("lung.h5ad")
+    d, _ = s.per_donor(c, "donor_id", by="cell_type", keep=["cell_type", "disease"])
+    assert list(d).count("cell_type") == 1 and len(d) == 2 * DONORS
+    assert not any("differs between the cells" in n for n in s.assumptions)
+
+
 def test_a_table_of_ones_own_cannot_leave_out_cells(study):
     data = made()
     written(Path("in"), data=data)

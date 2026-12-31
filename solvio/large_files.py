@@ -106,7 +106,7 @@ def attach(user, lab, version, reuse=True):
         name=version.file.name,
         size=version.size,
         sha256=version.sha256,
-        profile=dict(known(version.sha256), mounted=True),
+        profile=dict(known(version.sha256, version.file.name), mounted=True),
         version=version.pk,
         data=b"",
     )
@@ -141,9 +141,12 @@ def lift(items, versions):
     return items
 
 
-def known(sha256):
+def known(sha256, name):
     """What a worker found in this file before, if anything."""
     found = LibraryVersion.objects.filter(sha256=sha256, profile__isnull=False)
+    if name.lower().endswith(CELLS):
+        # The same contents under another name were read as something else.
+        found = found.filter(profile__has_key="cells")
     return found.values_list("profile", flat=True).first() or {}
 
 
@@ -294,7 +297,7 @@ def prepare(turn):
     if run:
         learn(turn, plan, run)
     for f in unread(plan):
-        if about := known(f["sha256"]):
+        if about := known(f["sha256"], f["original"]):
             settle(f, about)
     waiting = unread(plan)
     if not waiting:
@@ -386,7 +389,7 @@ def seen(user, lab, version):
     """What the Files page can show of a single-cell file now."""
     from . import code_runs
 
-    if about := known(version.sha256):
+    if about := known(version.sha256, CELLS):
         file = dict(name=CELLS, size=version.size, sha256=version.sha256, cells=about["cells"])
         loads, memory, fits = whole(file)
         return dict(

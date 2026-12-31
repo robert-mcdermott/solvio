@@ -194,6 +194,12 @@ LIBRARY_MAX_FILE = gibibytes("SOLVIO_MAX_FILE_GIB", 10)
 LIBRARY_PERSONAL_SPACE = gibibytes("SOLVIO_PERSONAL_SPACE_GIB", 20)
 LIBRARY_SHARED_SPACE = gibibytes("SOLVIO_SHARED_SPACE_GIB", 100)
 # One limit for every space, in place of the two above.
-LIBRARY_QUOTA = int(os.getenv("SOLVIO_LIBRARY_QUOTA_MIB") or 0) * 1024**2
+LIBRARY_QUOTA = 0
+if os.getenv("SOLVIO_LIBRARY_QUOTA_MIB"):
+    LIBRARY_QUOTA = int(os.environ["SOLVIO_LIBRARY_QUOTA_MIB"]) * 1024**2
+    if LIBRARY_QUOTA < 1:
+        raise ImproperlyConfigured(
+            "Set SOLVIO_LIBRARY_QUOTA_MIB to 1 or more, or remove it to use the standard limits."
+        )
 if LIBRARY_ENDPOINT and not LIBRARY_BUCKET:
     raise ImproperlyConfigured("Set SOLVIO_LIBRARY_BUCKET for S3 storage.")
