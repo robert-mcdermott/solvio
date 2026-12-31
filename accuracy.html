@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 
 <title>How accurate it is · Solvio</title>
-<meta name="description" content="How often Solvio’s generated analyses were right on published studies, sealed questions and made-up data, and how to repeat the tests.">
+<meta name="description" content="How often Solvio was right on published studies, sealed questions, made-up data and whole papers, and how to repeat the tests.">
 <link rel="canonical" href="https://robert-mcdermott.github.io/solvio/accuracy.html">
 <meta property="og:site_name" content="Solvio">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://robert-mcdermott.github.io/solvio/accuracy.html">
 <meta property="og:title" content="How accurate it is · Solvio">
-<meta property="og:description" content="How often Solvio’s generated analyses were right on published studies, sealed questions and made-up data, and how to repeat the tests.">
+<meta property="og:description" content="How often Solvio was right on published studies, sealed questions, made-up data and whole papers, and how to repeat the tests.">
 <meta property="og:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
@@ -19,11 +19,11 @@
 <meta property="og:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="How accurate it is · Solvio">
-<meta name="twitter:description" content="How often Solvio’s generated analyses were right on published studies, sealed questions and made-up data, and how to repeat the tests.">
+<meta name="twitter:description" content="How often Solvio was right on published studies, sealed questions, made-up data and whole papers, and how to repeat the tests.">
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=3efe462018cd">
+<link rel="stylesheet" href="assets/style.css?v=ad074fe43303">
 <script src="assets/site.js" defer></script>
 
 </head>
@@ -54,7 +54,7 @@
 <article>
 <div class="eyebrow">Researcher guide</div>
 <h1 id="how-accurate-it-is">How accurate it is</h1>
-<p>These are the results of tests in which the right answer was known or worked out separately. They cover <a href="generated-analysis.html">generated analyses</a>, where a model writes a program for your question. Built-in methods are checked against independent references in Solvio’s own tests.</p>
+<p>These are the results of tests in which the right answer was known or worked out separately. Most cover <a href="generated-analysis.html">generated analyses</a>, where a model writes a program for your question. One covers answers from <a href="search.html#read-whole-papers">whole papers</a>. Built-in methods are checked against independent references in Solvio’s own tests.</p>
 <table>
 <thead>
 <tr>
@@ -88,6 +88,11 @@
 <td><a href="#repeated-findings">Repeated findings</a></td>
 <td>Whether a finding from one study shows up in another</td>
 <td>All 8 verdicts as expected, with two models on four findings</td>
+</tr>
+<tr>
+<td><a href="#questions-about-papers">Questions about papers</a></td>
+<td>Whether an answer from a whole paper is right</td>
+<td>99 and 100 of 100 right with two models. All 19 questions that the paper doesn’t answer were recognized.</td>
 </tr>
 <tr>
 <td><a href="#how-well-the-checks-work">The checks</a></td>
@@ -404,6 +409,70 @@
 <p>On made-up data, where the effect was missing from the second study or much smaller, no run reported it as repeated.</p>
 <p><strong>What this can’t show.</strong> The developers chose these well-known datasets, and a model may have seen them. Solvio was improved with their help, so expect less on your own data. The table shows the latest run of each case, and models can plan the same repeat differently. In one run, Claude Haiku 5.5 counted women who had just stopped smoking as smokers, which gave −202 g. Read the plan before you fix it. No real finding in this test was expected to fail.</p>
 <p>The data come from the Baystate and Child Health and Development studies, the German Breast Cancer Study Group trial, the Rotterdam tumour bank and the US survey NHANES.</p>
+<h2 id="questions-about-papers">Questions about papers</h2>
+<p>This test asks whether Solvio finds the right answer in a <a href="search.html#read-whole-papers">whole paper</a>. It has 100 questions about 20 open-access papers, two on each of ten topics, such as insomnia after cancer, mammography reminders, exercise in older people, diets, coffee and cell lines. The answers were written from the papers before any run.</p>
+<ul>
+<li><strong>In the text.</strong> The answer is in one paragraph of the paper.</li>
+<li><strong>In a table.</strong> The answer is only in a table row.</li>
+<li><strong>The abstract isn’t enough.</strong> The abstract leaves the answer out in a misleading way, or gives another number than the paper does.</li>
+<li><strong>Not in the paper.</strong> The right answer is to say so.</li>
+</ul>
+<p>Each model answered each question once, with the paper open in the chat.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Claude Haiku 5.5</th>
+<th>Claude Sonnet 5.5</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>In the text</td>
+<td>42 of 42</td>
+<td>42 of 42</td>
+</tr>
+<tr>
+<td>In a table</td>
+<td>18 of 19</td>
+<td>19 of 19</td>
+</tr>
+<tr>
+<td>The abstract isn’t enough</td>
+<td>20 of 20</td>
+<td>20 of 20</td>
+</tr>
+<tr>
+<td>Not in the paper</td>
+<td>19 of 19</td>
+<td>19 of 19</td>
+</tr>
+<tr>
+<td><strong>All questions</strong></td>
+<td><strong>99 of 100</strong></td>
+<td><strong>100 of 100</strong></td>
+</tr>
+<tr>
+<td>Median time, with several questions running at once</td>
+<td>11 seconds</td>
+<td>11 seconds</td>
+</tr>
+<tr>
+<td>Tokens per question, in and out</td>
+<td>18,900 and 2,700</td>
+<td>18,900 and 1,700</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>The miss.</strong> The note with the answer was left out because its quote didn’t match the paper. The answer said that a note was missing and that the paper should be checked.</li>
+<li><strong>When the abstract says something else.</strong> In 12 papers the abstract contradicts the results. Both models answered from the results and not from the abstract, and pointed out the contradiction in 8 of the 12. For one paper with two different counts, they gave both.</li>
+<li><strong>Abstracts alone.</strong> The same questions were asked with only the abstract to read. The 81 questions that have an answer were chosen so that an abstract doesn’t give it, and neither model got one right in full. They said so for 70 and 69 questions, and gave an answer that was partly right or wrong for 11 and 12. Most of these repeated what the abstract says.</li>
+<li><strong>Six papers or twelve.</strong> Claude Haiku 5.5 answered eight broad questions from six papers, and then again with up to six more. More open papers were found for seven of them. The conclusion stayed the same each time, and the longer answers added detail. A question therefore starts with six papers, and <strong>Read more papers</strong> adds the next ones.</li>
+</ul>
+<p><strong>What to expect on new papers.</strong> Solvio was improved with the help of these questions, such as in how it matches a quote that leaves out a bracket. Before that, each model had 98 of 100 right. A second question about the same paper, or another wording, can turn out differently.</p>
+<p><strong>What this can’t show.</strong> Solvio’s developers and their AI assistant wrote the questions and the expected answers, and nobody else has checked them. One expected answer was wrong and was corrected after the first run, because both models had found a number that the author had missed. A program compared the numbers, Claude Sonnet 5.5 marked the answers, and the assistant read those that were flagged and all answers to questions with a contradiction or without an answer. One mark was changed. Each question names its paper, so the test doesn’t show whether a search finds the right papers. The papers are public, and a model may have seen them. Figures and supplementary files are not read.</p>
+<p>The <a href="https://github.com/robert-mcdermott/solvio/blob/main/benchmarks/paper_questions.json">questions and expected answers</a> and the <a href="https://github.com/robert-mcdermott/solvio/blob/main/benchmarks/paper_scores.json">marks</a> are in the repository.</p>
 <h2 id="how-well-the-checks-work">How well the checks work</h2>
 <p>Measured on small synthetic files with known answers. Treat the rates as a first estimate, because real files are messier.</p><figure id="shot-cells" >
 <a class="expand" aria-label="Enlarge screenshot. A warning above an answer about blood cells says that one program found seven groups and a second found four." href="assets/cells-desktop.png">
@@ -708,13 +777,13 @@ uv run benchmarks/research_tasks.py score output/tasks output/tasks-haiku
 <div class="source"><a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/accuracy.md">View Markdown on GitHub ↗</a></div>
 </article>
 <aside class="toc"><nav aria-label="On this page"><h2>On this page</h2>
-<a href="#published-studies">Published studies</a><a href="#question-set">Question set</a><a href="#open-questions">Open questions</a><a href="#repeated-findings">Repeated findings</a><a href="#how-well-the-checks-work">How well the checks work</a><a href="#tested-methods">Tested methods</a><a href="#run-the-tests-yourself">Run the tests yourself</a>
+<a href="#published-studies">Published studies</a><a href="#question-set">Question set</a><a href="#open-questions">Open questions</a><a href="#repeated-findings">Repeated findings</a><a href="#questions-about-papers">Questions about papers</a><a href="#how-well-the-checks-work">How well the checks work</a><a href="#tested-methods">Tested methods</a><a href="#run-the-tests-yourself">Run the tests yourself</a>
 
 </nav></aside>
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.17.0">Release notes for v0.17.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.18.0">Release notes for v0.18.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

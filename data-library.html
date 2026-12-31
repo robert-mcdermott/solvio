@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 
 <title>Research files · Solvio</title>
-<meta name="description" content="Keep files for yourself, your lab or a project in Solvio. Use them in chat, ask about pictures and see where a saved result came from.">
+<meta name="description" content="Keep files for yourself, your lab or a project in Solvio. Use them in chat, ask about PDFs and pictures and see where a saved result came from.">
 <link rel="canonical" href="https://robert-mcdermott.github.io/solvio/data-library.html">
 <meta property="og:site_name" content="Solvio">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://robert-mcdermott.github.io/solvio/data-library.html">
 <meta property="og:title" content="Research files · Solvio">
-<meta property="og:description" content="Keep files for yourself, your lab or a project in Solvio. Use them in chat, ask about pictures and see where a saved result came from.">
+<meta property="og:description" content="Keep files for yourself, your lab or a project in Solvio. Use them in chat, ask about PDFs and pictures and see where a saved result came from.">
 <meta property="og:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
@@ -19,11 +19,11 @@
 <meta property="og:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Research files · Solvio">
-<meta name="twitter:description" content="Keep files for yourself, your lab or a project in Solvio. Use them in chat, ask about pictures and see where a saved result came from.">
+<meta name="twitter:description" content="Keep files for yourself, your lab or a project in Solvio. Use them in chat, ask about PDFs and pictures and see where a saved result came from.">
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=3efe462018cd">
+<link rel="stylesheet" href="assets/style.css?v=ad074fe43303">
 <script src="assets/site.js" defer></script>
 
 </head>
@@ -95,9 +95,9 @@ Everyone in the lab can use these files, and owners and editors can add more. Al
 <ul>
 <li><strong>Upload.</strong> Choose <strong>Upload</strong> or drop files on the page. A file can have up to 10 GiB, or the limit that your administrator set. <a href="#upload-a-large-file">Large files</a> continue after an interruption.</li>
 <li><strong>Folders.</strong> Choose <strong>New folder</strong> to sort the files of a space. The folder becomes part of the reference, as in <code>@lab/baseline/sleep.csv</code>. Folders can be five levels deep.</li>
-<li><strong>Look inside.</strong> Choose a filename to see the first rows of a CSV, TSV or Excel file, the first lines of a text file, an image, or the cells, donors and labels of a <a href="chat-analysis.html#ask-about-single-cell-data">single-cell file</a>. The panel also shows the columns, the description and every version.</li>
-<li><strong>Find.</strong> Search by name, description or column. The search covers all your spaces and their folders.</li>
-<li><strong>Ask.</strong> Choose <strong>Ask about this file</strong>, or check up to five files and ask about them together. A chat opens with the references filled in. You can also <a href="#ask-about-a-picture">ask about a picture</a>.</li>
+<li><strong>Look inside.</strong> Choose a filename to see the first rows of a CSV, TSV or Excel file, the first lines of a text file, an image, the pages of a PDF, or the cells, donors and labels of a <a href="chat-analysis.html#ask-about-single-cell-data">single-cell file</a>. The panel also shows the columns, the description and every version.</li>
+<li><strong>Find.</strong> Search by name, description or column, and papers also by title, author or DOI. The search covers all your spaces and their folders.</li>
+<li><strong>Ask.</strong> Choose <strong>Ask about this file</strong>, or check up to five files and ask about them together. A chat opens with the references filled in. You can also <a href="#ask-about-a-picture">ask about a picture</a> or <a href="#ask-about-your-pdfs">a PDF</a>.</li>
 <li><strong>Rename, move or copy.</strong> Open the menu at the end of a row. A copy goes to another space where you can add files, and starts with version 1.</li>
 <li><strong>Delete.</strong> Deleted files stay under <strong>Recently deleted</strong> for 30 days, or for the time that your administrator set. Choose <strong>Restore</strong> to get one back. <strong>Delete forever</strong> removes every version at once and can’t be undone. Copies on workers go as soon as you delete the file, and are fetched again after a restore. Deleted files still count toward the space.</li>
 </ul>
@@ -151,6 +151,57 @@ Claude Haiku 5.5 counted the nuclei in this made-up picture, and both numbers ar
 <p>The chat says when a copy was reduced, stretched or the first of several.</p>
 <p><strong>Treat the answer as a first look.</strong> Models miscount and can misread faint features or fine lines. Use an image analysis program for counts, intensities and sizes that you report. An answer is not a diagnosis.</p>
 <p><strong>Where the picture goes.</strong> The provider of the chosen model gets the copy. It has no hidden details, such as a camera name or a location, but text in the picture stays. Crop out names and numbers of patients. In a lab, the activity log records which picture was used, not the question. The chat stores no copy, so a deleted picture disappears from it and can’t be asked about again.</p>
+<h3 id="ask-about-your-pdfs">Ask about your PDFs</h3>
+<p>Keep papers and manuscripts in Files and ask about them, for example <code>@me/Papers/trial.pdf How many people dropped out, and why?</code> Solvio reads the whole text, and each citation opens the page it comes from.</p><figure id="shot-ownpaper" >
+<a class="expand" aria-label="Enlarge screenshot. A page of a PDF beside an answer about it, with the passage behind a citation outlined on the page." href="assets/ownpaper-desktop.png">
+<img loading="lazy" alt="A page of a PDF beside an answer about it, with the passage behind a citation outlined on the page." width="1340" height="990" src="assets/ownpaper-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Claude Sonnet 5.5 answered from the whole PDF. A citation opens the page and outlines the passage. The paper is made up.
+</figcaption>
+</figure>
+<ol>
+<li>Upload a PDF on the <strong>Files</strong> page. Solvio reads it and shows the title, the number of pages and, for a published paper, the citation from PubMed.</li>
+<li>Select <strong>Ask about this file</strong>. Or type <code>@</code> in the message box and pick the PDF. You can also type a word from its title.</li>
+<li>Read the line above the message box. It names the model that gets the text. Send the question. No search runs.</li>
+<li>Choose a citation such as <strong>1 · Table 2</strong>. The page opens beside the chat with the passage marked. <strong>Text</strong> shows the same paper as plain text.</li>
+</ol>
+<ul>
+<li><strong>Compare.</strong> One question can use up to five PDFs. Name them all, or write “Compare it with” and add another one. For a table of up to 20, select the PDFs on the <strong>Files</strong> page and choose <strong>Compare</strong>. <a href="search.html#compare-papers">See how</a>.</li>
+<li><strong>Keep asking.</strong> The next question in the chat is about the same PDFs. Select the × beside their names to leave them out and search again.</li>
+<li><strong>Add a PDF to an answer.</strong> After a PubMed search, <strong>Add PDF</strong> stands next to each paper that Solvio knows only by its abstract. <a href="search.html#add-your-own-copy">See how</a>.</li>
+</ul>
+<p><strong>Check on the page.</strong> A PDF stores a table as loose words, without rows. If Solvio can’t tell the rows apart, it marks the value <strong>Check on the page</strong> and doesn’t count it as a match. Compare the number with the page before you use it.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>What to know</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Size</td>
+<td>Up to 100 MiB and 400 pages. Long documents are read in the parts that fit the question, and the answer names them</td>
+</tr>
+<tr>
+<td>Scans</td>
+<td>Solvio reads text, not pictures of text. For a scan, add a copy with text or run text recognition (OCR) first. If only some pages have no text, the answer names them</td>
+</tr>
+<tr>
+<td>Passwords</td>
+<td>Save a copy without a password</td>
+</tr>
+<tr>
+<td>Figures</td>
+<td>The captions are read, but not the figures. To ask about a figure, <a href="#ask-about-a-picture">save it as a picture</a></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Where the text goes.</strong> The provider of the chosen model gets the text of the PDF. If public search is on, NCBI or Europe PMC gets the DOI, to look up the citation and retraction notices. The file itself goes nowhere. In a lab, the activity log records which PDF was used, also when Solvio found it for a PubMed answer, but not the question. The text goes when the file is <a href="#keep-files-in-one-place">deleted for good</a>. Answers keep the passages they cite.</p>
+<p><strong>Check your library’s rules.</strong> Some journal subscriptions limit what may be sent to AI services. Your library can tell you which.</p>
 <h3 id="save-results-and-see-where-they-came-from">Save results and see where they came from</h3>
 <p>Choose <strong>Save to Files</strong> at a table or figure that a <a href="chat-analysis.html#write-code-for-a-question">generated analysis</a> made, or at the end of a <a href="chat-analysis.html#research-a-question-in-several-steps">research report</a> to keep it as Word or PDF. Solvio suggests the folder <code>Results</code>. You can change the name and the place. In a project chat, you can also save to the project. Nothing is saved until you choose <strong>Save</strong>, and a program can’t change or delete a file in the library.</p><figure id="shot-origin" >
 <a class="expand" aria-label="Enlarge screenshot. The details of a saved figure name the question, the step, the versions of two tables and the model that wrote the program." href="assets/origin-desktop.png">
@@ -1603,7 +1654,7 @@ unset SOLVIO_TEST_VERSITYGW
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.17.0">Release notes for v0.17.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.18.0">Release notes for v0.18.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

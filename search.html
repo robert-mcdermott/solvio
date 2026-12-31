@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 
 <title>Search and citations · Solvio</title>
-<meta name="description" content="Search PubMed, follow trial registrations, check citations against source passages and prepare a research synthesis in Solvio.">
+<meta name="description" content="Search PubMed, read open papers whole, compare them in a table and see the passage or table row behind each citation in Solvio.">
 <link rel="canonical" href="https://robert-mcdermott.github.io/solvio/search.html">
 <meta property="og:site_name" content="Solvio">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://robert-mcdermott.github.io/solvio/search.html">
 <meta property="og:title" content="Search and citations · Solvio">
-<meta property="og:description" content="Search PubMed, follow trial registrations, check citations against source passages and prepare a research synthesis in Solvio.">
+<meta property="og:description" content="Search PubMed, read open papers whole, compare them in a table and see the passage or table row behind each citation in Solvio.">
 <meta property="og:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
@@ -19,11 +19,11 @@
 <meta property="og:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Search and citations · Solvio">
-<meta name="twitter:description" content="Search PubMed, follow trial registrations, check citations against source passages and prepare a research synthesis in Solvio.">
+<meta name="twitter:description" content="Search PubMed, read open papers whole, compare them in a table and see the passage or table row behind each citation in Solvio.">
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=3efe462018cd">
+<link rel="stylesheet" href="assets/style.css?v=ad074fe43303">
 <script src="assets/site.js" defer></script>
 
 </head>
@@ -54,7 +54,7 @@
 <article>
 <div class="eyebrow">Researcher guide</div>
 <h1 id="public-search-services">Public search services</h1>
-<p>Solvio sends PubMed abstract queries directly to NCBI by default. Administrators can choose Europe PMC instead. Both routes cover international publications. Topic searches cover all affiliations and study locations. Direct NCBI also supports <a href="#pubmed-inventories">publication counts by author affiliation</a>. A search never switches services after a failure.</p>
+<p>Solvio sends PubMed abstract queries directly to NCBI by default. Administrators can choose Europe PMC instead. Both routes cover international publications. Topic searches cover all affiliations and study locations. Direct NCBI also supports <a href="#pubmed-inventories">publication counts by author affiliation</a>. A search never switches services after a failure. Only the <a href="#read-whole-papers">text of open papers</a> has a second service.</p>
 <h2 id="understanding-search-counts">Understanding search counts</h2>
 <p>For a single PubMed or ClinicalTrials.gov query, <strong>Search history</strong> shows how many records Solvio retained and how many the database matched. Expand it to check the exact query, limit, exclusions and any retries. A regular chat search retains up to six PubMed abstracts or five trial records. The match count is measured before screening. PubMed topic discovery requires an abstract. Trial keyword matches can describe a collaborator or site. Neither count establishes eligibility. Searches can overlap, so avoid adding the counts.</p>
 <h2 id="suggested-database-searches">Suggested database searches</h2>
@@ -92,6 +92,81 @@
 </tbody>
 </table>
 <p>Ask “Which of those include controls?” or “Put those in a table with citations.” When the composer says <strong>Use previous sources</strong>, Solvio sends the retained records to the model with their original numbering. It makes no fresh database request. The answer covers only those records. If the original set is unavailable, reopen the original answer. A new question such as “Find recent papers about this protein” can switch sources in the same chat.</p>
+<h2 id="read-whole-papers">Read whole papers</h2>
+<p>Many papers can be read freely. After a PubMed search in chat, Solvio reads up to six of them from the first word to the last, including the tables and figure captions. It can then answer with details that an abstract leaves out, such as a dose, a subgroup or how an outcome was measured.</p><figure id="shot-wholepaper" >
+<a class="expand" aria-label="Enlarge screenshot. An answer about exercise and fatigue beside a paper, with the table row that one of its citations rests on highlighted." href="assets/wholepaper-desktop.png">
+<img loading="lazy" alt="An answer about exercise and fatigue beside a paper, with the table row that one of its citations rests on highlighted." width="1340" height="990" src="assets/wholepaper-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Claude Sonnet 5.5 read three open papers whole and used the abstracts of three others. The citation opens the row in the paper of Hiensch and colleagues (Nature Medicine 2024, CC BY 4.0).
+</figcaption>
+</figure>
+<p>Ask “Do text message reminders improve blood pressure control?” and send it.</p>
+<ol>
+<li><strong>Watch it read.</strong> Solvio lists the papers it found and shows which ones it is reading. This adds about 20 to 60 seconds.</li>
+<li><strong>Follow a citation.</strong> A label such as <strong>3 · Table 2</strong> opens paper 3 beside the chat, at the row that the statement rests on. The arrows lead to the other passages that the answer cites. <strong>What the model noted</strong> gives the model’s own reading of the passage.</li>
+<li><strong>See what the answer rests on.</strong> Open <strong>Papers behind this answer</strong>. Each paper is marked <strong>Read whole</strong>, <strong>Read in part</strong> or <strong>Only the abstract</strong>, with the reason. <strong>Your PDF, whole</strong> stands for a copy from your Files. A citation of an abstract has a different color.</li>
+<li><strong>Ask more.</strong> Choose <strong>Ask about this paper</strong>, or name it, as in “In paper 3, how many people dropped out?” Solvio reads that paper again with your new question in mind.</li>
+<li><strong>Read further down the list.</strong> Under <strong>Papers behind this answer</strong>, <strong>Read 6 more papers</strong> reads the next results of the same search and writes the answer again from all of them. The first answer stays above.</li>
+</ol>
+<h3 id="compare-papers">Compare papers</h3>
+<p>To see how studies differ, put them in a table. Solvio asks the same questions of up to 20 papers and shows where each value comes from.</p><figure id="shot-papertable" >
+<a class="expand" aria-label="Enlarge screenshot. A table of eight papers on exercise and fatigue in breast cancer, with columns for the design, the people, the exercise and the result." href="assets/papertable-desktop.png">
+<img loading="lazy" alt="A table of eight papers on exercise and fatigue in breast cancer, with columns for the design, the people, the exercise and the result." width="1340" height="990" src="assets/papertable-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Claude Sonnet 5.5 chose the columns and filled in the table. Select a value to see the passage behind it, and mark it once you have checked it.
+</figcaption>
+</figure>
+<ol>
+<li>Open <strong>Papers behind this answer</strong> and choose <strong>Compare these papers</strong>. For PDFs, select them on the <strong>Files</strong> page and choose <strong>Compare 5 papers</strong>.</li>
+<li>Check the question and the papers. Papers from earlier answers in the chat are listed too.</li>
+<li>Write your own columns under <strong>Questions for every paper</strong>, one per line, such as “How many people dropped out?” Or leave this empty, and the model suggests columns that fit your question. A table has up to eight.</li>
+<li>Choose <strong>Compare</strong>. Rows fill in as papers are read. Twenty papers take about one to three minutes. You can leave the page, and a table that was interrupted goes on by itself.</li>
+<li><strong>Check the values.</strong> Choose a value to open the paper at its passage or table row. If it’s right, choose <strong>Mark as checked</strong>. The line under the table counts what you have checked.</li>
+<li><strong>Go on from there.</strong> <strong>Add a question</strong> adds a column. You can also ask about the table in the message box, such as “Which trials had the longest follow-up?” The answer uses the table and doesn’t search again. <strong>CSV</strong> downloads the values with their passages, places and your checks.</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>An empty cell says</th>
+<th>What it means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Not in the paper</strong></td>
+<td>The model read the paper and found no answer</td>
+</tr>
+<tr>
+<td><strong>Only the abstract was read</strong></td>
+<td>The text isn’t open. The paper itself may have the answer. Add the PDF to <a href="data-library.html#ask-about-your-pdfs">Files</a>, then compare again. Solvio finds it by its DOI</td>
+</tr>
+<tr>
+<td><strong>Couldn’t be matched with the paper</strong></td>
+<td>The model gave a value, but its quote or a number wasn’t in the paper. Look it up yourself</td>
+</tr>
+</tbody>
+</table>
+<p>Values come from different studies, with different people and definitions. Check that they measure the same thing before you compare numbers. The table doesn’t pool them.</p>
+<h3 id="add-your-own-copy">Add your own copy</h3>
+<p>You may have access to papers that aren’t open. Add your copy, and Solvio reads it too.</p>
+<ol>
+<li>Open <strong>Papers behind this answer</strong> and choose <strong>Add PDF</strong> next to a paper marked <strong>Only the abstract</strong>. <strong>Open at the publisher</strong> leads to the article.</li>
+<li>Choose the file. Solvio keeps it in <a href="data-library.html#ask-about-your-pdfs">Files</a>, in the folder <code>Papers</code>, and reads it. If it seems to be another paper, Solvio asks before using it.</li>
+<li>Add more PDFs if you have them. Then choose <strong>Update the answer</strong>. Solvio reads your copies and writes the answer again from all papers. It doesn’t repeat the search, and the first answer stays above.</li>
+</ol>
+<p>If a paper is already in your Files, you don’t need to add it. Solvio finds it by its DOI and title, and reads the newest version with the open papers. It looks only in files that this chat can use, which are your own or your lab’s and those of the chat’s project.</p>
+<h3 id="what-to-know-about-whole-papers">What to know about whole papers</h3>
+<p><strong>What “Quote matches the paper” means.</strong> The model notes the exact words or table row behind each finding. A program looks for them in the paper and leaves out a note if a word or number differs. So the words are in the paper. Whether they support the statement is for you to judge. The model can still pick a less important result or miss one. If a note was left out, the answer can say that something is missing and that you should look in the paper. In a <a href="accuracy.html#questions-about-papers">test with 100 questions</a>, two models had 99 and 100 answers right.</p>
+<p><strong>When only the abstract is used.</strong> In a trial, about four in ten PubMed results were open. For the others Solvio uses the abstract, and does the same if a paper can’t be fetched or read in time. Solvio tells the model to write “the excerpt doesn’t show it” in that case, and not “the paper doesn’t report it”. Very long papers are read in the parts that fit the question, and the list names them. Figures and supplementary files aren’t read. Read the original before you rely on a result.</p>
+<p><strong>What is sent.</strong> NCBI, or Europe PMC if that fails, receives the PubMed Central ID of each open paper. The model you chose receives your question and the paper’s text, also that of a PDF in your Files, in one call per paper, with up to two more if a call fails or, in a table, if a value can’t be matched. The calls count toward <a href="models.html#usage-and-cost-estimates">model usage</a> and any <a href="models.html#daily-model-budgets">lab budget</a>. With <strong>Review searches</strong>, the plan names the services before anything is sent.</p>
+<p><strong>What is kept.</strong> Solvio stores the text of an open paper once for the whole installation, with its license, and removes it after 30 days without use. The text of your PDF is kept as long as the file, including its time under <strong>Recently deleted</strong>. The passages that an answer cites stay with the chat. <strong>Copy with references</strong> and <strong>Export chat</strong> include them.</p>
+<p><strong>Turn it off.</strong> Choose <strong>Search options → Read whole papers</strong>. Your choice applies to all your new questions. An administrator can <a href="#papers-per-question">change the number of papers</a>. <a href="generated-analysis.html#values-from-papers">Research tasks</a> read whole papers too, and follow the same choice. Investigations and watches use abstracts.</p>
 <h2 id="explore-ranked-pubmed-abstracts">Explore ranked PubMed abstracts</h2>
 <p>Ask “What evidence links shift work to sleep duration?” Open <strong>Explore ranked abstracts</strong> under the answer. The database match count covers the full query. Solvio inspects up to 48 candidates per eligible PubMed topic query and keeps up to six for the answer. The list shows the usable candidates once per PMID, with links to PubMed. Numbers identify papers retained for the answer. Filter by title, year, publication type or PMID.</p>
 <p>For ranked PubMed topic searches, Solvio keeps each original concept and adds a small set of <a href="https://github.com/robert-mcdermott/solvio/blob/main/solvio/terminology.py">alternate terms</a> when the entire concept matches. For example, “RNA sequencing” also matches “RNA-seq” and “RNAseq”. Other concepts and publication date limits still apply. The search preview shows these alternatives, and <strong>Matched via</strong> identifies alternate terms in a candidate. Exact named studies, affiliation lookups and publication inventories use their existing queries.</p>
@@ -364,7 +439,7 @@ The study supplies the sample size. The web result points to a page to inspect. 
 <li>The model generates search terms from the current question. For a direct follow-up such as “And for a resubmission?” after an R01 deadline search, the web planner can also use the immediately preceding public web query. This requires the same provider and workspace policy. Previous chat text, file contents and result snippets stay out of the web query planner. Keep details that shouldn’t leave your organization out of your message. In a personal chat, Send starts the search. Enable <strong>Review searches</strong> for a preview. Lab web searches pause before sending terms.</li>
 <li>Solvio requests one page of results from the configured search provider. It retains up to five distinct HTTPS links with titles and snippets. Solvio never follows these links automatically. A listing count describes the returned page. Retrieval time records when Solvio searched. It cannot establish publication time or guarantee the newest result.</li>
 <li><strong>Web</strong> citations are labeled in amber. Open one to see the domain, provider, retrieval date and unverified snippet. Select <strong>Open original page</strong> to visit that site in your browser. Check authorship, publication date and subsequent changes before relying on a claim. Even a link to a journal or agency remains a web snippet when found this way.</li>
-<li><strong>PubMed</strong> marks an indexed abstract, <strong>PMC</strong> an article excerpt and <strong>Trial registry</strong> a registration. Review study quality and applicability separately. A registration describes planned work and does not establish results. Deep research leaves web citations for manual review. Publication timelines and study evidence tables exclude web snippets.</li>
+<li><strong>PubMed</strong> marks an indexed abstract, <strong>PMC</strong> an article excerpt, a label such as <strong>3 · Results</strong> a passage of a paper that was read whole, and <strong>Trial registry</strong> a registration. Review study quality and applicability separately. A registration describes planned work and does not establish results. Deep research leaves web citations for manual review. Publication timelines and study evidence tables exclude web snippets.</li>
 </ol>
 <p>Web-assisted answers remain visible in chat history. For questions without web search, Solvio excludes them from later answer context and does not silently reuse a mixed set of numbered sources. To revisit a specific source, open its citation in the original answer. Material you explicitly attach or select as project context can still include web content.</p>
 <h3 id="configure-the-web-provider">Configure the web provider</h3>
@@ -1084,6 +1159,10 @@ Use PubMed for study findings and web search for recent announcements. Verify da
 <td>One query and up to two open-access article requests by PMC ID</td>
 </tr>
 <tr>
+<td><a href="#read-whole-papers">Whole papers</a></td>
+<td>One PubMed Central ID per request, for up to six papers in an answer and 20 in a <a href="#compare-papers">table</a>. NCBI is asked first, with one repeat on transient failure, and then Europe PMC once. A stored paper needs no request</td>
+</tr>
+<tr>
 <td>NCBI Gene and GEO</td>
 <td>One query per source and up to one summary request per source, with up to three Gene IDs or six GEO record IDs</td>
 </tr>
@@ -1126,13 +1205,16 @@ uv run manage.py inspect_tools --schemas
 <p>The chat and Markdown transcript name the sources reused after recovery. Search history retains the original retrieval times. Solvio combines responses in plan order before assigning citation numbers. A finished lookup can still have zero usable records.</p>
 <p><strong>Stop</strong> cancels the run. A second interruption, an expired recovery window or an interrupted model call requires a manual retry. Recovery covers worker loss during retrieval. It is separate from the bounded PubMed retry within a running search.</p>
 <h2 id="configure-retrieval">Configure retrieval</h2>
-<p><strong>Choose the abstract provider.</strong> PubMed abstract queries go to NCBI by default. To send them to Europe PMC, set <code>SOLVIO_PUBMED_PROVIDER=europe_pmc</code> in both web and worker environments. Check deployment allowlists and lab permissions. A lab pinned to the other provider must approve the new route before using it. Deep research can still send terms and article IDs to Europe PMC for open-access excerpts. To permit only NCBI and ClinicalTrials.gov, use this example.</p>
+<p><strong>Choose the abstract provider.</strong> PubMed abstract queries go to NCBI by default. To send them to Europe PMC, set <code>SOLVIO_PUBMED_PROVIDER=europe_pmc</code> in both web and worker environments. Check deployment allowlists and lab permissions. A lab pinned to the other provider must approve the new route before using it. Deep research can still send terms and article IDs to Europe PMC for open-access excerpts, and <a href="#read-whole-papers">whole papers</a> come from Europe PMC if NCBI can’t send them. To permit only NCBI and ClinicalTrials.gov, use this example.</p>
 <pre><code class="language-dotenv">SOLVIO_PUBMED_PROVIDER=ncbi
 SOLVIO_SEARCH_SERVICES=ncbi,clinical_trials
 SOLVIO_NCBI_EMAIL=research-it@example.org
 </code></pre>
 <p>Replace the contact with a monitored operator email. It goes to NCBI with the tool name <code>solvio</code> and stays out of the user interface, prompts and search history. Review <a href="https://www.ncbi.nlm.nih.gov/home/about/policies/">NCBI's usage policies</a> before deployment. Avoid logging outbound query strings.</p>
 <p>Drain queued work and restart every web and worker process together. Refresh open tabs. Check <strong>Sources</strong> and <strong>Data privacy</strong>. Public search jobs carry the server's search configuration fingerprint. Workers reject a changed fingerprint before calling the model. Saved results and their original search dates remain available, including when a follow-up reuses a numbered source.</p>
+<h3 id="papers-per-question">Papers per question</h3>
+<p>Solvio reads up to six <a href="#read-whole-papers">whole papers</a> for a question. Set <code>SOLVIO_PAPERS_PER_QUESTION</code> to a number from 0 to 12 in both web and worker environments to change this. With <code>0</code>, answers use abstracts only. Each paper is one more model call, usually of about 20,000 tokens and up to 70,000 for a long paper. Up to three run at a time. A model with a small context window reads a paper in part, or uses the abstract. The number also applies to each literature step of a <a href="generated-analysis.html#values-from-papers">research task</a>.</p>
+<p>A <a href="#compare-papers">comparison</a> reads up to 20 papers. Set <code>SOLVIO_PAPERS_PER_COMPARISON</code> to a number from 2 to 30 to change this, or to <code>0</code> to turn comparisons off. A comparison counts as one question in the queue, and hands its slot to others after each four minutes at most.</p>
 <h3 id="allowed-services">Allowed services</h3>
 <p>Omitting <code>SOLVIO_SEARCH_SERVICES</code> enables the supported databases and the selected web provider. An empty value disables all public searches. Use a comma-separated list to enable specific services. Unknown entries prevent startup. Only the selected PubMed provider can supply abstracts. If it is excluded, Literature and automatic research are unavailable. Researchers can still explicitly choose enabled tools in Auto and Deep research. With no tools enabled, use No search or project context.</p>
 <table>
@@ -1145,11 +1227,11 @@ SOLVIO_NCBI_EMAIL=research-it@example.org
 <tbody>
 <tr>
 <td><code>ncbi</code></td>
-<td>NCBI Gene, GEO and PubMed when selected</td>
+<td>NCBI Gene and GEO, PubMed when selected, and whole open papers with it</td>
 </tr>
 <tr>
 <td><code>europe_pmc</code></td>
-<td>Open-access PubMed Central excerpts and PubMed when selected</td>
+<td>Open-access PubMed Central excerpts, whole open papers and PubMed when selected</td>
 </tr>
 <tr>
 <td><code>clinical_trials</code></td>
@@ -1202,7 +1284,7 @@ SOLVIO_NCBI_EMAIL=research-it@example.org
 <p>A lab owner can set lab-wide permissions in <strong>Workspaces → Limits</strong>. This affects every member, including the owner. Personal workspaces remain independent. The server settings above always apply.</p>
 <ul>
 <li><strong>Follow server settings</strong> includes sources added later. This is the default.</li>
-<li><strong>Only selected sources</strong> pins each approved source to its current service. A server change from Europe PMC to NCBI removes PubMed access until the owner approves the new route. Full-text excerpts require a separate PubMed Central approval. Without PubMed, researchers can select other approved sources manually. Clear all sources to disable public search while retaining No search and project context.</li>
+<li><strong>Only selected sources</strong> pins each approved source to its current service. A server change from Europe PMC to NCBI removes PubMed access until the owner approves the new route. Full-text excerpts and whole papers require a separate PubMed Central approval. Whole papers then come from NCBI too, if the lab’s PubMed searches go there. Without PubMed, researchers can select other approved sources manually. Clear all sources to disable public search while retaining No search and project context.</li>
 <li>Changing source access or review rules stops the lab’s queued, running and pending public searches. Model-only and project collection jobs continue. Workers check permissions at each outbound research request, including secondary fetches. An already dispatched request cannot be recalled. Previously saved evidence remains readable under the existing chat and project access rules.</li>
 <li><strong>Daily lab limit</strong> counts accepted questions in all modes, model analysis plans and related terms requests across all members. A single question counts once even when it entails several model or database calls. Failed, stopped and deleted requests still count. Rejected submissions do not count. The count resets at midnight UTC. Reopen the panel for the latest count.</li>
 <li>Leave the limit blank for unlimited use. Zero blocks new questions, model analysis plans and related terms requests. A limit change alone preserves running requests and the day's count. The limit measures requests, so it cannot guarantee a maximum token count or dollar spend.</li>
@@ -1210,7 +1292,7 @@ SOLVIO_NCBI_EMAIL=research-it@example.org
 <p>The owner’s <strong>Activity</strong> tab records policy changes and queued modes, requested source names, model routes and reasoning levels. It excludes questions, generated search terms, excerpts and answers. The individual researcher's search history shows actual retrieval attempts. Policy changes require a current lab revision and server catalog.</p>
 <h3 id="review-first">Review first</h3>
 <p>Under <strong>Only selected sources</strong>, set the rule for each source. <strong>Disabled</strong> prevents new lookups. <strong>Allowed</strong> lets the author choose whether to review plans, except in Investigation mode where approval is always required. <strong>Review first</strong> requires the author to check the proposed queries before any public retrieval. <strong>Review all enabled</strong> applies that rule to every currently enabled source and leaves disabled sources off. Select <strong>Save limits</strong> to apply changes.</p>
-<p>The rule follows the actual plan. For example, a lab might allow PubMed and require review for ClinicalTrials.gov. A PubMed-only search proceeds normally. If the planner adds the registry, Solvio pauses both searches and lists every destination, exact query and possible fallback. Only the researcher who started the chat can approve or cancel the plan. The owner sees policy changes and decision metadata in Activity. The chat and proposed queries stay private to their author within Solvio.</p>
+<p>The rule follows the actual plan. For example, a lab might allow PubMed and require review for ClinicalTrials.gov. A PubMed-only search proceeds normally. If the planner adds the registry, Solvio pauses both searches and lists every destination, exact query and possible fallback. If PubMed Central needs a review, Solvio reads whole papers only in a search that you reviewed. For other questions it uses abstracts and says so. Only the researcher who started the chat can approve or cancel the plan. The owner sees policy changes and decision metadata in Activity. The chat and proposed queries stay private to their author within Solvio.</p>
 <p>The selected model receives the question before review. Already retrieved records can be reused without another approval when no new public lookup is needed. Researcher approval does not replace your organization’s rules for its data.</p>
 <p>For API clients, <code>GET /api/workspace</code> includes <code>reviewRequired</code> on each enabled tool. A lab owner can send <code>reviewTools</code> with the <code>sources</code> action on <code>PATCH /api/lab</code>. Supply a unique subset of the selected <code>tools</code> or an empty list for inherited access. Include this field when updating existing review rules, including changes to the daily limit. A stale client that omits it receives 409 when rules are active. The worker enforces the rules even when a chat request omits <code>reviewSearch</code> or sets it to false. A paused plan lists the triggering sources in <code>plan.reviewTools</code>.</p>
 <h2 id="interpret-a-search">Interpret a search</h2>
@@ -1252,13 +1334,13 @@ SOLVIO_NCBI_EMAIL=research-it@example.org
 <div class="source"><a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/search.md">View Markdown on GitHub ↗</a></div>
 </article>
 <aside class="toc"><nav aria-label="On this page"><h2>On this page</h2>
-<a href="#understanding-search-counts">Understanding search counts</a><a href="#suggested-database-searches">Suggested database searches</a><a href="#explore-ranked-pubmed-abstracts">Explore ranked PubMed abstracts</a><a href="#when-a-pubmed-search-is-too-narrow">When a PubMed search is too narrow</a><a href="#revise-or-retry-a-topic-search">Revise or retry a topic search</a><a href="#pubmed-inventories">PubMed inventories</a><a href="#clinical-trial-inventories">Clinical trial inventories</a><a href="#research-funding">Research funding</a><a href="#general-web-search">General web search</a><a href="#monitor-pubmed">Monitor PubMed</a><a href="#check-quantitative-claims">Check quantitative claims</a><a href="#check-for-overclaims">Check for overclaims</a><a href="#publication-alerts">Publication alerts</a><a href="#research-activity">Research activity</a><a href="#notifications">Notifications</a><a href="#investigation">Investigation</a><a href="#publication-timeline">Publication timeline</a><a href="#review-a-search-plan">Review a search plan</a><a href="#public-request-limits">Public request limits</a><a href="#tool-registry">Tool registry</a><a href="#recover-an-interrupted-search">Recover an interrupted search</a><a href="#configure-retrieval">Configure retrieval</a><a href="#lab-limits">Lab limits</a><a href="#interpret-a-search">Interpret a search</a>
+<a href="#understanding-search-counts">Understanding search counts</a><a href="#suggested-database-searches">Suggested database searches</a><a href="#read-whole-papers">Read whole papers</a><a href="#explore-ranked-pubmed-abstracts">Explore ranked PubMed abstracts</a><a href="#when-a-pubmed-search-is-too-narrow">When a PubMed search is too narrow</a><a href="#revise-or-retry-a-topic-search">Revise or retry a topic search</a><a href="#pubmed-inventories">PubMed inventories</a><a href="#clinical-trial-inventories">Clinical trial inventories</a><a href="#research-funding">Research funding</a><a href="#general-web-search">General web search</a><a href="#monitor-pubmed">Monitor PubMed</a><a href="#check-quantitative-claims">Check quantitative claims</a><a href="#check-for-overclaims">Check for overclaims</a><a href="#publication-alerts">Publication alerts</a><a href="#research-activity">Research activity</a><a href="#notifications">Notifications</a><a href="#investigation">Investigation</a><a href="#publication-timeline">Publication timeline</a><a href="#review-a-search-plan">Review a search plan</a><a href="#public-request-limits">Public request limits</a><a href="#tool-registry">Tool registry</a><a href="#recover-an-interrupted-search">Recover an interrupted search</a><a href="#configure-retrieval">Configure retrieval</a><a href="#lab-limits">Lab limits</a><a href="#interpret-a-search">Interpret a search</a>
 
 </nav></aside>
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.17.0">Release notes for v0.17.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.18.0">Release notes for v0.18.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

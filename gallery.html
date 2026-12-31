@@ -23,7 +23,7 @@
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=3efe462018cd">
+<link rel="stylesheet" href="assets/style.css?v=ad074fe43303">
 <script src="assets/site.js" defer></script>
 
 </head>
@@ -45,13 +45,15 @@
 <section class="wrap showcase">
 <div class="eyebrow">Inside Solvio</div>
 <h1>Screenshot gallery</h1>
-<p class="lead">Explore 85 desktop views from a demonstration workspace. Select a screenshot to enlarge it, or follow its title to the method and instructions. The examples use synthetic data and fictional records.</p>
+<p class="lead">Explore 89 desktop views from a demonstration workspace. Select a screenshot to enlarge it, or follow its title to the method and instructions. The examples use synthetic data and fictional records.</p>
 <div class="filters" role="group" aria-label="Filter screenshots" hidden>
-<button data-filter="" aria-pressed="true">All 85</button>
+<button data-filter="" aria-pressed="true">All 89</button>
 
 <button data-filter="Generated analyses" aria-pressed="false">Generated analyses</button>
 
 <button data-filter="Workspace" aria-pressed="false">Workspace</button>
+
+<button data-filter="Papers" aria-pressed="false">Papers</button>
 
 <button data-filter="Files" aria-pressed="false">Files</button>
 
@@ -281,6 +283,50 @@ The model looked at its figure. Solvio then ran the program again, removed half 
 <figcaption>
 <a href="accuracy.html#how-well-the-checks-work">Catch a doubtful result <span aria-hidden="true">→</span></a>
 The simulated table holds six cell types. One program found seven groups and a second found four, so the answer carries a warning and a failed label.
+</figcaption>
+</figure>
+
+<figure id="shot-wholepaper" data-category="Papers">
+<a class="expand" aria-label="Enlarge screenshot. An answer about exercise and fatigue beside a paper, with the table row that one of its citations rests on highlighted." href="assets/wholepaper-desktop.png">
+<img loading="lazy" alt="An answer about exercise and fatigue beside a paper, with the table row that one of its citations rests on highlighted." width="1340" height="990" src="assets/wholepaper-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="search.html#read-whole-papers">Read whole papers <span aria-hidden="true">→</span></a>
+Claude Sonnet 5.5 read three open papers whole and used the abstracts of three others. The citation opens the row in the paper of Hiensch and colleagues (Nature Medicine 2024, CC BY 4.0).
+</figcaption>
+</figure>
+
+<figure id="shot-papertable" data-category="Papers">
+<a class="expand" aria-label="Enlarge screenshot. A table of eight papers on exercise and fatigue in breast cancer, with columns for the design, the people, the exercise and the result." href="assets/papertable-desktop.png">
+<img loading="lazy" alt="A table of eight papers on exercise and fatigue in breast cancer, with columns for the design, the people, the exercise and the result." width="1340" height="990" src="assets/papertable-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="search.html#compare-papers">Compare papers in a table <span aria-hidden="true">→</span></a>
+Claude Sonnet 5.5 chose the columns and filled in the table. Select a value to see the passage behind it, and mark it once you have checked it.
+</figcaption>
+</figure>
+
+<figure id="shot-ownpaper" data-category="Papers">
+<a class="expand" aria-label="Enlarge screenshot. A page of a PDF beside an answer about it, with the passage behind a citation outlined on the page." href="assets/ownpaper-desktop.png">
+<img loading="lazy" alt="A page of a PDF beside an answer about it, with the passage behind a citation outlined on the page." width="1340" height="990" src="assets/ownpaper-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="data-library.html#ask-about-your-pdfs">Ask about your own PDFs <span aria-hidden="true">→</span></a>
+Claude Sonnet 5.5 answered from the whole PDF. A citation opens the page and outlines the passage. The paper is made up.
+</figcaption>
+</figure>
+
+<figure id="shot-papervalue" data-category="Papers">
+<a class="expand" aria-label="Enlarge screenshot. A research task takes 20 meters as the smallest change that matters from a published paper and uses it in its analysis." href="assets/papervalue-desktop.png">
+<img loading="lazy" alt="A research task takes 20 meters as the smallest change that matters from a published paper and uses it in its analysis." width="1340" height="990" src="assets/papervalue-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="generated-analysis.html#values-from-papers">Use a value from a paper <span aria-hidden="true">→</span></a>
+Claude Haiku 5.5 looked up the value in open papers, and its program used it on a made-up file. The link opens the sentence in the paper.
 </figcaption>
 </figure>
 
@@ -1003,7 +1049,7 @@ The reviewer receives cited claims and source excerpts. Check the destination be
 </section>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.17.0">Release notes for v0.17.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.18.0">Release notes for v0.18.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

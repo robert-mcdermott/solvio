@@ -23,7 +23,7 @@
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=3efe462018cd">
+<link rel="stylesheet" href="assets/style.css?v=ad074fe43303">
 <script src="assets/site.js" defer></script>
 
 </head>
@@ -401,7 +401,8 @@ The program used Solvio’s tested method for sequencing counts, with edgeR and 
 <li><strong>Other files need your yes.</strong> The model can <a href="chat-analysis.html#research-a-question-in-several-steps">suggest files</a> from the library once per task. It sees their names, descriptions, column names and number of rows. No program reads one before you add it. A repeat of an earlier finding uses only the files that you attached.</li>
 <li><strong>Limits.</strong> Six planned steps and eight in total. A failed step counts, and the task goes on without it. A model error, a used-up budget or a missing worker pauses the task and keeps its results.</li>
 </ul>
-<p><strong>A literature step</strong> goes through the usual PubMed search. Solvio refuses a search that contains a file name, a column name with an underscore or a digit, or a group label that looks like a code, such as <code>KX-4471</code>. Names that you typed may be used, and so may standard human gene symbols. Ordinary words from the files, such as a drug name used as a label, can still reach PubMed.</p>
+<p><strong>A literature step</strong> goes through the usual PubMed search. Solvio refuses a search that contains a file name, a column name with an underscore or a digit, or a group label that looks like a code, such as <code>KX-4471</code>. Names that you typed may be used, and so may standard human gene symbols. Ordinary words from the files, such as a drug name used as a label, can still reach PubMed. The step reads up to six open papers <a href="search.html#read-whole-papers">whole</a>.</p>
+<p><strong><a href="#values-from-papers">Values from papers</a></strong> can go into an analysis, such as the smallest gain that patients notice.</p>
 <p><strong>A lookup</strong> reads one public database, such as <a href="chat-analysis.html#look-up-genes-drugs-trials-and-datasets">ClinicalTrials.gov, GEO or UniProt</a>, if you allow it on the approval card. Solvio checks the names with the same rules and sends them as they are. The report treats a record as background and not as support for a result. Gene, protein and pathway records are human.</p>
 <p><strong>Steps can share a table.</strong> When several steps need files that are joined or cleaned in the same way, one step builds that table for the others, up to 10 MB. Each answer that uses it names the step that made it. Because later answers start from that table, <a href="#joined-tables">a second program builds it too</a>.</p>
 <p><strong>The report can only use reported numbers.</strong> Solvio compares the numbers in a finding with the steps it cites, and those in the summary with all steps. A published number counts only where the text says that it was published. Solvio asks again twice, then removes what still doesn’t match. It doesn’t check small counts such as “2 of 3 models”.</p>
@@ -449,6 +450,30 @@ The program used Solvio’s tested method for sequencing counts, with edgeR and 
 </tbody>
 </table>
 <p>The estimates in the chart share one axis, so they have to be of one kind, such as hazard ratios. Solvio leaves out any that aren’t, and any from a step with failed checks. An interval far wider than the others is cut off with an arrow. Fonts in the PDF cover Latin, Greek and Cyrillic letters. For other scripts, use the Word file.</p>
+<h3 id="values-from-papers">Values from papers</h3>
+<p>Some analyses need a number that isn’t in your files, such as a cut-off for low adherence or the smallest gain in walking distance that patients notice. A research task can take it from a paper.</p><figure id="shot-papervalue" >
+<a class="expand" aria-label="Enlarge screenshot. A research task takes 20 meters as the smallest change that matters from a published paper and uses it in its analysis." href="assets/papervalue-desktop.png">
+<img loading="lazy" alt="A research task takes 20 meters as the smallest change that matters from a published paper and uses it in its analysis." width="1340" height="990" src="assets/papervalue-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Claude Haiku 5.5 looked up the value in open papers, and its program used it on a made-up file. The link opens the sentence in the paper.
+</figcaption>
+</figure>
+<blockquote>
+<p>Did home exercise improve walking distance by more than the smallest difference that matters to patients? Take that difference from the published literature.</p>
+</blockquote>
+<ol>
+<li>The plan puts a PubMed search before the analysis. The checklist shows what the analysis waits for, as in <strong>Takes from the papers: smallest difference that matters</strong>.</li>
+<li>The search reads open papers whole. A model then chooses the value and names the passage that it comes from.</li>
+<li>The program receives the value with its passage. The analysis, the checklist and the report show both under <strong>Values from papers</strong>, with a link that opens the paper there.</li>
+</ol>
+<ul>
+<li><strong>What Solvio checks.</strong> The passage is in the paper, and so is every number of the value. The model also has to choose the value before the analysis runs, and is told never to try a second one because of the first result.</li>
+<li><strong>If no paper has it,</strong> the step is changed so that it does without the value, or it is skipped. The report says so.</li>
+<li><strong>What you should check.</strong> Whether the value fits your study. A cut-off from other patients, another scale or another time point can change the answer. Open the passage, and send a message to the task if you want another value.</li>
+</ul>
 <h3 id="how-certain-the-answer-is">How certain the answer is</h3>
 <p>The model calls the answer high, moderate or low in certainty and says why. Solvio lowers that, and lists its reasons, in these cases:</p>
 <table>
@@ -644,7 +669,7 @@ The drug does nothing in these made-up data. One region looked promising by chan
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.17.0">Release notes for v0.17.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.18.0">Release notes for v0.18.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

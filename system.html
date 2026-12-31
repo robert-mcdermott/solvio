@@ -23,7 +23,7 @@
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=3efe462018cd">
+<link rel="stylesheet" href="assets/style.css?v=ad074fe43303">
 <script src="assets/site.js" defer></script>
 
 </head>
@@ -182,13 +182,23 @@ SOLVIO_BEDROCK_MODELS=us.anthropic.claude-haiku-5-5,us.anthropic.claude-sonnet-5
 <tbody>
 <tr>
 <td>The model</td>
-<td>Questions, recent chat, attached text, column names, <a href="data-library.html#ask-about-a-picture">pictures that you ask about</a>, and whatever a <a href="generated-analysis.html">generated program</a> prints or draws, which can include values from your files. In a research task, also the names, descriptions and column names of other files that could help, unless you turn that off on the approval card</td>
+<td>Questions, recent chat, attached text, column names, <a href="data-library.html#ask-about-a-picture">pictures</a> and the text of <a href="data-library.html#ask-about-your-pdfs">PDFs</a> that you ask about, the text of PDFs in Files whose papers a search finds, and whatever a <a href="generated-analysis.html">generated program</a> prints or draws, which can include values from your files. In a research task, also the names, descriptions and column names of other files that could help, unless you turn that off on the approval card</td>
 <td>Use a provider account that your organization manages, or a model on your own hardware. The default, <code>ergo:cloud</code>, runs in Ollama’s cloud.</td>
 </tr>
 <tr>
 <td>Public databases and web search</td>
 <td>Search words that the model writes from a question or a result, including names such as genes or drugs. Your files are never sent.</td>
 <td>Set <code>SOLVIO_SEARCH_SERVICES=</code> with nothing after it to turn all of them off, or <a href="search.html#allowed-services">allow only some</a>. Most searches run without asking. To see and approve the words first, turn on <a href="search.html#review-a-search-plan"><strong>Review searches</strong></a> for a question, or <a href="search.html#review-first">require it for a lab</a>.</td>
+</tr>
+<tr>
+<td>NCBI and Europe PMC, for <a href="search.html#read-whole-papers">whole papers</a></td>
+<td>The PubMed Central IDs of open papers that a search found. The text of each paper then goes to the model with your question.</td>
+<td>Turn off <strong>Search options → Read whole papers</strong>, or set <code>SOLVIO_PAPERS_PER_QUESTION=0</code> for everyone. For <a href="search.html#compare-papers">tables</a>, set <code>SOLVIO_PAPERS_PER_COMPARISON=0</code>.</td>
+</tr>
+<tr>
+<td>NCBI or Europe PMC, for <a href="data-library.html#ask-about-your-pdfs">your PDFs</a></td>
+<td>The DOI of each PDF that you add to Files, to look up its citation and retraction notices. A PDF without a DOI isn’t looked up.</td>
+<td><a href="search.html#allowed-services">Leave out PubMed</a> for everyone, or for one lab.</td>
 </tr>
 <tr>
 <td>Workers</td>
@@ -243,6 +253,9 @@ Check the contrast of each accent before applying organization defaults to the w
 <h2 id="database-and-workers">Database and workers</h2>
 <p>Development stores the SQLite database and generated secret in <code>.solvio/</code>. For PostgreSQL, create the target database, configure <code>DATABASE_URL</code> and run migrations against it. Changing the URL does not move existing data. The <a href="postgres.html">restricted database profile</a> has additional setup and upgrade steps.</p>
 <p>The web process runs a worker by default in development. For <a href="architecture.html#running-separate-processes">separate processes</a>, set <code>SOLVIO_INLINE_WORKER=0</code> and start <code>uv run manage.py worker</code> alongside the web service. Use the same database, session secret and model configuration. Read the <a href="architecture.html#deployment">deployment notes</a> before exposing the service.</p>
+<h3 id="read-pdfs">Read PDFs</h3>
+<p>The Solvio worker reads the <a href="data-library.html#ask-about-your-pdfs">PDFs in Files</a>. This needs Node.js 22.12 or later on the server while Solvio runs, not only for the build. If Node.js isn’t on the path of the service, set <code>SOLVIO_NODE</code> to the program, such as <code>/opt/node/bin/node</code>. Without Node.js everything else works, and the Files page says that this server can’t read PDFs yet.</p>
+<p>A damaged or hostile PDF could harm the program that opens it. Solvio therefore opens each file in a process of its own. The process can’t use the network, start other programs or read other files of the server. It is stopped after 60 seconds or when it needs more than 1.5 GiB of memory. No analysis worker or container is needed.</p>
 <h2 id="optional-python-runners">Optional Python runners</h2>
 <p>Browser calculations work without a container. For optional Python pilots, an administrator builds <strong>one shared analysis image</strong> from the repository's <a href="https://github.com/robert-mcdermott/solvio/blob/main/deploy/analysis/Containerfile">Containerfile</a>. This is the Dockerfile for both engines. It uses a pinned base and installs the <a href="https://github.com/robert-mcdermott/solvio/blob/main/deploy/analysis/pyproject.toml">analysis dependencies</a> from a frozen uv lockfile. The model and web service cannot build images or install packages.</p>
 <p>Use a trusted checkout and a single-user loopback installation. Leave these pilots disabled on shared servers. The build may use the network. Each analysis runs offline in a fresh container. The runner uses an immutable image ID. Keep engine access in the runner process and out of the web service and containers.</p>
@@ -312,7 +325,7 @@ env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run 
 <li><strong>Workers.</strong> Open the Workers page. If a worker needs an update, the page <a href="workers.html#look-after-your-workers">shows the command</a>. Workers that were set up by hand keep working if their images were built from v0.8.0 or later. If they are older, <a href="workers.html#replace-an-image">replace the images</a>.</li>
 </ul>
 <h3 id="from-v080-or-later">From v0.8.0 or later</h3>
-<p>Migrations 0051 to 0058 are the only database changes. None of these releases needs a new setting. Apply the notes for every release newer than yours.</p>
+<p>Migrations 0051 to 0060 are the only database changes. None of these releases needs a new setting. Apply the notes for every release newer than yours.</p>
 <table>
 <thead>
 <tr>
@@ -321,6 +334,10 @@ env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run 
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>v0.18.0</td>
+<td>Run migrations 0059 and 0060. With the <a href="postgres.html#upgrade-an-older-profile">restricted PostgreSQL profile</a>, also apply <code>open_papers.sql</code> and <code>library_papers.sql</code>. The Solvio worker now needs Node.js 22.12 or later while it runs, to <a href="#read-pdfs">read PDFs</a>. It reads the PDFs that are already in Files once, in the background. Finish pending searches first, because this release changes how searches are described. Chat questions that search PubMed now read up to six <a href="search.html#read-whole-papers">open papers whole</a>, with one more model call for each. <a href="generated-analysis.html#values-from-papers">Research tasks</a> do the same in each PubMed step. Researchers can also <a href="search.html#compare-papers">compare up to 20 papers</a> in a table, with one or two model calls for each. To change these numbers or turn them off, set <a href="search.html#papers-per-question"><code>SOLVIO_PAPERS_PER_QUESTION</code> and <code>SOLVIO_PAPERS_PER_COMPARISON</code></a>. A lab that approved only some sources gets this only if it approved PubMed Central. The <strong>Workers</strong> page offers an update for programs that models write. Only the version number changed since v0.17.0, so a v0.17.0 worker can wait.</td>
+</tr>
 <tr>
 <td>v0.17.0</td>
 <td>Run migrations 0054 to 0058. With the <a href="postgres.html#upgrade-an-older-profile">restricted PostgreSQL profile</a>, also apply <code>file_spaces.sql</code>. Deleted files can now be restored for 30 days and count toward the space until then. <a href="data-library.html#configure-storage">Set another number of days</a> if your rules need it. Editors can delete files that they uploaded themselves. Files can have 10 GiB, and the space grows to 20 GiB for a person and 100 GiB for a lab or a project. To keep other limits, <a href="data-library.html#configure-storage">set them</a> before you restart. Solvio no longer starts with <code>SOLVIO_LIBRARY_QUOTA_MIB=0</code>. Run <code>uv run manage.py check_storage</code> to test where files are kept. Then <a href="workers.html#look-after-your-workers">update your workers</a>, so that programs can read files over 50 MB and <a href="chat-analysis.html#ask-about-single-cell-data">single-cell data</a>. Until then, they keep working for smaller tables. An updated worker keeps up to 50 GB of <a href="workers.html#copies-of-large-files">copies of large files</a>. In a research task, the model can now see the names, descriptions and column names of other files to <a href="chat-analysis.html#research-a-question-in-several-steps">suggest one</a>. Researchers can turn this off on the approval card. They can also ask about a <a href="data-library.html#ask-about-a-picture">picture in Files</a>, and the provider of the chosen model gets a copy. To prevent this, <a href="models.html#models-that-can-see-images">turn images off for a model</a>.</td>
@@ -379,7 +396,7 @@ env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run 
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.17.0">Release notes for v0.17.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.18.0">Release notes for v0.18.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

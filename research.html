@@ -23,7 +23,7 @@
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="assets/style.css?v=3efe462018cd">
+<link rel="stylesheet" href="assets/style.css?v=ad074fe43303">
 <script src="assets/site.js" defer></script>
 
 </head>
@@ -85,6 +85,14 @@
 <tr>
 <td>What could explain conflicting results?</td>
 <td><a href="#compare-an-uploaded-result-with-published-evidence">Compare an uploaded result with papers</a>, <a href="search.html#compare-retained-studies-in-chat">inspect study estimates</a> and <a href="search.html#check-a-publication-correction">check for corrections</a>.</td>
+</tr>
+<tr>
+<td>What do the papers say beyond their abstracts?</td>
+<td><a href="search.html#read-whole-papers">Ask in chat</a>. Solvio reads up to six open papers whole and opens each citation at its passage or table row.</td>
+</tr>
+<tr>
+<td>How do these studies differ?</td>
+<td><a href="search.html#compare-papers">Compare up to 20 papers</a> in a table with your own columns. Each value opens the paper where it was found.</td>
 </tr>
 <tr>
 <td>How do I review a large body of evidence?</td>
@@ -706,7 +714,7 @@ Select a reference to read its source. The two teaching records in this example 
 </figure>
 <p>To explore published methods separately, try “How do oncology studies report missing patient-reported fatigue scores at follow-up? Identify the denominator and missing-data approach in each paper. Mark unreported details.” Turn on <strong>Search options → Review searches</strong> to inspect search terms before public lookup. The model receives the question first. Check each cited excerpt and consult the original methods where necessary. <a href="search.html#review-a-search-plan">Review search limits</a>.</p>
 <h2 id="build-an-evidence-table">Build an evidence table</h2>
-<p>Which studies measured a change in fatigue, and which measured whether patients returned a survey? The distinction matters when choosing a denominator. In the fictional comparison, 96 of 120 participants supplied paired scores in one study. In the other, 78 of 100 eligible participants completed the month 12 survey. Only the first study reports a mean change.</p><figure id="shot-studies" >
+<p>To compare whole papers quickly, <a href="search.html#compare-papers">make a table in chat</a>. The evidence table described here is for a project. It works from saved excerpts, and two people can review each field.</p><figure id="shot-studies" >
 <a class="expand" aria-label="Enlarge screenshot. An evidence table comparing fatigue measures, denominators and outcomes across two fictional oncology studies." href="assets/studies-desktop.png">
 <img loading="lazy" alt="An evidence table comparing fatigue measures, denominators and outcomes across two fictional oncology studies." width="1340" height="990" src="assets/studies-desktop.png">
 <span aria-hidden="true">⤢</span>
@@ -716,6 +724,7 @@ Select a reference to read its source. The two teaching records in this example 
 Trace each review to a passage. These two fictional cohorts report different outcomes, fatigue change and survey completion.
 </figcaption>
 </figure>
+<p>Which studies measured a change in fatigue, and which measured whether patients returned a survey? The distinction matters when choosing a denominator. In the fictional comparison, 96 of 120 participants supplied paired scores in one study. In the other, 78 of 100 eligible participants completed the month 12 survey. Only the first study reports a mean change.</p>
 <p>If you already have a <a href="search.html#save-and-review-evidence">study review in chat</a>, use <strong>Save to project</strong> to carry its selections into this table. Outcome reviews retain eight fields, including enrolled and analyzed counts. <strong>Outside template</strong> means that a paper used a different set of fields. It does not indicate missing evidence.</p>
 <ol>
 <li>Save publications from your search, then open the project’s <strong>Library → Saved sources</strong> and add the records. You can also import Zotero CSL JSON. Select up to five publications and choose <strong>Evidence table</strong>. Each column belongs to one paper. The six rows cover design, population, sample size, methods, outcomes and limitations.</li>
@@ -856,7 +865,7 @@ Choose a starting question, specify the population and outcome, then check which
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.17.0">Release notes for v0.17.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.18.0">Release notes for v0.18.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>
