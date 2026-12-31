@@ -2,11 +2,11 @@ import { useLibraryChat } from './LibraryChat'
 import { matchesMetadata } from './libraryDiscovery'
 import { useEffect, useRef, useState } from 'react'
 import { FolderOpen, X, Download } from 'lucide-react'
-import { api, download, type Project } from './api'
+import { api, type Project } from './api'
 import {
   hasMention,
-  libraryFile,
   resolveFiles,
+  saveFile,
   UnmatchedRequest,
   tableFile,
   workflowChoices,
@@ -17,6 +17,9 @@ import {
 import { changedReference, reference, referenceChoices, versionEntry } from './fileReferences'
 import { templateName } from './workflowTemplate'
 import { uploadLibraryFiles } from './libraryUpload'
+import { uploads, useReceived } from './UploadList'
+import { sizeText as size, spaceLimit, usedBytes } from './fileSpaces'
+import { isPicture, pictureRequest, picturesIn } from './pictures'
 import './research-files.css'
 
 export type LibraryContext = {
@@ -43,8 +46,11 @@ export type LibraryContext = {
     model?: import('./storageSummary').StoragePlan,
     resolved?: string,
   ) => Promise<void>
+  // Ask a model that sees them about these pictures.
+  pictures?: (question: string, files: Entry[]) => Promise<void>
   // Offer to write code for a request that no built-in analysis accepts.
   code?: (question: string, goal: string, inputs: Entry[]) => boolean
+  openPage?: () => void
 }
 
 function capability(file: Entry, available: boolean, labInvestigations?: boolean) {
@@ -61,6 +67,7 @@ function capability(file: Entry, available: boolean, labInvestigations?: boolean
       : available
         ? 'Excel · inspect sheets or analyze columns'
         : 'Excel · analysis requires the personal Podman runner'
+  if (isPicture(file.name)) return 'Picture · needs a model that can see it'
   if (templateName(file.name)) return 'Workflow template · checked before use'
   if (tableFile(file)) return 'Table analysis'
   const name = file.name.replace(/\.gz$/i, '')
@@ -76,13 +83,6 @@ function capability(file: Entry, available: boolean, labInvestigations?: boolean
   if (/\.(rda|rdata|rds)$/i.test(file.name)) return 'Header check only'
   return 'File metadata only'
 }
-
-const size = (n: number) =>
-  n < 1024
-    ? n + ' B'
-    : n < 1024 ** 2
-      ? Math.ceil(n / 1024) + ' KiB'
-      : +(n / 1024 ** 2).toFixed(2) + ' MiB'
 
 export function useResearchFiles(
   scope: LibraryContext | undefined,
@@ -118,14 +118,17 @@ export function useResearchFiles(
   }
   const project = scope?.project
   const folders = project ? [project] : scope?.fresh ? scope.projects : []
-  const folder = destination || (scope?.lab ? project?.id : null)
+  // A project, or null for the person's own files or the lab's.
+  const folder = destination === 'lab' ? null : destination || (scope?.lab ? (project?.id ?? null) : null)
   const token = text.match(/(?:^|[\s(])(@[^\s@]*)$/)?.[1]
   const referenced = hasMention(text)
   const enabled = !!scope
   const active = open || !!token || referenced
   const here = (file: Entry) => !file.project || scope?.fresh || file.project === project?.id
   const files = data?.files.filter(here) ?? []
-  const current = files.filter((f) => f.project === folder)
+  const current = files
+    .filter((f) => f.project === folder)
+    .sort((a, b) => (a.folder ?? '').localeCompare(b.folder ?? '') || a.name.localeCompare(b.name))
   const workflow = scope?.preview && workflowChoices(text, files, project?.id)
   const choosingInput = workflow?.add === false
   const chat = useLibraryChat(
@@ -161,6 +164,11 @@ export function useResearchFiles(
     show(false)
     focus()
   }
+  useReceived((next, name) => {
+    if (!data) return
+    set(next)
+    if (name) reportUpload(name + ' is saved.')
+  })
   async function load(run: () => Promise<Inventory>) {
     const id = ++serial.current
     wait(true)
@@ -207,6 +215,17 @@ export function useResearchFiles(
     const id = serial.current
     const next = await api<Inventory>('files')
     if (id !== serial.current) return
+    const shown = scope.pictures && pictureRequest(text, next, project?.id, scope.fresh)
+    if (shown) {
+      if (shown.some((f) => data && changedReference(data.files, f))) {
+        set(next)
+        throw Error('A file changed. Check the selected version in Files before sending again.')
+      }
+      show(false)
+      await scope.pictures!(text.trim(), shown)
+      chat.clear()
+      return
+    }
     let request = text
     let linked:
       | {
@@ -289,7 +308,7 @@ export function useResearchFiles(
     chat.clear()
   }
   async function upload(files: File[], previous?: Entry) {
-    if (working || !data?.write || folder === undefined || !files.length) return
+    if (working || !data?.write || !files.length) return
     const id = ++serial.current
     resetFolder()
     stop.current = false
@@ -301,6 +320,7 @@ export function useResearchFiles(
         files,
         data,
         folder,
+        lab: !!scope?.lab,
         previous,
         release: previous && release?.file===previous.id ? release.label.trim() : undefined,
         stopped: () => stop.current || id !== serial.current,
@@ -309,17 +329,25 @@ export function useResearchFiles(
         saved: (next) => {
           if (id === serial.current) set(next)
         },
+        background: uploads.add.bind(uploads),
       })
       if (id !== serial.current) return
-      const { saved, failures, remaining } = result
+      const { saved, queued, failures, remaining } = result
+      const notes = []
       if (files.length > 1)
-        reportUpload(
+        notes.push(
           saved +
             ' of ' +
             files.length +
             ' uploads confirmed.' +
             (remaining ? ' ' + remaining + ' not attempted.' : ''),
         )
+      if (queued)
+        notes.push(
+          (queued === 1 ? 'A large file uploads' : queued + ' large files upload') +
+            ' in the background. Follow it on the Files page.',
+        )
+      if (notes.length) reportUpload(notes.join(' '))
       if (previous && saved) setRelease(undefined)
       if (previous && saved && scope?.versionSaved?.(previous.id)) show(false)
       fail(failures.join('\n'))
@@ -343,7 +371,7 @@ export function useResearchFiles(
   async function save(f: Entry, v: Version) {
     fail('')
     try {
-      download(f.name, await libraryFile(v, f.name))
+      await saveFile(v, f.name)
     } catch (e) {
       fail((e as Error).message)
     }
@@ -387,6 +415,8 @@ export function useResearchFiles(
     .filter((token) => token.startsWith('@'))
     .map((token) => reference(files, token.replace(/\.+$/, '')))
     .filter((f): f is Entry => !!f)
+  // A message about pictures only goes to a model. The composer says to which one.
+  const pictures = scope?.pictures && refs.every((f) => isPicture(f.name)) ? picturesIn(text, files) : []
   const selectedTemplate = selection.find((f) => templateName(f.name))
   const selectedTables = selection.filter(tableFile)
   const draftTemplate =
@@ -401,6 +431,11 @@ export function useResearchFiles(
       <section className="research-files" aria-label="Data library">
         <header>
           <strong>Data library</strong>
+          {scope.openPage && (
+            <button type="button" className="link" disabled={working} onClick={scope.openPage}>
+              Open the Files page
+            </button>
+          )}
           <button type="button" className="link" disabled={working} onClick={refresh}>
             Refresh
           </button>
@@ -414,11 +449,11 @@ export function useResearchFiles(
             <X size={18} />
           </button>
         </header>
-        {scope.lab && <strong>Shared with authorized project members · {scope.lab}</strong>}
+        {scope.lab && <strong>Shared with members of {scope.lab}</strong>}
         {folders.length ? (
           <select
             aria-label="Save files to"
-            value={folder ?? ''}
+            value={folder ?? (scope.lab ? 'lab' : '')}
             disabled={working}
             onChange={(e) => {
               select(e.target.value)
@@ -426,9 +461,7 @@ export function useResearchFiles(
             }}
           >
             {scope.lab ? (
-              <option disabled value="">
-                Choose a shared project
-              </option>
+              <option value="lab">Lab files</option>
             ) : (
               <option value="">Personal files</option>
             )}
@@ -443,7 +476,7 @@ export function useResearchFiles(
           </select>
         ) : (
           <strong>
-            {scope.lab ? 'Open a lab project to access its files.' : 'Personal files'}
+            {scope.lab ? 'Lab files' : 'Personal files'}
           </strong>
         )}
         {working && (
@@ -468,11 +501,10 @@ export function useResearchFiles(
         )}
         {receipt && <small role="status">{receipt}</small>}
         {error && <p role="alert">{error}</p>}
-        {data && folder !== undefined && (
+        {data && (
           <>
             <small>
-              {size(current.reduce((n, f) => n + f.versions.reduce((n, v) => n + v.size, 0), 0))} of{' '}
-              {size(data.quota)} ·{' '}
+              {size(usedBytes(data, folder))} of {size(spaceLimit(data, folder))} used ·{' '}
               {data.write
                 ? 'Upload files up to ' + size(data.maxSize) + '.'
                 : 'Read-only access.'}{' '}
@@ -553,7 +585,10 @@ export function useResearchFiles(
                         }
                       />
                     )}
-                    <strong>{f.name}</strong>
+                    <strong>
+                      {f.folder && <small>{f.folder} / </small>}
+                      <span>{f.name}</span>
+                    </strong>
                     <small>
                       {capability(f, !!scope?.storageRunner, scope?.labInvestigations)} · v
                       {f.versions[0].number} · {size(f.versions[0].size)}
@@ -638,7 +673,7 @@ export function useResearchFiles(
                         >
                           Rename
                         </button>
-                        {data.delete && (
+                        {(f.remove ?? data.delete) && (
                           <button
                             type="button"
                             className="link"
@@ -674,8 +709,8 @@ export function useResearchFiles(
                     )}
                     {deleting === f.id && (
                       <div>
-                        Delete all versions? Saved charts stay in chat, but file replay will stop
-                        working.
+                        Delete this file? You can restore it for {data.keepDeleted ?? 30} days on the Files page.
+                        Until then, saved answers can’t be run again.
                         <button className="link" type="button" onClick={() => remove('')}>
                           Cancel
                         </button>
@@ -685,7 +720,7 @@ export function useResearchFiles(
                           disabled={working}
                           onClick={() => manage(f, 'DELETE')}
                         >
-                          Delete all versions
+                          Delete file
                         </button>
                       </div>
                     )}
@@ -706,7 +741,7 @@ export function useResearchFiles(
       >
         Choose data for {scope.preview.name} v{scope.preview.number}
       </button>
-    ) : choosingInput && !disabled ? (
+    ) : pictures.length ? null : choosingInput && !disabled ? (
       <small role="status">
         {working
           ? 'Checking the library…'
@@ -761,6 +796,7 @@ export function useResearchFiles(
     choices,
     choose,
     mentioned,
+    pictures,
     submit,
     choosingInput,
   }

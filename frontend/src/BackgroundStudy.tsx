@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type Turn } from './api'
+import { spaceOf } from './fileSpaces'
 import type { Inventory } from './libraryInput'
 import { scheduleText, type VisitSchedule, type ScheduleBinding } from './visitSchedule'
 import { checkedPin } from './studyCheck'
@@ -316,7 +317,9 @@ function ReleasePanel({
         if (!live.current) return
         const form = new FormData()
         form.append('file', file)
-        if (inputs[i].project) form.append('project', inputs[i].project!)
+        const space = spaceOf(inputs[i])
+        if (space) form.append('project', space)
+        if (inputs[i].folder) form.append('folder', inputs[i].folder!)
         form.append('previous', inputs[i].versions[0].id)
         form.append('release', label)
         await api('files', 'POST', form)

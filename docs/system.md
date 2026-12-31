@@ -125,9 +125,9 @@ These are the ways that information can leave your servers, and how to control e
 
 | Where it goes | What is sent | How to control it |
 | --- | --- | --- |
-| The model | Questions, recent chat, attached text, column names, and whatever a [generated program](generated-analysis.md) prints or draws, which can include values from your files | Use a provider account that your organization manages, or a model on your own hardware. The default, `ergo:cloud`, runs in Ollama’s cloud. |
+| The model | Questions, recent chat, attached text, column names, [pictures that you ask about](data-library.md#ask-about-a-picture), and whatever a [generated program](generated-analysis.md) prints or draws, which can include values from your files. In a research task, also the names, descriptions and column names of other files that could help, unless you turn that off on the approval card | Use a provider account that your organization manages, or a model on your own hardware. The default, `ergo:cloud`, runs in Ollama’s cloud. |
 | Public databases and web search | Search words that the model writes from a question or a result, including names such as genes or drugs. Your files are never sent. | Set `SOLVIO_SEARCH_SERVICES=` with nothing after it to turn all of them off, or [allow only some](search.md#allowed-services). Most searches run without asking. To see and approve the words first, turn on [**Review searches**](search.md#review-a-search-plan) for a question, or [require it for a lab](search.md#review-first). |
-| Workers | The files for each analysis | Use [workers](workers.md) that your organization runs. The copy on the worker is deleted when a run ends. One that loses its connection may keep it until someone clears it. |
+| Workers | The files for each analysis | Use [workers](workers.md) that your organization runs. Files of up to 50 MB are deleted there when a run ends. [Copies of larger files](workers.md#copies-of-large-files) stay until the file is deleted or nobody used it for 14 days. A worker that loses its connection may keep files until someone clears them. |
 
 In [research tasks](chat-analysis.md#research-a-question-in-several-steps), Solvio also holds back file names, column names and codes that it finds only in your files, unless you typed them in your question. It compares names, so it can’t judge whether a topic itself is confidential.
 
@@ -236,17 +236,18 @@ Existing chats, projects, saved methods and research tasks stay as they are. [Sa
 
 ### From v0.8.0 or later
 
-Migrations 0051 to 0053 are the only database changes. None of these releases needs a new setting. Apply the notes for every release newer than yours.
+Migrations 0051 to 0058 are the only database changes. None of these releases needs a new setting. Apply the notes for every release newer than yours.
 
 | Release | What to check |
 | --- | --- |
+| v0.17.0 | Run migrations 0054 to 0058. With the [restricted PostgreSQL profile](postgres.md#upgrade-an-older-profile), also apply `file_spaces.sql`. Deleted files can now be restored for 30 days and count toward the space until then. [Set another number of days](data-library.md#configure-storage) if your rules need it. Editors can delete files that they uploaded themselves. Files can have 10 GiB, and the space grows to 20 GiB for a person and 100 GiB for a lab or a project. To keep other limits, [set them](data-library.md#configure-storage) before you restart. Solvio no longer starts with `SOLVIO_LIBRARY_QUOTA_MIB=0`. Run `uv run manage.py check_storage` to test where files are kept. Then [update your workers](workers.md#look-after-your-workers), so that programs can read files over 50 MB and [single-cell data](chat-analysis.md#ask-about-single-cell-data). Until then, they keep working for smaller tables. An updated worker keeps up to 50 GB of [copies of large files](workers.md#copies-of-large-files). In a research task, the model can now see the names, descriptions and column names of other files to [suggest one](chat-analysis.md#research-a-question-in-several-steps). Researchers can turn this off on the approval card. They can also ask about a [picture in Files](data-library.md#ask-about-a-picture), and the provider of the chosen model gets a copy. To prevent this, [turn images off for a model](models.md#models-that-can-see-images). |
 | v0.16.0 | Run migration 0053. Your workers keep working and appear on the new [Workers page](workers.md). The build script now calls the `worker` image `builtin`. The old name still works. |
 | v0.15.0 | Run migration 0052. With the [restricted PostgreSQL profile](postgres.md#upgrade-an-older-profile), also apply `study_records.sql`. In a project, the approval card now offers to [use earlier answers](chat-analysis.md#continue-a-study-over-several-chats). Chats that are already in a project count from the start. |
 | v0.14.0 | Run migration 0051. A research task can use up to three job slots. If people wait too long, [adjust the number of slots](architecture.md#workspace-scheduling) or [add a worker](workers.md#add-a-worker). Reports written before the upgrade have no certainty rating or chart. You can download them as Word or PDF. |
 | v0.13.0 | Attach a file again to have it checked for [problems in the data](generated-analysis.md#problems-in-the-data). |
 | v0.12.0 | With the checkbox on the approval card, research tasks can send names, such as genes and drugs, to [eight databases besides PubMed](chat-analysis.md#look-up-genes-drugs-trials-and-datasets). If your server or a lab shouldn’t reach some of them, [limit the services](search.md#configure-retrieval). |
 | v0.11.0 | Files for generated code can be up to 50 MB together. If a proxy in front of Solvio limits the size of requests, raise its limit. |
-| v0.10.0 | When a model writes a program and can see images, it also receives up to four of the figures that the program drew. The approval card says so. To keep figures back, [turn this off for a model](models.md#models-that-can-see-figures). |
+| v0.10.0 | When a model writes a program and can see images, it also receives up to four of the figures that the program drew. The approval card says so. To keep figures back, [turn this off for a model](models.md#models-that-can-see-images). |
 
 ### From before v0.8.0
 

@@ -1,4 +1,6 @@
 import { useResearchFiles, type LibraryContext } from './ResearchFiles'
+import { PictureNote } from './PictureNote'
+import { picturesFor, type Picture } from './pictures'
 import { chatSkill, chatMenu, skills, type Skill, type TableSkill } from './skillCatalog'
 import type { StudyTemplate } from './reviewTable'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -157,6 +159,7 @@ function ComposerMenu({
 
 export function Composer({
   library,
+  pictures,
   input,
   text,
   setText,
@@ -241,6 +244,13 @@ export function Composer({
   toggleWeb: () => void
   input: RefObject<HTMLTextAreaElement | null>
   library?: LibraryContext
+  // How to ask about pictures in the library.
+  pictures?: Omit<Parameters<typeof PictureNote>[0], 'pictures' | 'leave'> & {
+    // Those of the last question, for a follow-up.
+    kept?: Picture[]
+    leave: () => void
+    ask: (question: string, pictures: Picture[]) => Promise<void>
+  }
   text: string
   setText: (t: string) => void
   mode: Mode
@@ -327,6 +337,9 @@ export function Composer({
   const [dismissed, dismiss] = useState<string>()
   const files = useResearchFiles(library, text, setText, () => input.current?.focus(),
     busy || parsing || projectSelection || !!(file && !file.chart))
+  const followsPicture = !!pictures?.kept?.length && !files.mentioned && !guide && !busy
+  const seen = files.pictures.length || followsPicture
+    ? picturesFor(text, files.pictures, pictures?.kept) : []
   const shortcutsList =
     busy || files.choosingInput || dismissed === text
       ? []
@@ -383,6 +396,12 @@ export function Composer({
       setParsing(true)
       report('')
       void files.submit().catch((e) => report((e as Error).message)).finally(() => setParsing(false))
+      return
+    }
+    if (followsPicture) {
+      setParsing(true)
+      report('')
+      void pictures!.ask(text.trim(), seen).catch((e) => report((e as Error).message)).finally(() => setParsing(false))
       return
     }
     if (suggestion?.table) return (suggestion.submit ?? suggestion.open)()
@@ -528,7 +547,18 @@ export function Composer({
           ))}
         </div>
       )}
-      {!files.mentioned && !guide && suggestion && !choices.length && !parsing && (
+      {pictures && !!seen.length && !busy && !choices.length && (
+        <PictureNote
+          pictures={seen}
+          model={pictures.model}
+          models={pictures.models}
+          seeing={pictures.seeing}
+          blocked={pictures.blocked}
+          choose={pictures.choose}
+          leave={seen.some((p) => pictures.kept?.includes(p)) ? pictures.leave : undefined}
+        />
+      )}
+      {!files.mentioned && !followsPicture && !guide && suggestion && !choices.length && !parsing && (
         <div className="chat-skill tool-preview" role="group" aria-label="Suggested research tools">
           <strong>
             <Route size={16} /> {suggestion.label}
@@ -655,7 +685,7 @@ export function Composer({
           </button>
         </div>
       )}
-      {parsing && <small role="status">{files.mentioned ? 'Checking library access and file version…' : 'Reading file locally…'}</small>}
+      {parsing && <small role="status">{seen.length ? 'Opening the picture…' : files.mentioned ? 'Checking library access and file version…' : 'Reading file locally…'}</small>}
       {file && (
         <div className="file">
           <FileText />
@@ -998,6 +1028,7 @@ export function Composer({
             type="submit"
             title={
               guide ? guide.label :
+              seen.length ? 'Ask about the picture' :
               files.mentioned ? 'Use the data library' :
               inventoryPreview
                 ? (inventoryReview ? 'Preview ' : 'Search ') + inventoryPreview.source

@@ -21,6 +21,23 @@ export const MAX_TABLES = 5
 export const MAX_BYTES = 50_000_000
 
 export const isTable = (name: string) => /\.(csv|tsv)$/i.test(name) || isWorkbook(name)
+// A program can also read these, once they are saved in Files.
+export const isSavedTable = (name: string) => isTable(name) || /\.(?:(?:csv|tsv)\.gz|parquet|h5ad)$/i.test(name)
+// Single-cell files. Their table is the one of the cells.
+export const isCells = (name: string) => /\.h5ad$/i.test(name)
+// Saved files that a worker fetches and keeps, rather than getting them with each job.
+export const isKept = (f: { name: string; size: number }) => f.size > MAX_BYTES || /\.(?:parquet|h5ad)$/i.test(f.name)
+// Saved files that this browser doesn’t read.
+export const needsProgram = (f: { name: string; size: number }) => isKept(f) || /\.gz$/i.test(f.name)
+// Why no worker can read these files, if none can.
+export function keptProblem(files: { name: string; size: number }[], worker: { space: number; cells: number }) {
+  const kept = files.filter(isKept)
+  const single = kept.some((f) => isCells(f.name))
+  if (single && !worker.cells)
+    return 'No worker can open single-cell files yet. An administrator can update a worker on the Workers page.'
+  if (bytes(kept) > (single ? worker.cells : worker.space))
+    return `No worker has room for ${kept.length === 1 ? 'a file' : 'files'} this large. An administrator can update a worker, or give it more space for files, on the Workers page.`
+}
 export const bytes = (files: { size: number }[]) => files.reduce((total, f) => total + f.size, 0)
 
 export type Opened = { tables: File[]; left: string[] }
@@ -29,7 +46,9 @@ export type Opened = { tables: File[]; left: string[] }
 export async function openTables(files: File[]): Promise<Opened> {
   const found: Opened = { tables: [], left: [] }
   for (const file of files) {
-    if (!isTable(file.name)) throw Error('Choose CSV, TSV or Excel tables.')
+    if (!isTable(file.name))
+      throw Error('Choose CSV, TSV or Excel tables.' +
+        (isSavedTable(file.name) ? ' For other formats, save the file on the Files page and type @ to use it.' : ''))
     if (!isWorkbook(file.name)) {
       found.tables.push(file)
       continue

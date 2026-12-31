@@ -47,9 +47,11 @@ import type { AskAgain } from './StudyRecord'
 import type { RepeatRequest } from './projectStudy'
 import { RepeatFinding, type RepeatChoice } from './RepeatFinding'
 import { Workers } from './Workers'
+import { FilesPage } from './FilesPage'
+import { UploadBadge } from './UploadList'
 import { asksForCode, keepsDataLocal, namesRunner } from './generatedCode'
 import { TableComposer } from './TableComposer'
-import { addTables, bytes, isTable, MAX_BYTES, MAX_TABLES, openTables, originalTable, tableTypes, withoutMentions, type TableDraft } from './tableFiles'
+import { addTables, bytes, isKept, isSavedTable, isTable, MAX_BYTES, needsProgram, MAX_TABLES, openTables, originalTable, tableTypes, withoutMentions, type TableDraft } from './tableFiles'
 import { isWorkbook, reading as sheetReading, tableNotes } from './workbook'
 import { calculateForChat, chatCalculationGoal, correctionFactors, needsValidationFile } from './chatCalculation'
 import { predictionFollowup, intervalFollowup, outcomeFollowup } from './regressionPlan'
@@ -146,6 +148,7 @@ import {
   Download,
   Ellipsis,
   Folder,
+  FolderOpen,
   FolderPlus,
   History,
   Menu,
@@ -163,6 +166,8 @@ import {
   X,
 } from 'lucide-react'
 import { ShareChat } from './SharedChats'
+import { isPicture, namesPicture, picturesFor, staysOnPicture, type Picture } from './pictures'
+import { KeepFiles } from './SaveToFiles'
 import { Labs, WorkspaceButton } from './Labs'
 import {
   api,
@@ -415,6 +420,10 @@ function App() {
   const [file, setFile] = useState<Attachment | null>(null)
   const [thread, setThread] = useState('')
   const [projectHome, setProjectHome] = useState('')
+  // The Files page covers the open chat, which stays as it was.
+  const [showFiles, setShowFiles] = useState(false)
+  // The file that the Files page shows first.
+  const [shownFile, setShownFile] = useState('')
   const [note, setNote] = useState<{ turn: Turn; project: string }>()
   const [draft, setDraft] = useState<Selection>()
   const [editing, setEditing] = useState<Thread>()
@@ -978,6 +987,33 @@ function App() {
     !lastResult.plan.reviewOf && !lastResult.plan.analysisRef
       ? lastResult
       : undefined
+  // A follow-up shows the model the same pictures, until the researcher leaves them out.
+  const [leftPictures, leavePictures] = useState('')
+  const keptPictures =
+    lastResult?.plan.pictures && lastResult.id !== leftPictures && ws.name && !ws.guest &&
+    !file && !selection && !memory && !tableDraft && (automatic || mode === 'chat') &&
+    (lastResult.project_origin ?? null) === (project?.id ?? null) &&
+    staysOnPicture(text, ws.tools.map((tool) => tool.name))
+      ? lastResult.plan.pictures
+      : undefined
+  const [seeing, setSeeing] = useState<string[]>()
+  const [picturesBlocked, blockPictures] = useState(false)
+  const wantsSight = !!ws.name && !ws.guest && (!!keptPictures || namesPicture(text))
+  useEffect(() => {
+    if (!wantsSight) return
+    let live = true
+    api<{ models: string[]; supported: boolean }>('pictures/models')
+      .then((found) => {
+        if (!live) return
+        setSeeing(found.models)
+        blockPictures(!found.supported)
+      })
+      // The server checks again when the question is sent.
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [wantsSight, route, ws.lab?.id])
   const linkIntent =
     canSuggest && lastResult && lastResult === info.basis[0] && automatic
       ? evidenceLink(text, lastResult)
@@ -1162,6 +1198,7 @@ function App() {
         const id = location.hash.slice(1)
         if (data.threads.some((t) => t.id === id)) await loadChat(id)
         else if (data.projects.some((p) => 'project/' + p.id === id)) openProject(id.slice(8))
+        else if (id === 'files' && data.name && !data.guest) setShowFiles(true)
         setStartup('ready')
       })
       .catch((error) => {
@@ -1547,6 +1584,7 @@ function App() {
     setWatchTarget(undefined)
     setContextOpen(false)
     setProjectHome(projectId)
+    setShowFiles(false)
     setDraft(undefined)
     generation.current++
     setFasta(undefined)
@@ -1580,6 +1618,41 @@ function App() {
   function openProject(id: string) {
     navigate('', id)
   }
+  function openFiles(file = '') {
+    if (!ws.name || ws.guest) return show('account')
+    setShownFile(file)
+    setReading(null)
+    setMobile(false)
+    close()
+    setShowFiles(true)
+    history.replaceState(null, '', '#files')
+  }
+  function closeFiles() {
+    setShowFiles(false)
+    history.replaceState(
+      null,
+      '',
+      thread ? '#' + thread : projectHome ? '#project/' + projectHome : location.pathname + labQuery,
+    )
+  }
+  // Start a question about these files. A question that is being written on an empty page stays.
+  function askFiles(files: LibraryEntry[]) {
+    const names = files.map((f) => f.mention).join(' ') + ' '
+    const empty = home && !project && !blockTable && !tableDraft
+    if (empty) closeFiles()
+    else if (
+      (text.trim() || file || draft || memory || tableDraft) &&
+      !window.confirm('Start a new chat? Your unsent message and attachments will be cleared.')
+    )
+      return
+    else navigate('')
+    setText(empty && text.trim() ? text.trimEnd() + ' ' + names : names)
+    // The question goes after the names. A new text box would start in front of them.
+    requestAnimationFrame(() => {
+      input.current?.focus()
+      input.current?.setSelectionRange(names.length + text.length + 1, names.length + text.length + 1)
+    })
+  }
   function updateProject(p: Project) {
     setDraft(undefined)
     setWs((w) => ({
@@ -1608,6 +1681,7 @@ function App() {
   }
   async function openNotification(kind: 'chat' | 'watch', id: string, run: string) {
     if (kind === 'chat' && id === thread && turns.some((t) => t.id === run) && busy) {
+      if (showFiles) closeFiles()
       setReading(null)
       close()
       setJump(run)
@@ -3244,8 +3318,13 @@ function App() {
         },
       )
     }
-    if (entry.project && clinical) return stream(clinical.roles)
     const batchRoles = entry.project && streamingRoles(goal, sizes)
+    // A program reads files that this browser can’t, unless an enabled runner has a method for the question.
+    const runner = inspect ? ws.anndataPilot || ws.labInvestigations : ws.labCompute &&
+      !!(entry.project && (clinical || batchRoles || inputs.length === 1 && projectRegression(goal, sizes[0])))
+    if (!runner && inputs.some(f => needsProgram({ name: f.name, size: f.versions[0].size })) &&
+      codeForLibrary(question, goal, inputs)) return
+    if (entry.project && clinical) return stream(clinical.roles)
     if (batchRoles) return stream(batchRoles)
     const adjusted = entry.project && inputs.length === 1 && projectRegression(goal, entry.versions[0].size)
     if (adjusted) {
@@ -3780,7 +3859,9 @@ function App() {
 
   function proposeCode(question: string, files: CodeRequest['files'], options: Partial<CodeRequest> = {}) {
     if (!codeReady(question) || busy || pending || files.some(f => !f.file && !f.version)) return false
-    if (bytes(files) > MAX_BYTES) return false
+    // The server leaves saved files on a worker if they are too large together.
+    const sent = codeWorker?.space ? files.filter(f => f.file) : files.filter(f => !f.version || !isKept(f))
+    if (bytes(sent) > MAX_BYTES) return false
     setError('')
     offerCode({
       question, files, parts: [], language: asksForCode(question) ?? 'auto', ...options,
@@ -3793,10 +3874,10 @@ function App() {
     !hasMention(goal) && !namesRunner(goal) &&
     new Set(inputs.map(f => f.project).filter(Boolean)).size < 2 &&
     new Set(inputs.map(f => f.id)).size === inputs.length &&
-    inputs.length <= MAX_TABLES && inputs.every(f => isTable(f.name))
+    inputs.length <= MAX_TABLES && inputs.every(f => isSavedTable(f.name))
 
   const workbookQuestion = (goal: string, inputs: LibraryEntry[]) =>
-    inputs.some(f => isWorkbook(f.name)) && together(goal, inputs)
+    inputs.some(f => isWorkbook(f.name)) && inputs.every(f => isTable(f.name)) && together(goal, inputs)
 
   // Open a saved workbook here and show its sheets beside the question. Nothing is sent yet.
   async function openLibrary(question: string, goal: string, inputs: LibraryEntry[]) {
@@ -3825,7 +3906,7 @@ function App() {
       void openLibrary(question, goal, inputs)
       return true
     }
-    return together(goal, inputs) &&
+    return together(goal, inputs) && !inputs.some(f => isWorkbook(f.name)) &&
       proposeCode(question, inputs.map(f => ({ name: f.name, size: f.versions[0].size, version: f.versions[0].id })),
         { project: inputs.find(f => f.project)?.project ?? undefined })
   }
@@ -3888,6 +3969,23 @@ function App() {
     atEnd.current = true
     history.replaceState(null, '', '#' + accepted.thread)
     return true
+  }
+
+  async function askPictures(question: string, pictures: Picture[]) {
+    if (!target?.version || busy || pending) throw Error('Wait for the current answer first.')
+    if (seeing && !picturesBlocked && !seeing.includes(route))
+      throw Error(target.model + ' can’t see pictures. Choose a model that can.')
+    const serial = generation.current
+    const current = () => serial === generation.current
+    const destination = pictures.find((p) => p.project)?.project ?? project?.id
+    const accepted = await api<AcceptedCode>('pictures/questions', 'POST', {
+      question, route, reasoning, modelVersion: target.version, thread: thread || null,
+      project: destination ?? null, pictures: pictures.map((p) => p.version),
+    })
+    if (showAccepted(accepted, destination, current)) {
+      setError('')
+      setText('')
+    }
   }
 
   async function submitCode(work: (current: () => boolean) => Promise<AcceptedCode | undefined>, destination?: string, keepText = false) {
@@ -3954,7 +4052,7 @@ function App() {
       if (!ids) return
       // Give the checks the closest built-in result, calculated here from the same file.
       const only = check && !parent && files.length === 1 ? files[0] : undefined
-      const reference = only && !steps
+      const reference = only && !steps && !needsProgram(only)
         ? await readFile(only).then(readDataset).then(table => builtInReference(table, question)).catch(() => undefined)
         : undefined
       if (!current()) return
@@ -4061,7 +4159,7 @@ function App() {
         void runOneOf([source, ...more], goal, accepted).catch(report)
       } : undefined
       if (code([], undefined, fits)) return
-      if (bytes(names) > MAX_BYTES) throw Error('Use tables of up to 50 MB in total.')
+      if (bytes(names) > MAX_BYTES) throw Error('Use tables of up to 50 MB in total. Save larger ones on the Files page and type @ to use them.')
       if (fits) return runOneOf([source, ...more], goal, accepted)
       throw Error('Solvio’s built-in methods read one table at a time. Remove the tables this question doesn’t need.' + codeHint)
     }
@@ -4530,7 +4628,27 @@ function App() {
           },
           run: (goal, entries, inspect, model, resolved) => runLibrary(goal, entries, inspect, model, undefined, resolved),
           code: codeForLibrary,
+          pictures: (question, entries) => askPictures(question, picturesFor(question, entries, keptPictures)),
+          openPage: () => openFiles(),
         } : undefined}
+        pictures={target && {
+          kept: keptPictures,
+          model: target,
+          models: ws.models,
+          seeing,
+          blocked: picturesBlocked,
+          choose: (id: string) => {
+            changeMemory(undefined)
+            setRoute(id)
+            setReasoning('default')
+            focus()
+          },
+          leave: () => {
+            leavePictures(lastResult?.id ?? '')
+            focus()
+          },
+          ask: askPictures,
+        }}
         suggestion={storedEdit || pipelineFollowup || workflowExport || compareRuns || workflowChange ? undefined : suggestion}
         plan={
           canPlan
@@ -4638,11 +4756,11 @@ function App() {
               }
             : undefined : undefined}
         openSkills={() => show('skills')}
-        skill={pipelineFollowup || workflowExport || compareRuns || workflowChange ? undefined : matchedSkill}
+        skill={keptPictures || pipelineFollowup || workflowExport || compareRuns || workflowChange ? undefined : matchedSkill}
         shortcuts={allowSkill}
         allowInvestigation={allowInvestigation}
         autoQuestion={!pipelineFollowup && !workflowExport && !compareRuns && !workflowChange && !!autoQuestion}
-        inventoryPreview={linkPreview ? { ...linkPreview, review: true } : inventoryPreview}
+        inventoryPreview={keptPictures ? undefined : linkPreview ? { ...linkPreview, review: true } : inventoryPreview}
         chooseProject={project && !hasResult && !memory ? () => setContextOpen(true) : undefined}
         historyLabel={historyLabel}
         warning={warning && requestMode === 'chat'}
@@ -4984,6 +5102,11 @@ function App() {
             <Search />
             Search chats<kbd>⌘ K</kbd>
           </button>
+          <button aria-current={showFiles ? 'page' : undefined} onClick={() => openFiles()}>
+            <FolderOpen />
+            Files
+            <UploadBadge />
+          </button>
           <button onClick={() => show('runs')}>
             <Activity />
             Research activity
@@ -5018,7 +5141,7 @@ function App() {
               </div>
             )}
             {ws.projects.map((p) => (
-              <div key={p.id} className={'thread ' + (project?.id === p.id ? 'current' : '')}>
+              <div key={p.id} className={'thread ' + (project?.id === p.id && !showFiles ? 'current' : '')}>
                 <button title={p.title} onClick={() => openProject(p.id)}>
                   <Folder size={16} />
                   <span>{p.title}</span>
@@ -5034,8 +5157,11 @@ function App() {
             </div>
           )}
           {ws.threads.map((t) => (
-            <div className={'thread ' + (t.id === thread ? 'current' : '')} key={t.id}>
-              <button title={t.title} onClick={() => loadChat(t.id)}>
+            <div className={'thread ' + (t.id === thread && !showFiles ? 'current' : '')} key={t.id}>
+              <button
+                title={t.title}
+                onClick={() => (showFiles && t.id === thread ? closeFiles() : loadChat(t.id))}
+              >
                 {t.awaiting ? (
                   <ClipboardCheck size={16} aria-label="Awaiting review" color="var(--accent)" />
                 ) : t.running ? (
@@ -5088,8 +5214,8 @@ function App() {
         onDragOver={(e) => {
           if (!e.dataTransfer.types.includes('Files')) return
           e.preventDefault()
-          e.dataTransfer.dropEffect = blockTable ? 'none' : 'copy'
-          setDragging(!blockTable)
+          e.dataTransfer.dropEffect = blockTable || showFiles ? 'none' : 'copy'
+          setDragging(!blockTable && !showFiles)
         }}
         onDragLeave={(e) => {
           if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget))
@@ -5099,8 +5225,10 @@ function App() {
           if (!e.dataTransfer.types.includes('Files')) return
           e.preventDefault()
           setDragging(false)
-          if (blockTable) return
+          if (blockTable || showFiles) return
           const dropped = [...e.dataTransfer.files]
+          if (dropped.some((f) => isPicture(f.name)))
+            return report('To ask about a picture, add it on the Files page first. Then type @ in the message box and choose it.')
           if (tableDraft) {
             if (!dropped.every(f => isTable(f.name))) return report('Drop a CSV, TSV or Excel table.')
             if (!tableDraft.opening && !calculating) void attachTables(dropped)
@@ -5149,14 +5277,14 @@ function App() {
             <ChevronDown size={15} />
           </button>
           <div className="spacer" />
-          {showResults && (
+          {!showFiles && showResults && (
             <ResultsButton
               count={saved.length}
               open={!!resultList}
               toggle={() => setResultList(resultList ? undefined : { query: '' })}
             />
           )}
-          {current && !dataset && ws.lab && ws.lab.role !== 'reader' && project && (
+          {!showFiles && current && !dataset && ws.lab && ws.lab.role !== 'reader' && project && (
             <ShareChat
               key={current.id + project.id}
               thread={current.id}
@@ -5165,7 +5293,7 @@ function App() {
               disabled={busy}
             />
           )}
-          {current && !dataset && (
+          {!showFiles && current && !dataset && (
             <button
               title="Export chat"
               className="icon"
@@ -5184,7 +5312,7 @@ function App() {
             <CircleHelp />
           </button>
         </header>
-        {showResults && resultList && (
+        {!showFiles && showResults && resultList && (
           <ResultList
             switching={!!choosingPlot && !!file?.chart}
             key={choosingPlot ? resultList.request : 'browse'}
@@ -5227,7 +5355,16 @@ function App() {
             }
           />
         )}
-        {!workingInChat && home && project ? (
+        {showFiles ? (
+          <FilesPage
+            key={shownFile}
+            ws={ws}
+            start={shownFile}
+            openChat={(chat, turn) => void loadChat(chat, turn)}
+            ask={askFiles}
+            back={thread || turns.length || text.trim() || workingInChat ? closeFiles : undefined}
+          />
+        ) : !workingInChat && home && project ? (
           <ResultBridge.Provider
             value={blockTable ? null : (result) => persistResult(result, result.chart.title, text)}
           >
@@ -5343,6 +5480,7 @@ function App() {
             >
               <div className="line-length">
                 <div inert={workingInChat}>
+                  <KeepFiles.Provider value={ws.name && !ws.guest && editable ? { ws, project: project?.id ?? null, open: openFiles } : null}>
                   {turns.flatMap((t) => { const part = partOf(t, turns), exchange =
                     <Exchange
                       key={t.id}
@@ -5788,6 +5926,7 @@ function App() {
                       </Suspense>
                     ),
                   ]})}
+                  </KeepFiles.Provider>
                   {turns.some(t=>t.plan.studyRelease) && <ReleaseHistory key={thread} openHistory={openReleaseHistory} turns={turns} jump={jumpToResult} />}
                   {project && ws.labCompute && ws.lab && (
                     <LabCompute key={project.id + thread} project={project.id} lab={ws.lab}

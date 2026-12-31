@@ -26,6 +26,7 @@ from solvio import pipeline_review, recovered, watches, worker
 from solvio.accounting import record_calls
 from solvio.catalog import make_route, routes
 from solvio.db_scope import bind_workspace
+from solvio.management.commands.move_files import sees_everything
 from solvio.meter import Meter
 from solvio.models import (
     ArtifactRevision,
@@ -39,6 +40,9 @@ from solvio.models import (
     LabEvent,
     LabMethod,
     LabUsage,
+    LibraryFile,
+    LibraryFolder,
+    LibraryUpload,
     LiteratureWatch,
     Membership,
     OIDCIdentity,
@@ -345,6 +349,7 @@ def upgrade():
         cursor.execute(Path("deploy/postgres/study_releases.sql").read_text())
         cursor.execute(Path("deploy/postgres/generated_code.sql").read_text())
         cursor.execute(Path("deploy/postgres/study_records.sql").read_text())
+        cursor.execute(Path("deploy/postgres/file_spaces.sql").read_text())
         cursor.execute(Path("deploy/postgres/artifacts.sql").read_text())
         cursor.execute(Path("deploy/postgres/evidence.sql").read_text())
         cursor.execute(Path("deploy/postgres/study_review.sql").read_text())
@@ -410,6 +415,117 @@ def generated_code(guest):
     # Deleting a project looks for its study records.
     assert guest.delete(f"/api/projects/{project}").status_code in (200, 204)
     print("Generated code stayed hidden while accounts and chats could be deleted")
+
+
+def lab_files(owner, editor, reader, outsider, lab, root):
+    """Files for the whole lab, folders and restoring, under the database's own rules."""
+
+    def add(client, name):
+        form = {"file": SimpleUploadedFile(name, b"x,y\n1,2"), "project": "lab", "folder": "Base/A"}
+        return client.post("/api/files", form)
+
+    mine = add(editor, "editor.csv").json()["files"][0]
+    files = {f["name"]: f for f in add(owner, "owner.csv").json()["files"]}
+    assert add(reader, "reader.csv").status_code == 403
+    seen = reader.get("/api/files").json()
+    assert seen["files"][0]["mention"] == "@lab/Base/A/editor.csv"
+    assert [f["path"] for f in seen["folders"]] == ["Base", "Base/A"]
+    assert not outsider.get("/api/files").json()["files"]
+    other = files["owner.csv"]
+    refused = editor.delete(
+        "/api/files/" + other["id"],
+        json.dumps({"previous": other["versions"][0]["id"]}),
+        "application/json",
+    )
+    assert refused.status_code == 403
+    moved = {"project": "lab", "path": "Base", "to": "First"}
+    renamed = editor.patch("/api/files/folders", json.dumps(moved), "application/json")
+    assert renamed.status_code == 200, renamed.content[:160]
+    version = mine["versions"][0]["id"]
+    request(editor, "files/" + mine["id"], "delete", previous=version)
+    assert reader.get("/api/files/versions/" + version).status_code == 404
+    request(editor, "files/deleted/" + mine["id"])
+    assert reader.get("/api/files/versions/" + version).status_code == 200
+    request(editor, "files/" + mine["id"], "delete", previous=version)
+    request(editor, "files/deleted/" + mine["id"], "delete")
+    assert len(list(Path(root).rglob("*.csv"))) == 1
+    people = dict(User.objects.values_list("username", "id"))
+    # The database refuses what the application would never ask for.
+    with transaction.atomic():
+        bind_workspace(people["reader"], lab)
+        assert LibraryFile.objects.count() == 1
+        assert LibraryFile.objects.update(folder="") == 0
+        assert LibraryFolder.objects.all().delete()[0] == 0
+        denied(lambda: LibraryFolder.objects.create(lab_id=lab, path="Reader"))
+    with transaction.atomic():
+        bind_workspace(people["editor"], lab)
+        with connection.cursor() as cursor:
+            cursor.execute("DELETE FROM solvio_libraryversion")
+            assert cursor.rowcount == 0
+        denied(lambda: LibraryFile.objects.create(owner_id=people["owner"], name="a.csv"))
+        denied(lambda: LibraryFile.objects.update(owner_id=people["editor"]))
+    with transaction.atomic():
+        bind_workspace(people["owner"])
+        assert not LibraryFile.objects.exists() and not LibraryFolder.objects.exists()
+    request(owner, "files/" + other["id"], "delete", previous=other["versions"][0]["id"])
+    request(owner, "files/deleted/" + other["id"], "delete")
+    print("Lab files, folders and restoring passed role checks")
+
+
+def large_uploads(owner, editor, reader, outsider, lab, root):
+    """Uploads in parts, under the database's own rules."""
+
+    def start(client):
+        return client.post(
+            "/api/files/uploads",
+            json.dumps({"name": "large.csv", "size": 7, "modified": 1, "project": "lab"}),
+            "application/json",
+        )
+
+    assert start(reader).status_code == 403
+    first = start(editor)
+    assert first.status_code == 200, first.content[:160]
+    path = "/api/files/uploads/" + first.json()["id"]
+    # Its size counts for everyone in the lab, but nobody else can continue it.
+    assert owner.get("/api/files").json()["used"] == [{"project": None, "size": 7}]
+    assert not outsider.get("/api/files").json()["used"]
+    assert owner.put(path + "/1", b"x,y\n1,2", "application/octet-stream").status_code == 404
+    sent = editor.put(path + "/1", b"x,y\n1,2", "application/octet-stream")
+    assert sent.status_code == 200, sent.content[:160]
+    people = dict(User.objects.values_list("username", "id"))
+    with transaction.atomic():
+        bind_workspace(people["reader"], lab)
+        assert LibraryUpload.objects.count() == 1
+        assert LibraryUpload.objects.all()._raw_delete("default") == 0
+        denied(lambda: LibraryUpload.objects.update(name="other.csv"))
+    with transaction.atomic():
+        bind_workspace(people["owner"], lab)
+        denied(lambda: LibraryUpload.objects.update(checked=1))
+    with transaction.atomic():
+        bind_workspace(people["owner"], lab)
+        # An upload moves with its folder, also if somebody else renames that.
+        assert LibraryUpload.objects.update(folder="Moved") == 1
+    with transaction.atomic():
+        bind_workspace(people["owner"], lab)
+        assert LibraryUpload.objects.update(folder="") == 1
+    with transaction.atomic():
+        bind_workspace(people["other"])
+        assert not LibraryUpload.objects.exists()
+    done = editor.post(path, "{}", "application/json")
+    assert done.status_code == 200, done.content[:160]
+    file = done.json()["files"][0]
+    assert file["columns"] == ["x", "y"] and not done.json()["uploads"]
+    request(owner, "files/" + file["id"], "delete", previous=file["versions"][0]["id"])
+    request(owner, "files/deleted/" + file["id"], "delete")
+    # Moving files with this account would miss most of them, so the command refuses.
+    assert not sees_everything()
+    # The owner can clear an upload that somebody abandoned.
+    assert start(editor).status_code == 200
+    with transaction.atomic():
+        bind_workspace(people["owner"], lab)
+        assert LibraryUpload.objects.all().delete()[0]
+    assert not list(Path(root).rglob("*.csv"))
+    print("Large uploads passed role checks")
 
 
 def trial_review(guest):
@@ -1107,7 +1223,10 @@ def main():
         request(editor, "files/" + entry["id"], "patch", previous=version, name="study.csv")
         request(owner, "files/" + entry["id"], "delete", previous=version)
         assert reader.get(url).status_code == 404
+        request(owner, "files/deleted/" + entry["id"], "delete")
         assert not list(Path(root).rglob("*.csv"))
+        lab_files(owner, editor, reader, outsider, lab, root)
+        large_uploads(owner, editor, reader, outsider, lab, root)
         print("Shared file version passed role checks and object cleanup")
     path = f"projects/{project}"
     request(editor, path, "patch", revision=1, notes="Synthetic note")

@@ -5,6 +5,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models.signals import pre_delete
 from django.dispatch import receiver
+from django.utils import timezone
 
 
 class Lab(models.Model):
@@ -614,22 +615,58 @@ class RunnerEvent(models.Model):
         ordering = ["-created", "-id"]
 
 
+def one_space(name):
+    """A file or folder belongs to one person, one project or one lab."""
+    used = ["owner", "project", "lab"]
+    choices = models.Q()
+    for field in used:
+        choices |= models.Q(**{f"{other}__isnull": other != field for other in used})
+    return models.CheckConstraint(condition=choices, name=name)
+
+
 class LibraryFile(models.Model):
     description = models.CharField(max_length=400, blank=True, default="")
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.CASCADE)
     project = models.ForeignKey(Project, null=True, on_delete=models.CASCADE)
+    # A file for the whole lab. A project's files have only the project.
+    lab = models.ForeignKey(Lab, null=True, on_delete=models.CASCADE)
+    # A path such as "Baseline/Surveys". Empty at the top of the space.
+    folder = models.CharField(max_length=200, blank=True, default="")
     name = models.CharField(max_length=120)
+    # Set while the file can still be restored.
+    deleted = models.DateTimeField(null=True, db_index=True)
 
     class Meta:
         constraints = [
-            models.CheckConstraint(
-                condition=models.Q(owner__isnull=True, project__isnull=False)
-                | models.Q(owner__isnull=False, project__isnull=True),
-                name="one_library_scope",
+            one_space("one_library_scope"),
+            *(
+                models.UniqueConstraint(
+                    fields=[space, "folder", "name"],
+                    condition=models.Q(deleted=None),
+                    name=f"{label}_filename",
+                )
+                for space, label in (("owner", "personal"), ("project", "project"), ("lab", "lab"))
             ),
-            models.UniqueConstraint(fields=["owner", "name"], name="personal_filename"),
-            models.UniqueConstraint(fields=["project", "name"], name="project_filename"),
+        ]
+
+
+class LibraryFolder(models.Model):
+    """Keeps a folder that has no files yet. Files carry their own path."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.CASCADE)
+    project = models.ForeignKey(Project, null=True, on_delete=models.CASCADE)
+    lab = models.ForeignKey(Lab, null=True, on_delete=models.CASCADE)
+    path = models.CharField(max_length=200)
+
+    class Meta:
+        constraints = [
+            one_space("one_folder_scope"),
+            *(
+                models.UniqueConstraint(fields=[space, "path"], name=f"{label}_folder")
+                for space, label in (("owner", "personal"), ("project", "project"), ("lab", "lab"))
+            ),
         ]
 
 
@@ -655,13 +692,17 @@ class StudyWatch(models.Model):
 class LibraryVersion(models.Model):
     release = models.CharField(max_length=48, null=True)
     preparation = models.JSONField(null=True)
+    # For a result saved from a chat: the question, the programs and the versions they read.
+    origin = models.JSONField(null=True)
     columns = models.JSONField(null=True)
+    # What a worker found in a file that is too large for this server: rows, and columns with types.
+    profile = models.JSONField(null=True)
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     file = models.ForeignKey(LibraryFile, related_name="versions", on_delete=models.CASCADE)
     number = models.PositiveIntegerField()
     uploader = models.PositiveBigIntegerField()
     created = models.DateTimeField(auto_now_add=True)
-    size = models.PositiveIntegerField()
+    size = models.PositiveBigIntegerField()
     sha256 = models.CharField(max_length=64)
     store = models.CharField(max_length=64)
     suffix = models.CharField(max_length=20)
@@ -680,13 +721,58 @@ class LibraryRemoval(models.Model):
     id = models.UUIDField(primary_key=True)
     store = models.CharField(max_length=64)
     suffix = models.CharField(max_length=20)
+    # The bucket's name for an upload that was not finished.
+    multipart = models.CharField(max_length=1024, blank=True, default="")
+
+
+class LibraryUpload(models.Model):
+    """A large file that arrives in parts. Its ID becomes the ID of the new version."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.CASCADE)
+    project = models.ForeignKey(Project, null=True, on_delete=models.CASCADE)
+    lab = models.ForeignKey(Lab, null=True, on_delete=models.CASCADE)
+    folder = models.CharField(max_length=200, blank=True, default="")
+    name = models.CharField(max_length=120)
+    # The version that this one follows, if the file exists already.
+    previous = models.CharField(max_length=36, blank=True, default="")
+    release = models.CharField(max_length=48, null=True)
+    uploader = models.PositiveBigIntegerField()
+    size = models.PositiveBigIntegerField()
+    # When the file last changed on the person's computer, to recognize it again.
+    modified = models.PositiveBigIntegerField(default=0)
+    part = models.PositiveIntegerField()
+    # Received part numbers, each with the bucket's tag for it.
+    parts = models.JSONField(default=dict)
+    store = models.CharField(max_length=64)
+    suffix = models.CharField(max_length=20)
+    multipart = models.CharField(max_length=1024, blank=True, default="")
+    updated = models.DateTimeField(default=timezone.now, db_index=True)
+    # The web process that is reading the file to check it, and how far it is.
+    checker = models.CharField(max_length=32, blank=True, default="")
+    checked = models.PositiveBigIntegerField(default=0)
+    checked_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [one_space("one_upload_scope")]
+
+
+@receiver(pre_delete, sender=LibraryUpload)
+def remove_library_upload(sender, instance, **kwargs):
+    from .library_storage import schedule_removal
+
+    # A finished upload is a version now, with the same ID and contents.
+    if not LibraryVersion.objects.filter(pk=instance.pk).exists():
+        schedule_removal(instance)
 
 
 @receiver(pre_delete, sender=LibraryVersion)
 def remove_library_version(sender, instance, **kwargs):
+    from .large_files import forget
     from .library_storage import schedule_removal
 
     schedule_removal(instance)
+    forget(instance)
 
 
 class LabComputation(models.Model):
@@ -756,12 +842,13 @@ class CodeInput(models.Model):
     lab = models.ForeignKey(Lab, null=True, on_delete=models.CASCADE)
     created = models.DateTimeField(auto_now_add=True, db_index=True)
     name = models.CharField(max_length=120)
-    size = models.PositiveIntegerField()
+    size = models.PositiveBigIntegerField()
     sha256 = models.CharField(max_length=64)
     # Row count and column names with types. No values.
     profile = models.JSONField()
     # The library version it was copied from, if any.
     version = models.UUIDField(null=True)
+    # Empty for a stored file that a worker fetches by itself.
     data = models.BinaryField(editable=False)
 
 
@@ -848,6 +935,14 @@ class ComputeAgent(models.Model):
     code_run = models.OneToOneField(CodeRun, null=True, on_delete=models.SET_NULL)
     # The image for generated programs, as last reported by this worker.
     code_image = models.CharField(max_length=71, blank=True)
+    # Room for the stored files of one job, in bytes. Zero for a worker that can't fetch them.
+    file_space = models.PositiveBigIntegerField(default=0)
+    # Checksums of the files that it keeps, as last reported.
+    files = models.JSONField(default=list)
+    # Its image for programs can open single-cell files. An older image lacks the packages.
+    cells = models.BooleanField(default=False)
+    # A file was deleted, so the worker has to compare its copies with what is still stored.
+    recheck = models.BooleanField(default=False)
     key = models.CharField(max_length=32, blank=True)
     phase = models.CharField(max_length=16, blank=True)
     output = models.BinaryField(default=bytes)

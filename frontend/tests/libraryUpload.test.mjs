@@ -88,5 +88,33 @@ test('a concurrent name conflict never triggers an overwrite or a retry', async 
     }),
   )
   assert.deepEqual(sent, ['b.csv', 'c.csv'])
-  assert.deepEqual(result, { saved: 1, failures: ['b.csv · changed'], remaining: 0 })
+  assert.deepEqual(result, { saved: 1, failures: ['b.csv · changed'], queued: 0, remaining: 0 })
+})
+
+test('a file that needs several requests goes to the background with its place', async () => {
+  const large = []
+  const big = (name) => Object.defineProperty(file(name), 'size', { value: 17 * 1024 ** 2 })
+  const options = batch([], {
+    data: { ...data, maxSize: 1024 ** 3 },
+    files: [big('big.h5ad'), file('b.csv')],
+    path: 'Baseline',
+    lab: true,
+    folder: null,
+    send: async () => data,
+    background: (f, place) => large.push([f.name, place.space, place.folder, place.previous]),
+  })
+  const result = await uploadLibraryFiles(options)
+  assert.deepEqual(large, [['big.h5ad', 'lab', 'Baseline', undefined]])
+  assert.deepEqual([result.saved, result.queued, result.remaining], [1, 1, 0])
+  await uploadLibraryFiles({
+    ...options,
+    files: [big('a.csv')],
+    folder: 'lab',
+    previous: { ...saved, folder: '' },
+    release: 'wave-2',
+    background: (f, place) => large.push(place),
+  })
+  assert.deepEqual(large[1], {
+    space: 'lab', folder: '', previous: 'pinned', release: 'wave-2',
+  })
 })

@@ -10,24 +10,24 @@ Solvio works with Anthropic, OpenAI, AWS Bedrock, Ollama and OpenAI-compatible s
 
 Set `SOLVIO_CONTEXT_WINDOW` for the default route or `context_window` in each additional `[[models]]` entry. Use the token capacity of the deployed endpoint, between 4,096 and 10,000,000. Restart the web service and worker together. Leaving it unset shows an unknown limit. This setting controls Solvio's budget and cannot increase a deployment's capacity.
 
-Solvio estimates one token per three UTF-8 bytes plus message overhead. It reserves 4,096 tokens for an ordinary reply or 16,384 with reasoning enabled or left at the default on a reasoning route. Planning reserves 512 or 2,048 tokens. Extracting passages, checking a whole answer and screening reserve between 2,048 and 16,384. Writing a program reserves 16,384 or 32,768, and each figure it sends counts as 4,800. Each reserve is capped at half the configured window. These estimates do not guarantee a provider token count or generation length. Evidence and system instructions also consume space. The worker removes oldest whole dialogue pairs first. If required input plus the reserve still exceeds the estimate, the call stops before inference. Try a smaller request or another approved deployment. See [reviewed compaction](research.md#what-the-model-sees).
+Solvio estimates one token per three UTF-8 bytes plus message overhead. It reserves 4,096 tokens for an ordinary reply or 16,384 with reasoning enabled or left at the default on a reasoning route. Planning reserves 512 or 2,048 tokens. Extracting passages, checking a whole answer and screening reserve between 2,048 and 16,384. Writing a program reserves 16,384 or 32,768, and each image it sends counts as 4,800. Each reserve is capped at half the configured window. These estimates do not guarantee a provider token count or generation length. Evidence and system instructions also consume space. The worker removes oldest whole dialogue pairs first. If required input plus the reserve still exceeds the estimate, the call stops before inference. Try a smaller request or another approved deployment. See [reviewed compaction](research.md#what-the-model-sees).
 
-## Models that can see figures
+## Models that can see images
 
-When a model writes an analysis program, it can [look at the figures](generated-analysis.md#figures) before it answers. Solvio decides for each route whether to send them.
+Two features need a model that can see images: [questions about a picture](data-library.md#ask-about-a-picture) in Files, and programs whose [figures the model looks at](generated-analysis.md#figures) before it answers. Solvio decides for each route whether to send images.
 
-| Route | Figures are sent |
+| Route | Images are sent |
 | --- | --- |
 | Claude, from Anthropic or Bedrock | Yes |
 | OpenAI’s own endpoint | For GPT-5 and GPT-6 models, o3 and o4-mini |
 | Ollama | If Ollama lists `vision` among the model’s capabilities |
 | Other Bedrock models and compatible gateways | No, unless you say so |
 
-To change this, set `images = true` or `images = false` in the model’s `[[models]]` entry, or `SOLVIO_MODEL_IMAGES=1` or `0` for the default route. Restart the web service and worker together. If a provider rejects a request with figures, Solvio repeats it without them and notes that in the answer. The setting doesn’t affect a lab’s approval of a model.
+To change this, set `images = true` or `images = false` in the model’s `[[models]]` entry, or `SOLVIO_MODEL_IMAGES=1` or `0` for the default route. Restart the web service and worker together. If a provider rejects a request with figures, Solvio repeats it without them and notes that in the answer. A question about a picture stops instead and asks for another model. The setting doesn’t affect a lab’s approval of a model.
 
 ## Production model routes
 
-Ollama is optional. Configure the deployment your organization approves. Solvio sends reviewed analysis summaries and chat briefs as text through the selected adapter. A chart in the transcript requires no image upload or vision capability. The exception is a program that the model writes, whose [figures it can look at](#models-that-can-see-figures).
+Ollama is optional. Configure the deployment your organization approves. Solvio sends reviewed analysis summaries and chat briefs as text through the selected adapter. A chart in the transcript requires no image upload or vision capability. The exceptions are [pictures that you ask about](data-library.md#ask-about-a-picture) and a program that the model writes, whose [figures it can look at](#models-that-can-see-images).
 
 For an [Azure OpenAI v1 deployment in Microsoft Foundry](https://learn.microsoft.com/en-us/azure/foundry/openai/api-version-lifecycle) supporting streaming Chat Completions and bearer authentication, use the OpenAI protocol and supply the deployment name. For example, add this to the model catalog and set the secret on the server.
 

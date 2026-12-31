@@ -1,3 +1,4 @@
+import { QuestionPictures } from './PictureNote'
 import { CodeResult } from './CodeResult'
 import { MethodSaved } from './MethodSaved'
 import { Reproduced } from './Reproduced'
@@ -696,6 +697,7 @@ export function Exchange({
   return (
     <article className="exchange" id={turn.id ? `run-${turn.id}` : undefined} tabIndex={-1}>
       <div className="question">
+        {!!turn.id && turn.plan.pictures && <QuestionPictures turn={turn.id} pictures={turn.plan.pictures} />}
         {turn.plan.analysisRef ? (
           <button
             type="button"

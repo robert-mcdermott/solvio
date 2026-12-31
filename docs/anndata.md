@@ -1,5 +1,7 @@
 # Inspect an AnnData file
 
+To ask your own questions about an `.h5ad` file, such as which genes differ between groups, see [single-cell data in chat](chat-analysis.md#ask-about-single-cell-data). This page covers fixed checks that a local installation can run with Podman.
+
 Before comparing cohorts, check whether observations can be linked to donors, samples and visits. You can inspect a file in Data Chat or from the command line. Both use a local rootless Podman runner. Inspection in Data Chat is optional, off by default and limited to personal workspaces on a single-user local installation. It is not available in labs or production. Build the analysis image from the checkout that you run.
 
 ## What is a donor?
@@ -146,7 +148,7 @@ Checksums can detect accidental changes. They cannot identify who created the bu
 
 Use this check before comparing groups. Map a donor identifier and at least one condition or visit field. A sample field is optional. Use unique donor IDs across the entire file. If the same ID is reused for different people in different cohorts, the pooled count will be misleading.
 
-1. Confirm the mapping and review the proposed grouping. Make sure the condition and visit fields contain only public category labels. The results and downloads show those labels. Never use personal identifiers as group labels.
+1. Confirm the mapping and review the proposed grouping. The results and downloads show the labels of the condition and visit fields, so never use personal identifiers as group labels.
 2. Select **Approve & run coverage checks**. The browser resends the complete file and reviewed mapping to the local runner. The operation checks the file fingerprint and image ID. A changed mapping clears the results and requires approval again.
 3. Switch between **Donors** and **Observations** to see whether similar numbers of observations come from similar numbers of donors. Inspect the table for observations without donor or sample IDs. A sample ID associated with several donor IDs prompts a review of the sample annotations.
 4. Use **Figure SVG** for an editable vector figure or **Printable report** for a standalone HTML file containing the selected chart, counts, methods and provenance. Print it or save as PDF. **Coverage JSON** preserves the inventory, versioned operation, reviewed mapping, aggregate counts and tool fingerprints.

@@ -17,7 +17,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from pydantic import BaseModel, Field, ValidationError
 
-from . import code_checks, code_files, code_runs
+from . import code_checks, code_files, code_runs, large_files
 from .access import (
     allowed,
     body,
@@ -868,6 +868,10 @@ def prepare_method(request):
                 return error("Choose a finished analysis with generated code.", 409)
             if not made.get("passed"):
                 return error("Correct the failed checks before you save this as a method.", 409)
+            if any(f.get("mounted") for f in made["files"]):
+                return error(
+                    "An analysis of a file this large can’t be saved as a method yet.", 409
+                )
             if any(f.get("wide") for f in made["files"]):
                 return error("Tables with over 400 columns can’t be saved as a method yet.", 409)
             if not made["result"]["estimates"]:
@@ -965,13 +969,20 @@ def method_plan(user, lab, found, chosen):
     stored = CodeInput.objects.filter(owner=user, lab=lab).in_bulk([c.id for c in chosen])
     if len(stored) != len(chosen):
         raise Refused(error("The files are no longer on the server. Attach them again.", 409))
+    if any(i.profile.get("mounted") for i in stored.values()):
+        raise Refused(
+            error(
+                "Saved methods can’t read files this large, or Parquet and single-cell files.", 409
+            )
+        )
     if sum(i.size for i in stored.values()) > MAX_INPUT:
         raise Refused(error(code_files.TOO_LARGE, 413))
     files, matched, problems, unknown = [], [], [], []
     for wanted, choice in zip(found.inputs, chosen, strict=True):
         item = stored[choice.id]
         raw = code_files.contents(item)
-        data, changes, wrong, extra = fitted(item.name, raw, wanted, choice.columns, choice.values)
+        name = large_files.called(item)
+        data, changes, wrong, extra = fitted(name, raw, wanted, choice.columns, choice.values)
         described = item.profile
         if not wrong:
             notes = dict(notes=item.profile["notes"]) if item.profile.get("notes") else {}
@@ -989,7 +1000,7 @@ def method_plan(user, lab, found, chosen):
             item = CodeInput.objects.create(
                 owner=user,
                 lab=lab,
-                name=item.name,
+                name=name,
                 size=len(data),
                 sha256=hashlib.sha256(data).hexdigest(),
                 profile=described,

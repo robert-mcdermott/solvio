@@ -25,7 +25,7 @@ pytestmark = pytest.mark.django_db
 ROOT = Path(__file__).resolve().parents[1]
 CODE, BUILTIN, OTHER = ("sha256:" + c * 64 for c in "cbd")
 FACTS = dict(engine="docker", arch="x86_64", cpus=16, memoryMB=64000)
-LIMITS = dict(cpus=4, memoryMB=8192, seconds=600)
+LIMITS = dict(cpus=4, memoryMB=8192, seconds=600, filesGB=50)
 
 
 @pytest.fixture

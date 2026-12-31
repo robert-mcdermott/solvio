@@ -21,7 +21,7 @@ Give the worker a name and say how it reaches Solvio. The other choices suit mos
 - **Name.** Anyone who is offered generated programs can see it, so choose one that is fine to show.
 - **How it reaches this Solvio.** Choose **Over SSH from this computer** if Solvio runs on your own computer, and enter the login that you use with `ssh`. Choose **Directly, at Solvio’s web address** if Solvio has an address that starts with `https://`. See [which one to choose](#where-to-run-the-command).
 - **What it runs.** Leave **Generated programs** selected. Add **Built-in lab analyses** only if a lab needs them. See [the difference](#what-a-worker-runs).
-- **Limits for each generated program.** Open this to change how much of the server one program may use. The standard limits are 4 CPUs, 8 GB of memory and 10 minutes.
+- **Limits for each generated program.** Open this to change how much of the server one program may use. The standard limits are 4 CPUs, 8 GB of memory and 10 minutes, and 50 GB for [copies of large files](#copies-of-large-files).
 
 ### Step 3. Run the command
 
@@ -34,7 +34,7 @@ The command checks the server, builds what the worker needs, tests it and starts
 - Linux, on an Intel, AMD or ARM processor
 - Docker or Podman, usable by the account that runs the command
 - Python 3.9 or later. Bash, curl, flock and gzip are normally there already.
-- About 12 GB of free disk space, and internet access while it is being set up
+- About 12 GB of free disk space, more if researchers use [large files](#copies-of-large-files), and internet access while it is being set up
 
 Use an ordinary account. The command never asks for administrator rights and puts everything in one folder, `~/.solvio-worker`. Anyone who can use Docker or Podman on that server may be able to read the data of a running job, so choose a server where that is acceptable.
 
@@ -97,6 +97,17 @@ The Workers page shows the state of each one.
 
 Adding, updating or removing a worker needs no restart of Solvio and doesn’t disturb jobs on other workers. Changes appear in the lab’s activity log.
 
+## Copies of large files
+
+Files of up to 50 MB travel with each job and are deleted when it ends. For a larger file from the [library](data-library.md), and for Parquet and `.h5ad` files, the worker fetches a copy and keeps it, so that the next question starts at once.
+
+- **Which files.** Solvio gives a worker only the files of the job it has at that moment. The lab, project and person must still have access.
+- **How much.** Up to 50 GB unless you change **Space for files** in the worker’s settings. The worker removes the least recently used copies first, and always leaves 10% of the disk or 10 GiB free, whichever is smaller. Enter 0 to keep none. Large files then need another worker.
+- **How long.** A copy goes when someone deletes the file from Files, at the worker’s next contact with Solvio. It stays if the same contents are also saved elsewhere, such as in a lab’s files. Copies that nobody used for 14 days go as well.
+- **Where.** In `~/.solvio-worker/state/files`, named by checksum and readable by the worker’s account only. Programs see just the files of their own question. An administrator of that server can read them, so choose a server where that is acceptable.
+
+The first question about a file waits for the transfer. A fast connection between Solvio and its workers helps most here. Later questions prefer a worker that has the file.
+
 ## If something goes wrong
 
 | What you see | What to do |
@@ -105,6 +116,8 @@ Adding, updating or removing a worker needs no restart of Solvio and doesn’t d
 | “This setup code was used before or has expired” | Choose **Set up again** or **Get a new setup command** on the page |
 | `curl` can’t connect | The worker can’t reach that address. Open the address on the worker, or choose **Over SSH** if Solvio runs on your own computer. |
 | The worker stops when you sign out | Ask an administrator of the server to run `sudo loginctl enable-linger YOUR-ACCOUNT` |
+| “No worker has room for files this large” in a chat | [Update the worker](#look-after-your-workers) if the page offers it. Otherwise give it more **Space for files** in its settings, or free disk space on that server. |
+| “No worker can open single-cell files yet” | [Update the worker](#look-after-your-workers). The new version adds the packages for `.h5ad` files. |
 | Installed but not connected | On the worker, run `journalctl --user -u solvio-worker -n 20` to see why |
 | “No systemd service manager” | The command prints the line that starts the worker. Keep it running with the tool you normally use. |
 | “This machine is already a worker” for another Solvio | Remove that one first, or put `SOLVIO_WORKER_DIR=~/.solvio-worker-2` before `SOLVIO_CODE` to have both |
@@ -117,7 +130,7 @@ Every signed-in person can use them in their own workspace, and lab owners and e
 - **Names are visible.** Everyone who is offered generated programs sees the names of the workers and [whether each is connected](chat-analysis.md#see-which-workers-are-connected). Choose names that are fine to show.
 - **Approval.** Researchers approve each question after seeing where their files go. Tell them [which data they may use](system.md#use-internal-data).
 - **What leaves the browser.** The files go to Solvio and the worker. The configured model receives the question, column names and types, and whatever the program prints, reports or [draws](generated-analysis.md#figures).
-- **Limits.** A question can use five files, up to 50 MB in total (10 MB after compression), and four runs of ten minutes. Checking an answer adds up to four more runs. Each person can have three questions in progress at once, across all their chats. When one finishes they can ask another, with no limit on the total. A question that finds no free worker within 30 minutes stops.
+- **Limits.** A question can use five files and four runs of ten minutes. Attached files can have 50 MB in total. [Larger ones](#copies-of-large-files) come from the library. Checking an answer adds up to four more runs. Each person can have three questions in progress at once, across all their chats. When one finishes they can ask another, with no limit on the total. A question that finds no free worker within 30 minutes stops.
 - **Research tasks and saved methods.** The same switch and workers cover [research in several steps](chat-analysis.md#research-a-question-in-several-steps) and [saved methods](chat-analysis.md#save-a-method-and-use-it-again). A task runs up to eight steps, at most three of them at the same time, and counts as one question in progress. The limits above apply to each step. Unless the researcher clears **Search public databases when it helps**, public services also receive search terms that the model writes, which can include gene or drug names from the results. They are PubMed, ClinicalTrials.gov, GEO, UniProt, NCBI Gene, Ensembl, Reactome, Open Targets and ChEMBL. They never receive the file.
 
 To offer generated programs only in some workspaces, use a [policy file](#limit-who-can-use-generated-programs).

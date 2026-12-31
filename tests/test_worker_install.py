@@ -73,7 +73,7 @@ def test_the_command_installs_a_worker(node):
     assert node.kinds == ["code", "agent"]
     config = json.loads((node.folder / "agent.json").read_text())
     assert config["server"] == SERVER and config["image"] == "" and config["socket"] == ""
-    assert config["code"] == dict(image=CODE, cpus=4, memoryMB=8192, seconds=600)
+    assert config["code"] == dict(image=CODE, cpus=4, memoryMB=8192, seconds=600, filesGB=50)
     for name in ("agent.json", "enrollment.json"):
         assert (node.folder / name).stat().st_mode & 0o777 == 0o600
     assert node.folder.stat().st_mode & 0o777 == 0o700

@@ -1,0 +1,92 @@
+.question-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 10px;
+  white-space: normal;
+}
+.question-pictures figure {
+  margin: 0;
+  max-width: 260px;
+}
+.question-pictures img {
+  display: block;
+  max-width: 100%;
+  max-height: 200px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+}
+.question-pictures a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+.question-pictures figcaption {
+  margin-top: 5px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.question-pictures figcaption span,
+.question-pictures small,
+.picture-gone {
+  color: var(--muted);
+}
+.question-pictures small {
+  display: block;
+}
+.picture-gone {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 14px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  font-size: 13px;
+}
+.picture-gone svg,
+.picture-note > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.picture-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.picture-note[data-warning='false'] {
+  flex-wrap: nowrap;
+}
+.picture-note > span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.picture-note[data-warning='true'] > span {
+  color: var(--ink);
+}
+.picture-note button.subtle {
+  padding: 4px 10px;
+  font-size: 13px;
+}
+.picture-note button.icon {
+  width: 28px;
+  height: 28px;
+}
+.picture-note button.icon svg {
+  width: 14px;
+  height: 14px;
+}
+@media (max-width: 680px) {
+  .picture-note button.subtle,
+  .picture-note button.icon {
+    min-height: 40px;
+  }
+  .picture-note button.icon {
+    width: 40px;
+  }
+}

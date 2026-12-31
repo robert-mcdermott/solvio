@@ -51,6 +51,10 @@ def store(request, tmp_path, settings, monkeypatch):
             from benchmarks.live_storage import start_gateway
 
             return start_gateway(request, settings, tmp_path, monkeypatch)
+        if os.getenv("SOLVIO_TEST_S3_BUCKET"):
+            from benchmarks.live_storage import use_bucket
+
+            return use_bucket(request, settings, monkeypatch)
         bucket = Bucket()
         settings.LIBRARY_BUCKET = "test-research"
         monkeypatch.setattr(storage, "client", lambda: bucket)
@@ -157,6 +161,7 @@ def test_private_versions_and_integrity(store, owner, client, settings):
         == 200
     )
     assert client.get(path(v2)).status_code == 404
+    assert client.delete("/api/files/deleted/" + item["id"]).status_code == 200
     assert not LibraryRemoval.objects.exists()
     assert not (store if isinstance(store, dict) else list(store.rglob("*.csv")))
 
@@ -174,10 +179,12 @@ def test_scope_and_revocation(store, owner, client):
     membership = Membership.objects.create(user=member, lab=lab, role="editor")
     client.force_login(member)
     item = upload(client, project=project, **headers).json()["files"][0]
-    assert item["mention"] == "@project2/measurements.csv"
+    assert item["mention"] == "@project2/measurements.csv" and item["remove"]
     v = item["versions"][0]
     assert client.get(path(v)).status_code == 404
     assert client.get(path(v), **headers).content == DATA
+    # An editor can't delete a file to which someone else added a version.
+    LibraryVersion.objects.filter(pk=v["id"]).update(uploader=owner.pk)
     assert (
         client.delete(
             "/api/files/" + item["id"],

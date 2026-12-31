@@ -10,10 +10,11 @@ from datetime import timedelta
 from typing import Annotated, Literal
 
 from django.db import connection, transaction
+from django.db.models import BooleanField, ExpressionWrapper, Q
 from django.utils import timezone
 from pydantic import Field, model_validator
 
-from . import code_files, methods
+from . import code_files, large_files, methods
 from .access import denied_projects, is_guest, role_for
 from .compute_backend import PolicyError
 from .db_scope import bind_workspace
@@ -153,6 +154,10 @@ def available(user, lab):
         online=any(w["state"] in ("ready", "busy") for w in workers),
         workers=sorted(workers, key=lambda w: w["name"]),
         seconds=CHAT_SECONDS,
+        # The most that one question can read from files that stay on a worker.
+        space=max(agent.file_space for agent in agents),
+        # The same for single-cell files, which older workers can't open.
+        cells=max(agent.file_space if agent.cells else 0 for agent in agents),
         enabled=not Preference.objects.filter(user=user, generated_code=False).exists(),
     )
 
@@ -178,6 +183,12 @@ def chat_allowed(run, config):
 
 
 def allowed(run, lab, config):
+    if "preview" in run.plan:
+        # Solvio's own reader describes a stored file, and the program came from nobody.
+        home = run.plan["preview"]["lab"]
+        found = Lab.objects.filter(pk=home).first() if home else None
+        gone = bool(home) and not found
+        return enabled(lab, config) and not gone and workspace_allowed(run.author, found, config)
     if "chat" in run.plan:
         # The person confirmed that these files are public when they approved the run.
         return enabled(lab, config) and chat_allowed(run, config)
@@ -190,8 +201,25 @@ def allowed(run, lab, config):
     )
 
 
-def submit(user, lab, language, program, files, *, seconds=600, turn=None, purpose=""):
-    """Queue one program with named input files. The caller has the researcher's approval."""
+def submit(
+    user,
+    lab,
+    language,
+    program,
+    files,
+    *,
+    seconds=600,
+    turn=None,
+    purpose="",
+    mounts=(),
+    count=0,
+    preview=None,
+):
+    """Queue one program with named input files. The caller has the researcher's approval.
+
+    mounts are stored files that the worker fetches. With count, the rows of each group in them are
+    counted after the program, within this many seconds from its start.
+    """
     from .worker_pool import current
 
     config = current()
@@ -199,8 +227,9 @@ def submit(user, lab, language, program, files, *, seconds=600, turn=None, purpo
         raise PolicyError("Choose Python or R and a limit from 10 seconds to one hour.")
     if not program.strip() or len(program) > 200_000:
         raise PolicyError("Provide a program of up to 200,000 characters.")
-    if len(files) > MAX_FILES or any(
-        not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", name) for name in files
+    if len(files) + len(mounts) > MAX_FILES or any(
+        not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", name)
+        for name in [*files, *(m["name"] for m in mounts)]
     ):
         raise PolicyError("Use up to 20 inputs with simple file names.")
     listed = [
@@ -218,13 +247,20 @@ def submit(user, lab, language, program, files, *, seconds=600, turn=None, purpo
             seconds=seconds,
             **({"chat": str(turn.pk)} if turn else {}),
             **({"purpose": purpose} if purpose else {}),
+            **({"mounts": mounts} if mounts else {}),
+            **({"preview": preview} if preview else {}),
         ),
     )
     if not allowed(run, lab, config):
         raise PolicyError(
             "This lab, account or file is not approved for generated code on remote workers."
         )
-    language, program, files = code_files.job(language, program, files)
+    # The program that describes a file gets its place and not a name for it.
+    links = (
+        {m["name"]: large_files.path(m) for m in mounts} if purpose != large_files.PURPOSE else {}
+    )
+    reader = large_files.READER.read_text() if count else ""
+    language, program, files = code_files.job(language, program, files, links, reader, count)
     request = json.dumps(
         dict(
             key=run.pk.hex,
@@ -262,6 +298,8 @@ def close(run, state, note, *, output=b""):
     run.state, run.note, run.output, run.transfer = state, note, output, b""
     run.finished = timezone.now()
     run.save()
+    if "preview" in run.plan:
+        large_files.previewed(run)
     if run.turn_id:
         # Hand the question back to the research worker to read the outcome.
         Turn.objects.filter(pk=run.turn_id, status="running").update(
@@ -278,6 +316,12 @@ def submit_chat(turn, language, program, purpose="", extra=None):
 
     config = current()
     pinned = turn.plan["generated"]["files"]
+    lab = Lab.objects.get(pk=config.lab)
+    mounts = large_files.mounts(pinned)
+    if purpose == large_files.PURPOSE:
+        # Read the new files, and nothing else.
+        pinned, mounts = [], large_files.mounts(large_files.unread(turn.plan["generated"]))
+    pinned = [f for f in pinned if not f.get("mounted")]
     inputs = CodeInput.objects.in_bulk([f["input"] for f in pinned])
     files = {}
     for f in pinned:
@@ -285,18 +329,24 @@ def submit_chat(turn, language, program, purpose="", extra=None):
         if not saved or saved.sha256 != f["sha256"]:
             raise PolicyError("The uploaded files were removed. Attach them and ask again.")
         files[f["name"]] = code_files.contents(saved)
+    count = 0
+    if mounts and purpose in ("", "second"):
+        # Leave time to end before the worker's own limit.
+        count = min(CHAT_SECONDS, large_files.limits(mounts)["seconds"]) - 15
     files.update(extra or {})
     if language == "python":
         files.update(methods.attached(program))
     return submit(
         turn.thread.owner,
-        Lab.objects.get(pk=config.lab),
+        lab,
         language,
         program,
         files,
         seconds=CHAT_SECONDS,
         turn=turn,
         purpose=purpose,
+        mounts=mounts,
+        count=count,
     )
 
 
@@ -319,8 +369,10 @@ def cancel(run):
 
 
 # Shown while a check of a finished answer runs.
+READING = "Reading the file on a worker"
 CHECKING = {
-    "repeat": "Checking the answer · running it again on shuffled data",
+    large_files.PURPOSE: READING,
+    "repeat": "Checking the answer · running it again",
     "second": "Checking the answer · running a second program",
     "example": "Running the example",
     "trial": "Running the method on the example",
@@ -334,12 +386,14 @@ REASONS = {
 }
 
 
-def collect(run, phase, raw):
+def collect(run, phase, raw, why=""):
     """Check a worker's last word and save the result once."""
     if phase == "cancelled":
-        close(run, "cancelled", "Stopped.")
+        close(run, "cancelled", large_files.DELETED if run.plan.get("deleted") else "Stopped.")
     elif phase == "missing":
         close(run, "failed", "The worker lost this run. It was not started again.")
+    elif phase == "failed" and why in large_files.FAILURES:
+        close(run, "failed", large_files.FAILURES[why])
     elif phase == "failed":
         close(run, "failed", "The container stopped without returning a result.")
     else:
@@ -361,6 +415,14 @@ def collect(run, phase, raw):
 
 
 def result(run):
+    reply = opened(run)
+    if reply and run.plan.get("mounts"):
+        # Solvio wrote this one. The checks read it, and nobody else needs it.
+        reply.files = [f for f in reply.files if f.name != code_files.COUNTS]
+    return reply
+
+
+def opened(run):
     return Reply.model_validate_json(gzip.decompress(bytes(run.output))) if run.output else None
 
 
@@ -370,20 +432,41 @@ def release(agent):
     agent.save(update_fields=["code_run", "key", "phase"])
 
 
+LATER = ExpressionWrapper(Q(plan__has_key="preview"), output_field=BooleanField())
+
+
+def waiting(lab):
+    """The queued runs of a lab, a few at a time. Those that a worker can't take hide none behind them."""
+    seen = []
+    while True:
+        # Questions go before previews of files.
+        found = list(
+            CodeRun.objects.select_for_update(of=("self",))
+            .select_related("author")
+            .filter(lab=lab, state="queued")
+            .exclude(pk__in=seen)
+            .order_by(LATER, "created")[:20]
+        )
+        yield from found
+        if len(found) < 20:
+            return
+        seen += [run.pk for run in found]
+
+
 def claim(agent, lab, config, image):
     """Give an idle worker the oldest permitted run it is able to execute."""
     if not enabled(lab, config) or image not in config.programs or not agent.multipart:
         return False
     if agent.paused or agent.draining:
         return False
-    for run in (
-        CodeRun.objects.select_for_update(of=("self",))
-        .select_related("author")
-        .filter(lab=lab, state="queued")
-        .order_by("created")[:20]
-    ):
+    for run in waiting(lab):
         if not allowed(run, lab, config):
             close(run, "failed", "Access changed before this run started.")
+            continue
+        if not large_files.present(run):
+            close(run, "failed", large_files.DELETED)
+            continue
+        if not large_files.suits(agent, run, config.programs):
             continue
         run.plan["worker"].update(alias=agent.alias, image=image)
         run.state, run.note, run.started = "running", "Sent to a worker.", timezone.now()
@@ -391,15 +474,21 @@ def claim(agent, lab, config, image):
         agent.code_run, agent.key, agent.phase = run, run.pk.hex, "offered"
         agent.last_assigned = timezone.now()
         agent.save(update_fields=["code_run", "key", "phase", "last_assigned"])
-        if run.turn_id:
-            count = len(run.turn.plan["generated"]["attempts"])
-            Turn.objects.filter(pk=run.turn_id, status="running").update(
-                stage=CHECKING.get(
-                    run.plan.get("purpose"), f"Running the program · attempt {count}"
-                )
-            )
+        show(run)
         return True
     return False
+
+
+def show(run, stage=""):
+    """Say what the worker does for a question. Without a stage, it runs the program."""
+    if "preview" in run.plan:
+        CodeRun.objects.filter(pk=run.pk, state="running").update(note=stage or READING)
+        return
+    if not run.turn_id:
+        return
+    if not stage and not (stage := CHECKING.get(run.plan.get("purpose"))):
+        stage = f"Running the program · attempt {len(run.turn.plan['generated']['attempts'])}"
+    Turn.objects.filter(pk=run.turn_id, status="running").exclude(stage=stage).update(stage=stage)
 
 
 def exchange(request, agent, lab):
@@ -439,11 +528,14 @@ def exchange(request, agent, lab):
             raw = request.read(MAX_REPLY + 1) if phase == "complete" else b""
             if len(raw) > MAX_REPLY:
                 return HttpResponse(status=413)
-            collect(run, phase, raw)
+            collect(run, phase, raw, request.headers.get("X-Solvio-Why", ""))
             release(agent)
             return reply("ack")
         agent.phase = "running"
         agent.save(update_fields=["phase"])
+    if not run.plan.get("cancel_requested") and not large_files.present(run):
+        run.plan.update(cancel_requested=True, deleted=True)
+        run.save(update_fields=["plan", "updated"])
     if run.plan.get("cancel_requested"):
         return send(reply("cancel", agent, checksum=target["checksum"]))
     if agent.phase == "running":
@@ -454,6 +546,13 @@ def exchange(request, agent, lab):
         run.plan["cancel_requested"] = True
         run.save(update_fields=["plan", "updated"])
         return send(reply("cancel", agent, checksum=target["checksum"]))
+    if run.plan.get("mounts"):
+        if request.headers.get("X-Solvio-Held") != agent.key:
+            # The worker gets the files first. It asks for the program when it has them.
+            agent.phase = "offered"
+            agent.save(update_fields=["phase"])
+            return send(reply("files", agent, large_files.listed(run), target["checksum"]))
+        show(run)
     return send(transfer_part(request, run, agent, target))
 
 
@@ -473,7 +572,11 @@ def tidy(now):
     for run in orphans.filter(state__in=ACTIVE).only("pk", "lab_id"):
         cancel(run)
     orphans.filter(state__in=FINISHED).delete()
-    for run in CodeRun.objects.filter(state="queued", created__lt=now - QUEUE).exclude(turn=None):
+    # What a preview found is kept with the file.
+    previews = CodeRun.objects.filter(plan__has_key="preview")
+    previews.filter(state__in=FINISHED, created__lt=now - KEEP_INPUTS).delete()
+    late = CodeRun.objects.filter(state="queued", created__lt=now - QUEUE)
+    for run in late.filter(~Q(turn=None) | Q(plan__has_key="preview")):
         with transaction.atomic():
             Lab.objects.select_for_update().get(pk=run.lab_id)
             run = CodeRun.objects.select_for_update().filter(pk=run.pk, state="queued").first()

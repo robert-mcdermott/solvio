@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 FOLDER = Path(__file__).parent
-CURRENT = 3
+CURRENT = 4
 IMPORT = re.compile(r"^[ \t]*(?:from|import)[ \t]+solvio_v(\d{1,3})\b", re.M)
 NAMES = {
     "pca": "principal components",
@@ -19,6 +19,8 @@ NAMES = {
     "counts": "comparison of sequencing counts",
     "enriched": "enriched gene sets",
     "heatmap": "clustered heatmap",
+    "per_donor": "counts added up for each donor",
+    "composition": "shares of cell types",
 }
 
 GUIDE = """
@@ -31,7 +33,7 @@ analysis yourself, in the same program if you like. Do not use them for ordinary
 or a few outcomes.
 
 import sys; sys.path.insert(0, "in")
-from solvio_v3 import Study
+from solvio_v4 import Study
 s = Study()
 d = s.read("data.csv")                        # a DataFrame. Use this and not pandas, to count rows
 d = s.exclude(d, d["arm"].isna(), "no arm")   # records the rows left out
@@ -79,6 +81,45 @@ s.save()                                      # writes a complete out/result.jso
   shuffle takes only columns of the files, never one that your program made.
 - Call only what the question needs. pca already colors its figure by the columns in by. A message that
   starts with "Problem" says what to change."""
+
+# Added for a question about a single-cell file.
+CELLS = """
+
+For a single-cell file, use these methods of the same Study. They read the file in pieces, so its size
+doesn't matter, and they record the groups as donors.
+
+c = s.cells("lung.h5ad")                      # the labels of every cell, one row each. No gene values
+c = s.exclude(c, c["cell_type"] == "doublet", "doublets")
+d, x = s.per_donor(c, "donor_id", by="cell_type", keep=["disease", "sex"], least=10)  # sums of raw counts
+one = d[d["cell_type"] == "B cell"]           # one row per donor. Leave by out to join all cells
+s.counts(one, x, "disease", high="asthma", low="normal", adjust=["sex"])
+s.composition(c, "donor_id", "cell_type", "disease", high="asthma", low="normal", adjust=["sex"])  # shares
+e = s.expression(c, ["CD19", "MS4A1"])        # adds log-normalized values of a few genes to each cell
+c = s.cells("lung.h5ad", maps=["X_umap"])     # adds X_umap_1 and X_umap_2, for your own figure
+
+- Start with s.cells in every program, also in one that reads the matrix itself. Its rows are in the
+  order of the file, so any value of each cell can become a column of c: c["score"] = scores. Then save
+  can count the cells. For the values of a few genes, use expression and not anndata.
+- Genes that differ between groups of donors in a cell type: per_donor, then counts on that cell
+  type. It takes about a minute for a file of several GB, so call per_donor once and filter d.
+  Its rows for all types come together. The names of the estimates already end with the cell type.
+- least is the fewest cells that a donor needs. With fewer than 10, its counts are mostly noise. Lower it
+  only if a group would have fewer than 3 donors, and say so in the answer.
+- If the question names no cell type, compare the main ones, up to six, or say which you chose.
+- Which cell types become more or less common: composition. It compares the share of each type in
+  percent, with one value for each donor. Never fit a model to numbers of cells, such as a binomial one,
+  because cells of one donor aren't independent. adjust is for columns that describe donors. If you want
+  the result before and after an adjustment, call it twice.
+- To adjust for a value that is inside a label, such as an age in “45-year-old stage”, add it to c as a
+  column of numbers first, before per_donor or composition. Each label would count as its own group.
+- One gene or a few between groups: read them from the table that counts returns. If the question asks
+  for their expression in cells, average e for each donor and compare these averages.
+- If the file holds no raw counts, per_donor(..., mean=True) gives mean normalized values. Use
+  differential on them, with scale="log-normalized".
+- To filter cells, use pandas, as in c[c["tissue"] == "lung"]. Keep the index, which says where each cell is
+  in the file: no reset_index or merge. To add a column, use map. Use exclude for cells that are left out for
+  their quality. save works out the rest.
+- For a figure of a stored map, draw each label in its own color, with small points and a legend."""
 
 
 def version(program):

@@ -171,6 +171,20 @@ def says_corrected(test):
     return not stated or any(rounded(test["p"], p) for p in stated)
 
 
+def only_quoted(tests):
+    """Whether the corrected p-values of a set only appear in its definitions.
+
+    Then the tests have their own p-values. The largest of a set is the same before and after a
+    Benjamini-Hochberg correction, so one of them can look corrected.
+    """
+    quoted = [
+        m[4]
+        for t in tests
+        for m in STATED.finditer(re.sub("[−–]", "-", f"{t['name']}. {t['how']}"))
+    ]
+    return any(not any(rounded(t["p"], p) for t in tests) for p in quoted)
+
+
 def hidden(text):
     """The text without p-values. Cut-offs such as 0.05 stay, as they say how a test was used."""
 
@@ -240,6 +254,8 @@ def placed(found, tests, last=False):
         if lead := take(q.tests):
             named = set(spread(q.corrected))
             corrected = {t["id"] for t in lead if t["id"] in named and says_corrected(t)}
+            if only_quoted([t for t in lead if not t["count"]]):
+                corrected = set()
             raw = [t for t in lead if t["id"] not in corrected and not t["count"]]
             # The same comparison may be listed twice, with its own and with its corrected p-value.
             tested = max(q.tested, len(raw)) or len(lead)

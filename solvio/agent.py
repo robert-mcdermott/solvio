@@ -35,6 +35,7 @@ from . import (
     pathway_articles,
     pathway_followup,
     pathway_review,
+    pictures,
     prediction_review,
     project_papers,
     pubmed_inventory,
@@ -75,7 +76,7 @@ from .evidence import (
     trial_link,
 )
 from .outbound import AccessChanged, required_reviews, services
-from .providers import IncompleteResponse, ProviderError, generate, output_limit
+from .providers import IncompleteResponse, ProviderError, Rejected, generate, output_limit
 from .review import assess, can_recheck
 from .sources import REPORTER, WEB
 from .tool_registry import SearchArguments
@@ -287,6 +288,7 @@ def dialogue(turn, history, *, include_findings=True):
             message += "\nPrevious user-supplied context (excerpt): " + attachment_excerpt(
                 prior.attachment
             )
+        message += pictures.mentioned(prior)
         messages.append({"role": "user", "content": message})
         messages.append({"role": "assistant", "content": prior_answer(prior, turn.sources)})
     payload = {
@@ -513,7 +515,17 @@ def dialogue(turn, history, *, include_findings=True):
         payload["recoveredAnalysis"] = turn._recovered_summary
     if turn.project_context:
         payload["project"] = turn.project_context
-    messages.append({"role": "user", "content": json.dumps(payload, ensure_ascii=False)})
+    # The worker reads the pictures of a question when it starts.
+    copies, about = getattr(turn, "_pictures", ((), ()))
+    if copies:
+        payload["pictures"] = about
+    messages.append(
+        {
+            "role": "user",
+            "content": json.dumps(payload, ensure_ascii=False),
+            **({"images": copies} if copies else {}),
+        }
+    )
     return messages
 
 
@@ -2185,6 +2197,8 @@ Omit funding, enrollment and dates unless requested."""
         and not turn.plan.get("findingRef")
     ):
         system += inference_review.guidance(turn.question, turn.sources)
+    if turn.plan.get("pictures"):
+        system += pictures.GUIDE
     messages, usage = fit_history(
         system,
         dialogue(turn, history),
@@ -2249,8 +2263,10 @@ Omit funding, enrollment and dates unless requested."""
             turn.stage = "Response interrupted · rewriting from the same evidence"
             turn.notice = (turn.notice + " The first draft was interrupted and discarded.").strip()
             yield turn
-        except (ProviderError, TimeoutError, asyncio.CancelledError):
+        except (ProviderError, TimeoutError, asyncio.CancelledError) as exc:
             turn.answer = ""
+            if isinstance(exc, Rejected) and turn.plan.get("pictures"):
+                raise ProviderError(pictures.REFUSED.format(model=turn.model)) from exc
             raise
 
 

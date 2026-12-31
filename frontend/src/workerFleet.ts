@@ -1,6 +1,12 @@
 /** What the Workers page shows about each server. */
 
-export type Limits = { cpus: number; memoryMB: number; seconds: number }
+export type Limits = {
+  cpus: number
+  memoryMB: number
+  seconds: number
+  // Space for copies of files that are too large to send with each job.
+  filesGB: number
+}
 export type Worker = {
   id: number
   name: string
@@ -77,7 +83,8 @@ export function machineLabel(w: Worker) {
 
 export function limitsLabel(l: Limits) {
   const cpus = l.cpus === 1 ? '1 CPU' : `${l.cpus} CPUs`
-  return `Each program gets up to ${cpus}, ${gigabytes(l.memoryMB)} and ${Math.round(l.seconds / 60)} min`
+  return `Each program gets up to ${cpus}, ${gigabytes(l.memoryMB)} and ${Math.round(l.seconds / 60)} min` +
+    (l.filesGB ? ` · keeps up to ${l.filesGB.toLocaleString('en-US')} GB of files` : ' · keeps no files')
 }
 
 /** What to do next, in the words an administrator needs at that moment. */
@@ -104,5 +111,6 @@ export function limitsFrom(form: FormData): Limits {
     cpus: number('cpus'),
     memoryMB: Math.round(number('memory') * 1024),
     seconds: Math.round(number('minutes') * 60),
+    filesGB: number('files'),
   }
 }

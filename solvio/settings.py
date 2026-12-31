@@ -177,6 +177,29 @@ LIBRARY_ROOT = os.getenv("SOLVIO_LIBRARY_ROOT", "")
 LIBRARY_BUCKET = os.getenv("SOLVIO_LIBRARY_BUCKET", "").strip()
 LIBRARY_ENDPOINT = os.getenv("SOLVIO_LIBRARY_ENDPOINT", "").strip()
 LIBRARY_REGION = os.getenv("SOLVIO_LIBRARY_REGION", "").strip()
-LIBRARY_QUOTA = int(os.getenv("SOLVIO_LIBRARY_QUOTA_MIB", "512")) * 1024**2
+# How long a deleted file can be restored.
+LIBRARY_KEEP_DELETED = int(os.getenv("SOLVIO_KEEP_DELETED_DAYS", "30"))
+if not 1 <= LIBRARY_KEEP_DELETED <= 365:
+    raise ImproperlyConfigured("Set SOLVIO_KEEP_DELETED_DAYS to a number from 1 to 365.")
+
+
+def gibibytes(name, default):
+    amount = int(os.getenv(name) or default)
+    if not 1 <= amount <= 100_000:
+        raise ImproperlyConfigured(f"Set {name} to 1 to 100000 GiB.")
+    return amount * 1024**3
+
+
+LIBRARY_MAX_FILE = gibibytes("SOLVIO_MAX_FILE_GIB", 10)
+LIBRARY_PERSONAL_SPACE = gibibytes("SOLVIO_PERSONAL_SPACE_GIB", 20)
+LIBRARY_SHARED_SPACE = gibibytes("SOLVIO_SHARED_SPACE_GIB", 100)
+# One limit for every space, in place of the two above.
+LIBRARY_QUOTA = 0
+if os.getenv("SOLVIO_LIBRARY_QUOTA_MIB"):
+    LIBRARY_QUOTA = int(os.environ["SOLVIO_LIBRARY_QUOTA_MIB"]) * 1024**2
+    if LIBRARY_QUOTA < 1:
+        raise ImproperlyConfigured(
+            "Set SOLVIO_LIBRARY_QUOTA_MIB to 1 or more, or remove it to use the standard limits."
+        )
 if LIBRARY_ENDPOINT and not LIBRARY_BUCKET:
     raise ImproperlyConfigured("Set SOLVIO_LIBRARY_BUCKET for S3 storage.")

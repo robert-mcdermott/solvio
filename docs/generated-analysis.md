@@ -34,7 +34,7 @@ The program can also decline. If you ask about smokers and the file has no smoki
 
 The label is part of the saved result. It appears in reports, exports, shared chats and the text sent with follow-up questions. **Generated** always means that a model wrote the program. A generated answer never becomes “verified”.
 
-**The model is named.** Every generated answer says which model wrote its program. **Code and output** names the model for each program, including the second one. A research report names the model that planned the steps and wrote the summary. A saved method names the model that wrote it, and says that no model was used to run it. Copies and ZIP downloads carry the same names.
+**The model is named.** Every generated answer says which model wrote its program. **Code and output** names the model for each program, including the second one. A research report names the model that planned the steps and wrote the summary. A saved method names the model that wrote it, and says that no model was used to run it. Copies, ZIP downloads and [files saved from a result](data-library.md#save-results-and-see-where-they-came-from) carry the same names.
 
 ## How a run works
 
@@ -62,7 +62,7 @@ flowchart TB
 
 **What programs can use.** One image holds everything, and a program can’t install more:
 
-- **Python:** NumPy, pandas, SciPy, statsmodels, Matplotlib, seaborn, scikit-learn, umap-learn, lmfit and Biopython.
+- **Python:** NumPy, pandas, SciPy, statsmodels, Matplotlib, seaborn, scikit-learn, umap-learn, lmfit and Biopython. For single-cell data, AnnData, Scanpy, igraph and leidenalg.
 - **R:** the tidyverse, survival, lme4, lmerTest, emmeans, ggrepel and pheatmap.
 - **Bioinformatics in R:** limma, edgeR, DESeq2 and sva, with human gene and Gene Ontology annotation. There is no apeglm, ashr, fgsea, clusterProfiler or mouse annotation.
 
@@ -77,6 +77,7 @@ Checks look for wrong answers that run without errors. They catch calculation er
 - **Numbers** are finite, intervals contain their estimate and p-values lie between 0 and 1.
 - **Directions.** Estimates, test statistics and stated directions agree in sign.
 - **The interval of a Hodges-Lehmann difference** is as wide as it says. Programs often write this formula by hand, and a common slip halves the margin. Solvio tests the interval on the values in the file. It needs two groups of at least five that column values define, and one outcome column. With many equal values a slip can go unnoticed.
+- **Donors, not cells.** With [single-cell data](#single-cell-data), a warning appears if a program compares cells as if they were independent.
 - **Requirements and numbers.** Every requirement has an answer. Every number in the answer is in the result.
 
 **After the answer appears.** Clear **Check the answer** on the card to skip these.
@@ -107,7 +108,7 @@ The first three share one container run of up to three minutes, so a slow progra
 Before it answers, the model looks at the figures that its program drew. It looks for text that is cut off or overlaps, legends that hide data, empty panels, misleading scales, missing or wrong labels and units, and anything that disagrees with the result. It can then send a corrected program, which counts towards the limit of four runs. If a fault is left when the runs are used up, the model is told to name it in the answer.
 
 - The model sees up to four PNG figures, the main one first. It doesn’t see SVG or PDF files, or figures over 3.5 MB or 8,000 pixels a side. A figure adds up to about 4,800 input tokens.
-- The result lists this under its checks. It says **Not tested** if [the model can’t see images](models.md#models-that-can-see-figures), the figures are too large or the provider doesn’t accept them.
+- The result lists this under its checks. It says **Not tested** if [the model can’t see images](models.md#models-that-can-see-images), the figures are too large or the provider doesn’t accept them.
 - Text inside a figure is treated as data. The model is told not to follow it and to take no numbers from an image.
 
 The model can miss a fault. Check that a figure supports the conclusion before you use it.
@@ -147,7 +148,7 @@ Two programs that read the wrong column agree with each other, so a second progr
 - **Times** must be numbers in columns with a name such as `death_day` or `followup_months`. Dates aren’t compared.
 - **Impossible values** are known for 15 common measurements, such as age, BMI, heart rate, blood pressure, sodium and haemoglobin. Solvio goes by the column name, and only if the middle value is usual for a person. Codes such as −99 or 999 must repeat and lie far from every other value.
 - **A gene on the Y chromosome** or a deleted gene also jumps from zero, and the note says so.
-- **Tables** with more than 200,000 rows or 30 million cells aren’t looked at.
+- **Tables** with more than 200,000 rows or 30 million cells aren’t looked at, nor are [files that stay on the worker](chat-analysis.md#ask-about-a-large-file).
 
 ## Reproducing a result
 
@@ -189,6 +190,8 @@ Generated programs can call a small set of methods that Solvio maintains and tes
 | **Clusters** | Finds the number of groups, which can be one, or uses the number you ask for. | How many rows each group has, which features are high or low in it, how clear the gaps between groups are and how stable the groups are. |
 | **Differences** | Compares every feature between two groups, with adjustment for batch. | Difference, interval and adjusted p-value for each feature, and a volcano plot. Uses moderated t-tests, as in limma. |
 | **Sequencing counts** | Compares raw RNA-seq counts between two groups, with adjustment for batch. Runs edgeR, or DESeq2 or limma-voom on request. | Log2 fold change, interval and adjusted p-value for each gene, how many genes had too few counts to test, and a volcano plot. |
+| **Donor sums** | Adds up the raw counts of each donor’s cells, by cell type, in a [single-cell file](#single-cell-data). | One row for each donor, for **Sequencing counts**, and how many donors had too few cells. |
+| **Shares of cell types** | Compares how common each cell type is between two groups of donors, with adjustment for age, sex and the like. | Difference in percentage points, interval and corrected p-value for each type, and a chart with a dot for each donor. |
 | **Enriched sets** | Finds the Gene Ontology processes, functions or locations that a list of human genes shares, or sets from an attached table. | Fold enrichment and adjusted p-value for each set, the genes in it, and a chart. Uses the tested genes as the background. |
 | **Heatmap** | Shows the features that vary most. | The share of the variance they hold. |
 
@@ -218,6 +221,18 @@ edgeR is the default because, in tests, it found nearly as many real differences
 - **A group named “none”.** Among words, `none` is a group, such as an untreated dose. Among numbers it is a blank.
 - **Pathways.** For the Gene Ontology, the background is the tested genes that have an annotation. For your own sets it is every tested gene. Enrichment tests ignore that genes in a set tend to change together, so their p-values are too small when a list is weak. The annotation dates from 2022.
 
+### Single-cell data
+
+A test that treats cells as independent finds [many differences that aren’t there](accuracy.md#cells-and-donors), because the cells of one donor are alike. So these methods use one value for each donor.
+
+- **Genes.** The raw counts of a donor’s cells of one type are added up. edgeR then compares the donors. A donor needs at least 10 cells of the type. The model lowers this only if a group would have fewer than three donors, and says so. Added controls (ERCC) are left out.
+- **Shares.** Each donor’s cells are counted by type. Welch’s t-test compares the shares, or a linear model with robust standard errors if you adjust. Shares add up to 100%, so a rise in one type lowers the others. How cells were sorted before sequencing changes them as well.
+- **Adjustment.** Genes and shares can be adjusted for what describes a donor, such as age, sex or BMI. Ages are often stored as text, such as “45-year-old stage”. The program turns them into numbers first. As text, every age would be its own group, and most donors would drop out of the comparison, so the methods refuse that.
+- **Group sizes.** They count donors, and Solvio counts them again in the file.
+- **Warnings.** Solvio warns if a program compares cells across groups of donors, if the file names no donors, or if a result is far more certain than the number of donors allows. It can miss a subtler case, such as a model that allows too little for differences between donors.
+- **Fewer checks.** Solvio runs the program again and compares it with a second program. It doesn’t make shuffled copies of these files.
+- **Files.** `.h5ad` files with dense or sparse matrices. The model writes Python, because R can’t open them. Convert Seurat objects to `.h5ad` first.
+
 ### Wide tables
 
 A table can have up to 60,000 columns, such as one for each gene, within the [size limit](chat-analysis.md#write-code-for-a-question). Above 400 columns, the model sees the first 30, every column that isn’t numeric (up to 100 in total), and a summary of the rest.
@@ -243,6 +258,7 @@ flowchart TB
 - **Each step is an ordinary question in the chat.** It uses the same runs, checks, limits and permissions. Steps that don’t need each other’s results run at the same time, up to three at once. Each finding appears as soon as its step ends.
 - **Decisions are visible.** After each result, a model sees the goal, all results and the remaining plan. It can follow the plan, change a step, add one, skip some, ask you or finish. A change needs a reason, which appears beside the step.
 - **Guidance gets an answer.** You can send a message while the task runs. The next decision must say what it does about it. Say what you know about the study. For example, whether CRP was measured before or after treatment started decides if an estimate should be adjusted for it.
+- **Other files need your yes.** The model can [suggest files](chat-analysis.md#research-a-question-in-several-steps) from the library once per task. It sees their names, descriptions, column names and number of rows. No program reads one before you add it. A repeat of an earlier finding uses only the files that you attached.
 - **Limits.** Six planned steps and eight in total. A failed step counts, and the task goes on without it. A model error, a used-up budget or a missing worker pauses the task and keeps its results.
 
 **A literature step** goes through the usual PubMed search. Solvio refuses a search that contains a file name, a column name with an underscore or a digit, or a group label that looks like a code, such as `KX-4471`. Names that you typed may be used, and so may standard human gene symbols. Ordinary words from the files, such as a drug name used as a label, can still reach PubMed.
@@ -382,6 +398,7 @@ A difference doesn’t show which table is right. It often means that the questi
 - **Replace your judgment.** An answer can pass every check and still use a method that doesn’t suit the study. Read the method and the exclusions before you use a result.
 - **Guide patient care.** Results are for research only.
 - **Use GPUs, a cluster or the internet.** Programs run on a worker’s processors without a network.
-- **Take files of any size.** A question can have five CSV or TSV tables, or [Excel sheets](chat-analysis.md#use-an-excel-workbook), up to 50 MB together and about 10 MB once compressed.
+- **Read every format.** A question can have five tables: CSV, TSV or [Excel sheets](chat-analysis.md#use-an-excel-workbook) of up to 50 MB together, or [larger CSV, TSV and Parquet files](chat-analysis.md#ask-about-a-large-file) from the library, and [`.h5ad` files](#single-cell-data). R programs can’t read a large Parquet file, so the model uses Python for those.
+- **Fit everything in memory.** A program has 8 GB unless your administrator changed the limit. For a larger file it reads the columns it needs, in pieces. A method that needs all rows at once may not fit.
 - **Show you the code before it runs.** The code appears with the result.
 - **Count tests across chats.** The correction covers one research task.

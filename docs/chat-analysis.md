@@ -8,7 +8,9 @@ For questions that the built-in methods don’t cover, Solvio can [write and run
 
 A local, single-user installation can also run a few fixed analyses in containers: [bootstrap intervals and regression checks](bootstrap-pilot.md), [repeated visits](visit-pilot.md) and a [3D scatter plot of synthetic data](scatter-pilot.md). These are off by default. See [where analyses run](#where-analyses-run).
 
-For an `.h5ad` file, [inspect AnnData in Data Chat](anndata.md#inspect-in-data-chat). This optional feature is off by default and needs a local installation. It sends the entire file to local Podman after approval. [Plan quality checks from a question](anndata.md#plan-from-a-question) in your browser or explicitly send the question alone to a model. Review the fields and approve a separate run to [compare donor coverage across conditions and visits](anndata.md#check-donor-coverage), [summarize donor medians](anndata.md#summarize-donor-medians) or [compare measurements within the same participants at two visits](anndata.md#compare-two-visits). Download a figure or printable report. You can [save the workflow](anndata.md#reuse-a-workflow) and review it against another inspected file.
+For a micrograph, gel or other picture, [save it in Files and ask](data-library.md#ask-about-a-picture). A model that can see pictures answers.
+
+For single-cell data, [save the `.h5ad` file in Files and ask](#ask-about-single-cell-data). A program on a worker answers. A local installation can also run fixed quality checks with [AnnData inspection in Data Chat](anndata.md#inspect-in-data-chat). This optional feature is off by default and needs a local installation. It sends the entire file to local Podman after approval. [Plan quality checks from a question](anndata.md#plan-from-a-question) in your browser or explicitly send the question alone to a model. Review the fields and approve a separate run to [compare donor coverage across conditions and visits](anndata.md#check-donor-coverage), [summarize donor medians](anndata.md#summarize-donor-medians) or [compare measurements within the same participants at two visits](anndata.md#compare-two-visits). Download a figure or printable report. You can [save the workflow](anndata.md#reuse-a-workflow) and review it against another inspected file.
 
 In local development, open a project chat and type `/workflow` to [reuse a project measurement](hpc-testing.md#reuse-a-project-measurement). Choose one numeric column from a CSV or TSV, confirm missing values and units and save the input for the project. With the optional Nextflow runner, approve each calculation in chat and download the verified histogram and run record there.
 
@@ -43,7 +45,7 @@ Use a CSV, TSV or [Excel workbook](#use-an-excel-workbook). Attach it with **+**
 
 Attach an `.xlsx` or `.xlsm` file of up to 25 MB as you would a CSV. Your browser reads each visible sheet as a separate table. The workbook itself is never sent. Anything you later approve for a program goes as CSV, one file per sheet.
 
-The message box lists each sheet with its size. Remove the ones that the question doesn’t need. Up to five are attached, within the 50 MB limit, and any others wait below them. If a program can’t be used, one sheet is attached at a time.
+The message box lists each sheet with its size. Remove the ones that the question doesn’t need. Up to five are attached, within the 50 MB limit for attached files, and any others wait below them. If a program can’t be used, one sheet is attached at a time.
 
 | In the workbook | In the table |
 | --- | --- |
@@ -96,14 +98,44 @@ When no built-in method covers a question, Solvio can have the model write a Pyt
 
 Try it with this [synthetic dose–response table](examples/synthetic-dose-response.csv). It has three made-up compounds with true IC50s of 24, 190 and 1,500 nM.
 
-1. Attach up to five CSV, TSV or Excel tables, or choose library files, and ask. They can have 50 MB in total. Above 10 MB, Solvio compresses them, and says so if they are still too large to send. To skip the built-in methods, ask Solvio to write code.
+1. Attach up to five CSV, TSV or Excel tables, or choose library files, and ask. Attached files can have 50 MB in total. For larger ones, [save them in Files](#ask-about-a-large-file) first. To skip the built-in methods, ask Solvio to write code.
 2. Read the card. It lists the files that will be sent, the model, the limits and the [workers](#see-which-workers-are-connected) that can run it. Select **Write and run code**.
 3. Follow the steps in the chat, or leave and come back. If the program fails or a check doesn’t pass, the model corrects it. You can stop it at any time.
-4. Read the answer, figures, estimates, group sizes and excluded rows. The label names the model that wrote the program. Open the code and each run’s output, or download everything as a ZIP with a Jupyter notebook.
+4. Read the answer, figures, estimates, group sizes and excluded rows. The label names the model that wrote the program. Open the code and each run’s output, or download everything as a ZIP with a Jupyter notebook. To use a table or figure again, choose [**Save to Files**](data-library.md#save-results-and-see-where-they-came-from).
 5. Wait for the label. While it says **checking**, Solvio is still testing the answer, usually for a minute or two. Stopping the checks keeps the answer.
 6. Select **Change this analysis** to revise it, for example “women only”. The earlier version stays in the chat.
 
 If the files can’t answer the question, Solvio says what is missing instead of substituting something else.
+
+### Ask about a large file
+
+A program can read tables of several gigabytes. Upload the file on the [Files page](data-library.md#upload-a-large-file), then choose **Ask about this file**, or type `@` in the message box and pick it.
+
+- **Formats.** CSV, TSV and Parquet, and CSV or TSV compressed with gzip, such as `readings.csv.gz`. Save a large Excel sheet as CSV first. For `.h5ad` files, see [single-cell data](#ask-about-single-cell-data).
+- **The first question takes longer.** A worker fetches the file once and reads it to find the rows, columns and blanks. The chat shows how much has arrived. On a 100 Mbit/s connection between Solvio and the worker, 5 GB takes about 7 minutes.
+- **Later questions start sooner.** The worker keeps its copy. It removes it when the file is deleted from Files, when it needs the space, or after 14 days without use.
+- **Fewer checks.** Solvio counts the groups in the file, runs the program again once and compares it with a second program. It doesn’t try [shuffled copies](generated-analysis.md#checks), which the answer says, or look for [problems in the data](generated-analysis.md#problems-in-the-data).
+
+A program still has 10 minutes and, by default, 8 GB of memory. If it runs out, ask about fewer columns or rows, or ask your administrator to [raise the limits](workers.md#look-after-your-workers).
+
+### Ask about single-cell data
+
+Upload an `.h5ad` file on the [Files page](data-library.md#upload-a-large-file). A worker reads it, and the page shows the number of cells, genes and donors, and how many cells and donors have each label. Then choose **Ask about this file**.
+
+> Which genes differ between current and never smokers in basal cells?
+
+> Do people with type 2 diabetes have a lower share of beta cells? Adjust for age and sex.
+
+> Show the stored UMAP colored by cell type, and the expression of INS and GCG.
+
+- **Donors are compared, not cells.** The cells of one donor are alike, so thousands of cells from three patients are still three patients. For a comparison between groups, the program adds up the counts of each donor’s cells, or works out the share of each cell type in every donor. A cell-by-cell test finds [many differences that aren’t there](accuracy.md#cells-and-donors).
+- **Check the donor column.** The page names the column that seems to hold the donor or sample. If your file has none, groups can’t be compared fairly, and the answer has a warning.
+- **Raw counts.** Comparisons of genes need them, in `X`, `raw` or a layer. If the file has none, the program compares average normalized values and says so.
+- **Few cells.** A donor needs at least 10 cells of a type, unless too few donors would be left. The answer says how many were left out.
+- **Size.** Programs read a file of several gigabytes in pieces. For new clusters or a new map of a large file, they use a random subset of the cells and say so. The page shows how much memory the file would need.
+- **What the model sees.** Column names and types, the labels of cells and donors, such as cell types and diagnoses, with their numbers, and whatever the program prints or draws. It doesn’t get the table of cells.
+
+For an open question, choose **Several steps**. Solvio can then compare cell types and genes, adjust for age or sex, and write one report. [How the methods work](generated-analysis.md#single-cell-data).
 
 ### Reproduce a result
 
@@ -115,7 +147,7 @@ To repeat or extend the analysis outside Solvio, select **Download code and resu
 
 Open **Tools**. Under **Write and run code**, Solvio lists each worker and whether it is ready, running a job, paused or not connected. Administrators can [add and manage workers](workers.md) there. The card you approve shows the same list. It updates every ten seconds while it is open, and a worker that drops out shows as not connected after about a minute. A question waits for up to 30 minutes if every worker is busy or none is connected. Solvio picks the worker, and the checks on one answer can run on several.
 
-**Many genes, proteins or cells.** Attach a table with up to 60,000 columns, within the 50 MB limit, and ask in your own words:
+**Many genes, proteins or cells.** Use a table with up to 60,000 columns and ask in your own words:
 
 > Run a PCA of the expression data. Do the samples separate by condition or by batch?
 
@@ -150,7 +182,7 @@ Open **How this was checked** for each result and the two programs side by side.
 | **Checks passed** | Read the method and exclusions before you use the result. The checks can’t show that the method suits your study design, and no person has reviewed the program. |
 | **Partly checked** | Solvio only compared the result with itself and your file. The other checks were skipped, stopped or didn’t finish. |
 | **Checks failed** | Read the reasons at the top. The answer may be wrong, the second program may be wrong, or the two may have answered slightly different questions. In [testing](accuracy.md#how-well-the-checks-work), the checks wrongly flagged up to about 1 in 8 correct answers. |
-| **With a warning** | The program [removed rows as duplicates](generated-analysis.md#removed-duplicates). Check that they are copies and not separate measurements with equal values. The warning above the answer shows what changes if they are kept. |
+| **With a warning** | The program [removed rows as duplicates](generated-analysis.md#removed-duplicates). Check that they are copies and not separate measurements with equal values. The warning above the answer shows what changes if they are kept. With single-cell data, it can also mean that the program [compared cells instead of donors](#ask-about-single-cell-data). |
 | **Not tested** | A check didn’t apply, for example shuffling a sample size calculation. This doesn’t fail the answer. |
 
 [How often the checks catch faults and raise false alarms](accuracy.md#how-well-the-checks-work).
@@ -170,8 +202,10 @@ Try it with this [synthetic trial](examples/synthetic-combination-trial.csv). In
 3. Follow the checklist. Each step is an analysis, a PubMed search, a [lookup in another public database](#look-up-genes-drugs-trials-and-datasets) or one of your [saved methods](#save-a-method-and-use-it-again). Up to three steps run at once, and a step that needs an earlier result waits for it. What a finished step found appears right away as an **early finding**. Once the steps that ran together have finished, Solvio follows the plan, changes a step, adds one or stops. It gives the reason for every change. A step can build one table from several files and save it for the steps after it. The checklist and the answers say which step made a table.
 4. Send a message at any time to guide the next step. Solvio reads it when the steps that run now have finished, and tells you what it will do about it, or why your files can’t answer it. If it needs a decision from you, it pauses and asks.
 5. Read the report. It opens with a short plain answer, [how certain it is](generated-analysis.md#how-certain-the-answer-is) and the key figures. Every finding links to the steps behind it. The report lists what isn’t settled, who was analysed and how, and everything that was run, including steps that failed.
-6. Select **Word** or **PDF** for a file to share, or **Report, notebooks and results** for a ZIP with everything. In the ZIP, each analysis has its own folder with a Jupyter notebook, the program and its results.
+6. Select **Word** or **PDF** for a file to share, or **Report, notebooks and results** for a ZIP with everything. **Save to Files** [keeps the report or a figure](data-library.md#save-results-and-see-where-they-came-from) in your library. In the ZIP, each analysis has its own folder with a Jupyter notebook, the program and its results.
 7. Select a question under **Ask next** to continue.
+
+**Other files that could help.** If a question needs something that your files don’t have, such as age and sex, the model can suggest a file from [Files](data-library.md#keep-files-in-one-place). It chooses from the names, descriptions and column names of up to 40 CSV, TSV, Parquet or `.h5ad` files in your own or your lab’s space and in the project of the chat. The task then waits and shows each file with the reason. **Add and continue** lets programs read it like the files you attached. **Go on without it** plans with what is there, and the report says what it can’t show. A good [description](data-library.md#keep-files-in-one-place) helps the model find a file. To keep the names to yourself, clear **Suggest other files when they help** on the card.
 
 You can leave the page while it works. **Pause task** stops every running step and keeps finished ones. **Continue** resumes with the steps that were interrupted. If a step can’t go on, for example because the model isn’t available, the others finish before the task pauses. A task runs up to eight steps and usually takes 3 to 10 minutes.
 

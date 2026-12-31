@@ -37,7 +37,7 @@ export function isAnnData(file: File) {
 
 export function fileIssue(file: File, enabled?: boolean) {
   if (!enabled)
-    return 'AnnData inspection needs the local Podman pilot in a personal workspace. Check the runner and refresh.'
+    return 'Save single-cell files on the Files page first. Then choose Ask about this file there, or type @ here.'
   if (!file.size || file.size > 32 * 1024 ** 2)
     return 'Choose a nonempty AnnData file up to 32 MiB.'
 }

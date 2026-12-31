@@ -448,14 +448,11 @@ def reply(action, agent=None, payload=b"", checksum="", gpu=False):
     return HttpResponse(payload, headers=headers, content_type="application/octet-stream")
 
 
-@csrf_exempt
-@require_POST
-@transaction.atomic
-def poll(request):
-    """Only bearer credentials, never a browser session. Serialize with lab edits."""
-    from .code_runs import exchange
-    from .compute_service import eligible, job_for
-
+def identify(request, lock=False):
+    """The worker that sent a request, and its lab. Only a bearer credential counts, never a
+    browser session. With a lock, take the lab first, as every edit of it does.
+    """
+    nobody = None, None
     token = request.headers.get("Authorization", "")
     install = request.headers.get("X-Solvio-Installation", "")
     if (
@@ -464,23 +461,37 @@ def poll(request):
         or request.COOKIES
         or (settings.PRODUCTION and not request.is_secure())
     ):
-        return HttpResponse(status=403)
+        return nobody
     query = ComputeAgent.objects.filter(enabled=True, token_hash=digest(token[7:]))
     lab_id, managed = query.values_list("lab_id", "managed").first() or (None, False)
     listed = settings.WORKER_CONFIG and str(lab_id) in settings.COMPUTE_LABS
     if not lab_id or not (managed or listed):
-        return HttpResponse(status=403)
-    lab = Lab.objects.select_for_update().filter(pk=lab_id).first()
-    if not lab:
-        return HttpResponse(status=403)
-    agent = query.select_for_update().filter(lab=lab).first()
+        return nobody
+    if lock:
+        lab = Lab.objects.select_for_update().filter(pk=lab_id).first()
+        agent = query.select_for_update().filter(lab=lab).first() if lab else None
+    else:
+        agent = query.select_related("lab").defer("output").first()
+        lab = agent.lab if agent else None
     if (
         not agent
         or agent.installation not in ("", install)
         or agent.image != request.headers.get("X-Solvio-Image", "")
         or (managed and not agent.ready)
     ):
+        return nobody
+    return agent, lab
+
+
+@csrf_exempt
+@require_POST
+@transaction.atomic
+def poll(request):
+    """Serialize with lab edits."""
+    agent, lab = identify(request, lock=True)
+    if not agent:
         return HttpResponse(status=403)
+    managed, install = agent.managed, request.headers["X-Solvio-Installation"]
     agent.multipart = request.headers.get("X-Solvio-Parts") == "1"
     agent.installation = install
     agent.seen = timezone.now()
@@ -488,7 +499,33 @@ def poll(request):
     image = request.headers.get("X-Solvio-Code", "")
     known = not managed or image == agent.facts.get("code_image")
     agent.code_image = image if known and re.fullmatch(r"sha256:[0-9a-f]{64}", image) else ""
-    agent.save(update_fields=["installation", "seen", "gpu_free", "multipart", "code_image"])
+    space = request.headers.get("X-Solvio-Files", "")
+    # A changing number of free bytes says no more than one rounded to 100 MB.
+    known = agent.code_image and re.fullmatch(r"[0-9]{1,15}", space)
+    agent.file_space = int(space) // 10**8 * 10**8 if known else 0
+    agent.cells = bool(agent.code_image) and request.headers.get("X-Solvio-Cells") == "1"
+    agent.save(
+        update_fields=[
+            "installation",
+            "seen",
+            "gpu_free",
+            "multipart",
+            "code_image",
+            "file_space",
+            "cells",
+        ]
+    )
+    response = work(request, agent, lab)
+    if agent.recheck and agent.file_space:
+        response["X-Solvio-Check"] = "files"
+    return response
+
+
+def work(request, agent, lab):
+    """What this worker does next."""
+    from .code_runs import exchange
+    from .compute_service import eligible, job_for
+
     code = exchange(request, agent, lab)
     if code:
         return code

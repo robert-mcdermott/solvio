@@ -114,6 +114,10 @@ def attempt(spec, kind, seed, end):
     (folder / "out").mkdir()
     without = left_out(spec["files"], seed) if kind == "half" else ()
     for f in spec["files"]:
+        if f.get("linked"):
+            # Too large for a copy. The program can only read it.
+            os.symlink(os.path.realpath(Path("in") / f["name"]), folder / "in" / f["name"])
+            continue
         data = (Path("in") / f["name"]).read_bytes()
         samples = f.get("samples", [])
         if (kind == "half" and not f.get("whole")) or (
@@ -128,7 +132,9 @@ def attempt(spec, kind, seed, end):
     child = subprocess.Popen(
         [*command, name],
         cwd=folder,
-        env={**os.environ, **{k: "1" for k in os.environ if k.endswith("_NUM_THREADS")}},
+        env=os.environ
+        if spec.get("threads")
+        else {**os.environ, **{k: "1" for k in os.environ if k.endswith("_NUM_THREADS")}},
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

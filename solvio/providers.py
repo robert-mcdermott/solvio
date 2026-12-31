@@ -147,22 +147,30 @@ async def sees(route):
         return False
 
 
+def image_format(data):
+    return "jpeg" if data.startswith(b"\xff\xd8") else "png"
+
+
 def wire(provider, message):
-    """One message as its provider expects it. Images are PNG files and go before the text."""
+    """One message as its provider expects it. Images are PNG or JPEG and go before the text."""
     role, text, images = message["role"], message["content"], message.get("images") or ()
     if provider == "bedrock":
-        shown = [{"image": {"format": "png", "source": {"bytes": data}}} for data in images]
+        shown = [
+            {"image": {"format": image_format(data), "source": {"bytes": data}}} for data in images
+        ]
         return {"role": role, "content": [*shown, {"text": text}]}
     if not images:
         return {"role": role, "content": text}
-    encoded = [base64.b64encode(data).decode() for data in images]
+    encoded = [("image/" + image_format(d), base64.b64encode(d).decode()) for d in images]
     if provider == "ollama":
-        return {"role": role, "content": text, "images": encoded}
+        return {"role": role, "content": text, "images": [data for _, data in encoded]}
     if provider == "anthropic":
-        source = {"type": "base64", "media_type": "image/png"}
-        shown = [{"type": "image", "source": {**source, "data": data}} for data in encoded]
+        shown = [
+            {"type": "image", "source": {"type": "base64", "media_type": kind, "data": data}}
+            for kind, data in encoded
+        ]
     else:
-        urls = [{"url": "data:image/png;base64," + data} for data in encoded]
+        urls = [{"url": f"data:{kind};base64,{data}"} for kind, data in encoded]
         shown = [{"type": "image_url", "image_url": url} for url in urls]
     return {"role": role, "content": [*shown, {"type": "text", "text": text}]}
 

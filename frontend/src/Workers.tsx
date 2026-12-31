@@ -17,7 +17,7 @@ import {
 import './workers.css'
 
 const GUIDE = 'https://robert-mcdermott.github.io/solvio/workers.html'
-const standard: Limits = { cpus: 4, memoryMB: 8192, seconds: 600 }
+const standard: Limits = { cpus: 4, memoryMB: 8192, seconds: 600, filesGB: 50 }
 
 function Command({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
@@ -87,6 +87,14 @@ function LimitFields({ limits }: { limits: Limits }) {
         <input name="minutes" type="number" min={1} max={60} required
           defaultValue={limits.seconds / 60} />
       </label>
+      <label>
+        Space for files (GB)
+        <input name="files" type="number" min={0} max={100000} required defaultValue={limits.filesGB} />
+      </label>
+      <small>
+        A worker keeps copies of library files over 50 MB and of Parquet files, so that it fetches them only once. It
+        always leaves part of its disk free. Enter 0 to keep none.
+      </small>
     </div>
   )
 }

@@ -626,7 +626,7 @@ export function useLibraryChat(
       })
       return
     }
-    if (command.kind === 'delete' ? !inventory.delete : !inventory.write)
+    if (command.kind === 'delete' ? !(file.remove ?? inventory.delete) : !inventory.write)
       throw Error('You do not have permission to change this file.')
     show({
       ...result,
@@ -634,9 +634,8 @@ export function useLibraryChat(
       action: { kind: command.kind, value: command.value },
       message:
         command.kind === 'delete'
-          ? 'Delete all ' +
-            file.versions.length +
-            ' versions? Dependent computations will be removed and file replay will stop working.'
+          ? 'Delete ' + file.name + '? You can restore it for ' + (inventory.keepDeleted ?? 30) +
+            ' days on the Files page. Until then, saved answers can’t be run again.'
           : command.kind === 'describe'
             ? 'Save this description for everyone with access? “' + command.value + '”'
             : 'Rename this file to “' + command.value + '”?',
@@ -674,7 +673,7 @@ export function useLibraryChat(
         files: next.files.filter((a) => a.id === f.id),
         message:
           action.kind === 'delete'
-            ? 'Deleted ' + f.name + ' and all its versions.'
+            ? 'Deleted ' + f.name + '. You can restore it on the Files page.'
             : action.kind === 'rename'
               ? 'Renamed ' + f.name + '.'
               : 'Description saved.',
@@ -996,7 +995,7 @@ export function useLibraryChat(
           onClick={() => void commit(current)}
         >
           {current.action.kind === 'delete'
-            ? 'Delete all versions'
+            ? 'Delete file'
             : current.action.kind === 'rename'
               ? 'Confirm rename'
               : 'Save description'}

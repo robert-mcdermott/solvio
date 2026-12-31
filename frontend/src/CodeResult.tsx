@@ -17,6 +17,7 @@ import {
   elapsed,
   excluded,
   fileSize,
+  filesLabel,
   interval,
   outputLink,
   pValue,
@@ -24,6 +25,7 @@ import {
   type CodeAttempt,
   type GeneratedPlan,
 } from './generatedCode'
+import { SaveToFiles } from './SaveToFiles'
 import { turnCallLabel } from './usage'
 
 const purposes = {
@@ -177,7 +179,7 @@ export function CodeResult({
     <>
       <div className="question">{turn.question}</div>
       <small>
-        {plan.files.map((f) => f.original + ' · ' + shown(f.rows) + ' rows').join(', ')}
+        {filesLabel(plan.files)}
       </small>
       {running && !checking && (
         <CodeProgress plan={plan} stage={progress || 'Waiting to start'} since={turn.created} />
@@ -297,7 +299,9 @@ export function CodeResult({
                   loading="lazy"
                 />
               </a>
-              <figcaption>{f.caption || f.name}</figcaption>
+              <figcaption>
+                {f.caption || f.name} <SaveToFiles turn={turn.id} files={[{ file: f.name }]} />
+              </figcaption>
             </figure>
           ))}
           {result.estimates.length > 0 && (
@@ -374,7 +378,7 @@ export function CodeResult({
             .filter((f) => f.notes?.length)
             .map((f) => (
               <p key={f.input}>
-                <strong>Read from Excel</strong> · {f.name}: {f.notes!.join(' ')}
+                <strong>{f.converted ? 'How the file was read' : 'Read from Excel'}</strong> · {f.name}: {f.notes!.join(' ')}
               </p>
             ))}
           {plan.files
@@ -389,9 +393,12 @@ export function CodeResult({
           {others.length > 0 && (
             <p className="code-files">
               {others.map((f) => (
-                <a key={f.name} href={outputLink(turn.id, f.name, labId, true)} download={f.name}>
-                  <Download size={14} /> {f.name} <small>{fileSize(f.size)}</small>
-                </a>
+                <span key={f.name}>
+                  <a href={outputLink(turn.id, f.name, labId, true)} download={f.name}>
+                    <Download size={14} /> {f.name} <small>{fileSize(f.size)}</small>
+                  </a>{' '}
+                  <SaveToFiles turn={turn.id} files={[{ file: f.name }]} />
+                </span>
               ))}
             </p>
           )}

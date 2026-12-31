@@ -224,6 +224,8 @@ def again(project):  # noqa: F811
             files=[item],
             project=str(d.project.pk),
             repeat=dict(entry=entry["id"], **chosen),
+            # A repeat reads the chosen files and no others.
+            suggest=True,
             **extra,
         )
         if made.status_code != 202 or plan is False:
@@ -279,6 +281,7 @@ def test_a_finding_is_repeated_with_a_plan_that_was_fixed_first(again):
     task = root.plan["task"]
     assert task["state"] == "ready" and not task["literature"] and not task["databases"]
     assert len(task["steps"]) == 1 and "fixed" not in task["repeat"]
+    assert task["suggest"] is False
     assert (
         "lies fully above 0" in task["repeat"]["rule"] and "chance of" in task["repeat"]["chance"]
     )

@@ -20,6 +20,8 @@ from . import (
     code_runs,
     finding_evidence,
     lab_methods,
+    large_files,
+    pictures,
     pipeline_execution,
     pipeline_proposals,
     pipeline_readiness,
@@ -27,6 +29,7 @@ from . import (
     project_measurements,
     recovered,
     reproduce,
+    research_files,
     research_tasks,
     runner_events,
     study_releases,
@@ -168,6 +171,7 @@ def expire():
     )
     now = timezone.now()
     code_runs.sweep()
+    research_files.purge()
     # A question whose program is queued or running waits for that program instead.
     abandoned = Turn.objects.filter(
         status="running", started__lt=now - timedelta(minutes=4)
@@ -801,6 +805,14 @@ async def write_code(turn, route, holds):
         second = partial(code_chat.ask, chosen, turn.reviewer["reasoning"], partial(beat, turn))
     kept = turn.plan["generated"]
     try:
+        # A worker reads a large file once before the first question about it.
+        reading = await sync_to_async(large_files.prepare)(turn)
+        if reading is True:
+            return
+        if reading:
+            job = code_chat.Job("python", reading[0], large_files.PURPOSE, reading[1])
+            await queue_programs(turn, [job], [], holds)
+            return
         if kept.get("kind") == "method":
             outcome = await lab_methods.prepare(turn, partial(ask, system=lab_methods.PROMPT))
         elif kind := research_tasks.PROMPTS.get(kept.get("kind")):
@@ -820,7 +832,7 @@ async def write_code(turn, route, holds):
             await hand_on(turn, outcome.become, turn.usage[saved:], holds)
             return
         fields = outcome.fields
-    except PolicyError as exc:
+    except (PolicyError, large_files.CannotRead) as exc:
         fields = dict(status="failed", notice=str(exc))
     except (ProviderError, BudgetDenied) as exc:
         fields = dict(status="failed", notice=str(exc))
@@ -869,6 +881,14 @@ async def stream_job(turn, route, holds):
     last_write = 0
     last_stage = None
     saved = len(turn.usage)
+    if turn.plan.get("pictures"):
+        if not await update_job(turn, stage="Opening the picture"):
+            return
+        try:
+            turn._pictures = await pictures.load(turn)
+        except ProviderError as exc:
+            await update_job(turn, status="failed", stage="Stopped", notice=str(exc))
+            return
 
     async def save_batch(batch):
         # Keep partial records in the worker-only retrieval field. The UI gets counts.

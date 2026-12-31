@@ -1,7 +1,6 @@
 """Run a saved program again on the same files and compare the results. No model is called."""
 
 import csv
-import hashlib
 import io
 import math
 from functools import partial
@@ -12,8 +11,7 @@ from django.db import IntegrityError, transaction
 from django.views.decorators.http import require_POST
 from pydantic import BaseModel, Field, ValidationError
 
-from . import code_files, code_runs, research_files
-from . import library_storage as storage
+from . import code_runs, large_files
 from .access import body, error, limited
 from .audit import record
 from .code_chat import (
@@ -21,8 +19,10 @@ from .code_chat import (
     Outcome,
     Refused,
     accepted,
+    again,
     enter,
     model_for,
+    pinned,
     place,
     queue,
     reply,
@@ -31,9 +31,9 @@ from .code_chat import (
     writer,
 )
 from .code_checks import described, failed, matching, passed, untested
-from .code_contract import Unreadable, png_size, profile, read_result
-from .code_files import MAX_INPUT
-from .models import CodeInput, LibraryVersion, Turn
+from .code_contract import png_size, read_result
+from .large_files import PURPOSE
+from .models import CodeInput, Turn
 
 ESTIMATES = "Estimates"
 COUNTS = "Rows and group sizes"
@@ -314,7 +314,8 @@ def final_of(turn):
 def load(turn):
     plan = turn.plan["generated"]
     source = Turn.objects.filter(pk=plan["of"], thread_id=turn.thread_id).first()
-    return source and final_of(source), list(turn.code_runs.order_by("created"))
+    runs = [r for r in turn.code_runs.order_by("created") if r.plan.get("purpose") != PURPOSE]
+    return source and final_of(source), runs
 
 
 async def advance(turn):
@@ -353,31 +354,14 @@ class Again(BaseModel):
 
 
 def from_library(request, lab, file):
-    """Bring back a project file by the version that the analysis read."""
-    version = (
-        LibraryVersion.objects.select_related("file")
-        .filter(pk=file["version"], file__in=research_files.accessible(request, lab))
-        .first()
-    )
-    if not version or version.size > MAX_INPUT:
+    """Bring back a library file by the version that the analysis read, or by the same contents."""
+    item = again(request, lab, file)
+    if item and item.profile.get("mounted") and not file.get("mounted"):
+        # A worker turns the Parquet file into the same table again.
+        return pinned(item, file["name"]) if file.get("converted") else None
+    if not item or item.sha256 != file["sha256"]:
         return None
-    try:
-        data = storage.read(version)
-        about = profile(version.file.name, data)
-    except (*storage.ERRORS, Unreadable):
-        return None
-    if hashlib.sha256(data).hexdigest() != file["sha256"]:
-        return None
-    return CodeInput.objects.create(
-        owner=request.user,
-        lab=lab,
-        name=file["original"],
-        size=len(data),
-        sha256=file["sha256"],
-        profile=about,
-        version=version.pk,
-        data=code_files.packed(data),
-    )
+    return {**file, "input": str(item.pk), "version": str(item.version)}
 
 
 def gather(request, lab, thread, files):
@@ -386,16 +370,17 @@ def gather(request, lab, thread, files):
     held = CodeInput.objects.filter(
         owner=request.user, lab=lab, sha256__in=[f["sha256"] for f in files]
     ).defer("data")
+    # A reference to a large file holds no contents.
+    held = held.exclude(profile__has_key="mounted")
     kept = {i.sha256: i for i in held.order_by("created")}
     found, missing = [], []
     for f in files:
-        item = kept.get(f["sha256"])
-        if not item and f.get("version") and not f.get("source"):
-            item = from_library(request, lab, f)
-        if item:
-            found.append({**f, "input": str(item.pk)})
-        else:
-            missing.append(f)
+        back = None
+        if not f.get("mounted") and (item := kept.get(f["sha256"])):
+            back = {**f, "input": str(item.pk)}
+        elif f.get("version") and not f.get("source"):
+            back = from_library(request, lab, f)
+        (found if back else missing).append(back or f)
     return found, missing
 
 
@@ -427,6 +412,16 @@ def start(request):
                     "file again instead.",
                     409,
                 )
+            if gone := [f["original"] for f in missing if f.get("mounted")]:
+                return error(
+                    f"{' and '.join(gone)} is no longer in Files. Restore it or upload it again there, "
+                    "then try again.",
+                    409,
+                )
+            large = large_files.mounts(files)
+            workers = code_runs.available(request.user, lab)
+            if large and (why := large_files.refused(workers, large)):
+                return error(why, 409)
             if missing:
                 names = ", ".join(f["original"] for f in missing)
                 if data.attached:

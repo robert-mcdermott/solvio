@@ -119,6 +119,7 @@ def verify(folder):
                 for section in (
                     "generated",
                     "checked",
+                    "files",
                     "analysis",
                     "evidence",
                     "workflows",
@@ -177,7 +178,14 @@ def verify(folder):
                 for name, size in zip(names, dimensions, strict=True):
                     # The Workers scenes show only their dialog.
                     assert name in WORKERS or tuple(size) == SIZES["desktop"]
-                categories = ("Generated analyses", "Workspace", "Evidence", "Data Chat", "Plots")
+                categories = (
+                    "Generated analyses",
+                    "Files",
+                    "Workspace",
+                    "Evidence",
+                    "Data Chat",
+                    "Plots",
+                )
                 for category in categories:
                     page.get_by_role("button", name=category, exact=True).click()
                     names = shots.evaluate_all("items => items.map(item => item.dataset.category)")

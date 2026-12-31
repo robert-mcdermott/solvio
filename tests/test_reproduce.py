@@ -7,7 +7,7 @@ from datetime import timedelta
 import pytest
 from django.utils import timezone
 
-from solvio import code_runs, reproduce
+from solvio import code_chat, code_runs, reproduce
 from solvio.catalog import routes
 from solvio.models import CodeInput, CodeRun, LibraryFile, Turn
 from tests.test_code_chat import (  # noqa: F401
@@ -254,6 +254,6 @@ def test_project_files_come_back_from_the_library(bench, monkeypatch):
     plan["generated"]["files"][0]["version"] = str(version.pk)
     turn.save(update_fields=["plan"])
     item.delete()
-    monkeypatch.setattr(reproduce.storage, "read", lambda v: TABLE)
+    monkeypatch.setattr(code_chat.storage, "read", lambda v: TABLE)
     assert d.again(turn).status_code == 202
     assert CodeInput.objects.get().sha256 == item.sha256

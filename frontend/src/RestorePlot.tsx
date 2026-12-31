@@ -97,8 +97,10 @@ export function ChartRecall({
                   onChange={(e) => {
                     const file = e.target.files?.[0]
                     if (!file) return
-                    const issue = isAnnData(file)
-                      ? fileIssue(file, anndataPilot)
+                    const issue = !anndataPilot
+                      ? 'This needs AnnData inspection with local Podman, which is off here.'
+                      : isAnnData(file)
+                      ? fileIssue(file, true)
                       : 'Choose an AnnData (.h5ad) file.'
                     if (issue) fail(issue)
                     else restart(file)

@@ -1266,3 +1266,29 @@ form.task-plan textarea {
 :is(.repeat-plan, .repeat-result) :is(th, td) {
   white-space: normal;
 }
+.suggested-files {
+  margin: 14px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.suggested-files ul {
+  list-style: none;
+  margin: 10px 0;
+  padding: 0;
+}
+.suggested-files li + li {
+  margin-top: 10px;
+}
+.suggested-files label {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+}
+.suggested-files .why {
+  display: block;
+  font-weight: 400;
+}
+.suggested-files .task-actions {
+  margin-top: 12px;
+}

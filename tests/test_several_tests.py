@@ -168,6 +168,20 @@ def test_a_quoted_corrected_p_value_does_not_make_the_own_one_corrected():
     assert "1.000" not in several_tests.hidden(tested[0]["how"])
 
 
+def test_the_largest_p_value_of_a_set_does_not_stand_for_it():
+    """A Benjamini-Hochberg correction leaves it as it is, so it looks corrected beside the others."""
+    shares = [(0.0034, 0.048), (0.051, 0.28), (0.061, 0.28), (0.89, 0.89)]
+    estimates = [
+        estimate(f"Share {i}", p, how=f"Corrected p = {q} for 14 cell types.")
+        for i, (p, q) in enumerate(shares)
+    ]
+    tested = several_tests.tests_in({1: dict(estimates=estimates)})
+    wide = dict(
+        asks="Which shares differ?", main=True, tests=["t1-t4"], tested=14, corrected=["t1-t4"]
+    )
+    assert results(sort(dict(wide=[wide]), tested)) == [(True, "holds", 0.0476)]
+
+
 @pytest.mark.parametrize(
     ("p", "how", "corrected"),
     [

@@ -1,10 +1,10 @@
 # Solvio roadmap
 
-Updated December 30, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.16.0...main) · [Design and verification criteria](product.md)
+Updated December 30, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.17.0...main) · [Design and verification criteria](product.md)
 
 | Status | Scope |
 | --- | --- |
-| **Current release** | [v0.16.0](https://github.com/robert-mcdermott/solvio/releases/tag/v0.16.0). See [what it adds](#released-in-v0160). |
+| **Current release** | [v0.17.0](https://github.com/robert-mcdermott/solvio/releases/tag/v0.17.0). See [what it adds](#released-in-v0170). |
 | **Needs outside evaluation** | Chat analyses, [generated analyses](generated-analysis.md) and research tasks work and have been [tested by the developers](accuracy.md). Nobody outside the project has scored them yet. |
 | **Next release** | Have a person outside the project write [open questions](accuracy.md#open-questions) on real studies and score the reports. [Release checks](#next-release) still apply. No tag or date is set. |
 | **Later** | More scientific domains and work on institutional clusters. See [remaining work](#remaining-work). |
@@ -15,7 +15,7 @@ The [development record](#development-record) at the end lists finished work wit
 
 ## Next release
 
-v0.16.0 is a research preview. The next milestone is independent review of generated analyses, research reports and claims, along with validation on more deployments.
+v0.17.0 is a research preview. The next milestone is independent review of generated analyses, research reports and claims, along with validation on more deployments.
 
 **Beta readiness.** Before proposing a beta, demonstrate repeatable installation, upgrades and recovery on representative deployments. Compare research outputs with independent judgments on held-out studies and publish the observed limitations. The [question set for generated analyses](accuracy.md#question-set) has to give similar results on questions written by someone else.
 
@@ -23,7 +23,7 @@ Repeat these checks on the revision selected for release.
 
 - [ ] Repeat the [cohort checks against R](chat-analysis.md#check-cohort-results-against-r) on the release candidate, including missing values, repeated identifiers and zero variance.
 - [ ] Synchronize the app, analysis environment, lockfile and notebook versions.
-- [ ] Run [verification](../README.md#verification), [PostgreSQL checks](postgres.md#verify-without-an-existing-database) and a fresh install and upgrade from v0.16.0.
+- [ ] Run [verification](../README.md#verification), [PostgreSQL checks](postgres.md#verify-without-an-existing-database) and a fresh install and upgrade from v0.17.0.
 - [ ] Rebuild and test the analysis image. Build both [worker images](workers.md#1-build-the-images) with the script on x86 and Arm, which includes containment. Exercise the workflow in a browser with synthetic data and check saved results and exports.
 - [ ] Document changes, limitations and [upgrade steps](system.md#back-up-and-upgrade). Publish and verify the GitHub tag and notes.
 - [ ] Regenerate [desktop screenshots and guides](../website/README.md) from the released revision. Verify the preview, publish to `gh-pages` and confirm live navigation, search and gallery behavior.
@@ -58,6 +58,9 @@ These areas have shipped and still need independent checks.
 | [Problems in the data](generated-analysis.md#problems-in-the-data) | Solvio notices a wrong survival time, blanks that go with the outcome, values that jump from zero and values that a person can’t have. A report names important facts that the files lack. | More real files. Most patterns come from four public datasets. Six [new studies](accuracy.md#published-studies) had few of these problems, so they tested the notes only for false alarms. |
 | [Directions in a report](generated-analysis.md#checking-the-directions) | The model reads its report again for results stated the wrong way round, and corrects them or tells the reader. | Subtle reversals, and reports from other models. The published rates come from plain reversals made by the developers. |
 | [Figure check](generated-analysis.md#figures) | A model that can see images looks at the figures its program drew and can redraw them. | Real figures and crowded plots. The published rates come from ten figures with faults that are easy to see. |
+| [Single-cell data](chat-analysis.md#ask-about-single-cell-data) | Ask about an `.h5ad` file of any stored size. Programs compare donors, not cells. | More studies. The published answers come from [two public datasets](accuracy.md#single-cell-data) with known results. Check files with several samples per donor, unusual donor columns and no raw counts. |
+| [Pictures](data-library.md#ask-about-a-picture) | Ask a model about a micrograph, gel, scan or photo. | Counts and readings on real pictures, scored by a person who knows them. Repeat with models on AWS Bedrock. |
+| [Large files and storage](data-library.md#configure-storage) | Keep files of up to 10 GiB in a folder or an S3 bucket. Uploads continue after an interruption. | Storage services other than AWS, slow connections and many people at once. |
 | [OpenAI models](models.md#configure-multiple-providers) | Turn on models by ID. GPT-6.2 Sol was tried in chat, PubMed research and generated analyses. | Every other OpenAI model, long reasoning, and use through other gateways. |
 | [Excel workbooks in chat](chat-analysis.md#use-an-excel-workbook) | Attach a workbook and Solvio reads each visible sheet as a table. It names whatever it changed or left out. | Files saved by Excel, Google Sheets and R. Development used files from three other writers and hand-made ones. |
 | [Cluster finding](generated-analysis.md#clusters) | Find groups with a clear gap between them, and what marks each one. | Real cell and sample data with known populations. The published rates come from made-up tables. |
@@ -83,6 +86,23 @@ Start with public, precomputed research tables. Preserve study design, units and
 - **Genomics** · Expand single-table review to larger summary files. Check build, effect definitions and allele alignment before supporting cross-study comparisons.
 - **Proteomics** · Inspect sample annotations, intensity units, normalization and missingness by group. Distinguish peptide measurements from protein groups and identify ambiguous mappings. Record which rows and samples contributed to each figure.
 - **Validation** · Compare counts and statistics with independently produced reference outputs on public data. Keep raw human sequence files outside model prompts. Carry reviewed findings, plots and limitations into the same chat and exportable report.
+
+## Released in v0.17.0
+
+[Release notes](https://github.com/robert-mcdermott/solvio/releases/tag/v0.17.0) · [Changes since v0.16.0](https://github.com/robert-mcdermott/solvio/compare/v0.16.0...v0.17.0) · [Upgrade guide](system.md#back-up-and-upgrade)
+
+| Start here | What changed |
+| --- | --- |
+| [Files](data-library.md#keep-files-in-one-place) | A page for your own files, those of your lab and those of each project, with folders, previews and versions. Deleted files can be restored for 30 days. |
+| [Large uploads](data-library.md#upload-a-large-file) | Files can have up to 10 GiB. Uploads run in the background and go on after an interruption. |
+| [Large tables](chat-analysis.md#ask-about-a-large-file) | Ask about CSV, TSV and Parquet tables of several gigabytes. |
+| [Single-cell data](chat-analysis.md#ask-about-single-cell-data) | See what an `.h5ad` file holds and ask about it. Comparisons count donors, not cells. |
+| [Pictures](data-library.md#ask-about-a-picture) | Ask a model that can see images about a micrograph, gel, scan or photo. |
+| [Saved results](data-library.md#save-results-and-see-where-they-came-from) | Save a figure, table or report to Files and see later which question, data and program it came from. |
+| [Suggested files](chat-analysis.md#research-a-question-in-several-steps) | In a research task, the model can suggest other files that would help. Nothing reads them until you add them. |
+| [Storage](data-library.md#configure-storage) | Keep files in a folder or in a private S3 bucket, check the settings with one command and move files between the two. |
+| [One command to start](system.md#run-locally) | `uv run solvio` starts everything. Choose the [models to offer](system.md#offer-more-than-one-model) by name. |
+| [Internal data](system.md#use-internal-data) | A guide to where data goes and how to control it. Calling the data confidential no longer turns off generated programs, and “do not upload” still does. |
 
 ## Released in v0.16.0
 
@@ -194,7 +214,7 @@ Start with public, precomputed research tables. Preserve study design, units and
 | [Ask an open question](chat-analysis.md#research-a-question-in-several-steps) | Solvio plans up to six steps, adapts to what it finds and writes a report. Guide it with a message at any time. |
 | [Analyze thousands of genes, proteins or cells](chat-analysis.md#write-code-for-a-question) | Ask for a PCA, UMAP, clusters, a heatmap or a comparison. Compare RNA-seq counts with edgeR, DESeq2 or limma-voom and look for enriched processes. |
 | [Save an analysis as a method](chat-analysis.md#save-a-method-and-use-it-again) | Run it on new files without a model. Share it with your lab after a second person approves it. |
-| [Keep files in a library](data-library.md) | Find datasets by what they measure, link participants and visits, check data quality and monitor new study releases. |
+| [Keep files in a library](data-library.md) | Keep files for yourself, your lab or a project on the [Files page](data-library.md#keep-files-in-one-place), with folders, previews and restoring. Upload files of up to 10 GiB that continue after an interruption, and [ask about tables](chat-analysis.md#ask-about-a-large-file) and [single-cell data](chat-analysis.md#ask-about-single-cell-data) of several gigabytes. [Ask about a picture](data-library.md#ask-about-a-picture). [Save results](data-library.md#save-results-and-see-where-they-came-from) and see later which question, files, program and model they came from. Find datasets by what they measure, link participants and visits, check data quality and monitor new study releases. |
 | [Use your own servers](workers.md) | Workers call Solvio over HTTPS, or through an SSH connection if Solvio runs on your own computer. |
 | [Explore genetic associations](research.md#explore-variant-associations) | Inspect up to two million GWAS rows, compare two studies and follow a variant to genes, pathways and papers. |
 
@@ -322,7 +342,7 @@ Document each new researcher workflow in the linked user guide alongside the imp
 
 Update this page with each feature wave. Plan a release when a researcher can complete a new workflow end to end and the release checks pass. Move completed work to **Done on main** with a link to the user guide. At publication, link the GitHub release, reset the checklist for the next candidate and update the comparison link. [Product design](product.md#capabilities-and-verification) holds the detailed scope and verification criteria.
 
-Use patch numbers such as `v0.16.1` for fixes and a new minor version such as `v0.17.0` for features. All releases so far are research previews.
+Use patch numbers such as `v0.17.1` for fixes and a new minor version such as `v0.18.0` for features. All releases so far are research previews.
 
 ## Development record
 
@@ -451,7 +471,7 @@ Finished work with its tests, and the open checks for each area.
 - [ ] **Validate the relevance of replication evidence.** Have independent reviewers judge the populations, designs and measurements in the retrieved studies and check how often the report overlooks conflicting evidence.
 - [ ] **Evaluate explanation tests across independent studies.** Check how often registered contrasts hold up across new institutions, changed measurement protocols and clustered samples.
 - [ ] **Extend external validation to linked, time-updated models.** Evaluate new visit schedules, informative loss to follow-up and changing covariates across independent studies. Confirm proposed corrections on a third cohort and test ambiguous requests with first-time researchers.
-- [ ] **Larger research files.** Support resumable uploads, range reads and indexed formats. Validate large-file behavior on a live S3-compatible deployment. Extend storage analysis to paired differences and participant-specific trajectories.
+- [ ] **Larger research files.** Let programs read stored files at full size, and support indexed formats. Extend storage analysis to paired differences and participant-specific trajectories.
 - [ ] **Research file priorities.** Support linked Matrix Market, feature and barcode files for sparse counts, BED and GTF/GFF3 for genomic intervals, and library references to existing GMT pathway readers. Evaluate mzTab and FCS with domain-specific checks. Keep large raw reads, alignments, spectra and images in managed external storage pending indexed access and institutional runners.
 - [ ] **Execution and governance.** Extend references to approved worker and cluster tasks, recheck permissions at dispatch and execution, and define library-specific retention and hold policies.
 

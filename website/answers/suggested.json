@@ -1,0 +1,110 @@
+{
+ "title": "Pain, age and CRP",
+ "turns": [
+  {
+   "id": "6a99a223-f4f8-4eae-884a-a7bf87138810",
+   "question": "@me/trial.csv Does the effect of the treatment on pain depend on age, and does it hold after adjusting for CRP?",
+   "mode": "chat",
+   "provider": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "generated": {
+     "version": 1,
+     "kind": "task",
+     "language": "auto",
+     "attempts": [],
+     "check": true,
+     "requirements": [],
+     "files": [
+      {
+       "input": "c1ed21ad-fa2a-47ae-a68b-a2f36555d298",
+       "name": "trial.csv",
+       "original": "trial.csv",
+       "size": 2668,
+       "sha256": "bb922bef60493bf772efe5a3dc322e6d48f842dedcc1bb5cd13b031a65fcb44f",
+       "version": "{{trial.csv}}",
+       "rows": 120,
+       "columns": [
+        {
+         "name": "participant",
+         "type": "text",
+         "blank": 0,
+         "distinct": 120
+        },
+        {
+         "name": "arm",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "pain_start",
+         "type": "number",
+         "blank": 0,
+         "distinct": 44
+        },
+        {
+         "name": "pain_week12",
+         "type": "number",
+         "blank": 0,
+         "distinct": 58
+        }
+       ]
+      }
+     ]
+    },
+    "task": {
+     "state": "paused",
+     "review": false,
+     "literature": false,
+     "databases": [],
+     "suggest": true,
+     "approach": "",
+     "steps": [],
+     "notes": [],
+     "methods": [],
+     "suggested": [
+      {
+       "version": "{{demographics.csv}}",
+       "name": "demographics.csv",
+       "mention": "@me/Baseline/demographics.csv",
+       "place": "My files / Baseline",
+       "size": 1824,
+       "columns": 4,
+       "description": "Age, sex and BMI at enrolment",
+       "why": "It holds the age of each participant, which the goal needs to test whether the treatment effect depends on age."
+      },
+      {
+       "version": "{{labs.csv}}",
+       "name": "labs.csv",
+       "mention": "@me/Baseline/labs.csv",
+       "place": "My files / Baseline",
+       "size": 1712,
+       "columns": 3,
+       "description": "CRP and hemoglobin at enrolment",
+       "why": "It holds the CRP of each participant, which the goal needs for the adjusted analysis."
+      }
+     ]
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 3913,
+     "output": 125,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Waiting for you",
+   "answer": "These files could help to answer the question:\n\n- @me/Baseline/demographics.csv: It holds the age of each participant, which the goal needs to test whether the treatment effect depends on age.\n- @me/Baseline/labs.csv: It holds the CRP of each participant, which the goal needs for the adjusted analysis.",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": []
+  }
+ ]
+}

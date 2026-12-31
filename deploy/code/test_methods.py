@@ -34,10 +34,10 @@ def version(number):
     return module
 
 
-v1, v2, v3 = version(1), version(2), version(3)
+v1, v2, v3, v4 = map(version, range(1, 5))
 
 
-@pytest.fixture(params=[v1, v2, v3], ids=["v1", "v2", "v3"])
+@pytest.fixture(params=[v1, v2, v3, v4], ids=["v1", "v2", "v3", "v4"])
 def study(request, tmp_path, monkeypatch):
     (tmp_path / "in").mkdir()
     (tmp_path / "out").mkdir()
@@ -705,7 +705,7 @@ needs["voom"] = needs["edger"]
 each = pytest.mark.parametrize("method", [pytest.param(m, marks=k) for m, k in needs.items()])
 
 
-@pytest.fixture(params=[v2, v3], ids=["v2", "v3"])
+@pytest.fixture(params=[v2, v3, v4], ids=["v2", "v3", "v4"])
 def second(request, tmp_path, monkeypatch):
     (tmp_path / "in").mkdir()
     (tmp_path / "out").mkdir()

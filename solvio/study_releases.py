@@ -103,7 +103,7 @@ def releases(watch, versions):
             file_id__in=ids,
             created__gte=watch.created,
             release__isnull=False,
-            store=library_storage.store_id(),
+            store__in=library_storage.stores(),
         )
         .exclude(release__in=watch.completed)
         .select_related("file")
@@ -139,7 +139,7 @@ def blocked_labels(watch, versions, partial):
 def latest_numbers(versions):
     return dict(
         LibraryVersion.objects.filter(
-            file_id__in=[v.file_id for v in versions], store=library_storage.store_id()
+            file_id__in=[v.file_id for v in versions], store__in=library_storage.stores()
         )
         .values("file_id")
         .annotate(latest=Max("number"))
@@ -302,7 +302,7 @@ def watch(request, pk):
             LibraryVersion.objects.select_related("file").filter(
                 file_id__in=[v.file_id for v in versions],
                 release=label,
-                store=library_storage.store_id(),
+                store__in=library_storage.stores(),
                 created__gte=current.created,
             )
         )
@@ -476,7 +476,7 @@ def checked(token, job):
             pk=v.pk,
             file=old.file,
             sha256=v.sha256,
-            store=library_storage.store_id(),
+            store__in=library_storage.stores(),
             release=job.label,
         ).exists():
             raise Http404

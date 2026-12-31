@@ -499,9 +499,16 @@ def check_scope(versions, protocol):
     all_versions = versions + ([protocol] if protocol else [])
     if (
         len({v.file_id for v in all_versions}) != len(all_versions)
-        or len({v.file.project_id for v in all_versions}) != 1
+        or len({(v.file.project_id, v.file.lab_id) for v in all_versions}) != 1
     ):
-        raise InvalidRule("Choose distinct files in one folder.")
+        raise InvalidRule(
+            "Choose distinct files in one place: your files, the lab files or a project."
+        )
+    # Checks and reports refer to a table by its name.
+    if len({v.file.name for v in all_versions}) != len(all_versions):
+        raise InvalidRule(
+            "Two of these files have the same name. Rename one, so that the report can tell them apart."
+        )
     if (
         any(v.suffix not in (".csv", ".tsv") for v in all_versions)
         or sum(v.size for v in versions) > LIMIT

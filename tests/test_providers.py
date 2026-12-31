@@ -61,6 +61,17 @@ def test_images_take_the_form_each_provider_expects(provider):
         assert first["image_url"] == {"url": "data:image/png;base64,b25l"}
 
 
+def test_a_photo_is_sent_as_jpeg():
+    photo = b"\xff\xd8\xff photo"
+    message = {"role": "user", "content": "look", "images": [photo]}
+    shown = {
+        p: providers.wire(p, message)["content"][0] for p in ("openai", "anthropic", "bedrock")
+    }
+    assert shown["bedrock"]["image"] == {"format": "jpeg", "source": {"bytes": photo}}
+    assert shown["anthropic"]["source"]["media_type"] == "image/jpeg"
+    assert shown["openai"]["image_url"]["url"].startswith("data:image/jpeg;base64,")
+
+
 @pytest.mark.parametrize(
     ("reply", "expected"),
     [

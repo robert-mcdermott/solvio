@@ -2,7 +2,7 @@ import { cohortGoal } from './cohortPlanning'
 import { asksPlanner, planningGoal } from './computationalPlan'
 import { previewFollowup, previewGoal, templateRequest, templateLimit, templateName } from './workflowTemplate'
 import { comparisonGoal, librarySteps, projectWorkflow } from './libraryWorkflow'
-import { reference, versionEntry } from './fileReferences'
+import { reference, unscoped, versionEntry } from './fileReferences'
 import { lockIntent } from './mappingTest'
 import { reviewRequest } from './dictionaryReview'
 import { validationFollowup, correctionFollowup } from './factorValidation'
@@ -15,7 +15,7 @@ import { pipelineRequest } from './storedPipeline'
 import { formatOf, modelPlan } from './storedQuestions'
 import { generatedGoal, requestsR } from './generatedAnalysis'
 import { summaryField } from './fileScan'
-import { request } from './api'
+import { download, labQuery, request } from './api'
 import type { FilePin } from './chatReplay'
 import {
   correctionFactors,
@@ -24,7 +24,15 @@ import {
   needsValidationFile,
 } from './chatCalculation'
 
-export type Version = Omit<FilePin, 'format'> & { prepared?: boolean; release?: string; size: number; sha256: string; created: string }
+export type Version = Omit<FilePin, 'format'> & {
+  prepared?: boolean
+  release?: string
+  size: number
+  sha256: string
+  created: string
+  // A result saved from a chat: the question that has it, and its name there.
+  made?: { turn: string; file: string }
+}
 export type Entry = {
   id: string
   project: string | null
@@ -32,19 +40,30 @@ export type Entry = {
   mention: string
   columns?: string[] | null
   description?: string
+  // A path such as "Baseline/Surveys". Empty at the top of the space.
+  folder?: string
+  // Whether this person can delete the file.
+  remove?: boolean
+  // Who added the current version.
+  by?: string | null
   versions: Version[]
 }
 export type Inventory = {
   files: Entry[]
+  // The limits for the person's own or the lab's files, and for each project.
   quota: number
+  projectQuota?: number
+  // Bytes in each space, with deleted files and unfinished uploads.
+  used?: { project: string | null; size: number }[]
+  uploads?: import('./backgroundUploads').Stored[]
   maxSize: number
   write: boolean
   delete: boolean
+  folders?: { project: string | null; path: string }[]
+  // Days in which a deleted file can be restored.
+  keepDeleted?: number
 }
 
-// A filename fragment helps people find a file. A complete unscoped filename
-// must not become a model prompt or silently bind to another project's file.
-const unscoped = /(?:^|[\s(])@[^\s@/,;?!()]+\.(?:csv|tsv|xlsx|jsonl?|ndjson|txt|h5ad|h5|hdf5?|parquet|rda|rdata|rds|vcf|fa|fasta|faa|fna)(?:\.gz)?(?:#v\d+)?(?=$|[\s),;?!.:])/i
 export const hasMention = (text: string) => unscoped.test(text) || /(?:^|[\s(])@[^\s@]*\//.test(text)
 export const tableFile = (file: Entry) =>
   /\.(csv|tsv)$/i.test(file.name) && file.versions[0].size <= 1024 ** 2
@@ -74,19 +93,37 @@ export function workflowChoices(text: string, files: Entry[], project?: string) 
   }
 }
 
+// The most that the browser reads into memory.
+export const MAX_READ = 256 * 1024 ** 2
+const TOO_LARGE = 'This file is larger than 256 MiB, so it can\u2019t be used here. You can still download it.'
+
 export async function libraryFile(
   pin: FilePin | Version,
   name = 'input.' + ('format' in pin ? pin.format : 'csv'),
   signal?: AbortSignal,
 ) {
+  if ('size' in pin && pin.size > MAX_READ) throw Error(TOO_LARGE)
   try {
     const r = await request('files/versions/' + pin.id, 'GET', undefined, signal)
+    if (Number(r.headers.get('Content-Length')) > MAX_READ) {
+      void r.body?.cancel()
+      throw Error(TOO_LARGE)
+    }
     return new File([await r.blob()], name)
   } catch (e) {
     if (e instanceof Error && 'status' in e && (e.status === 404 || e.status === 403))
       throw Error('This file version was removed or access ended. No newer file was substituted.')
     throw e
   }
+}
+
+// Save a file to the person's computer. The browser writes a large one straight to the disk.
+export async function saveFile(version: Version, name: string) {
+  if (version.size <= 16 * 1024 ** 2) return download(name, await libraryFile(version, name))
+  const link = document.createElement('a')
+  link.href = '/api/files/versions/' + version.id + labQuery
+  link.download = name
+  link.click()
 }
 
 export function trajectoryFollowup(goal: string) {
@@ -185,7 +222,8 @@ function routeFiles(
   const followup = preview && previewFollowup(goal)
   if (preview && followup) {
     const prior = inventory.files.find(
-      f => f.name === preview.name && templateName(f.name) && f.project === (project ?? null),
+      f => f.name === preview.name && templateName(f.name) && f.project === (project ?? null) &&
+        f.versions.some((v) => v.id === preview.id),
     )
     const version = prior?.versions.find(
       v => v.id === preview.id && v.number === preview.number && v.sha256 === preview.sha256,

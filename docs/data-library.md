@@ -1,6 +1,95 @@
 # Research files in chat
 
-**Use files that your organization allows here.** Sign in and choose **Files** beside the message box. A regular attachment stays separate from the library. Use **Upload files** to save one or more reusable copies on the server.
+**Use files that your organization allows here.** Sign in and choose **Files** in the sidebar. Upload a file once, then use it in any chat by typing `@`. A regular attachment stays separate from the library.
+
+## Keep files in one place
+
+Choose a space at the top of the **Files** page.
+
+| Space | Who can use the files | Reference in chat |
+| --- | --- | --- |
+| **My files**, in your personal workspace | Only you | `@me/sleep.csv` |
+| **Lab files**, in a lab | Every member of the lab | `@lab/codebook.csv` |
+| A project | You, or the lab members with access to that project | `@project/sleep.csv` |
+
+- **Upload.** Choose **Upload** or drop files on the page. A file can have up to 10 GiB, or the limit that your administrator set. [Large files](#upload-a-large-file) continue after an interruption.
+- **Folders.** Choose **New folder** to sort the files of a space. The folder becomes part of the reference, as in `@lab/baseline/sleep.csv`. Folders can be five levels deep.
+- **Look inside.** Choose a filename to see the first rows of a CSV, TSV or Excel file, the first lines of a text file, an image, or the cells, donors and labels of a [single-cell file](chat-analysis.md#ask-about-single-cell-data). The panel also shows the columns, the description and every version.
+- **Find.** Search by name, description or column. The search covers all your spaces and their folders.
+- **Ask.** Choose **Ask about this file**, or check up to five files and ask about them together. A chat opens with the references filled in. You can also [ask about a picture](#ask-about-a-picture).
+- **Rename, move or copy.** Open the menu at the end of a row. A copy goes to another space where you can add files, and starts with version 1.
+- **Delete.** Deleted files stay under **Recently deleted** for 30 days, or for the time that your administrator set. Choose **Restore** to get one back. **Delete forever** removes every version at once and can’t be undone. Copies on workers go as soon as you delete the file, and are fetched again after a restore. Deleted files still count toward the space.
+
+The **Files** button beside the message box opens a smaller list of the same files, so that you can pick one while you write.
+
+### Ask about a picture
+
+Ask a model what it sees in a micrograph, gel, scan, photo or chart, for example `@me/tissue-001.png What does this image show?`
+
+1. Choose a picture on the **Files** page and select **Ask about this file**. Or type `@` in the message box and pick it.
+2. Read the line above the message box. It names the model that will see the picture. If your model can’t see pictures, the line offers up to three that can. Choose one to switch.
+3. Send the question. The chat shows the picture with the question and its version.
+
+- **Keep asking.** The next question in the chat is about the same picture. Select the × beside its name to leave it out. A request to search, such as “Find papers about this pattern”, never sends the picture.
+- **Compare.** One question can use up to four pictures. Name them all, or write “Compare it with” and add another one.
+
+| | Limits |
+| --- | --- |
+| Formats | PNG, JPEG, TIFF, GIF, WebP and BMP, up to 50 MiB and 64 million pixels. Whole-slide formats don’t work. Save a region as PNG or JPEG |
+| Fine detail | The model gets a copy with at most 2,000 pixels on the longer side. To ask about small features, crop the picture first |
+| Several images in a file | The model sees the first one. Save the others of a stack or a multichannel file as separate pictures |
+| Microscope images with more than 8 bits | Solvio spreads the brightness over the whole range, so don’t compare brightness between such pictures |
+
+The chat says when a copy was reduced, stretched or the first of several.
+
+**Treat the answer as a first look.** Models miscount and can misread faint features or fine lines. Use an image analysis program for counts, intensities and sizes that you report. An answer is not a diagnosis.
+
+**Where the picture goes.** The provider of the chosen model gets the copy. It has no hidden details, such as a camera name or a location, but text in the picture stays. Crop out names and numbers of patients. In a lab, the activity log records which picture was used, not the question. The chat stores no copy, so a deleted picture disappears from it and can’t be asked about again.
+
+### Save results and see where they came from
+
+Choose **Save to Files** at a table or figure that a [generated analysis](chat-analysis.md#write-code-for-a-question) made, or at the end of a [research report](chat-analysis.md#research-a-question-in-several-steps) to keep it as Word or PDF. Solvio suggests the folder `Results`. You can change the name and the place. In a project chat, you can also save to the project. Nothing is saved until you choose **Save**, and a program can’t change or delete a file in the library.
+
+To save over an earlier result, give the same name. The file gets a new version and keeps the old ones. You can then use a saved table in any chat, like a file that you uploaded.
+
+Open a saved result on the **Files** page to see **Where it came from**:
+
+| | What it shows |
+| --- | --- |
+| Question | What was asked. **Open the chat** appears only for the person whose chat it is |
+| Made from | The files and versions that the program read. Choose one that you can open to go to it |
+| Program | The code, the date, its [label](generated-analysis.md#labels) and any warnings |
+| Model | Who wrote the program. For a report, also who wrote the text |
+
+If a result was made from a table that an earlier step built, the programs of both are listed. If it was made from a saved result, choose that file to see its own origin. In this way you can follow a number back to the first upload.
+
+- **It stays with the file.** The record remains when the chat is deleted, and goes along when you copy the file to another space.
+- **Others can read it.** Everyone who can open the file sees the question, the program and the names of its inputs. In a lab or a shared project, check that these can be shared. The rest of the chat stays private.
+- **Each version has its own.** Choose **Where it came from** beside an older version.
+
+### Upload a large file
+
+A file over 16 MiB goes up in parts, in the background. You can use the rest of Solvio meanwhile. The sidebar shows how much has arrived, and the **Files** page shows each upload with the time left.
+
+- **Pause and resume.** Choose **Pause** to free your connection, and **Resume** to go on.
+- **Lost connection.** Solvio keeps trying and sends only the parts that are missing.
+- **Closed browser.** Open the **Files** page again, choose **Choose the file** and select the same file. It must not have changed. You have 7 days after the last part arrived.
+- **Checking.** When everything has arrived, Solvio reads the file once to compute its checksum. That can take a few minutes for a file of several gigabytes. You can close the page during this step. Open **Files** again to finish.
+- **Someone saved the same name meanwhile.** Choose **Save as newer version** to keep both, or cancel yours.
+
+An unfinished upload reserves its full size in the space. Choose the cross to cancel it and free the space.
+
+Storing a file and analyzing it have different limits. Built-in analyses read files of up to 256 MiB. Programs that a model writes can read [CSV, TSV and Parquet tables](chat-analysis.md#ask-about-a-large-file) and [`.h5ad` files](chat-analysis.md#ask-about-single-cell-data) of any stored size if a [worker has room](workers.md#copies-of-large-files) for them. See the [limits for each format](#what-solvio-can-do-with-each-format). Any other file can be kept, shared, copied and downloaded.
+
+### Who can change a file
+
+| | Read and download | Upload, rename and move | Delete and restore |
+| --- | --- | --- | --- |
+| My files | You | You | You |
+| Lab files | All members | The owner and editors | The owner. Editors, if they uploaded every version |
+| Project files in a lab | Members with access to the project | The owner, and editors with access | As for lab files |
+
+People who can delete a file can also delete it forever.
 
 ## Find and manage datasets in chat
 
@@ -18,7 +107,7 @@ Start with “What datasets do we have?” in a new chat. You can search the cur
 | Show versions of @me/study.csv | Choose a version to insert in chat. |
 | Download @me/study.csv#v1 | Download the verified original bytes for version 1. |
 | Rename @me/study.csv to baseline.csv | Check the proposed filename and confirm in chat. |
-| Delete @me/baseline.csv | Confirm deletion of all versions and dependent project computations. Lab deletion requires an owner. |
+| Delete @me/baseline.csv | Confirm in chat. You can [restore the file](#keep-files-in-one-place) for 30 days. |
 
 Search results and management prompts are temporary in the composer. They clear when you change chats or reload. The saved file description and names persist. Completed analyses keep their pinned versions in chat. The library uses local matching over authorized metadata, with no model call or file download for a search. A keyword match in a filename or description does not establish which variables are present. Inspect headings, units and coding before interpreting results.
 
@@ -84,8 +173,8 @@ The linked chat test splits the public `MASS::birthwt` data into two tables, rev
 
 ## Ask about a file
 
-1. In a personal workspace, save to **Personal files** or choose a private project. In a lab, check the shared project name before uploading. Everyone authorized to read that project can download its files, including prior versions.
-2. Choose **Use in chat** or **Reference in chat**, or type `@` and select a file. Use the suggested spelling. Names with spaces use `%20`. Projects with conflicting names have a unique suffix. A new chat starts in the referenced project. An existing chat can use its own project's files and, in a personal workspace, your personal files.
+1. In a personal workspace, save to **My files** or choose a private project. In a lab, choose **Lab files** or a project. Everyone who can read that space can download its files, including prior versions.
+2. Choose **Use in chat** or **Reference in chat**, or type `@` and select a file. Use the suggested spelling. Names with spaces use `%20`. Projects with conflicting names have a unique suffix. A new chat starts in the referenced project. An existing chat can use its own project's files and also the lab files, or your personal files in a personal workspace.
 3. Send the question. Try “Plot CRP by arm in @project2/markers.csv”, “Inspect @me/matrix.h5”, or “How many records are in @me/panel.vcf?” The answer appears in the conversation. The file itself goes to the storage service at upload. For browser calculations Solvio delivers the file to the browser. For storage analyses, the server sends a verified copy to the runner. Only the result comes back to the browser. The initial inspection or calculation makes no model call. The workspace still needs an enabled chat model route to save results.
 
 To find a file without remembering its folder, type `@` followed by part of the filename, such as `@markers`. Choose the entry with the correct folder and version. If two projects have a file with the same name, check the full reference. Typing `@markers.csv` alone does not authorize a choice between them.
@@ -98,7 +187,7 @@ To [compare the same relationship in two independent datasets](chat-analysis.md#
 
 For [adjusted comparisons](chat-analysis.md#compare-adjusted-associations), name the adjustments or ask Solvio to investigate potential confounders. Use two independent samples from one personal or shared folder. The first file is A and the second is B. Both versions are pinned so a later upload cannot silently change the comparison.
 
-Choose a destination once, then select multiple files in **Upload files**. Solvio uploads them one at a time and reports how many were saved. If two selected files share a name, rename them before retrying. A file already in the library stays intact. Use **New version** to replace it explicitly while keeping its history.
+To add files while you write a question, choose **Files** beside the message box. Choose a destination once, then select multiple files in **Upload files**. Solvio uploads them one at a time and reports how many were saved. If two selected files share a name, rename them before retrying. A file already in the library stays intact. Use **New version** to replace it explicitly while keeping its history.
 
 **Stop after this file** leaves successful uploads in place. If a connection drops, refresh to see which files reached the server. Retry only the outstanding files. The server checks permissions and storage limits for each file.
 
@@ -108,7 +197,7 @@ You can select up to four files in a folder. The question determines how many in
 
 ### Use a particular version
 
-Open **Files → Versions and details → Use v2 in chat**, or type “Plot CRP by arm in `@project2/markers.csv#v2`”. Type `#` after a filename to see recent versions. The label beneath your question shows the selected version. A bare filename selects the latest version. If that changes while you compose the question, check it before resending.
+Choose **Files** beside the message box, then **Versions and details → Use v2 in chat**. Or type “Plot CRP by arm in `@project2/markers.csv#v2`”. Type `#` after a filename to see recent versions. The label beneath your question shows the selected version. A bare filename selects the latest version. If that changes while you compose the question, check it before resending.
 
 The version number belongs to the file currently at that name. Solvio checks your access on each request. An unavailable version stops the analysis. To reproduce an earlier result after renaming or replacing a file, use the saved result with its original version ID and checksum. Two versions of the same file cannot serve as independent validation cohorts.
 
@@ -310,7 +399,7 @@ At least two shared groups are required for reweighting. A warning flags groups 
 
 ## What Solvio can do with each format
 
-Solvio keeps each file in its original format. **Upload up to 256 MiB per file** with a name up to 120 characters including the extension. The analysis limits depend on the task.
+Solvio keeps each file in its original format. **Upload up to 10 GiB per file** with a name up to 120 characters including the extension. The analysis limits are lower and depend on the task.
 
 | File | Available in chat |
 | --- | --- |
@@ -322,7 +411,8 @@ Solvio keeps each file in its original format. **Upload up to 256 MiB per file**
 | VCF | Count records, sample columns, filter categories, multiallelic records, single-base substitutions and length-changing alleles. The last two counts cover biallelic A/C/G/T records across all filter values. Each multiallelic row counts once. Genotypes and clinical significance are outside this inventory. |
 | Parquet | Inspect columns, summarize a numeric field or fit a model using top-level columns. |
 | HDF5, H5, HDF | Inspect datasets and shapes, summarize a numeric vector or matrix, or analyze aligned numeric vectors. Ask for a header check to read the signature and superblock version byte in the browser. |
-| H5AD | Check the HDF5 header in the browser or use the separate AnnData inventory below. |
+| H5AD | Preview the cells and labels, and [ask any question](chat-analysis.md#ask-about-single-cell-data), with a [worker](workers.md). Check the HDF5 header in the browser or use the separate AnnData inventory below. |
+| PNG, JPEG, TIFF, GIF, WebP, BMP | [Ask a model what it sees](#ask-about-a-picture), with a model that can see images. |
 | RData, RDA, RDS | Identify common wrappers or serialization headers. Solvio does not deserialize R objects or run embedded code. |
 | Other extensions | File size, version history and native download. |
 
@@ -1162,11 +1252,11 @@ These runner paths check the referenced version and permissions again before dis
 
 ## Versions and permissions
 
-Expand **Versions and details** for checksums, downloads and management. Choose **New version** with a file of the same name. Uploading another file of the same name through the ordinary picker stops with a conflict. Renaming keeps versions together and preserves the extension.
+Open a file on the **Files** page to see its versions, or expand **Versions and details** beside the message box for checksums. Choose **Upload a new version** with a file of the same name. Uploading another file of the same name to the same folder stops with a conflict. Renaming keeps versions together and preserves the extension.
 
 A new mention uses the current version. Saved inspections and runner figures identify their input version and SHA-256 fingerprint. For supported browser model calculations, choose **Reproduce analysis** to retrieve those inputs, then **Recalculate in browser** to check the output. After access ends or files are removed, Solvio cannot retrieve those bytes. If you have an authorized original copy, you can supply it for a fingerprint check. Replacing a file never rewrites saved charts.
 
-Lab readers can list and download, editors can also upload, version and rename, and the owner can delete. Project restrictions apply. Lab activity records uploads, downloads, renames and deletion by ID. Delete removes **all** versions from the library. Deleting a project removes its files. Chat retention and deletion are separate. Neither removes library files. Removing a file does not recall earlier downloads or remove chart summaries already saved in conversations.
+[Lab roles](#who-can-change-a-file) and project restrictions apply. Lab activity records uploads, downloads, previews, copies, renames, moves, deletion and restoring by ID. A deleted file can’t be used in new questions or shared analyses until someone restores it. Deleting a file forever removes **all** versions and the project computations that used them. Deleting a project removes its files at once. Chat retention and deletion are separate. Neither removes library files. Removing a file does not recall earlier downloads or remove chart summaries already saved in conversations.
 
 ## Configure storage
 
@@ -1174,11 +1264,101 @@ Back up the database and existing storage before upgrading. Apply all pending mi
 
 If files uploaded before an upgrade can’t be found by column name, an operator with database maintenance and object access can run `uv run manage.py index_library`. It verifies current objects in the configured store and fills missing column metadata. This optional backfill reads full objects and can incur transfer charges. The command skips previously indexed versions and can retry failures.
 
-- **Local development** uses `.solvio/library` by default. Set `SOLVIO_LIBRARY_ROOT` to a private, persistent directory outside any static or public document root. Only Solvio should manage that directory. Objects use opaque IDs and extensions. Copying files into it does not register them.
-- **S3-compatible storage** uses a private bucket selected by `SOLVIO_LIBRARY_BUCKET`. Set `SOLVIO_LIBRARY_REGION` as needed. For a compatible service, set `SOLVIO_LIBRARY_ENDPOINT` to its HTTPS service URL. With no custom endpoint, boto3 uses its normal AWS endpoint. Custom endpoints use path-style addressing. Configure credentials through the runtime's boto3 credential chain. Limit access to reading, writing and deleting objects under `solvio/files/`. Keep credentials out of chat, the browser and source control.
-- **Capacity** defaults to 512 MiB per personal library or project, including previous versions. Override with `SOLVIO_LIBRARY_QUOTA_MIB`. Each library accepts 200 files with up to 50 versions each. Uploads use a single multipart request. Set a reverse proxy limit that allows for multipart overhead. Allow private temporary disk space for concurrent uploads and downloads. Solvio verifies length and SHA-256 in a temporary copy before serving download bytes.
+Files are kept in a folder on the server or in one private S3 bucket. The features are the same.
 
-Use consistent storage settings across web instances and the cleanup job. Changing the configured location does not migrate data. Restore the matching settings to read old objects. Back up the database and objects together. If object removal fails, restore access and run `uv run manage.py clean_library` to retry pending deletions. Check bucket versioning, lifecycle and backups separately for physical retention. Before deploying, exercise upload, download, replacement, replay, revocation and deletion using public fixtures against the intended bucket.
+| | Folder on the server | S3 bucket |
+| --- | --- | --- |
+| Suits | One server and a small lab | Several servers, large data, institutional backups |
+| Set up | Nothing. It’s the default | The name and region of a bucket |
+| When space runs out | Uploads stop while some of the disk is still free | Only the limits below apply |
+
+- **Folder.** Solvio uses `.solvio/library`. To choose another place, set `SOLVIO_LIBRARY_ROOT` to a private, persistent directory outside any static or public document root. Only Solvio should manage that directory. The files in it have random names, and a file that you copy into it doesn’t appear in Solvio. Uploads stop when less than 10% of the disk or 10 GiB is free, whichever is smaller.
+- **Sizes.** A file can have 10 GiB, the files of one person 20 GiB, and those of a lab or a project 100 GiB each. Change this with `SOLVIO_MAX_FILE_GIB`, `SOLVIO_PERSONAL_SPACE_GIB` and `SOLVIO_SHARED_SPACE_GIB`. Earlier versions, recently deleted files and unfinished uploads count too. `SOLVIO_LIBRARY_QUOTA_MIB` sets one limit for every space and replaces the last two. It has to be 1 or more.
+- **Numbers.** Each space accepts 1,000 files with up to 50 versions each, and 200 folders. A person can have 20 unfinished uploads in each space.
+- **Proxies.** A proxy in front of Solvio must accept requests of 32 MB, or of 60 MB if people attach files of up to 50 MB directly to a chat.
+- **Recently deleted files** are kept for 30 days. Set `SOLVIO_KEEP_DELETED_DAYS` to a number from 1 to 365 to change this. The worker removes files whose time is over, and unfinished uploads after 7 days. An upload also clears its space of expired files first. With the [restricted PostgreSQL profile](postgres.md), the worker can't read files, so schedule `uv run manage.py clean_library` with a maintenance role.
+
+Use the same settings for every web server and for the cleanup job. **Back up the database and the files together.** The database holds the names, folders and owners, and the folder or bucket holds only the contents. If the removal of a file fails, restore access and run `uv run manage.py clean_library` to try again.
+
+### Use an S3 bucket
+
+One bucket serves the whole installation. Solvio decides who can see which file, so researchers need no AWS account and never get a link to the bucket.
+
+1. Create a private bucket. Block all public access and turn on default encryption, with a key that your institution manages if it requires one.
+2. Give the account that runs Solvio the permissions below, through a role where possible. A key that your institution manages also needs `kms:GenerateDataKey` and `kms:Decrypt`.
+3. Set the bucket in the environment of the web server and the worker. Solvio finds the credentials in the usual places for AWS, such as a role or `AWS_PROFILE`. For another S3-compatible service, also set `SOLVIO_LIBRARY_ENDPOINT` to its HTTPS address.
+4. [Check the storage](#check-the-storage), then restart Solvio.
+
+```sh
+SOLVIO_LIBRARY_BUCKET=your-bucket
+SOLVIO_LIBRARY_REGION=us-west-2
+```
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:DeleteObject",
+        "s3:AbortMultipartUpload"
+      ],
+      "Resource": "arn:aws:s3:::your-bucket/solvio/files/*"
+    }
+  ]
+}
+```
+
+Three more settings of the bucket are worth a decision.
+
+- **Unfinished uploads.** Add a lifecycle rule that aborts incomplete multipart uploads after 14 days. Solvio removes them itself, but not if it is switched off for good.
+- **Versioning.** If it’s on, the contents of deleted files stay in old versions. Set how long to keep those, and tell researchers.
+- **Encrypted connections.** Solvio always uses HTTPS with AWS. A bucket policy that denies `aws:SecureTransport` = `false` refuses anything else.
+
+### Check the storage
+
+```sh
+uv run manage.py check_storage
+```
+
+The command stores, reads, copies and removes small test files, whole and in parts. For a folder it reports the free space. For a bucket it also looks at public access, encryption, cleanup rules and versioning. Then it checks that the files which people already have are where these settings point. Each line says OK, NOTE or PROBLEM, with what to do. Run it after every change of the storage settings. With the [restricted PostgreSQL profile](postgres.md), use a maintenance role for this command and for `move_files`.
+
+If the account may not read the settings of the bucket, the command says so. Solvio works without that permission. Ask the person who manages the bucket.
+
+### Move from a folder to a bucket
+
+1. Back up the database and the folder.
+2. Set the bucket as above, keep `SOLVIO_LIBRARY_ROOT` as it is, and run `check_storage`.
+3. Restart Solvio. New files now go to the bucket. Existing files are still read from the folder.
+4. Move the existing files. People can keep working.
+
+```sh
+uv run manage.py move_files --dry-run
+uv run manage.py move_files
+```
+
+The first command only shows how much there is to move. The second copies each file, reads the copy back to compare its checksum, and only then uses it. You can stop it at any time and start it again. A file that can’t be copied stays in the folder, and the command names it.
+
+The folder is not deleted. When the command says that nothing in it is needed any more, open a few files in Solvio before you remove it.
+
+### Test your own bucket
+
+Use an empty bucket set aside for testing. These tests upload, replace, download, copy and delete synthetic files through your normal AWS sign-in. Each test then removes the objects that it stored. Nothing else in the bucket is read or changed.
+
+```sh
+export SOLVIO_CLOUD_ONLY=1
+export SOLVIO_TEST_S3_BUCKET=your-test-bucket
+export AWS_PROFILE=your-profile AWS_REGION=us-west-2
+uv run pytest -q tests/test_file_spaces.py
+uv run pytest -q tests/test_large_uploads.py
+uv run pytest -q tests/test_research_files.py -k s3
+unset SOLVIO_TEST_S3_BUCKET
+```
+
+The tests send about 300 MB in total, so they can take ten minutes or more on a slow connection. They need the [permissions above](#use-an-s3-bucket), and also list the objects and unfinished uploads that they created.
 
 ### Repeat the live S3 check
 

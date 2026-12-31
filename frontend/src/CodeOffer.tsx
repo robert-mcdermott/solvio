@@ -1,6 +1,9 @@
-import { useState } from 'react'
-import type { ResearchModel } from './api'
+import { useEffect, useState } from 'react'
+import { api, labId, type ResearchModel } from './api'
+import { MAX_ASK, otherFiles } from './fileSpaces'
+import type { Inventory } from './libraryInput'
 import { fileSize, type CodeLanguage, type CodeWorker } from './generatedCode'
+import { isCells, isKept, keptProblem } from './tableFiles'
 import { WorkerStatus } from './WorkerStatus'
 import { quoted } from './requestMatch'
 
@@ -28,7 +31,7 @@ export type CodeOptions = {
   // Use the project's instructions and, for several steps, its earlier answers.
   remember: boolean
   // Work through several steps instead of one analysis.
-  steps?: { literature: boolean; databases: boolean; review: boolean }
+  steps?: { literature: boolean; databases: boolean; review: boolean; suggest: boolean }
 }
 
 const listed = (names: string[]) =>
@@ -50,7 +53,7 @@ export function CodeOffer({
   offer: CodeRequest
   model: ResearchModel
   models: ResearchModel[]
-  worker: { online: boolean; workers: CodeWorker[]; seconds: number }
+  worker: { online: boolean; workers: CodeWorker[]; seconds: number; space: number; cells: number }
   refresh: () => Promise<unknown>
   // The public databases that a task may search in this workspace.
   searches: string[]
@@ -67,9 +70,26 @@ export function CodeOffer({
   const [search, setSearch] = useState(true)
   const [review, setReview] = useState(false)
   const [remember, setRemember] = useState(true)
+  // Whether the planner may ask for other saved files, and how many there are.
+  const [suggest, setSuggest] = useState(true)
+  const [others, setOthers] = useState(0)
+  useEffect(() => {
+    if (!several || offer.files.length >= MAX_ASK) return
+    let live = true
+    api<Inventory>('files')
+      .then((d) => live && setOthers(otherFiles(d, offer.project, offer.files.map((f) => f.version)).length))
+      // Without the list, the task uses the attached files.
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [several])
   const second = check ? models.find((m) => m.id === other) : undefined
   const parent = offer.parent
   const one = offer.files.length === 1
+  const kept = offer.files.filter(isKept)
+  const cells = offer.files.some((f) => isCells(f.name))
+  const noRoom = keptProblem(offer.files, worker)
   // A change to one analysis stays one analysis.
   const choice = !parent?.answered
   return (
@@ -89,6 +109,7 @@ export function CodeOffer({
                   literature: search && searches.includes('PubMed'),
                   databases: search && searches.some((s) => s !== 'PubMed'),
                   review,
+                  suggest: suggest && others > 0,
                 }
               : undefined,
           })
@@ -166,9 +187,15 @@ export function CodeOffer({
       <p>
         <strong>Where your data goes.</strong> {offer.files.map((f) => f.name + ' (' + fileSize(f.size) + ')').join(', ')}{' '}
         {one ? 'goes' : 'go'} to the server and the worker. {second ? 'Both models receive' : 'The model receives'}{' '}
-        your question, the column names and types, and whatever the program prints, reports or draws, which can include
-        values from {one ? 'the file' : 'the files'}.
+        your question, the column names and types,{' '}
+        {cells && 'the labels of cells and donors, such as cell types and diagnoses, with their numbers, '}
+        and whatever the program prints, reports or draws, which can include values from {one ? 'the file' : 'the files'}.
+        {kept.length > 0 && (
+          <> The worker fetches {listed(kept.map((f) => f.name))} before the first question and keeps a copy for later
+          ones. The copy is removed when the file is deleted from Files, or after 14 days without use.</>
+        )}
       </p>
+      {noRoom && <p role="alert">{noRoom}</p>}
       <WorkerStatus workers={worker.workers} refresh={refresh} />
       {!worker.online && (
         <p role="alert">
@@ -213,6 +240,22 @@ export function CodeOffer({
           </span>
         </label>
       )}
+      {several && others > 0 && (
+        <label className="code-check">
+          <input
+            type="checkbox"
+            checked={suggest}
+            disabled={busy}
+            onChange={(e) => setSuggest(e.target.checked)}
+          />
+          <span>
+            <strong>Suggest other files when they help</strong> · {model.model} also receives the names, descriptions
+            and column names of {others === 1 ? 'one other file' : (others > 40 ? '40 of ' : '') + others + ' other files'} in{' '}
+            {labId ? 'Lab files' : 'My files'}
+            {offer.project && ' and this project'}. It asks you before a program reads one.
+          </span>
+        </label>
+      )}
       {several && (
         <label className="code-check">
           <input
@@ -234,10 +277,10 @@ export function CodeOffer({
           onChange={(e) => setCheck(e.target.checked)}
         />
         <span>
-          <strong>{several ? 'Check each answer' : 'Check the answer'}</strong> · Solvio runs the program again, tries it on copies with
-          a shuffled outcome, and compares it with a second program written without seeing the
-          first. You can read the answer while these run. They take up to 4 more runs and usually a
-          minute or two.
+          <strong>{several ? 'Check each answer' : 'Check the answer'}</strong> · Solvio runs the program again
+          {kept.length ? ' and' : ', tries it on copies with a shuffled outcome, and'} compares it with a second
+          program written without seeing the first. You can read the answer while these run. They take up to 4 more runs
+          and {kept.length ? 'longer for a large file' : 'usually a minute or two'}.
         </span>
       </label>
       {check && models.length > 1 && (
@@ -255,23 +298,25 @@ export function CodeOffer({
           </select>
         </label>
       )}
-      <label className="code-language">
-        Language{' '}
-        <select
-          value={language}
-          disabled={busy}
-          onChange={(e) => choose(e.target.value as CodeLanguage)}
-        >
-          <option value="auto">Whichever suits</option>
-          <option value="python">Python</option>
-          <option value="r">R</option>
-        </select>
-      </label>
+      {!cells && (
+        <label className="code-language">
+          Language{' '}
+          <select
+            value={language}
+            disabled={busy}
+            onChange={(e) => choose(e.target.value as CodeLanguage)}
+          >
+            <option value="auto">Whichever suits</option>
+            <option value="python">Python</option>
+            <option value="r">R</option>
+          </select>
+        </label>
+      )}
       {busy ? (
         <p role="status">{status || 'Sending…'}</p>
       ) : (
         <div className="task-actions">
-          <button className="primary" type="submit" disabled={!question.trim()}>
+          <button className="primary" type="submit" disabled={!question.trim() || !!noRoom}>
             {several ? (review ? 'Plan the steps' : 'Start research') : 'Write and run code'}
           </button>
           <button className="link" type="button" onClick={cancel}>

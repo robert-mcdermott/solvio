@@ -260,7 +260,7 @@ def pinned(request, lab, pin):
         sha256=pin.sha256,
         file__in=files.accessible(request, lab),
         file__name=pin.name,
-        store=storage.store_id(),
+        store__in=storage.stores(),
     )
 
 
@@ -313,7 +313,9 @@ def prepare(request, pk):
         lab = files.authorize(request, write=True)
         original = pinned(request, lab, pin)
         other = pinned(request, lab, guide) if guide else None
-        if other and (other.file.project_id != original.file.project_id or other.pk == original.pk):
+        if other and (
+            files.space_of(other.file) != files.space_of(original.file) or other.pk == original.pk
+        ):
             raise InvalidRule("Choose distinct inputs in the same personal or project folder.")
         return original, other
 
@@ -412,13 +414,14 @@ def prepare(request, pk):
             description = f"Prepared from {pin.name} v{pin.number} · SHA-256 {pin.sha256} · Rules by column (1-based) {summary}"
             return files.publish_file(
                 request,
-                original.file.project_id,
+                files.space_of(original.file),
                 name,
                 None,
                 version,
                 out,
                 validate=current,
                 description=description,
+                folder=original.file.folder,
             )
     except storage.ERRORS:
         return error("Could not verify the input files. No copy saved.", 503)
@@ -448,13 +451,13 @@ def verify(request, pk):
             sha256=source["sha256"],
             number=source["number"],
             file__in=files.accessible(request, lab),
-            store=storage.store_id(),
+            store__in=storage.stores(),
         )
         return original, version
 
     original, version = inputs()
     manifest = version.preparation
-    if manifest["engine"] != ENGINE or version.store != storage.store_id():
+    if manifest["engine"] != ENGINE or version.store not in storage.stores():
         return error("Verification requires the original preparation engine and storage.", 409)
     delimiter = delimiter_for(FileInspection.model_validate(manifest["source"]))
     study = manifest["study"]

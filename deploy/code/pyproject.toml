@@ -1,6 +1,6 @@
 [project]
 name = "solvio-code"
-version = "0.16.0"
+version = "0.17.0"
 description = "Packages available to generated analysis programs."
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -16,6 +16,10 @@ dependencies = [
     "biopython>=1.85,<2",
     "pyarrow>=19,<25",
     "openpyxl>=3.1.5,<4",
+    "anndata>=0.11,<1",
+    "scanpy>=1.11,<2",
+    "igraph>=0.11,<2",
+    "leidenalg>=0.10,<1",
 ]
 
 [tool.uv]
