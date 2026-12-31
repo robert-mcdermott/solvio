@@ -32,6 +32,26 @@ SCENES = {
         "An Excel workbook attached to a chat, with three of its sheets listed as tables and two named as not read.",
         "Solvio reads each visible sheet in your browser and names whatever it left out, here a page of text and a hidden sheet. The trial is made up.",
     ),
+    "wholepaper": (
+        "search",
+        "An answer about exercise and fatigue beside a paper, with the table row that one of its citations rests on highlighted.",
+        "Claude Sonnet 5.5 read three open papers whole and used the abstracts of three others. The citation opens the row in the paper of Hiensch and colleagues (Nature Medicine 2024, CC BY 4.0).",
+    ),
+    "papertable": (
+        "search",
+        "A table of eight papers on exercise and fatigue in breast cancer, with columns for the design, the people, the exercise and the result.",
+        "Claude Sonnet 5.5 chose the columns and filled in the table. Select a value to see the passage behind it, and mark it once you have checked it.",
+    ),
+    "ownpaper": (
+        "data-library",
+        "A page of a PDF beside an answer about it, with the passage behind a citation outlined on the page.",
+        "Claude Sonnet 5.5 answered from the whole PDF. A citation opens the page and outlines the passage. The paper is made up.",
+    ),
+    "papervalue": (
+        "generated-analysis",
+        "A research task takes 20 meters as the smallest change that matters from a published paper and uses it in its analysis.",
+        "Claude Haiku 5.5 looked up the value in open papers, and its program used it on a made-up file. The link opens the sentence in the paper.",
+    ),
     "trial": (
         "chat-analysis",
         "Pain fell about 2 points more in the active arm of a synthetic trial, with a figure of every patient’s change.",
@@ -491,6 +511,7 @@ def sources():
             or name
             in (
                 "LICENSE",
+                "solvio/pdf_reader.mjs",
                 "deploy/analysis/uv.lock",
                 "solvio/nfcore.json",
                 "solvio/chromosome_lengths.json",
@@ -618,7 +639,10 @@ WORKERS = ("fleet", "addworker", "workercommand")
 
 
 # The scenes of the researcher who keeps files in Solvio.
-STORED = ("filespage", "bigupload", "cellfile", "donors", "picture", "origin", "suggested")
+STORED = (
+    *("filespage", "bigupload", "cellfile", "donors", "picture", "origin", "suggested"),
+    *("wholepaper", "papertable", "ownpaper"),
+)
 # Parts of 16 MiB that arrive before the upload in the picture is held.
 ARRIVED = 30
 
@@ -654,6 +678,10 @@ def stored(page, name, folder):
             }"""
         )
         page.locator(".question").first.evaluate("el => el.scrollIntoView({block: 'start'})")
+        return
+
+    if name in {"wholepaper", "papertable", "ownpaper"}:
+        paper_scene(page, name)
         return
 
     def entry(label):
@@ -706,6 +734,33 @@ def stored(page, name, folder):
     origin.evaluate("el => el.scrollIntoView({block: 'center'})")
 
 
+def paper_scene(page, name):
+    """An answer from papers, beside the passage or page that one of its citations opens."""
+    chat = "messages" if name == "ownpaper" else "fatigue"
+    saved = json.loads((HERE / f"answers/{chat}.json").read_text())
+    page.get_by_role("button", name=saved["title"], exact=True).click()
+    page.get_by_title("Model and reasoning").filter(has_text=saved["turns"][0]["model"]).wait_for()
+    # Give the answer and the paper the width of the window.
+    page.get_by_title("Collapse sidebar").click()
+    if name == "papertable":
+        table = page.get_by_role("region", name="Comparison of 8 papers")
+        table.locator(".table-value").first.wait_for()
+        table.evaluate("el => el.scrollIntoView({block: 'start'})")
+        return
+    # The row that gives the main result, or the paragraph about the people who really stopped.
+    wanted = "Open paper 6, Table 2" if name == "wholepaper" else "Open paper 1, Table 1"
+    link = page.locator(".transcript").get_by_role("button", name=wanted).first
+    link.click()
+    reader = page.get_by_role("complementary", name="Paper ")
+    reader.get_by_text("matches the paper", exact=False).first.wait_for()
+    if name == "wholepaper":
+        reader.locator(".used").first.wait_for()
+    else:
+        reader.locator(".pdf-page canvas").first.wait_for()
+        reader.locator(".pdf-mark").first.wait_for()
+    link.evaluate("el => el.scrollIntoView({block: 'center'})")
+
+
 def around(dialog):
     """Show only the dialog, so that its text can be read at the width of a guide."""
     box = dialog.bounding_box()
@@ -729,6 +784,7 @@ ANSWERS = {
     "method": "method",
     "genes": "genes",
     "cells": "cells",
+    "papervalue": "walking",
 }
 
 
@@ -760,6 +816,11 @@ def saved_answer(page, name):
             return
         if name == "task":
             page.locator(".transcript").evaluate("el => el.scrollTo(0, 0)")
+            return
+        if name == "papervalue":
+            task.locator(".paper-values").first.evaluate(
+                "el => el.scrollIntoView({block: 'center'})"
+            )
             return
         task.get_by_role("button", name="Go to the report").click()
         report = page.get_by_role("region", name="Research report")
@@ -870,7 +931,7 @@ def scene(page, name, folder):
         return
     if name == "record":
         page.get_by_title("Model and reasoning").click()
-        page.get_by_role("button", name="claude-sonnet-5-5").click()
+        page.get_by_role("button", name="claude-sonnet-5-5 Anthropic").click()
         button("Use model").click()
         page.get_by_role("button", name="Quitting smoking", exact=False).first.click()
         button("Study record").click()
@@ -885,7 +946,7 @@ def scene(page, name, folder):
         page.get_by_text("What are you researching?").wait_for()
         # Ask with the model that wrote the saved answers to these questions.
         page.get_by_title("Model and reasoning").click()
-        page.get_by_role("button", name="claude-sonnet-5-5").click()
+        page.get_by_role("button", name="claude-sonnet-5-5 Anthropic").click()
         button("Use model").click()
     if name == "approve":
         table = ROOT / "docs/examples/synthetic-dose-response.csv"

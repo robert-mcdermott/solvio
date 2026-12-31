@@ -1,0 +1,1499 @@
+{
+ "title": "Did home exercise improve the six-minute walk distance of people with pe…",
+ "turns": [
+  {
+   "id": "fa42245c-cdda-4f31-9d6f-b256310e275e",
+   "question": "Did home exercise improve the six-minute walk distance of people with peripheral artery disease? First find in published papers which change in the six-minute walk distance is the minimal clinically important difference for them. Then use that value on walking.csv: how many people in each arm improved by at least that much, and does the share differ?",
+   "mode": "chat",
+   "provider": "bedrock",
+   "model": "us.anthropic.claude-haiku-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "generated": {
+     "version": 1,
+     "kind": "task",
+     "language": "auto",
+     "attempts": [],
+     "check": false,
+     "requirements": [],
+     "files": [
+      {
+       "input": "1c1ebd2d-cfde-41ed-b7e3-e8378e4b405e",
+       "name": "walking.csv",
+       "original": "walking.csv",
+       "size": 6790,
+       "sha256": "985b37d43f97c99b13bb9508a7b254f2c8e1be387b7d66bb99e8afe5945a5dca",
+       "rows": 200,
+       "columns": [
+        {
+         "name": "id",
+         "type": "number",
+         "blank": 0,
+         "distinct": 200
+        },
+        {
+         "name": "arm",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "age",
+         "type": "number",
+         "blank": 0,
+         "distinct": 36
+        },
+        {
+         "name": "sex",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "walk_m_baseline",
+         "type": "number",
+         "blank": 0,
+         "distinct": 138
+        },
+        {
+         "name": "walk_m_6_months",
+         "type": "number",
+         "blank": 14,
+         "distinct": 139
+        }
+       ]
+      }
+     ]
+    },
+    "task": {
+     "state": "done",
+     "review": false,
+     "literature": true,
+     "databases": [],
+     "suggest": false,
+     "approach": "A literature search finds the published minimal clinically important difference in six-minute walk distance for peripheral artery disease, and that value defines improvement. The analysis then compares the share of people who improved by at least that much between the two arms, with missing follow-up reported and an adjusted second view.",
+     "steps": [
+      {
+       "id": "s1",
+       "title": "MCID for 6-minute walk in PAD",
+       "kind": "literature",
+       "question": "What is the minimal clinically important difference in six-minute walk distance, in metres, for people with peripheral artery disease, and how was it estimated?",
+       "why": "Sets the threshold for a meaningful improvement that the analysis needs",
+       "state": "done",
+       "alone": true,
+       "turn": "7ae3b392-e406-4b43-b59c-e66a19aa93b3",
+       "outcome": "5 papers from PubMed, 4 read whole",
+       "finding": "The retrieved records do not identify a single validated 6-minute walk test (6MWT) minimal clinically important difference (MCID) for peripheral artery disease (PAD). The values in these five records range from about 8 m to 45 m, depending on the source and the method used to derive them."
+      },
+      {
+       "id": "s2",
+       "title": "Share improved by MCID, by arm",
+       "kind": "analysis",
+       "question": "In walking.csv, one row is one person. Compute change = walk_m_6_months minus walk_m_baseline. Set improved = 1 if change is at least the MCID in metres from the literature step, otherwise 0. Use the MCID exactly as the literature gives it, and do not guess a value. Drop rows where walk_m_6_months is blank, and report how many are dropped in each arm. Compare the proportion improved between the two arms of the arm column, using the control arm as reference: report the proportion in each arm with a 95% CI, the risk difference with a 95% CI, and a Fisher or chi-square p-value. Second view: fit a logistic regression of improved on arm, adjusted for walk_m_baseline, age and sex, and report the adjusted odds ratio with its 95% CI. Also repeat the crude comparison with the blank follow-up rows counted as not improved. Make a bar chart of the proportion improved by arm with 95% CIs.",
+       "why": "Answers whether home exercise increased the share of people with a meaningful gain in walking distance",
+       "state": "done",
+       "needs": [
+        "MCID for six-minute walk distance in PAD, in metres, with its definition"
+       ],
+       "values": [
+        {
+         "what": "Minimal clinically important difference in six-minute walk distance for PAD",
+         "value": "20 meters",
+         "turn": "7ae3b392-e406-4b43-b59c-e66a19aa93b3",
+         "source": 1,
+         "paper": "Home-Based Exercise and Patient-Reported Outcome Measures in Peripheral Artery Disease: The LITE Randomized Clinical Trial.",
+         "by": "Whipple et al. · Am J Cardiol · 2025",
+         "url": "https://pubmed.ncbi.nlm.nih.gov/40020770/",
+         "note": 1,
+         "where": "Methods · 6MWT",
+         "quote": "Since supervised treadmill exercise improves 6MWT by approximately 30–35 meters, and 8 meters represents a small improvement in 6MWT distance, investigators selected 20 meters as the MCID outcome for the 6MWT"
+        }
+       ],
+       "turn": "051b1099-9ba2-46c9-a100-6931e7245175",
+       "outcome": "Generated code · partly checked",
+       "finding": "Using the 20 m minimal clinically important difference from Whipple et al. (2025, LITE trial, a paper value not estimated from these data), 66% of the home exercise arm (95% CI 56% to 75%; n = 92) improved by at least 20 m, compared with 30% of the usual care arm (95% CI 21% to 40%; n = 94)."
+      }
+     ],
+     "notes": [],
+     "methods": [],
+     "made": 2,
+     "absent": [
+      {
+       "name": "Severity of PAD at baseline, such as ankle-brachial index or",
+       "why": "People with milder disease may improve more on their own, and severity may differ between arms."
+      },
+      {
+       "name": "Exercise adherence or number of supervised or home sessions",
+       "why": "The effect of home exercise depends on how much of it was done, and this is not recorded."
+      }
+     ],
+     "look": [],
+     "promised": [],
+     "turn": "12e0ddd9-4072-4625-aa1e-cfb1e0396155",
+     "report": "12e0ddd9-4072-4625-aa1e-cfb1e0396155"
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 3725,
+     "output": 1647,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Plan ready",
+   "answer": "**Plan for this research task.** A literature search finds the published minimal clinically important difference in six-minute walk distance for peripheral artery disease, and that value defines improvement. The analysis then compares the share of people who improved by at least that much between the two arms, with missing follow-up reported and an adjusted second view.\n\n1. MCID for 6-minute walk in PAD: What is the minimal clinically important difference in six-minute walk distance, in metres, for people with peripheral artery disease, and how was it estimated?\n2. Share improved by MCID, by arm: In walking.csv, one row is one person. Compute change = walk_m_6_months minus walk_m_baseline. Set improved = 1 if change is at least the MCID in metres from the literature step, otherwise 0. Use the MCID exactly as the literature gives it, and do not guess a value. Drop rows where walk_m_6_months is blank, and report how many are dropped in each arm. Compare the proportion improved between the two arms of the arm column, using the control arm as reference: report the proportion in each arm with a 95% CI, the risk difference with a 95% CI, and a Fisher or chi-square p-value. Second view: fit a logistic regression of improved on arm, adjusted for walk_m_baseline, age and sex, and report the adjusted odds ratio with its 95% CI. Also repeat the crude comparison with the blank follow-up rows counted as not improved. Make a bar chart of the proportion improved by arm with 95% CIs.\n\n**Check in the data**\n\n- Not in the files: Severity of PAD at baseline, such as ankle-brachial index or. People with milder disease may improve more on their own, and severity may differ between arms.\n- Not in the files: Exercise adherence or number of supervised or home sessions. The effect of home exercise depends on how much of it was done, and this is not recorded.",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": []
+  },
+  {
+   "id": "7ae3b392-e406-4b43-b59c-e66a19aa93b3",
+   "question": "What is the minimal clinically important difference in six-minute walk distance, in metres, for people with peripheral artery disease, and how was it estimated?",
+   "mode": "research",
+   "provider": "bedrock",
+   "model": "us.anthropic.claude-haiku-5-5",
+   "reasoning": "default",
+   "tools": [
+    "PubMed"
+   ],
+   "plan": {
+    "terms": [
+     "six-minute walk test",
+     "minimal clinically important difference",
+     "peripheral artery disease"
+    ],
+    "sources": [
+     "PubMed"
+    ],
+    "topicScreen": true,
+    "optionalTerm": "",
+    "policy": "a9aacb94132f114c216adabd6659856434681c8a9fd3e0e89c2fc5326f5a5f9a",
+    "task": {
+     "root": "fa42245c-cdda-4f31-9d6f-b256310e275e",
+     "step": "s1",
+     "wanted": [
+      "MCID for six-minute walk distance in PAD, in metres, with its definition"
+     ]
+    },
+    "readPapers": 6,
+    "finished": [
+     "PubMed"
+    ],
+    "reading": {
+     "step": 14,
+     "papers": [
+      {
+       "source": 1,
+       "state": "whole",
+       "pmcid": "PMC12087892",
+       "service": "NCBI",
+       "license": "Available for text mining",
+       "manuscript": true,
+       "passages": 89,
+       "tables": 3,
+       "notes": [
+        {
+         "id": 1,
+         "p": 16,
+         "where": "Methods · 6MWT",
+         "label": "Methods",
+         "kind": "text",
+         "quote": "Since supervised treadmill exercise improves 6MWT by approximately 30–35 meters, and 8 meters represents a small improvement in 6MWT distance, investigators selected 20 meters as the MCID outcome for the 6MWT",
+         "says": "For PAD, the 6MWT MCID was previously set at 8 m (small) and 20 m (medium to large) in earlier work. Investigators chose 20 m as their MCID, because supervised treadmill exercise gains about 30–35 m and 8 m is small.",
+         "text": "Participants were asked to walk up and down a 100-foot hallway, covering as much distance as possible in 6 minutes. [13,16,17] All participants received instructions from a script read by a research coordinator. The distance completed in 6 minutes was recorded. For people with PAD, a small MCID value for the 6MWT was previously defined as 8 meters and a medium to large MCID value for the 6MWT as 20 meters. [13,17] Since supervised treadmill exercise improves 6MWT by approximately 30–35 meters, and 8 meters represents a small improvement in 6MWT distance, investigators selected 20 meters as the MCID outcome for the 6MWT. [13]"
+        },
+        {
+         "id": 2,
+         "p": 12,
+         "where": "Methods · Outcome Measures",
+         "label": "Methods",
+         "kind": "text",
+         "quote": "Meaningful improvement was defined by the minimum clinically important difference (MCID) for each outcome",
+         "says": "Meaningful improvement in the 6MWT at 12 months was a secondary outcome, defined by the MCID for each outcome."
+        },
+        {
+         "id": 3,
+         "p": 24,
+         "where": "Results · 6MWT",
+         "label": "Results",
+         "kind": "text",
+         "quote": "The proportion of participants who attained a meaningful improvement in 6MWT was 56.9% in the high intensity exercise group, 36.3% in the low intensity exercise group, and 21.3% in the control group",
+         "says": "Share of participants reaching the 6MWT MCID at 12 months: high intensity 56.9%, low intensity 36.3%, control 21.3%. High vs low intensity OR 2.43; high vs control OR 5.22.",
+         "text": "Compared to low intensity exercise, high intensity exercise significantly increased the proportions of participants in each group that attained a clinically meaningful improvement in 6MWT at 12-month follow-up (OR 2.43 (1.35, 4.38), P=0.003) (Table 2). The proportion of participants who attained a meaningful improvement in 6MWT was 56.9% in the high intensity exercise group, 36.3% in the low intensity exercise group, and 21.3% in the control group (Table 2). Compared to control, the high intensity exercise group significantly increased the proportion of people with a meaningful improvement in 6MWT at 12-month follow-up (OR 5.22 (2.32, 11.76), P<0.001). Compared to control, the low intensity exercise group did not significantly increase the proportion of people with a meaningful improvement in 6MWT at 12-month follow-up (2.15 (0.94, 4.90), P=0.070)."
+        },
+        {
+         "id": 4,
+         "p": 82,
+         "where": "Table 2",
+         "label": "Table 2",
+         "kind": "row",
+         "quote": "Improvement in 6MWT distance by ≥20 meters | 58 (56.9) | 33 (36.3) | 10 (21.3) | 2.43 (1.35, 4.38) P=0.003 | 5.22 (2.32, 11.76) P <0.001 | 2.15 (0.94, 4.90) P=0.070",
+         "says": "Table 2 row giving the 6MWT threshold of 20 meters: 58 (56.9%) high intensity, 33 (36.3%) low intensity, and 10 (21.3%) control participants reached it at 12 months."
+        }
+       ],
+       "failed": 0,
+       "missing": [
+        "Original data or method behind the 8 m and 20 m 6MWT MCID values (refs 13, 17 not described)",
+        "Whether the 20 m threshold was validated against patient anchors in PAD"
+       ]
+      },
+      {
+       "source": 2,
+       "state": "whole",
+       "pmcid": "PMC13215472",
+       "service": "NCBI",
+       "license": "CC BY 4.0",
+       "manuscript": false,
+       "passages": 163,
+       "tables": 3,
+       "notes": [
+        {
+         "id": 1,
+         "p": 19,
+         "where": "Methods · Sample size calculation",
+         "label": "Methods",
+         "kind": "text",
+         "quote": "The MCID for 6MWT was set at 12 m, reflecting the smallest change considered clinically relevant in prior literature",
+         "says": "The 12 m 6MWT MCID was chosen as the smallest change considered clinically relevant in prior literature (ref 21). It was used to power the trial.",
+         "text": "The MCID for 6MWT was set at 12 m, reflecting the smallest change considered clinically relevant in prior literature. [21] Assuming a pooled SD of 90 m, this corresponded to a conservative standardized effect size of f = 0.0665. [18,22] Power calculations in G*Power (α=0.05, 1–β=0.80), with an assumed correlation of r = 0.85 between repeated measures, yielded a required sample size of 135 participants. [12,23,24] To account for an anticipated attrition rate of 15%, the target enrolment was set at 155 patients."
+        },
+        {
+         "id": 2,
+         "p": 15,
+         "where": "Methods · Exploratory endpoints",
+         "label": "Methods",
+         "kind": "text",
+         "quote": "the likelihood of achieving the 20.1-m improvement in maximal 6MWT based on updated MCID estimates hypothesized to be more conservative and reflective of actual clinical improvements among the population of PAD patients in this study",
+         "says": "The exploratory 20.1 m MCID came from updated MCID estimates (ref 18). The authors hypothesized it is more conservative and closer to actual improvements in this PAD population.",
+         "text": "As a part of the exploratory analysis, two endpoints related to the primary endpoint were analysed. These included pain-free 6MWT walking distance and the likelihood of achieving the 20.1-m improvement in maximal 6MWT based on updated MCID estimates hypothesized to be more conservative and reflective of actual clinical improvements among the population of PAD patients in this study. [18]"
+        },
+        {
+         "id": 3,
+         "p": 19,
+         "where": "Methods · Sample size calculation",
+         "label": "Methods",
+         "kind": "text",
+         "quote": "Assuming a pooled SD of 90 m, this corresponded to a conservative standardized effect size of f = 0.0665",
+         "says": "Sample size used a pooled SD of 90 m, giving a conservative standardized effect size f = 0.0665 for the 12 m MCID, citing refs 18 and 22.",
+         "text": "The MCID for 6MWT was set at 12 m, reflecting the smallest change considered clinically relevant in prior literature. [21] Assuming a pooled SD of 90 m, this corresponded to a conservative standardized effect size of f = 0.0665. [18,22] Power calculations in G*Power (α=0.05, 1–β=0.80), with an assumed correlation of r = 0.85 between repeated measures, yielded a required sample size of 135 participants. [12,23,24] To account for an anticipated attrition rate of 15%, the target enrolment was set at 155 patients."
+        },
+        {
+         "id": 4,
+         "p": 12,
+         "where": "Methods · Primary endpoint",
+         "label": "Methods",
+         "kind": "text",
+         "quote": "the primary endpoint analysis also included a prespecified comparison of the likelihood of achieving a 6MWT minimal clinically important difference (MCID) set at 12 m of improvement",
+         "says": "The primary endpoint analysis prespecified a comparison of the likelihood of achieving a 6MWT MCID set at 12 m, citing ref 13."
+        },
+        {
+         "id": 5,
+         "p": 116,
+         "where": "Results · Primary endpoint",
+         "label": "Results",
+         "kind": "text",
+         "quote": "The ITT analysis demonstrated an average between-groups difference of 21.44 m (95% CI: 6.00–36.87; P = 0.007) in favour of the intervention group",
+         "says": "Intervention improved maximum 6MWT by 23.17 m and controls by 1.73 m. The ITT between-group difference was 21.44 m (95% CI 6.00–36.87; P = 0.007).",
+         "text": "The intervention arm demonstrated improvements in maximum 6MWT distance compared to the control group (Table 3 and Figure 5). The intervention group improved on average 23.17 m (95% CI: 9.41–36.91) in ITT and 22.81 m (95% CI: 8.97–36.65) in PP analyses. In contrast, the maximum distance for the control group remained nearly unchanged, with a mean change of 1.73 m (95% CI: −10.99–14.45) in ITT and 1.48 m (95% CI: −10.72–13.69) in PP. The ITT analysis demonstrated an average between-groups difference of 21.44 m (95% CI: 6.00–36.87; P = 0.007) in favour of the intervention group and the PP analysis showed an average between-groups difference of 21.33 m (95% CI: 6.02–36.64; P = 0.006), and both remained significant after adjusting for multiple testing (P = 0.013)."
+        },
+        {
+         "id": 6,
+         "p": 140,
+         "where": "Results · Primary endpoint",
+         "label": "Results",
+         "kind": "text",
+         "quote": "the likelihoods of achieving an MCID of 12 m were analysed with an estimated RR of 1.27 (95% CI: 0.91–1.76; P = 0.162) in ITT",
+         "says": "Responder analysis in ITT: the risk ratio for reaching the 12 m MCID was 1.27 (95% CI 0.91–1.76; P = 0.162). For the exploratory 20.1 m MCID, RR was 1.97 (95% CI 1.16–3.34; P = 0.012).",
+         "text": "To further contextualize the primary endpoint evaluation, the likelihoods of achieving an MCID of 12 m were analysed with an estimated RR of 1.27 (95% CI: 0.91–1.76; P = 0.162) in ITT and 1.28 (95% CI: 0.91–1.78; P = 0.153) in PP. However, an exploratory analysis of the likelihood of achieving a more stringent MCID of 20.1 m was significantly higher in the interventional group with an estimated RR of 1.97 (95% CI: 1.16–3.34; P = 0.012; Table 3 and Figure 6)."
+        },
+        {
+         "id": 7,
+         "p": 140,
+         "where": "Results · Primary endpoint",
+         "label": "Results",
+         "kind": "text",
+         "quote": "an exploratory analysis of the likelihood of achieving a more stringent MCID of 20.1 m was significantly higher in the interventional group with an estimated RR of 1.97 (95% CI: 1.16–3.34; P = 0.012",
+         "says": "The exploratory analysis of the more stringent 20.1 m MCID was significantly higher in the intervention group."
+        },
+        {
+         "id": 8,
+         "p": 148,
+         "where": "Discussion",
+         "label": "Discussion",
+         "kind": "text",
+         "quote": "The between-group difference of 21.44 m exceeded the predefined 12-m MCID at the group level, supporting clinical relevance of the intervention",
+         "says": "The 21.44 m between-group difference exceeded the 12 m MCID at group level. Individual responder RR for 12 m did not differ, and the 20.1 m responder result should be read cautiously as exploratory."
+        },
+        {
+         "id": 9,
+         "p": 148,
+         "where": "Discussion",
+         "label": "Discussion",
+         "kind": "text",
+         "quote": "given the exploratory nature of this threshold, the result should be interpreted cautiously",
+         "says": "The authors state that the 20.1 m responder result is exploratory and should be interpreted cautiously.",
+         "text": "The main finding in this clinical trial was that the digital health programme significantly improved maximum walking distance (MWD) as measured by 6MWT after 12 weeks of therapy in patients with IC. The between-group difference of 21.44 m exceeded the predefined 12-m MCID at the group level, supporting clinical relevance of the intervention. However, responder analyses based on individual binary MCID thresholds represent a different estimand, and the relative risk of achieving the 12-m MCID did not differ between groups. An exploratory responder analysis using a larger MCID threshold of 20.1 m demonstrated a significantly higher proportion of responders in the intervention group; however, given the exploratory nature of this threshold, the result should be interpreted cautiously. In our predefined exploratory analyses, the change in pain-free 6MWT distance favoured the intervention group, with a larger effect difference observed between treatment arms for pain-free walking distance than MWD (+32.95 vs. + 21.44 m in the ITT analysis). Moreover, these observed changes in walking capacity coincided with nominally higher improvements across a broad range of patient-reported outcome metrics, which reached statistical significance for the EQ-5D-5L and EQ-VAS parameter, although the study was not powered to assess HRQoL variables. Programme engagement was high, with 84% active by week 9% and 76% completing all 12 weeks. This may reflect the generally high health literacy in our cohort (Table 1), which could limit external validity, as a previous study indicated that IC patients typically have low or problematic health literacy. [25] However, the engagement could also be interpreted as a positive participant reception of the digital health programme’s content and the array of h…"
+        }
+       ],
+       "failed": 0,
+       "missing": [
+        "Source and derivation method of the 20.1 m MCID not described",
+        "Justification of the 12 m MCID beyond citing prior literature",
+        "Whether the 12 m MCID was derived for PAD or for other populations"
+       ]
+      },
+      {
+       "source": 3,
+       "state": "whole",
+       "pmcid": "PMC8612940",
+       "service": "NCBI",
+       "license": "Available for text mining",
+       "manuscript": true,
+       "passages": 70,
+       "tables": 4,
+       "notes": [
+        {
+         "id": 1,
+         "p": 29,
+         "where": "DISCUSSION",
+         "label": "DISCUSSION",
+         "kind": "text",
+         "quote": "Furthermore, the six-minute walk distance for small, moderate, and large MCID were 9 m, 24 m, and 38 m respectively [8]",
+         "says": "Cites Gardner et al. for six-minute walk MCIDs in patients with PAD: about 9 m for small, 24 m for moderate and 38 m for large improvement. This is prior work, not this study's estimate.",
+         "text": "Previous studies have measured the minimally important differences in patients with PAD with critical limb ischemia and intermittent claudication following different treatment methods. Most of these measurements were limited to patient reported outcomes, claudication time, and claudication distances. The minimally important differences in Vascular Quality of Life questionnaire after revascularization treatment in patients with critical limb ischemia are 0.48 and 0.36 points based on the distribution and anchor-based methods, respectively [11]. Conjin et al. reported an increase of 0.87 in the Vascular Quality of Life and 0.11 in the Walking Impairment Questionnaire in patients with intermittent claudication as indicative of a significant and meaningful improvement after treatment (optimal medical therapy, revascularization, or supervised exercise therapy) [12]. Another study suggested an improvement range of 1.7 to 2.2 points in Vascular Quality of Life questionnaire as the minimum important difference in patients with intermittent claudication one year after revascularization [14]. A study by Van Den Houten et al. also reported the functional and absolute claudication distances that signify improvement as 250 m and 305 m, respectively, following three months of supervised exercise therapy [35]. Gardner et al. estimated MCID values of 38 seconds, 95 seconds, and 152 seconds for small, moderate, and large improvements respectively in peak walking time [8]. Furthermore, the six-minute walk distance for small, moderate, and large MCID were 9 m, 24 m, and 38 m respectively [8]. Our current study adds the MCID values of walking speed that signify small and substantial improvements after SET to the existing literature.",
+         "others": true
+        },
+        {
+         "id": 2,
+         "p": 8,
+         "where": "INTRODUCTION",
+         "label": "INTRODUCTION",
+         "kind": "text",
+         "quote": "Gardner et al. reported MCIDs of 38 seconds, 95 seconds, and 152 seconds respectively for small, moderate, and large improvements in peak walking time following completion of a SET program [8]",
+         "says": "Gardner et al. reported MCIDs for peak walking time, not six-minute walk distance, after a supervised exercise therapy program in PAD. The cited work is the source of the walking-time values.",
+         "others": true
+        },
+        {
+         "id": 3,
+         "p": 33,
+         "where": "CONCLUSION",
+         "label": "CONCLUSION",
+         "kind": "text",
+         "quote": "we measured the MCID values of change in walking speed that indicate small and substantial improvements in claudicating patients with PAD after SET",
+         "says": "This study's own MCIDs are for walking speed, not six-minute walk distance. Distribution-based values were 0.03 to 0.08 m/s and anchor-based values were 0.03 to 0.15 m/s.",
+         "text": "In summary, we measured the MCID values of change in walking speed that indicate small and substantial improvements in claudicating patients with PAD after SET. Our data indicate that the clinically important difference in walking speed among claudicating patients ranged from 0.03 m/s to 0.08 m/s by distribution-based analysis and ranged from 0.03 m/s to 0.15 m/s per level based on anchor-based metrics. The MCID reported in this study can serve as a benchmark for clinicians to develop goals and interpret clinically meaningful progress in the care of claudicating patients with PAD."
+        }
+       ],
+       "failed": 0,
+       "missing": [
+        "Six-minute walk distance MCID estimated by this study's own methods",
+        "Design and sample of the Gardner et al. six-minute walk analysis",
+        "Anchor question or method used to derive the six-minute walk MCID"
+       ]
+      },
+      {
+       "source": 4,
+       "state": "whole",
+       "pmcid": "PMC6062461",
+       "service": "NCBI",
+       "license": "Available for text mining",
+       "manuscript": true,
+       "passages": 134,
+       "tables": 6,
+       "notes": [
+        {
+         "id": 1,
+         "p": 75,
+         "where": "Table 3",
+         "label": "Table 3",
+         "kind": "row",
+         "quote": "6-Minute Walk Distance (m) | 14 (47) | 0.30 | 9 | 24 | 38",
+         "says": "Supervised exercise group, 3 months, versus attention control: distribution-based MCID for 6-minute walk distance was 9 m (small), 24 m (moderate) and 38 m (large), from an effect size of 0.30.",
+         "text": "Table 3. Distribution-based method to calculate minimal clinically important difference (MCID) for small, moderate, and large changes following three months of intervention. Supervised Exercise Group: Groups/Variables: 6-Minute Walk Distance (m); Change Difference Intervention vs Control (Mean, pooled SD): 14 (47); ES Intervention vs Control: 0.30; Small MCID (ES=0.20): 9; Moderate MCID (ES=0.50): 24; Large MCID (ES=0.80): 38"
+        },
+        {
+         "id": 2,
+         "p": 85,
+         "where": "Table 3",
+         "label": "Table 3",
+         "kind": "row",
+         "quote": "6-Minute Walk Distance (m) | 55 (57) | 0.96 | 11 | 28 | 45",
+         "says": "Home-based exercise group, 3 months, versus control: distribution-based 6-minute walk MCID was 11 m (small), 28 m (moderate) and 45 m (large), from an effect size of 0.96.",
+         "text": "Table 3. Distribution-based method to calculate minimal clinically important difference (MCID) for small, moderate, and large changes following three months of intervention. Home Exercise Group: Groups/Variables: 6-Minute Walk Distance (m); Change Difference Intervention vs Control (Mean, pooled SD): 55 (57); ES Intervention vs Control: 0.96; Small MCID (ES=0.20): 11; Moderate MCID (ES=0.50): 28; Large MCID (ES=0.80): 45"
+        },
+        {
+         "id": 3,
+         "p": 96,
+         "where": "Table 4",
+         "label": "Table 4",
+         "kind": "row",
+         "quote": "6-Minute Walk Distance (m) | 12 | 32 | 34",
+         "says": "Anchor-based MCID for 6-minute walk distance, with data pooled from both exercise groups: 12 m (small), 32 m (moderate) and 34 m (large), defined by change in physical function score.",
+         "text": "Table 4. Anchor-based method to calculate minimal clinically important difference (MCID) for small, moderate, and large changes following three months of exercise intervention. Variables: 6-Minute Walk Distance (m); Small MCID (+5% change)*: 12; Moderate MCID (+25% change)*: 32; Large MCID (+40% change)*: 34"
+        },
+        {
+         "id": 4,
+         "p": 17,
+         "where": "METHODS · Medical Outcomes Study Short-Form 36 (MOS SF-36 – Rand Version 1.0)",
+         "label": "METHODS",
+         "kind": "text",
+         "quote": "Based on our data, we selected a 25% change and a 40% change in the physical function scale to represent moderate and large MCID’s, respectively",
+         "says": "Anchor was the SF-36 physical function subscale; one-level change in one question equals a 5% change (small). Moderate and large were set at 25% and 40% change, based on the authors' data.",
+         "text": "The physical function subscale was also selected as the anchor for the anchor-based method to determine MCID for the other outcome measures. The physical function scale is comprised of 10 questions about performing daily activities with answer selections that include the following: limited a lot, limited a little, and not limited at all. A change in one level of a question (e.g., a pre-test response is limited a lot and the post-test response is limited a little) is equal to a 5% change in the total physical function scale. We considered a one-level change in any one of the 10 questions for the physical function scale to represent a small MCID of 5%. Based on our data, we selected a 25% change and a 40% change in the physical function scale to represent moderate and large MCID’s, respectively. These changes are equivalent to 5 levels of improvement among the 10 questions, in any combination, for a moderate MCID, and 8 levels of improvement for a large MCID."
+        },
+        {
+         "id": 5,
+         "p": 18,
+         "where": "METHODS · Statistical Analyses",
+         "label": "METHODS",
+         "kind": "text",
+         "quote": "The corresponding small, moderate and large meaningful changes are calculated by multiplying σ with 0.2 (small), 0.5 (moderate) and 0.8 (large)",
+         "says": "Distribution-based MCID: the effect size is the difference in mean change between exercise and control divided by the pooled SD of change scores; small, moderate and large are 0.2, 0.5 and 0.8 times that SD.",
+         "text": "…and standard deviations (SD) for continuous variables, and frequencies with proportions for categorical variables. The normality assumption for continuous variables was checked based on Shapiro-Wilk tests. P-values for multiple group comparison were obtained from the ANOVA tests and Pearson’s chi-square tests for continuous and categorical variables respectively. The equality of variance for pairwise group comparison is evaluated based on F-tests. The magnitudes of meaningful changes were calculated based on a distributed-based method by using the effect size with the formula δ = (μex − μc)σ, where μex is the mean of change scores in the exercise group, and μc is the mean of change score in the control group, and σ is the pooled standard deviation of the change scores from both the exercise group and control group. The corresponding small, moderate and large meaningful changes are calculated by multiplying σ with 0.2 (small), 0.5 (moderate) and 0.8 (large) based on the guidelines for interpreting an effect size. This distributed-based approach is data-driven by using statistical descriptions and testing. In addition, the anchor-based approach is also applied by utilizing the physical function subscale as the anchor (see description above). It is noted that this approach could lead to varied results due to subjective selection of external criteria or the absence of reliable cut-points, thus the anchor selection is crucial due to substantial influence on the identification of meaningful changes; however, the advantage is to link the change in a given score to the patients’ perspective captured by the anchor. [38] Power analyses were preformed to get the sample size per group to detect the identified meaningful changes with 80% power based on two-sample t-tests. All hypot…"
+        },
+        {
+         "id": 6,
+         "p": 28,
+         "where": "DISCUSSION · MCID for 6-Minute Walk Test Outcomes",
+         "label": "DISCUSSION",
+         "kind": "text",
+         "quote": "our pooled standard deviations of the change scores in 6-minute walk distance for comparison of control vs supervised exercise group and that of control vs home exercise group are only 47 and 57 meters respectively",
+         "says": "Authors say the smaller PAD values reflect smaller pooled SDs of change scores (47 m and 57 m), versus a baseline SD of 95 m used in the older prior work.",
+         "text": "…be 20 meters and 50 meters, respectively. [30] However, this work was based on baseline and follow-up observations on older adults with mobility disability, subacute stroke survivors, and community-dwelling older adults in which the baseline standard deviation was used to calculate effect size. Given that the metric of interest in these repeated measures designs is the change score, the pooled standard deviation of the change score is more appropriate to calculate effect sizes and MCID. Another concern is that the small and moderate meaningful changes of 20 and 50 meters are only generalizable to the studied populations, and therefore application of these values to patients with PAD [31] may not be valid. Our distribution-based results indicate that PAD-specific determinations of small and moderate meaningful changes are only half of those reported for older adults and stroke patients, as the respective values are approximately 10 meters and 25 meters. Additionally, the large MCID in this report is 38 meters for the supervised exercise program and 45 meters for the home-based exercise program, both of which are smaller than even the moderate change in the other populations. [30] Our anchor-based MCID results for 6-minute walk distance are similar to the distribution-based values. The smaller meaningful changes in 6-minute walk distance in the current study of PAD patients are due to the smaller pooled standard deviations of the change scores. For example, our pooled standard deviations of the change scores in 6-minute walk distance for comparison of control vs supervised exercise group and that of control vs home exercise group are only 47 and 57 meters respectively, whereas our baseline standard deviation of 6-minute walk distance pooled from three groups is 95 meters."
+        },
+        {
+         "id": 7,
+         "p": 28,
+         "where": "DISCUSSION · MCID for 6-Minute Walk Test Outcomes",
+         "label": "DISCUSSION",
+         "kind": "text",
+         "quote": "Additionally, the large MCID in this report is 38 meters for the supervised exercise program and 45 meters for the home-based exercise program",
+         "says": "Authors state the PAD large MCID is 38 m for supervised and 45 m for home exercise, both smaller than even the moderate change reported in other populations."
+        },
+        {
+         "id": 8,
+         "p": 25,
+         "where": "DISCUSSION",
+         "label": "DISCUSSION",
+         "kind": "text",
+         "quote": "the respective changes in 6-minute walk distance were approximately 10, 25, and 40 meters, which are smaller estimates than the previously reported small meaningful change (20 meters)",
+         "says": "Across both programs, distribution-based 6-minute walk changes were about 10, 25 and 40 m, smaller than the 20 m and 50 m previously reported in elderly and stroke populations."
+        },
+        {
+         "id": 9,
+         "p": 22,
+         "where": "RESULTS",
+         "label": "RESULTS",
+         "kind": "text",
+         "quote": "To have a larger sample size for the anchor-based method, we pooled the patients from the supervised and home-based exercise groups to obtain more stable exercise estimates",
+         "says": "Anchor-based 6-minute walk MCIDs were similar to distribution-based values; the authors pooled supervised and home groups to get a larger sample for the anchor method.",
+         "text": "The anchor-based method to calculate MCID for small, moderate, and large changes following three months of intervention is displayed in Table 4. To have a larger sample size for the anchor-based method, we pooled the patients from the supervised and home-based exercise groups to obtain more stable exercise estimates. The anchor-based MCID for small, moderate, and large changes in treadmill-based outcomes were approximately 1–2 minutes longer than the distribution-based results, as the MCID’s for PWT were 121, 141, and 241 seconds. These MCID values represent one or two additional work stages accomplished during the treadmill test after intervention than compared to baseline. The anchor-based MCID for small, moderate, and large changes in 6-minute walk distance were similar to the distribution-based results, as the MCID’s were 12, 32, and 34 meters, respectively. The anchor-based MCID values for the WIQ outcomes tended to be higher than the distribution-based results."
+        },
+        {
+         "id": 10,
+         "p": 24,
+         "where": "RESULTS",
+         "label": "RESULTS",
+         "kind": "text",
+         "quote": "The MCID for small, moderate, and large changes in 6-minute walk distance following six months of supervised exercise were 13, 33, and 53 meters, respectively",
+         "says": "Previous six-month supervised program showed larger 6-minute walk MCIDs: 13 m (small), 33 m (moderate) and 53 m (large), about 4–15 m greater than the three-month study.",
+         "others": true
+        },
+        {
+         "id": 11,
+         "p": 1,
+         "where": "Abstract",
+         "label": "Abstract",
+         "kind": "text",
+         "quote": "Patients were randomized to either 12 weeks of a supervised exercise program (n=60), a home-based exercise program (n=60), or an attention-control group (n=60)",
+         "says": "Design: patients with symptomatic PAD were randomized to 12 weeks of supervised exercise, home-based exercise, or attention control, 60 per group."
+        },
+        {
+         "id": 12,
+         "p": 14,
+         "where": "METHODS · 6-Minute Walk Test",
+         "label": "METHODS",
+         "kind": "text",
+         "quote": "patients performed an over-ground, 6-minute walk test in which two cones were placed 100 feet apart in a marked corridor",
+         "says": "6-minute walk test was done over ground on a separate day, usually within one week of the treadmill test, in a marked corridor with cones 100 feet apart; total distance walked was recorded."
+        },
+        {
+         "id": 13,
+         "p": 19,
+         "where": "RESULTS",
+         "label": "RESULTS",
+         "kind": "text",
+         "quote": "156 patients completed the trial and 24 did not",
+         "says": ""
+        },
+        {
+         "id": 14,
+         "p": 18,
+         "where": "METHODS · Statistical Analyses",
+         "label": "METHODS",
+         "kind": "text",
+         "quote": "It is noted that this approach could lead to varied results due to subjective selection of external criteria or the absence of reliable cut-points",
+         "says": "Authors note the anchor-based approach may vary with subjective choice of external criteria or absence of reliable cut-points, so anchor selection strongly influences MCID.",
+         "text": "…variables. The normality assumption for continuous variables was checked based on Shapiro-Wilk tests. P-values for multiple group comparison were obtained from the ANOVA tests and Pearson’s chi-square tests for continuous and categorical variables respectively. The equality of variance for pairwise group comparison is evaluated based on F-tests. The magnitudes of meaningful changes were calculated based on a distributed-based method by using the effect size with the formula δ = (μex − μc)σ, where μex is the mean of change scores in the exercise group, and μc is the mean of change score in the control group, and σ is the pooled standard deviation of the change scores from both the exercise group and control group. The corresponding small, moderate and large meaningful changes are calculated by multiplying σ with 0.2 (small), 0.5 (moderate) and 0.8 (large) based on the guidelines for interpreting an effect size. This distributed-based approach is data-driven by using statistical descriptions and testing. In addition, the anchor-based approach is also applied by utilizing the physical function subscale as the anchor (see description above). It is noted that this approach could lead to varied results due to subjective selection of external criteria or the absence of reliable cut-points, thus the anchor selection is crucial due to substantial influence on the identification of meaningful changes; however, the advantage is to link the change in a given score to the patients’ perspective captured by the anchor. [38] Power analyses were preformed to get the sample size per group to detect the identified meaningful changes with 80% power based on two-sample t-tests. All hypothesis tests were two-sided with the significance level of 0.05. Data was analyzed using SAS 9.4 Software."
+        }
+       ],
+       "failed": 0,
+       "missing": [
+        "Confidence intervals for the 6-minute walk MCID estimates",
+        "Anchor-based sample size per level of change"
+       ]
+      },
+      {
+       "source": 5,
+       "state": "abstract",
+       "why": "none"
+      }
+     ],
+     "cites": {
+      "1": [
+       1,
+       null,
+       3,
+       null
+      ],
+      "2": [
+       1,
+       3,
+       2,
+       null,
+       5,
+       6,
+       9
+      ],
+      "4": [
+       1,
+       2,
+       5,
+       6,
+       6,
+       3,
+       4,
+       9,
+       14,
+       null,
+       null
+      ],
+      "3": [
+       1,
+       3,
+       null
+      ]
+     }
+    },
+    "window": {
+     "window": null,
+     "estimate": 9314,
+     "reserve": 10240,
+     "kept": 0,
+     "dropped": 0
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "planning",
+     "input": 787,
+     "output": 51,
+     "usd": null
+    },
+    {
+     "stage": "read3",
+     "input": 12397,
+     "output": 1761,
+     "usd": null
+    },
+    {
+     "stage": "read2",
+     "input": 17788,
+     "output": 2522,
+     "usd": null
+    },
+    {
+     "stage": "read1",
+     "input": 13845,
+     "output": 2041,
+     "usd": null
+    },
+    {
+     "stage": "read4",
+     "input": 14161,
+     "output": 5580,
+     "usd": null
+    },
+    {
+     "stage": "answer",
+     "input": 10310,
+     "output": 4195,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Reviewing sources",
+   "answer": "## Bottom line\n\nThe retrieved records do not identify a single validated 6-minute walk test (6MWT) minimal clinically important difference (MCID) for peripheral artery disease (PAD). The values in these five records range from about 8 m to 45 m, depending on the source and the method used to derive them.\n\n**Search scope:** One PubMed query returned 5 matches, all retained, with partial term overlap. This is not a comprehensive search.\n\n## Values reported and how they were derived\n\n- **LITE trial (2025):** Small 8 m and medium-to-large 20 m, taken from earlier work. The investigators chose 20 m because supervised treadmill exercise improves the 6MWT by about 30–35 m and 8 m is a small change [1]. The original data or method behind the 8 m and 20 m values are not described in this paper [1].\n- **Digital health trial (2026):** A 12 m MCID, described as the smallest change considered clinically relevant in prior literature, which was used for power [2]. The sample size assumed a pooled SD of 90 m, giving f = 0.0665 [2]. An exploratory 20.1 m threshold came from updated estimates, which the authors hypothesised are more conservative [2]. The source and derivation of 20.1 m, and the justification of 12 m, are not described [2].\n- **Gardner et al. (2018), distribution-based:** Small, moderate and large values were 9, 24 and 38 m for supervised exercise [4], and 11, 28 and 45 m for home-based exercise [4]. The method multiplies the pooled SD of change by 0.2, 0.5 and 0.8 [4]. The pooled SDs were 47 m and 57 m [4], which the authors contrast with an SD of 95 m in older work [4].\n- **Gardner et al. (2018), anchor-based:** Small, moderate and large values were 12, 32 and 34 m, using pooled exercise groups and SF-36 physical function as the anchor [4][4][4]. The authors note that anchor selection can strongly affect results [4]. Confidence intervals are not reported [4].\n- **Rahman et al. (2021):** This study cites Gardner's 9/24/38 m values [3], but it estimates MCIDs for walking speed, not 6MWT distance [3]. It does not provide a 6MWT estimate [3].\n- **Sandberg et al. (2020), intermittent claudication:** This is a reliability study, not an MCID study. The SEM was 16.6 m and the minimal detectable change was 46 m in 100 patients [5]. A change above 46 m is needed to be 95% confident that an individual's change is real [5]. This is a measurement threshold, not evidence of clinical importance.\n\n## Interpretation (my reading, not reported by the papers)\n\n- The variation mainly reflects the method (anchor vs distribution), the SD used, the population, and investigator choice. Anchor-based and distribution-based values in Gardner differ, and the LITE and digital health trials each used a threshold chosen in advance rather than one derived in the same PAD cohort.\n- The digital health trial found a between-group difference of 21.44 m (95% CI 6.00–36.87) [2], which exceeds its 12 m threshold at group level. Its individual responder analysis for 12 m was not significant (RR 1.27, 95% CI 0.91–1.76) [2]. The authors call the 20.1 m responder result exploratory [2].\n- In LITE, 56.9% of high-intensity participants reached the 20 m threshold, versus 21.3% of controls at 12 months [1]. This shows how the proportion depends on the chosen threshold, not that 20 m is validated.\n\n## Gaps\n\n- No record shows an anchor-based validation of the 20 m threshold in PAD [1].\n- The original sources of the 8 m, 12 m and 20 m values are cited but not retrieved (refs 13, 17, 18 and 21 in the LITE and digital health papers). The records do not show their contents.\n- Gardner's 6MWT MCIDs lack confidence intervals [4].\n- The Sandberg record is an abstract excerpt from claudicants, not a PAD population study [5].",
+   "sources": [
+    {
+     "pmcid": "PMC12087892",
+     "kind": "PubMed",
+     "service": "NCBI",
+     "key": "PMID 40020770",
+     "url": "https://pubmed.ncbi.nlm.nih.gov/40020770/",
+     "title": "Home-Based Exercise and Patient-Reported Outcome Measures in Peripheral Artery Disease: The LITE Randomized Clinical Trial.",
+     "excerpt": "In patients with peripheral artery disease (PAD), we evaluated the effects of 12 months of walking exercise at a pace inducing ischemic leg symptoms (high intensity) on the attainment of meaningful improvement in patient-reported outcome measures (PROMs) and 6-minute walk, compared to walking exercise at a comfortable pace (low intensity) and a nonexercise control. Participants completed the 6-minute walk test (6MWT) to evaluate objective walking ability. PROMs included the Walking Impairment Questionnaire (WIQ) distance and speed scores (range 0 to 100, 100-best, minimal clinically important difference (MCID) = 15 and 11, respectively). 240 participants (61.7% Black, 48.3% female) participated. High intensity exercise increased 6MWT compared to control (+44.8 meters (95% CI:21.7,68.0) and compared to low-intensity exercise (+37.6 meters [95% CI:18.6,56.5]). Low intensity exercise had no significant benefit compared to control (+7.3 meters [95% CI:-16.3,30.9]). High intensity significantly increased attainment of the MCID for the 6MWT compared to low intensity (OR:2.43 [95% CI:1.35,4.38]) and compared to control (OR:5.22 [95% CI:2.32,11.76]). Compared to control, high intensity exercise significantly increased the odds of attaining an MCID for the WIQ distance score (OR:2.30 [95% CI:1.05,5.04]) and WIQ speed score (OR:2.94 [95% CI:1.27,6.83]). Compared to low intensity, high intensity did not significantly increase the odds of attaining an MCID for the WIQ distance (OR:0.93 [95% CI:0.53,1.66]) or the WIQ speed score (OR:1.31 [95% CI:0.71,2.43]). In conclusion, in people with PAD, high intensity walking exercise increased the odds of meaningful improvement in PROMs compared to control, but not compared to low-intensity exercise. Despite this, high intensity exercise improved 6MWT more than the low intensity exercise and nonexercise control groups (NCT02538900).",
+     "detail": "Am J Cardiol · 2025",
+     "authors": "Whipple MO, Xu S, Zhang D, Guralnik JM, Spring B, Tian L, Treat-Jacobson D, Zhao L, Criqui MH, McDermott MM",
+     "doi": "10.1016/j.amjcard.2025.02.027",
+     "type": "Journal Article, Randomized Controlled Trial",
+     "publicationYear": 2025
+    },
+    {
+     "pmcid": "PMC13215472",
+     "kind": "PubMed",
+     "service": "NCBI",
+     "key": "PMID 42211775",
+     "url": "https://pubmed.ncbi.nlm.nih.gov/42211775/",
+     "title": "A digital health program enhances walking capacity and health status in symptomatic peripheral artery disease.",
+     "excerpt": "AIMS: Intermittent claudication (IC) is the most common manifestation of peripheral artery disease (PAD), an atherosclerotic condition associated with high cardiovascular morbidity and mortality. Management targets cardiovascular risk reduction and limb function, but effective non-invasive treatments for limb symptoms remain limited. The aim of this prospective, multicentre randomized controlled trial was to evaluate whether a 12-week multimodal smartphone-based digital health programme improves walking capacity and symptoms in patients with IC. METHODS AND RESULTS: The IPAD trial compared standard care alone with standard care plus a 12-week digital health intervention focused on lifestyle modification and physical activity, incorporating behavioural change techniques and gamification. The primary observer-blinded endpoint was maximum walking distance (MWD) during a 6-min walk test (6MWT), contextualized against minimal clinically important difference thresholds. Secondary endpoints included pain-free 6MWT distance and health-related quality of life (HRQoL). Over 21 months, 155 patients were randomized 1:1. Mean (SD) age was 71.8 (7.6) years. Compared with controls, the intervention group showed greater improvement in MWD (+21.44 m; 95% confidence interval [CI] 6.00-36.87; P = 0.007), exceeding the predefined 12-m MCID at the group level, and in pain-free walking distance (+32.95 m; 95% CI 0.68-65.23; P = 0.045). The relative risk of achieving an individual 12-m MCID did not differ between groups (risk ratio [RR] 1.27; 95% CI 0.91-1.76; P = 0.162). Exploratory analysis using a 20.1-m MCID showed a higher proportion of patients achieving the MCID in the intervention group (RR 1.97; 95% CI 1.16-3.34; P = 0.012). HRQoL improved nominally, with a between-group benefit on the EuroQol-5 Dimensions visual analogue scale (+6.29 points; 95% CI 1.33-11.20; P = 0.013). CONCLUSION: The digital health programme resulted in a clinically meaningful improvement in walking capacity in PAD patients with IC.",
+     "detail": "Eur Heart J Digit Health · 2026",
+     "authors": "Amlani V, Dobies B, Wahlgren CM, Andersson M, Sigvant B, Gottsäter A, Zarrouk M, Nilsson O, Hallsson H, Karlsdottir L, Oddsson S, Thorgeirsson T, Nordanstig J",
+     "doi": "10.1093/ehjdh/ztag072",
+     "type": "Journal Article",
+     "publicationYear": 2026
+    },
+    {
+     "pmcid": "PMC8612940",
+     "kind": "PubMed",
+     "service": "NCBI",
+     "key": "PMID 34082001",
+     "url": "https://pubmed.ncbi.nlm.nih.gov/34082001/",
+     "title": "Claudicating patients with peripheral artery disease have meaningful improvement in walking speed after supervised exercise therapy.",
+     "excerpt": "OBJECTIVE: Supervised exercise therapy (SET) is a first-line treatment for patients with peripheral artery disease (PAD). The efficacy of SET is most commonly expressed by significant statistical improvement of parameters that do not clarify how each individual patient will benefit from SET. This study examined the minimal clinically important difference (MCID) in walking speed in claudicating patients with PAD after SET. METHODS: A total of 63 patients with PAD-related claudication (Fontaine stage II PAD) participated in a 6-month SET program. Self-selected walking speed was measured before and after SET. Distribution and anchor-based approaches were used to estimate the MCID for small and substantial improvement. The ability to walk one block and the ability to climb one flight of stairs questions were chosen as anchor questions from the Medical Outcomes Study 36-item Short Form questionnaire. Receiver operating characteristics curve analyses were performed to detect the threshold for MCID in walking speed after treatment. RESULTS: The distribution-based method estimated 0.03 m/s as a small improvement and 0.08 m/s as a substantial improvement after SET. Small and substantial improvements according to the anchor question walking one block were 0.05 m/s and 0.15 m/s, respectively. For the climbing one flight of stairs anchor question, 0.10 m/s was a small improvement. Receiver operating characteristics curve analyses identified an increase of 0.04 m/s and 0.03 m/s for improvement based on walking one block and climbing one flight of stairs, respectively. CONCLUSIONS: We report our findings for the MCID for walking speed among claudicating patients receiving SET. Claudicating patients who increase walking speed of 0.03 m/s or greater are more likely to experience a meaningful improvement in walking impairment than those who do not. The MCID reported in this study can serve as a benchmark for clinicians to develop goals and interpret clinically meaningful progress in the care of claudicating patients with PAD.",
+     "detail": "J Vasc Surg · 2021",
+     "authors": "Rahman H, Pipinos II, Johanning JM, Casale G, Williams MA, Thompson JR, O'Neill-Castro Y, Myers SA",
+     "doi": "10.1016/j.jvs.2021.04.069",
+     "type": "Journal Article, Research Support, N.I.H., Extramural, Research Support, U.S. Gov't, Non-P.H.S.",
+     "publicationYear": 2021
+    },
+    {
+     "pmcid": "PMC6062461",
+     "kind": "PubMed",
+     "service": "NCBI",
+     "key": "PMID 29671381",
+     "url": "https://pubmed.ncbi.nlm.nih.gov/29671381/",
+     "title": "Minimal clinically important differences in treadmill, 6-minute walk, and patient-based outcomes following supervised and home-based exercise in peripheral artery disease.",
+     "excerpt": "We estimated minimal clinically important differences (MCIDs) for small, moderate, and large changes in measures obtained from a standardized treadmill test, a 6-minute walk test, and patient-based outcomes following supervised and home-based exercise programs in symptomatic patients with peripheral artery disease (PAD). Patients were randomized to either 12 weeks of a supervised exercise program ( n=60), a home-based exercise program ( n=60), or an attention-control group ( n=60). Using the distribution-based method to determine MCIDs, the MCIDs for small, moderate, and large changes in peak walking time (PWT) in the supervised exercise group were 38, 95, and 152 seconds, respectively, and the changes in claudication onset time (COT) were 35, 87, and 138 seconds. Similar MCID scores were noted for the home-based exercise group. An anchor-based method to determine MCIDs yielded similar patterns of small, moderate, and large change scores in PWT and COT, but values were 1-2 minutes longer than the distribution approach. In conclusion, 3 months of supervised and home-based exercise programs for symptomatic patients with PAD results in distribution-based MCID small, moderate, and large changes ranging from 0.5 and 2.5 minutes for PWT and COT. An anchor-based approach yields higher MCID values, ranging from a minimum of 73 seconds for COT to a maximum of 4 minutes for PWT. The clinical implication is that a goal for eliciting MCIDs in symptomatic PAD patients through a walking exercise intervention is to increase PWT and COT by up to 4 minutes, which corresponds to two work stages during the standardized progressive treadmill test.",
+     "detail": "Vasc Med · 2018",
+     "authors": "Gardner AW, Montgomery PS, Wang M",
+     "doi": "10.1177/1358863X18762599",
+     "type": "Comparative Study, Journal Article, Randomized Controlled Trial, Research Support, N.I.H., Extramural",
+     "publicationYear": 2018
+    },
+    {
+     "kind": "PubMed",
+     "service": "NCBI",
+     "key": "PMID 31147129",
+     "url": "https://pubmed.ncbi.nlm.nih.gov/31147129/",
+     "title": "Test-retest reliability, agreement, and minimal detectable change in the 6-minute walk test in patients with intermittent claudication.",
+     "excerpt": "OBJECTIVE: Standardized walk tests are important for objective assessment of walking distance in patients with intermittent claudication (IC). The 6-minute …",
+     "detail": "J Vasc Surg · 2020",
+     "authors": "Sandberg A, Cider Å, Jivegård L, Nordanstig J, Wittboldt S, Bäck M",
+     "doi": "10.1016/j.jvs.2019.02.056",
+     "type": "Evaluation Study, Journal Article, Research Support, Non-U.S. Gov't",
+     "publicationYear": 2020
+    }
+   ],
+   "searches": [
+    {
+     "kind": "PubMed",
+     "query": "(six-minute walk test AND minimal clinically important difference AND peripheral artery disease) AND hasabstract",
+     "service": "NCBI",
+     "time": "2026-12-31T10:37:23.358762+00:00",
+     "count": 5,
+     "kept": 5,
+     "limit": 6,
+     "toolId": "search_pubmed",
+     "toolVersion": 6,
+     "requests": 2,
+     "destination": "eutils.ncbi.nlm.nih.gov",
+     "sort": "relevance",
+     "elapsedMs": 1162,
+     "citations": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "duplicates": 0,
+     "abstractsRanked": 5
+    }
+   ],
+   "notice": "",
+   "runs": []
+  },
+  {
+   "id": "051b1099-9ba2-46c9-a100-6931e7245175",
+   "question": "In walking.csv, one row is one person. Compute change = walk_m_6_months minus walk_m_baseline. Set improved = 1 if change is at least the MCID in metres from the literature step, otherwise 0. Use the MCID exactly as the literature gives it, and do not guess a value. Drop rows where walk_m_6_months is blank, and report how many are dropped in each arm. Compare the proportion improved between the two arms of the arm column, using the control arm as reference: report the proportion in each arm with a 95% CI, the risk difference with a 95% CI, and a Fisher or chi-square p-value. Second view: fit a logistic regression of improved on arm, adjusted for walk_m_baseline, age and sex, and report the adjusted odds ratio with its 95% CI. Also repeat the crude comparison with the blank follow-up rows counted as not improved. Make a bar chart of the proportion improved by arm with 95% CIs.",
+   "mode": "chat",
+   "provider": "bedrock",
+   "model": "us.anthropic.claude-haiku-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "task": {
+     "root": "fa42245c-cdda-4f31-9d6f-b256310e275e",
+     "step": "s2"
+    },
+    "generated": {
+     "version": 1,
+     "language": "auto",
+     "attempts": [
+      "1ab4676c-74df-4dbf-b7bd-e46709843355"
+     ],
+     "requirements": [],
+     "check": false,
+     "files": [
+      {
+       "input": "1c1ebd2d-cfde-41ed-b7e3-e8378e4b405e",
+       "name": "walking.csv",
+       "original": "walking.csv",
+       "size": 6790,
+       "sha256": "985b37d43f97c99b13bb9508a7b254f2c8e1be387b7d66bb99e8afe5945a5dca",
+       "rows": 200,
+       "columns": [
+        {
+         "name": "id",
+         "type": "number",
+         "blank": 0,
+         "distinct": 200
+        },
+        {
+         "name": "arm",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "age",
+         "type": "number",
+         "blank": 0,
+         "distinct": 36
+        },
+        {
+         "name": "sex",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "walk_m_baseline",
+         "type": "number",
+         "blank": 0,
+         "distinct": 138
+        },
+        {
+         "name": "walk_m_6_months",
+         "type": "number",
+         "blank": 14,
+         "distinct": 139
+        }
+       ]
+      }
+     ],
+     "background": {
+      "goal": "Did home exercise improve the six-minute walk distance of people with peripheral artery disease? First find in published papers which change in the six-minute walk distance is the minimal clinically important difference for them. Then use that value on walking.csv: how many people in each arm improved by at least that much, and does the share differ?",
+      "earlier": [
+       {
+        "step": 1,
+        "question": "What is the minimal clinically important difference in six-minute walk distance, in metres, for people with peripheral artery disease, and how was it estimated?",
+        "answer": "## Bottom line\n\nThe retrieved records do not identify a single validated 6-minute walk test (6MWT) minimal clinically important difference (MCID) for peripheral artery disease (PAD). The values in these five records range from about 8 m to 45 m, depending on the source and the method used to derive them.\n\n**Search scope:** One PubMed query returned 5 matches, all retained, with partial term overlap. This is not a comprehensive search.\n\n## Values reported and how they were derived\n\n- **LITE trial (2025):** Small 8 m and medium-to-large 20 m, taken from earlier work. The investigators chose 20 m"
+       }
+      ],
+      "values_from_papers": [
+       {
+        "what": "Minimal clinically important difference in six-minute walk distance for PAD",
+        "value": "20 meters",
+        "the_paper_says": "Since supervised treadmill exercise improves 6MWT by approximately 30–35 meters, and 8 meters represents a small improvement in 6MWT distance, investigators selected 20 meters as the MCID outcome for the 6MWT",
+        "paper": "Whipple et al. · Am J Cardiol · 2025. Home-Based Exercise and Patient-Reported Outcome Measures in Peripheral Artery Disease: The LITE Randomized Clinical Trial."
+       }
+      ]
+     },
+     "paper_values": [
+      {
+       "what": "Minimal clinically important difference in six-minute walk distance for PAD",
+       "value": "20 meters",
+       "turn": "7ae3b392-e406-4b43-b59c-e66a19aa93b3",
+       "source": 1,
+       "paper": "Home-Based Exercise and Patient-Reported Outcome Measures in Peripheral Artery Disease: The LITE Randomized Clinical Trial.",
+       "by": "Whipple et al. · Am J Cardiol · 2025",
+       "url": "https://pubmed.ncbi.nlm.nih.gov/40020770/",
+       "note": 1,
+       "where": "Methods · 6MWT",
+       "quote": "Since supervised treadmill exercise improves 6MWT by approximately 30–35 meters, and 8 meters represents a small improvement in 6MWT distance, investigators selected 20 meters as the MCID outcome for the 6MWT"
+      }
+     ],
+     "steps": [
+      {
+       "text": "Checks passed",
+       "seconds": 6.39,
+       "problems": []
+      }
+     ],
+     "passed": true,
+     "prose": "Using the 20 m minimal clinically important difference from Whipple et al. (2025, LITE trial, a paper value not estimated from these data), 66% of the home exercise arm (95% CI 56% to 75%; n = 92) improved by at least 20 m, compared with 30% of the usual care arm (95% CI 21% to 40%; n = 94). The risk difference, home exercise minus usual care, is 0.37 (95% CI 0.23 to 0.50; Fisher p < 0.001), and the logistic model adjusted for baseline walk, age and sex gives an odds ratio of 4.66 (95% CI 2.48 to 8.73). Counting the blank follow-up rows as not improved gives a risk difference of 0.33 (95% CI 0.20 to 0.46). Six usual care rows and eight home exercise rows were dropped for blank follow-up. This is an association in the arms as recorded, and the design does not show that the exercise caused the difference.",
+     "removed": 0,
+     "checks": [
+      {
+       "name": "Rows read match the file",
+       "problems": []
+      },
+      {
+       "name": "Rows used and excluded add up",
+       "problems": []
+      },
+      {
+       "name": "Group sizes match the file",
+       "problems": []
+      },
+      {
+       "name": "Intervals contain their estimates and p-values are valid",
+       "problems": []
+      },
+      {
+       "name": "Estimates, statistics and intervals agree in direction",
+       "problems": []
+      },
+      {
+       "name": "Each part of the question is accounted for",
+       "problems": []
+      },
+      {
+       "name": "Reported numbers and files exist",
+       "problems": []
+      },
+      {
+       "name": "Every number in the answer comes from the result",
+       "problems": []
+      },
+      {
+       "name": "The model looked at its figures",
+       "problems": [],
+       "note": "1 figure, before it answered."
+      }
+     ],
+     "result": {
+      "method": "Change = walk_m_6_months minus walk_m_baseline. Improved = 1 if change >= 20 m, the MCID taken from the published LITE trial (Whipple et al., Am J Cardiol 2025), as given in the literature step and not estimated here. Rows with blank walk_m_6_months were dropped. Per-arm proportions use Wilson 95% CIs; risk difference (treated minus control) uses a Wald 95% CI; p from Fisher's exact test (chi-square reported in the printout). Adjusted analysis: logistic regression of improved on arm, walk_m_baseline, age and sex (sex as a factor); OR and 95% CI from Wald intervals on the log-odds scale. Crude comparison repeated on all rows with blank follow-up counted as not improved, Wald CI and Fisher p.",
+      "rows": [
+       {
+        "file": "walking.csv",
+        "read": 200,
+        "used": 186,
+        "excluded": [
+         {
+          "reason": "missing walk_m_6_months, arm usual care",
+          "n": 6
+         },
+         {
+          "reason": "missing walk_m_6_months, arm home exercise",
+          "n": 8
+         }
+        ]
+       }
+      ],
+      "groups": [
+       {
+        "label": "usual care (control)",
+        "file": "walking.csv",
+        "where": {
+         "arm": "usual care"
+        },
+        "each": "",
+        "least": 1,
+        "without_blanks_in": [
+         "walk_m_6_months"
+        ],
+        "n": 94
+       },
+       {
+        "label": "home exercise (treated)",
+        "file": "walking.csv",
+        "where": {
+         "arm": "home exercise"
+        },
+        "each": "",
+        "least": 1,
+        "without_blanks_in": [
+         "walk_m_6_months"
+        ],
+        "n": 92
+       }
+      ],
+      "estimates": [
+       {
+        "name": "Proportion improved, usual care (control)",
+        "value": 0.2978723404255319,
+        "low": 0.21484309822217876,
+        "high": 0.3967740462235376,
+        "level": 95.0,
+        "unit": "proportion",
+        "shuffle": [],
+        "how": ""
+       },
+       {
+        "name": "Proportion improved, home exercise (treated)",
+        "value": 0.6630434782608695,
+        "low": 0.5616510724230352,
+        "high": 0.7513654047643237,
+        "level": 95.0,
+        "unit": "proportion",
+        "shuffle": [],
+        "how": ""
+       },
+       {
+        "name": "Risk difference improved, home exercise minus usual care",
+        "value": 0.3651711378353376,
+        "low": 0.23146832936599115,
+        "high": 0.49887394630468407,
+        "level": 95.0,
+        "p": 9.805769798058504e-07,
+        "null": 0.0,
+        "unit": "proportion",
+        "shuffle": [
+         "walk_m_6_months",
+         "walk_m_baseline"
+        ],
+        "how": ""
+       },
+       {
+        "name": "Adjusted odds ratio improved, home exercise vs usual care",
+        "value": 4.656996136542423,
+        "low": 2.4828567090233586,
+        "high": 8.734943477387368,
+        "level": 95.0,
+        "p": 1.6360138513264002e-06,
+        "null": 1.0,
+        "shuffle": [
+         "walk_m_6_months",
+         "walk_m_baseline"
+        ],
+        "how": "Logistic regression adjusted for walk_m_baseline, age and sex; complete cases."
+       },
+       {
+        "name": "Crude risk difference improved, home exercise minus usual care, blanks counted as not improved",
+        "value": 0.32999999999999996,
+        "low": 0.20006219949529697,
+        "high": 0.45993780050470295,
+        "level": 95.0,
+        "p": 4.347509738066972e-06,
+        "null": 0.0,
+        "unit": "proportion",
+        "shuffle": [
+         "walk_m_6_months",
+         "walk_m_baseline"
+        ],
+        "how": ""
+       }
+      ],
+      "requirements": [
+       {
+        "asked": "Compute change = walk_m_6_months minus walk_m_baseline",
+        "done": true,
+        "how": "computed per row"
+       },
+       {
+        "asked": "Set improved = 1 if change is at least the MCID",
+        "done": true,
+        "how": "MCID 20 m from the literature step (Whipple et al. 2025)"
+       },
+       {
+        "asked": "Drop rows where walk_m_6_months is blank, and report how many are dropped in each arm",
+        "done": true,
+        "how": "dropped 6 in usual care, 8 in home exercise"
+       },
+       {
+        "asked": "Compare the proportion improved between the two arms",
+        "done": true,
+        "how": "control arm as reference; Fisher exact test"
+       },
+       {
+        "asked": "report the proportion in each arm with a 95% CI",
+        "done": true,
+        "how": "Wilson CI"
+       },
+       {
+        "asked": "risk difference with a 95% CI",
+        "done": true,
+        "how": "Wald CI"
+       },
+       {
+        "asked": "Fisher or chi-square p-value",
+        "done": true,
+        "how": "Fisher exact test"
+       },
+       {
+        "asked": "fit a logistic regression of improved on arm, adjusted for walk_m_baseline, age and sex",
+        "done": true,
+        "how": "statsmodels logit"
+       },
+       {
+        "asked": "report the adjusted odds ratio with its 95% CI",
+        "done": true,
+        "how": "exp of Wald CI"
+       },
+       {
+        "asked": "repeat the crude comparison with the blank follow-up rows counted as not improved",
+        "done": true,
+        "how": "all 200 rows, blanks coded 0"
+       },
+       {
+        "asked": "Make a bar chart of the proportion improved by arm with 95% CIs",
+        "done": true,
+        "how": "out/improved_by_arm.png"
+       }
+      ],
+      "assumptions": [
+       "rows are independent, one person per row",
+       "MCID of 20 m applied as given in the published LITE trial, not estimated from these data",
+       "blank follow-up is ignored in the main analysis (complete cases) and counted as not improved only in the crude repeat",
+       "logistic model assumes linear baseline and age effects on the log-odds scale"
+      ]
+     },
+     "outputs": [
+      {
+       "name": "improved_by_arm.png",
+       "size": 29196,
+       "caption": "Proportion of participants whose six-minute walk improved by at least 20 m, by arm, with 95% Wilson CIs.",
+       "kind": "figure",
+       "width": 900,
+       "height": 675
+      }
+     ],
+     "run": "1ab4676c-74df-4dbf-b7bd-e46709843355",
+     "tested": [],
+     "image": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "runs": 1,
+     "seconds": 6.4,
+     "label": "Generated code · partly checked"
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 10566,
+     "output": 706,
+     "usd": null
+    },
+    {
+     "stage": "code2",
+     "input": 7058,
+     "output": 7600,
+     "usd": null
+    },
+    {
+     "stage": "code3",
+     "input": 15588,
+     "output": 1202,
+     "usd": null
+    },
+    {
+     "stage": "code4",
+     "input": 15966,
+     "output": 808,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Answered with generated code",
+   "answer": "**Generated code · partly checked.** us.anthropic.claude-haiku-5-5 wrote this program for the question. No person has reviewed it.\n\nUsing the 20 m minimal clinically important difference from Whipple et al. (2025, LITE trial, a paper value not estimated from these data), 66% of the home exercise arm (95% CI 56% to 75%; n = 92) improved by at least 20 m, compared with 30% of the usual care arm (95% CI 21% to 40%; n = 94). The risk difference, home exercise minus usual care, is 0.37 (95% CI 0.23 to 0.50; Fisher p < 0.001), and the logistic model adjusted for baseline walk, age and sex gives an odds ratio of 4.66 (95% CI 2.48 to 8.73). Counting the blank follow-up rows as not improved gives a risk difference of 0.33 (95% CI 0.20 to 0.46). Six usual care rows and eight home exercise rows were dropped for blank follow-up. This is an association in the arms as recorded, and the design does not show that the exercise caused the difference.\n\n| Estimate | Value | Interval | p |\n| --- | --- | --- | --- |\n| Proportion improved, usual care (control) | 0.2979 proportion | 0.2148 to 0.3968 |  |\n| Proportion improved, home exercise (treated) | 0.663 proportion | 0.5617 to 0.7514 |  |\n| Risk difference improved, home exercise minus usual care | 0.3652 proportion | 0.2315 to 0.4989 | <0.0001 |\n| Adjusted odds ratio improved, home exercise vs usual care | 4.657 | 2.483 to 8.735 | <0.0001 |\n| Crude risk difference improved, home exercise minus usual care, blanks counted as not improved | 0.33 proportion | 0.2001 to 0.4599 | <0.0001 |\n\n**Figures, shown in the original chat** · Proportion of participants whose six-minute walk improved by at least 20 m, by arm, with 95% Wilson CIs.\n\n**Method** · Change = walk_m_6_months minus walk_m_baseline. Improved = 1 if change >= 20 m, the MCID taken from the published LITE trial (Whipple et al., Am J Cardiol 2025), as given in the literature step and not estimated here. Rows with blank walk_m_6_months were dropped. Per-arm proportions use Wilson 95% CIs; risk difference (treated minus control) uses a Wald 95% CI; p from Fisher's exact test (chi-square reported in the printout). Adjusted analysis: logistic regression of improved on arm, walk_m_baseline, age and sex (sex as a factor); OR and 95% CI from Wald intervals on the log-odds scale. Crude comparison repeated on all rows with blank follow-up counted as not improved, Wald CI and Fisher p.\n\n**What the estimates mean** · Adjusted odds ratio improved, home exercise vs usual care: Logistic regression adjusted for walk_m_baseline, age and sex; complete cases.\n\n**Group sizes** · usual care (control) 94, home exercise (treated) 92.\n\n**Rows** · walking.csv: used 186 of 200. Excluded 6 (missing walk_m_6_months, arm usual care), 8 (missing walk_m_6_months, arm home exercise).\n\n**Also checked** · The model looked at its figures.",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": [
+    {
+     "id": "1ab4676c-74df-4dbf-b7bd-e46709843355",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import os, json, math\nimport numpy as np\nimport pandas as pd\nfrom scipy import stats\nimport statsmodels.formula.api as smf\nimport matplotlib\nmatplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\n\nos.makedirs(\"out\", exist_ok=True)\nMCID = 20.0  # metres, from values_from_papers: Whipple et al. 2025 (LITE trial)\n\ndf = pd.read_csv(\"in/walking.csv\")\nprint(df.dtypes)\nprint(df[\"arm\"].value_counts(dropna=False))\nprint(df[\"sex\"].value_counts(dropna=False))\nprint(df[[\"age\", \"walk_m_baseline\", \"walk_m_6_months\"]].describe())\n\narms = sorted(df[\"arm\"].dropna().unique())\nctrl = [a for a in arms if any(k in str(a).lower() for k in [\"control\", \"usual\", \"placebo\"])]\nctrl = ctrl[0] if ctrl else arms[0]\ntrt = [a for a in arms if a != ctrl][0]\nprint(\"control =\", ctrl, \" treated =\", trt)\n\ndf[\"change\"] = df[\"walk_m_6_months\"] - df[\"walk_m_baseline\"]\nblank6 = df[\"walk_m_6_months\"].isna()\ndrop_by_arm = df[blank6].groupby(\"arm\").size()\nprint(\"dropped by arm:\", drop_by_arm.to_dict())\n\nd = df[~blank6].copy()\nd[\"improved\"] = (d[\"change\"] >= MCID).astype(int)\nd[\"arm_t\"] = (d[\"arm\"] == trt).astype(int)\nprint(\"used:\", len(d), d.groupby(\"arm\")[\"improved\"].agg([\"sum\", \"count\"]))\nprint(d[\"change\"].describe())\n\ndef wilson(k, n, z=1.96):\n    p = k / n\n    den = 1 + z * z / n\n    c = (p + z * z / (2 * n)) / den\n    h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / den\n    return c - h, c + h\n\ndef rd_wald(k1, n1, k0, n0, z=1.96):\n    p1, p0 = k1 / n1, k0 / n0\n    se = math.sqrt(p1 * (1 - p1) / n1 + p0 * (1 - p0) / n0)\n    rd = p1 - p0\n    return rd, rd - z * se, rd + z * se\n\ndef two_by_two(k1, n1, k0, n0):\n    tab = np.array([[k1, n1 - k1], [k0, n0 - k0]])\n    _, pf = stats.fisher_exact(tab)\n    chi2, pc, _, _ = stats.chi2_contingency(tab, correction=False)\n    return pf, pc, chi2\n\n# Complete-case analysis\nk_t = int(d.loc[d.arm == trt, \"improved\"].sum()); n_t = int((d.arm == trt).sum())\nk_c = int(d.loc[d.arm == ctrl, \"improved\"].sum()); n_c = int((d.arm == ctrl).sum())\np_t, p_c = k_t / n_t, k_c / n_c\nlo_t, hi_t = wilson(k_t, n_t)\nlo_c, hi_c = wilson(k_c, n_c)\nrd, rd_lo, rd_hi = rd_wald(k_t, n_t, k_c, n_c)\np_fisher, p_chi, chi2 = two_by_two(k_t, n_t, k_c, n_c)\nprint(\"treated\", k_t, n_t, p_t, lo_t, hi_t)\nprint(\"control\", k_c, n_c, p_c, lo_c, hi_c)\nprint(\"RD\", rd, rd_lo, rd_hi, \"fisher p\", p_fisher, \"chi p\", p_chi)\n\n# Logistic regression, adjusted\nm = smf.logit(\"improved ~ arm_t + walk_m_baseline + age + C(sex)\", data=d).fit(disp=0)\nb = m.params[\"arm_t\"]; ci = m.conf_int().loc[\"arm_t\"]\nor_adj, or_lo, or_hi = math.exp(b), math.exp(ci[0]), math.exp(ci[1])\np_or = float(m.pvalues[\"arm_t\"])\nprint(m.summary())\nprint(\"adjusted OR\", or_adj, or_lo, or_hi, \"p\", p_or)\n\n# Crude with blanks counted as not improved\ndall = df.copy()\ndall[\"improved\"] = ((dall[\"change\"] >= MCID) & dall[\"change\"].notna()).astype(int)\nka_t = int(dall.loc[dall.arm == trt, \"improved\"].sum()); na_t = int((dall.arm == trt).sum())\nka_c = int(dall.loc[dall.arm == ctrl, \"improved\"].sum()); na_c = int((dall.arm == ctrl).sum())\nrd_b, rd_b_lo, rd_b_hi = rd_wald(ka_t, na_t, ka_c, na_c)\npf_b, pc_b, _ = two_by_two(ka_t, na_t, ka_c, na_c)\nprint(\"blanks as not improved: treated\", ka_t, na_t, \"control\", ka_c, na_c,\n      \"RD\", rd_b, rd_b_lo, rd_b_hi, \"fisher p\", pf_b)\n\n# Plot\nfig, ax = plt.subplots(figsize=(6, 4.5))\nlabels = [str(ctrl), str(trt)]\nprops = [p_c, p_t]\nlows = [lo_c, lo_t]; highs = [hi_c, hi_t]\nyerr = [[p - l for p, l in zip(props, lows)], [h - p for p, h in zip(props, highs)]]\nax.bar(labels, props, color=[\"#808080\", \"#0072B2\"], yerr=yerr, capsize=6)\nax.set_ylabel(\"Proportion improved (change >= 20 m)\")\nax.set_xlabel(\"Arm\")\nax.set_ylim(0, 1)\nax.set_title(\"Proportion improved by arm, 95% Wilson CI\")\nfig.tight_layout()\nfig.savefig(\"out/improved_by_arm.png\", dpi=150)\n\nn_drop_c = int(drop_by_arm.get(ctrl, 0)); n_drop_t = int(drop_by_arm.get(trt, 0))\nresult = {\n    \"status\": \"answered\",\n    \"method\": (\"Change = walk_m_6_months minus walk_m_baseline. Improved = 1 if change >= 20 m, \"\n               \"the MCID taken from the published LITE trial (Whipple et al., Am J Cardiol 2025), \"\n               \"as given in the literature step and not estimated here. Rows with blank walk_m_6_months \"\n               \"were dropped. Per-arm proportions use Wilson 95% CIs; risk difference (treated minus control) \"\n               \"uses a Wald 95% CI; p from Fisher's exact test (chi-square reported in the printout). \"\n               \"Adjusted analysis: logistic regression of improved on arm, walk_m_baseline, age and sex (sex as a factor); \"\n               \"OR and 95% CI from Wald intervals on the log-odds scale. Crude comparison repeated on all rows with \"\n               \"blank follow-up counted as not improved, Wald CI and Fisher p.\"),\n    \"rows\": [{\"file\": \"walking.csv\", \"read\": int(len(df)), \"used\": int(len(d)),\n              \"excluded\": [{\"reason\": f\"missing walk_m_6_months, arm {ctrl}\", \"n\": n_drop_c},\n                           {\"reason\": f\"missing walk_m_6_months, arm {trt}\", \"n\": n_drop_t}]}],\n    \"groups\": [\n        {\"label\": f\"{ctrl} (control)\", \"file\": \"walking.csv\", \"where\": {\"arm\": str(ctrl)}, \"n\": int(n_c),\n         \"without_blanks_in\": [\"walk_m_6_months\"]},\n        {\"label\": f\"{trt} (treated)\", \"file\": \"walking.csv\", \"where\": {\"arm\": str(trt)}, \"n\": int(n_t),\n         \"without_blanks_in\": [\"walk_m_6_months\"]},\n    ],\n    \"estimates\": [\n        {\"name\": f\"Proportion improved, {ctrl} (control)\", \"value\": float(p_c), \"low\": float(lo_c),\n         \"high\": float(hi_c), \"level\": 95, \"unit\": \"proportion\"},\n        {\"name\": f\"Proportion improved, {trt} (treated)\", \"value\": float(p_t), \"low\": float(lo_t),\n         \"high\": float(hi_t), \"level\": 95, \"unit\": \"proportion\"},\n        {\"name\": f\"Risk difference improved, {trt} minus {ctrl}\", \"value\": float(rd), \"low\": float(rd_lo),\n         \"high\": float(rd_hi), \"level\": 95, \"p\": float(p_fisher), \"null\": 0,\n         \"unit\": \"proportion\", \"shuffle\": [\"walk_m_6_months\", \"walk_m_baseline\"]},\n        {\"name\": f\"Adjusted odds ratio improved, {trt} vs {ctrl}\", \"value\": float(or_adj),\n         \"low\": float(or_lo), \"high\": float(or_hi), \"level\": 95, \"p\": float(p_or), \"null\": 1,\n         \"how\": \"Logistic regression adjusted for walk_m_baseline, age and sex; complete cases.\",\n         \"shuffle\": [\"walk_m_6_months\", \"walk_m_baseline\"]},\n        {\"name\": f\"Crude risk difference improved, {trt} minus {ctrl}, blanks counted as not improved\",\n         \"value\": float(rd_b), \"low\": float(rd_b_lo), \"high\": float(rd_b_hi), \"level\": 95,\n         \"p\": float(pf_b), \"null\": 0, \"unit\": \"proportion\",\n         \"shuffle\": [\"walk_m_6_months\", \"walk_m_baseline\"]},\n    ],\n    \"requirements\": [\n        {\"asked\": \"Compute change = walk_m_6_months minus walk_m_baseline\", \"done\": True,\n         \"how\": \"computed per row\"},\n        {\"asked\": \"Set improved = 1 if change is at least the MCID\", \"done\": True,\n         \"how\": \"MCID 20 m from the literature step (Whipple et al. 2025)\"},\n        {\"asked\": \"Drop rows where walk_m_6_months is blank, and report how many are dropped in each arm\",\n         \"done\": True, \"how\": f\"dropped {n_drop_c} in {ctrl}, {n_drop_t} in {trt}\"},\n        {\"asked\": \"Compare the proportion improved between the two arms\", \"done\": True,\n         \"how\": \"control arm as reference; Fisher exact test\"},\n        {\"asked\": \"report the proportion in each arm with a 95% CI\", \"done\": True, \"how\": \"Wilson CI\"},\n        {\"asked\": \"risk difference with a 95% CI\", \"done\": True, \"how\": \"Wald CI\"},\n        {\"asked\": \"Fisher or chi-square p-value\", \"done\": True, \"how\": \"Fisher exact test\"},\n        {\"asked\": \"fit a logistic regression of improved on arm, adjusted for walk_m_baseline, age and sex\",\n         \"done\": True, \"how\": \"statsmodels logit\"},\n        {\"asked\": \"report the adjusted odds ratio with its 95% CI\", \"done\": True, \"how\": \"exp of Wald CI\"},\n        {\"asked\": \"repeat the crude comparison with the blank follow-up rows counted as not improved\",\n         \"done\": True, \"how\": \"all 200 rows, blanks coded 0\"},\n        {\"asked\": \"Make a bar chart of the proportion improved by arm with 95% CIs\", \"done\": True,\n         \"how\": \"out/improved_by_arm.png\"},\n    ],\n    \"assumptions\": [\n        \"rows are independent, one person per row\",\n        \"MCID of 20 m applied as given in the published LITE trial, not estimated from these data\",\n        \"blank follow-up is ignored in the main analysis (complete cases) and counted as not improved only in the crude repeat\",\n        \"logistic model assumes linear baseline and age effects on the log-odds scale\",\n    ],\n    \"files\": [{\"path\": \"improved_by_arm.png\",\n               \"caption\": \"Proportion of participants whose six-minute walk improved by at least 20 m, by arm, with 95% Wilson CIs.\"}],\n}\nwith open(\"out/result.json\", \"w\") as f:\n    json.dump(result, f, indent=1, default=float)\nprint(\"written\")\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 6.39,
+      "stdout": "id                   int64\narm                    str\nage                  int64\nsex                    str\nwalk_m_baseline      int64\nwalk_m_6_months    float64\ndtype: object\narm\nhome exercise    100\nusual care       100\nName: count, dtype: int64\nsex\nmale      104\nfemale     96\nName: count, dtype: int64\n              age  walk_m_baseline  walk_m_6_months\ncount  200.000000       200.000000       186.000000\nmean    69.180000       344.805000       359.801075\nstd      7.781411        72.647196        81.854704\nmin     47.000000       145.000000       169.000000\n25%     64.750000       296.500000       305.500000\n50%     69.500000       343.500000       365.000000\n75%     75.000000       392.000000       410.750000\nmax     91.000000       540.000000       559.000000\ncontrol = usual care  treated = home exercise\ndropped by arm: {'home exercise': 8, 'usual care': 6}\nused: 186                sum  count\narm                      \nhome exercise   61     92\nusual care      28     94\ncount    186.000000\nmean      14.333333\nstd       38.782368\nmin      -78.000000\n25%      -14.750000\n50%       13.500000\n75%       44.000000\nmax      114.000000\nName: change, dtype: float64\ntreated 61 92 0.6630434782608695 0.5616510724230352 0.7513654047643237\ncontrol 28 94 0.2978723404255319 0.21484309822217876 0.3967740462235376\nRD 0.3651711378353376 0.23146832936599115 0.49887394630468407 fisher p 9.805769798058504e-07 chi p 6.209169839919263e-07\n                           Logit Regression Results                           \n==============================================================================\nDep. Variable:               improved   No. Observations:                  186\nModel:                          Logit   Df Residuals:                      181\nMethod:                           MLE   Df Model:                            4\nDate:                Thu, 31 Dec 2026   Pseudo R-squ.:                  0.1009\nTime:                        02:38:43   Log-Likelihood:                -115.76\nconverged:                       True   LL-Null:                       -128.75\nCovariance Type:            nonrobust   LLR p-value:                 3.173e-05\n===================================================================================\n                      coef    std err          z      P>|z|      [0.025      0.975]\n-----------------------------------------------------------------------------------\nIntercept          -0.2909      1.536     -0.189      0.850      -3.301       2.719\nC(sex)[T.male]      0.1864      0.320      0.583      0.560      -0.440       0.813\narm_t               1.5384      0.321      4.794      0.000       0.909       2.167\nwalk_m_baseline    -0.0009      0.002     -0.405      0.685      -0.005       0.003\nage                -0.0052      0.020     -0.256      0.798      -0.045       0.034\n===================================================================================\nadjusted OR 4.656996136542423 2.4828567090233586 8.734943477387368 p 1.6360138513264002e-06\nblanks as not improved: treated 61 100 control 28 100 RD 0.32999999999999996 0.20006219949529697 0.45993780050470295 fisher p 4.347509738066972e-06\nwritten\n",
+      "stderr": ""
+     },
+     "figures": [
+      "improved_by_arm.png"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "12e0ddd9-4072-4625-aa1e-cfb1e0396155",
+   "question": "Report on Did home exercise improve the six-minute walk distance of people with peripheral artery disease? First find in published papers which change in the six-minute walk distance is the minimal clinically important difference for them. Then use that value on walking.csv: how many people in each arm improv",
+   "mode": "chat",
+   "provider": "bedrock",
+   "model": "us.anthropic.claude-haiku-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "task": {
+     "root": "fa42245c-cdda-4f31-9d6f-b256310e275e",
+     "step": "report"
+    },
+    "generated": {
+     "version": 1,
+     "language": "auto",
+     "attempts": [],
+     "requirements": [],
+     "check": false,
+     "files": [
+      {
+       "input": "1c1ebd2d-cfde-41ed-b7e3-e8378e4b405e",
+       "name": "walking.csv",
+       "original": "walking.csv",
+       "size": 6790,
+       "sha256": "985b37d43f97c99b13bb9508a7b254f2c8e1be387b7d66bb99e8afe5945a5dca",
+       "rows": 200,
+       "columns": [
+        {
+         "name": "id",
+         "type": "number",
+         "blank": 0,
+         "distinct": 200
+        },
+        {
+         "name": "arm",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "age",
+         "type": "number",
+         "blank": 0,
+         "distinct": 36
+        },
+        {
+         "name": "sex",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "walk_m_baseline",
+         "type": "number",
+         "blank": 0,
+         "distinct": 138
+        },
+        {
+         "name": "walk_m_6_months",
+         "type": "number",
+         "blank": 14,
+         "distinct": 139
+        }
+       ]
+      }
+     ],
+     "kind": "report",
+     "report": {
+      "title": "Share improved by the published 6-minute walk MCID in PAD, home exercise vs usual care",
+      "answer": "Using a 20 m improvement threshold, 66% of the home exercise arm (95% CI 56% to 75%) improved by at least that much, compared with 30% of usual care (95% CI 21% to 40%). The risk difference is 0.37 (95% CI 0.23 to 0.50). The 20 m threshold was chosen by investigators rather than validated for PAD, so the size of the gap depends on it.",
+      "figures": [],
+      "chart": {
+       "rows": [
+        {
+         "step": 2,
+         "name": "Proportion improved, usual care (control)",
+         "value": 0.2978723404255319,
+         "low": 0.21484309822217876,
+         "high": 0.3967740462235376,
+         "level": 95.0,
+         "unit": "proportion"
+        },
+        {
+         "step": 2,
+         "name": "Proportion improved, home exercise (treated)",
+         "value": 0.6630434782608695,
+         "low": 0.5616510724230352,
+         "high": 0.7513654047643237,
+         "level": 95.0,
+         "unit": "proportion"
+        }
+       ],
+       "caption": "Main estimates. Each line is the 95% interval."
+      },
+      "findings": [
+       {
+        "text": "66% of the home exercise arm improved by at least 20 m, versus 30% of usual care. Risk difference 0.37 (95% CI 0.23 to 0.50), Fisher p < 0.001. Adjusted for baseline walk, age and sex, the odds ratio is 4.66 (95% CI 2.48 to 8.73). This is an association; the file does not show that exercise caused it.",
+        "steps": [
+         2
+        ]
+       },
+       {
+        "text": "Counting the 14 blank follow-up rows (6 usual care, 8 home exercise) as not improved gives a risk difference of 0.33 (95% CI 0.20 to 0.46). This crude repeat is close to the complete-case result, so missing follow-up does not appear to change the conclusion.",
+        "steps": [
+         2
+        ]
+       },
+       {
+        "text": "The 20 m threshold came from the LITE trial, where investigators chose it rather than deriving it in PAD. Other published PAD values for this test, from Gardner et al., were derived by distribution and anchor methods and differ from each other and from 20 m. Shares were not computed at other thresholds.",
+        "steps": [
+         1,
+         2
+        ],
+        "passages": [
+         {
+          "turn": "7ae3b392-e406-4b43-b59c-e66a19aa93b3",
+          "source": 1,
+          "paper": "Home-Based Exercise and Patient-Reported Outcome Measures in Peripheral Artery Disease: The LITE Randomized Clinical Trial.",
+          "by": "Whipple et al. · Am J Cardiol · 2025",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/40020770/",
+          "note": 1,
+          "where": "Methods · 6MWT",
+          "quote": "Since supervised treadmill exercise improves 6MWT by approximately 30–35 meters, and 8 meters represents a small improvement in 6MWT distance, investigators selected 20 meters as the MCID outcome for the 6MWT"
+         },
+         {
+          "turn": "7ae3b392-e406-4b43-b59c-e66a19aa93b3",
+          "source": 4,
+          "paper": "Minimal clinically important differences in treadmill, 6-minute walk, and patient-based outcomes following supervised and home-based exercise in peripheral artery disease.",
+          "by": "Gardner et al. · Vasc Med · 2018",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/29671381/",
+          "note": 2,
+          "where": "Table 3",
+          "quote": "Table 3. Distribution-based method to calculate minimal clinically important difference (MCID) for small, moderate, and large changes following three months of intervention. Home Exercise Group: Groups/Variables: 6-Minute Walk Distance (m); Change Difference Intervention vs Control (Mean, pooled SD): 55 (57); ES Intervention vs Control: 0.96; Small MCID (ES=0.20): 11; Moderate MCID (ES=0.50): 28; Large MCID (ES=0.80): 45"
+         },
+         {
+          "turn": "7ae3b392-e406-4b43-b59c-e66a19aa93b3",
+          "source": 4,
+          "paper": "Minimal clinically important differences in treadmill, 6-minute walk, and patient-based outcomes following supervised and home-based exercise in peripheral artery disease.",
+          "by": "Gardner et al. · Vasc Med · 2018",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/29671381/",
+          "note": 3,
+          "where": "Table 4",
+          "quote": "Table 4. Anchor-based method to calculate minimal clinically important difference (MCID) for small, moderate, and large changes following three months of exercise intervention. Variables: 6-Minute Walk Distance (m); Small MCID (+5% change)*: 12; Moderate MCID (+25% change)*: 32; Large MCID (+40% change)*: 34"
+         }
+        ]
+       },
+       {
+        "text": "The digital health trial found no clear effect at a 12 m threshold: risk ratio 1.27 (95% CI 0.91 to 1.76). Its between-group mean difference was 21.44 m (95% CI 6.00 to 36.87). This is published background, not support for the walking.csv result, and it shows that conclusions depend on threshold and study.",
+        "steps": [
+         1
+        ],
+        "passages": [
+         {
+          "turn": "7ae3b392-e406-4b43-b59c-e66a19aa93b3",
+          "source": 2,
+          "paper": "A digital health program enhances walking capacity and health status in symptomatic peripheral artery disease.",
+          "by": "Amlani et al. · Eur Heart J Digit Health · 2026",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/42211775/",
+          "note": 6,
+          "where": "Results · Primary endpoint",
+          "quote": "the likelihoods of achieving an MCID of 12 m were analysed with an estimated RR of 1.27 (95% CI: 0.91–1.76; P = 0.162) in ITT"
+         },
+         {
+          "turn": "7ae3b392-e406-4b43-b59c-e66a19aa93b3",
+          "source": 2,
+          "paper": "A digital health program enhances walking capacity and health status in symptomatic peripheral artery disease.",
+          "by": "Amlani et al. · Eur Heart J Digit Health · 2026",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/42211775/",
+          "note": 5,
+          "where": "Results · Primary endpoint",
+          "quote": "The ITT analysis demonstrated an average between-groups difference of 21.44 m (95% CI: 6.00–36.87; P = 0.007) in favour of the intervention group"
+         }
+        ]
+       }
+      ],
+      "unsettled": [
+       "The 20 m threshold is an investigator choice, not a validated PAD minimal clinically important difference. The literature search was one PubMed query with five records, and the original sources of the 8 m and 20 m values were not retrieved. A different threshold would change the shares, and none was tested here.",
+       "The file holds only arm labels, so it does not show that home exercise was assigned by chance. Exercise adherence and baseline PAD severity, such as ankle-brachial index, are absent. Either could explain the gap, so the estimates cannot be called adjusted for them.",
+       "The step 2 code was generated and only partly checked. Blank follow-up was dropped in the main analysis, so the main result covers 186 of 200 rows."
+      ],
+      "next": [
+       "Among people with PAD, does the share improving by at least a threshold other than 20 m differ between home exercise and usual care?",
+       "Does the mean change in six-minute walk distance from baseline differ between home exercise and usual care arms?"
+      ],
+      "earlier": [],
+      "removed": 0,
+      "tests": 3,
+      "look": [],
+      "absent": [
+       {
+        "name": "Severity of PAD at baseline, such as ankle-brachial index or",
+        "why": "People with milder disease may improve more on their own, and severity may differ between arms."
+       },
+       {
+        "name": "Exercise adherence or number of supervised or home sessions",
+        "why": "The effect of home exercise depends on how much of it was done, and this is not recorded."
+       }
+      ],
+      "allowance": {
+       "rows": [
+        {
+         "asks": "Does the share of people who improved by at least the MCID differ between the home exercise and usual care arms?",
+         "main": true,
+         "steps": [
+          2
+         ],
+         "p": 9.805769798058504e-07,
+         "ways": 3,
+         "corrected": 9.805769798058504e-07,
+         "result": "holds",
+         "verdict": "Holds up",
+         "shown": [
+          "< 0.0001",
+          "< 0.0001"
+         ]
+        }
+       ],
+       "checks": 0,
+       "summary": "The main question stands on its own, so its p-value isn’t corrected for the others."
+      },
+      "certainty": {
+       "level": "moderate",
+       "why": "The gap is clear and holds under the adjusted model and the blank-row sensitivity check, but the threshold was an investigator choice and the file does not show how arms were assigned."
+      },
+      "record": {
+       "steps": [
+        {
+         "step": 2,
+         "title": "Share improved by MCID, by arm",
+         "method": "Change = walk_m_6_months minus walk_m_baseline. Improved = 1 if change >= 20 m, the MCID taken from the published LITE trial (Whipple et al., Am J Cardiol 2025), as given in the literature step and not estimated here. Rows with blank walk_m_6_months were dropped. Per-arm proportions use Wilson 95% CIs; risk difference (treated minus control) uses a Wald 95% CI; p from Fisher's exact test (chi-square reported in the printout). Adjusted analysis: logistic regression of improved on arm, walk_m_baseline, age and sex (sex as a factor); OR and 95% CI from Wald intervals on the log-odds scale. Crude comparison repeated on all rows with blank follow-up counted as not improved, Wald CI and Fisher p.",
+         "assumes": [
+          "rows are independent, one person per row",
+          "MCID of 20 m applied as given in the published LITE trial, not estimated from these data",
+          "blank follow-up is ignored in the main analysis (complete cases) and counted as not improved only in the crude repeat",
+          "logistic model assumes linear baseline and age effects on the log-odds scale"
+         ],
+         "rows": [
+          {
+           "file": "walking.csv",
+           "read": 200,
+           "used": 186,
+           "excluded": [
+            {
+             "reason": "missing walk_m_6_months, arm usual care",
+             "n": 6
+            },
+            {
+             "reason": "missing walk_m_6_months, arm home exercise",
+             "n": 8
+            }
+           ]
+          }
+         ],
+         "groups": [
+          {
+           "label": "usual care (control)",
+           "n": 94
+          },
+          {
+           "label": "home exercise (treated)",
+           "n": 92
+          }
+         ]
+        }
+       ],
+       "summary": "Solvio 0.17.0 ran one analysis. us.anthropic.claude-haiku-5-5 wrote the programs. Software: Python 3.12, numpy 2.5.5, pandas 2.3.3, scipy 1.18.1, statsmodels 0.14.6, matplotlib 3.11.2. Step 1 searched public databases.",
+       "sources": [
+        {
+         "step": 1,
+         "title": "Home-Based Exercise and Patient-Reported Outcome Measures in Peripheral Artery Disease: The LITE Randomized Clinical Trial.",
+         "url": "https://pubmed.ncbi.nlm.nih.gov/40020770/"
+        },
+        {
+         "step": 1,
+         "title": "A digital health program enhances walking capacity and health status in symptomatic peripheral artery disease.",
+         "url": "https://pubmed.ncbi.nlm.nih.gov/42211775/"
+        },
+        {
+         "step": 1,
+         "title": "Claudicating patients with peripheral artery disease have meaningful improvement in walking speed after supervised exercise therapy.",
+         "url": "https://pubmed.ncbi.nlm.nih.gov/34082001/"
+        },
+        {
+         "step": 1,
+         "title": "Minimal clinically important differences in treadmill, 6-minute walk, and patient-based outcomes following supervised and home-based exercise in peripheral artery disease.",
+         "url": "https://pubmed.ncbi.nlm.nih.gov/29671381/"
+        },
+        {
+         "step": 1,
+         "title": "Test-retest reliability, agreement, and minimal detectable change in the 6-minute walk test in patients with intermittent claudication.",
+         "url": "https://pubmed.ncbi.nlm.nih.gov/31147129/"
+        }
+       ],
+       "values": [
+        {
+         "what": "Minimal clinically important difference in six-minute walk distance for PAD",
+         "value": "20 meters",
+         "turn": "7ae3b392-e406-4b43-b59c-e66a19aa93b3",
+         "source": 1,
+         "paper": "Home-Based Exercise and Patient-Reported Outcome Measures in Peripheral Artery Disease: The LITE Randomized Clinical Trial.",
+         "by": "Whipple et al. · Am J Cardiol · 2025",
+         "url": "https://pubmed.ncbi.nlm.nih.gov/40020770/",
+         "note": 1,
+         "where": "Methods · 6MWT",
+         "quote": "Since supervised treadmill exercise improves 6MWT by approximately 30–35 meters, and 8 meters represents a small improvement in 6MWT distance, investigators selected 20 meters as the MCID outcome for the 6MWT",
+         "step": 2,
+         "found": 1
+        }
+       ]
+      }
+     },
+     "label": "Research report"
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 11964,
+     "output": 787,
+     "usd": null
+    },
+    {
+     "stage": "code2",
+     "input": 1773,
+     "output": 476,
+     "usd": null
+    },
+    {
+     "stage": "code3",
+     "input": 12462,
+     "output": 6420,
+     "usd": null
+    },
+    {
+     "stage": "code4",
+     "input": 13815,
+     "output": 2174,
+     "usd": null
+    },
+    {
+     "stage": "code5",
+     "input": 2729,
+     "output": 1445,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Report ready",
+   "answer": "**Research report.** us.anthropic.claude-haiku-5-5 planned the steps and wrote this summary. No person has reviewed it.\n\nUsing a 20 m improvement threshold, 66% of the home exercise arm (95% CI 56% to 75%) improved by at least that much, compared with 30% of usual care (95% CI 21% to 40%). The risk difference is 0.37 (95% CI 0.23 to 0.50). The 20 m threshold was chosen by investigators rather than validated for PAD, so the size of the gap depends on it.\n\n**Certainty: moderate.** The gap is clear and holds under the adjusted model and the blank-row sensitivity check, but the threshold was an investigator choice and the file does not show how arms were assigned. This is about these data. It doesn’t say whether other studies agree.\n\n**Figure 1** · Main estimates. Each line is the 95% interval.\n\n**Findings**\n\n- 66% of the home exercise arm improved by at least 20 m, versus 30% of usual care. Risk difference 0.37 (95% CI 0.23 to 0.50), Fisher p < 0.001. Adjusted for baseline walk, age and sex, the odds ratio is 4.66 (95% CI 2.48 to 8.73). This is an association; the file does not show that exercise caused it. (step 2)\n- Counting the 14 blank follow-up rows (6 usual care, 8 home exercise) as not improved gives a risk difference of 0.33 (95% CI 0.20 to 0.46). This crude repeat is close to the complete-case result, so missing follow-up does not appear to change the conclusion. (step 2)\n- The 20 m threshold came from the LITE trial, where investigators chose it rather than deriving it in PAD. Other published PAD values for this test, from Gardner et al., were derived by distribution and anchor methods and differ from each other and from 20 m. Shares were not computed at other thresholds. (steps 1 and 2; Whipple et al. · Am J Cardiol · 2025, Methods · 6MWT; Gardner et al. · Vasc Med · 2018, Table 3; Gardner et al. · Vasc Med · 2018, Table 4)\n- The digital health trial found no clear effect at a 12 m threshold: risk ratio 1.27 (95% CI 0.91 to 1.76). Its between-group mean difference was 21.44 m (95% CI 6.00 to 36.87). This is published background, not support for the walking.csv result, and it shows that conclusions depend on threshold and study. (step 1; Amlani et al. · Eur Heart J Digit Health · 2026, Results · Primary endpoint; Amlani et al. · Eur Heart J Digit Health · 2026, Results · Primary endpoint)\n\n**Not settled**\n\n- The 20 m threshold is an investigator choice, not a validated PAD minimal clinically important difference. The literature search was one PubMed query with five records, and the original sources of the 8 m and 20 m values were not retrieved. A different threshold would change the shares, and none was tested here.\n- The file holds only arm labels, so it does not show that home exercise was assigned by chance. Exercise adherence and baseline PAD severity, such as ankle-brachial index, are absent. Either could explain the gap, so the estimates cannot be called adjusted for them.\n- The step 2 code was generated and only partly checked. Blank follow-up was dropped in the main analysis, so the main result covers 186 of 200 rows.\n\n**Check in the data**\n\n- Not in the files: Severity of PAD at baseline, such as ankle-brachial index or. People with milder disease may improve more on their own, and severity may differ between arms.\n- Not in the files: Exercise adherence or number of supervised or home sessions. The effect of home exercise depends on how much of it was done, and this is not recorded.\n\n**Values from papers**\n\n- Minimal clinically important difference in six-minute walk distance for PAD: 20 meters. Whipple et al. · Am J Cardiol · 2025, Methods · 6MWT: “Since supervised treadmill exercise improves 6MWT by approximately 30–35 meters, and 8 meters represents a small improvement in 6MWT distance, investigators selected 20 meters as the MCID outcome for the 6MWT” https://pubmed.ncbi.nlm.nih.gov/40020770/ (Used in step 2.)\n\n**What was analysed**\n\n| Step | Rows used | Left out | Groups |\n| --- | --- | --- | --- |\n| 2 | 186 of 200 | 6 missing walk_m_6_months, arm usual care; 8 missing walk_m_6_months, arm home exercise | usual care (control): 94; home exercise (treated): 92 |\n\n**Methods**\n\nSolvio 0.17.0 ran one analysis. us.anthropic.claude-haiku-5-5 wrote the programs. Software: Python 3.12, numpy 2.5.5, pandas 2.3.3, scipy 1.18.1, statsmodels 0.14.6, matplotlib 3.11.2. Step 1 searched public databases.\n\n**Step 2. Share improved by MCID, by arm.** Change = walk_m_6_months minus walk_m_baseline. Improved = 1 if change >= 20 m, the MCID taken from the published LITE trial (Whipple et al., Am J Cardiol 2025), as given in the literature step and not estimated here. Rows with blank walk_m_6_months were dropped. Per-arm proportions use Wilson 95% CIs; risk difference (treated minus control) uses a Wald 95% CI; p from Fisher's exact test (chi-square reported in the printout). Adjusted analysis: logistic regression of improved on arm, walk_m_baseline, age and sex (sex as a factor); OR and 95% CI from Wald intervals on the log-odds scale. Crude comparison repeated on all rows with blank follow-up counted as not improved, Wald CI and Fisher p. Assumptions: rows are independent, one person per row; MCID of 20 m applied as given in the published LITE trial, not estimated from these data; blank follow-up is ignored in the main analysis (complete cases) and counted as not improved only in the crude repeat; logistic model assumes linear baseline and age effects on the log-odds scale.\n\n**Sources**\n\n- Home-Based Exercise and Patient-Reported Outcome Measures in Peripheral Artery Disease: The LITE Randomized Clinical Trial. https://pubmed.ncbi.nlm.nih.gov/40020770/ (step 1)\n- A digital health program enhances walking capacity and health status in symptomatic peripheral artery disease. https://pubmed.ncbi.nlm.nih.gov/42211775/ (step 1)\n- Claudicating patients with peripheral artery disease have meaningful improvement in walking speed after supervised exercise therapy. https://pubmed.ncbi.nlm.nih.gov/34082001/ (step 1)\n- Minimal clinically important differences in treadmill, 6-minute walk, and patient-based outcomes following supervised and home-based exercise in peripheral artery disease. https://pubmed.ncbi.nlm.nih.gov/29671381/ (step 1)\n- Test-retest reliability, agreement, and minimal detectable change in the 6-minute walk test in patients with intermittent claudication. https://pubmed.ncbi.nlm.nih.gov/31147129/ (step 1)\n\n**Allowing for the number of tests**\n\nThe main question stands on its own, so its p-value isn’t corrected for the others.\n\n| Question | Step | p | Corrected p | After correction |\n| --- | --- | --- | --- | --- |\n| Does the share of people who improved by at least the MCID differ between the home exercise and usual care arms? (main) | 2 | < 0.0001 | < 0.0001 | Holds up |\n\n**Everything that was run**\n\n| Step | Origin | Outcome |\n| --- | --- | --- |\n| 1. MCID for 6-minute walk in PAD | planned | 5 papers from PubMed, 4 read whole |\n| 2. Share improved by MCID, by arm | planned | Generated code · partly checked |",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": []
+  }
+ ]
+}

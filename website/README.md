@@ -21,9 +21,9 @@ Open [the local site](http://127.0.0.1:8431/solvio/). Use an HTTP server so the 
 
 ## Refresh screenshots
 
-Each named scene uses one desktop capture at 1340 × 990. The [overview](http://127.0.0.1:8431/solvio/) opens with a dose–response answer, then shows generated analyses, how they were checked, files, accuracy scores, a guided example and expandable screenshot collections. Each capture appears once on the overview. The `asked` and `checked` lists in `overview.html` place the generated analyses. For other sections, order the entries in `FEATURES` to choose which examples come first. Keep the overview text in `overview.html`. Its accuracy table repeats the scores in the [guide](../docs/accuracy.md#question-set), so update them together. The version comes from `pyproject.toml`. The browser check verifies full coverage, expansion and zoom navigation.
+Each named scene uses one desktop capture at 1340 × 990. The [overview](http://127.0.0.1:8431/solvio/) opens with a dose–response answer, then shows generated analyses, how they were checked, papers, files, accuracy scores, a guided example and expandable screenshot collections. Each capture appears once on the overview. The `asked` and `checked` lists in `overview.html` place the generated analyses. For other sections, order the entries in `FEATURES` to choose which examples come first. Keep the overview text in `overview.html`. Its accuracy table repeats the scores in the [guide](../docs/accuracy.md#question-set), so update them together. The version comes from `pyproject.toml`. The browser check verifies full coverage, expansion and zoom navigation.
 
-The [gallery](http://127.0.0.1:8431/solvio/gallery.html), homepage and guides reuse those images at every width. Filter by Generated analyses, Files, Plots, Evidence, Data Chat or Workspace. Open a screenshot to browse the visible set with the arrow keys. Choose Actual size to inspect labels and values.
+The [gallery](http://127.0.0.1:8431/solvio/gallery.html), homepage and guides reuse those images at every width. Filter by Generated analyses, Papers, Files, Plots, Evidence, Data Chat or Workspace. Open a screenshot to browse the visible set with the arrow keys. Choose Actual size to inspect labels and values.
 
 ```sh
 uv run --locked --group website website/capture.py evidence
@@ -41,7 +41,7 @@ The capture script copies application sources into a temporary directory, builds
 
 ### Saved answers
 
-The generated analyses are real answers to made-up data, saved in `website/answers/`. Each JSON file holds the questions, answers, programs, results and printed output of one chat, with its figures beside it. The demonstration also registers two workers so that the approval card appears, but nothing runs on them.
+The generated analyses and the answers about papers are real, saved in `website/answers/`. Each JSON file holds the questions, answers, programs, results and printed output of one chat, with its figures beside it. The demonstration also registers two workers so that the approval card appears, but nothing runs on them.
 
 To replace one, ask the question in your own Solvio with a synthetic file. Copy the conversation ID from the address and save it under the name of the file to replace.
 
@@ -52,11 +52,23 @@ uv run --locked --group website website/capture.py curves
 
 The script leaves out worker names. Read the JSON before you commit it, because a program’s output can include values and paths. Captions in `capture.py` and `overview.html` quote these answers, so update them together.
 
+To save only some questions of a chat, add their IDs after the name.
+
+### Example papers
+
+The chat `fatigue` holds an answer about published papers and a table of eight of them. For the paper that the `wholepaper` scene opens, the file also has its headings and the passages around the cited ones.
+
+> Hiensch AE, Depenbusch J, Schmidt ME, and others. Supervised, structured and individualized exercise in metastatic breast cancer: a randomized controlled trial. *Nature Medicine* 2024. [doi:10.1038/s41591-024-03143-y](https://doi.org/10.1038/s41591-024-03143-y). Licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Solvio shows an excerpt as plain text.
+
+`SHOWN` in `answers.py` names this paper. The export stops if its license isn’t CC BY 4.0. For papers that weren’t read whole, it keeps short quotes and the start of the abstract.
+
+The PDF `evening-messages.pdf` in the chat `messages` describes a made-up trial.
+
 ### Example files
 
 The Files scenes show a made-up researcher whose files are in `website/files/`. The tables and the picture are complete. For the single-cell file, `airway_cells.json` holds only its size, its checksum and what Solvio read in it, because the file of 294 MiB is too large for the repository. The demonstration therefore can’t open it. The large upload is an empty file whose last parts are held back.
 
-The chats `pain`, `smoking`, `suggested` and `picture` belong to that researcher. When you export one of them again, keep the filenames of `FILES` in `answers.py`.
+The chats `messages`, `fatigue`, `pain`, `smoking`, `suggested` and `picture` belong to that researcher. When you export one of them again, keep the filenames of `FILES` in `answers.py`.
 
 ## Social previews
 

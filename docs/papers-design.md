@@ -1,6 +1,6 @@
 # Design: Whole papers
 
-Steps 1 to 3 are built: [open-access papers in chat](search.md#read-whole-papers), [your PDFs](data-library.md#ask-about-your-pdfs), [values from papers in a research task](generated-analysis.md#values-from-papers) and [tables of up to 20 papers](search.md#compare-papers). The answers have been [tested](accuracy.md#questions-about-papers) on 100 questions. Open the [clickable mockup](papers-mockup.html) in a browser to see the first draft.
+All five steps are built: [open-access papers in chat](search.md#read-whole-papers), [your PDFs](data-library.md#ask-about-your-pdfs), [values from papers in a research task](generated-analysis.md#values-from-papers) and [tables of up to 20 papers](search.md#compare-papers). The answers have been [tested](accuracy.md#questions-about-papers) on 100 questions. Open the [clickable mockup](papers-mockup.html) in a browser to see the first draft.
 
 ## Goal
 
@@ -156,7 +156,7 @@ Each step is useful alone and gets its own review.
 | **2. Your PDFs** (built) | Upload, page view, questions with `@`, **Add PDF** | For 30 papers that exist in both forms, the PDF gives at least 98% of the words in order, and every table value is right or marked. Damaged files fail with a clear message |
 | **3. Tasks and comparisons** (built) | Whole papers in research tasks, and tables of up to 20 papers | A task uses a value from a paper in a later step and links to it. A comparison of 20 papers survives a restart |
 | **4. Accuracy** (built) | [Published results](accuracy.md#questions-about-papers) | Questions and answers written before the test, for 20 papers. Some questions have no answer in the paper, and in some the abstract and tables differ. The results are published whatever they are |
-| **5. Guides and release** | Version 0.18.0 | Guides, website and screenshots show the feature |
+| **5. Guides and release** (built) | Version 0.18.0 | Guides, website and screenshots show the feature |
 
 Step 1 was compared with the source files of 78 open papers. All 5,471 table rows and 1,344 sections matched. This shows that the text is complete. Whether answers are right is the subject of step 4, where two models had 99 and 100 of 100 questions right.
 

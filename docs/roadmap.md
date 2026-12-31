@@ -1,10 +1,10 @@
 # Solvio roadmap
 
-Updated December 30, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.17.0...main) · [Design and verification criteria](product.md)
+Updated December 31, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.18.0...main) · [Design and verification criteria](product.md)
 
 | Status | Scope |
 | --- | --- |
-| **Current release** | [v0.17.0](https://github.com/robert-mcdermott/solvio/releases/tag/v0.17.0). See [what it adds](#released-in-v0170). |
+| **Current release** | [v0.18.0](https://github.com/robert-mcdermott/solvio/releases/tag/v0.18.0). See [what it adds](#released-in-v0180). |
 | **Needs outside evaluation** | Chat analyses, [generated analyses](generated-analysis.md) and research tasks work and have been [tested by the developers](accuracy.md). Nobody outside the project has scored them yet. |
 | **Next release** | Have a person outside the project write [open questions](accuracy.md#open-questions) on real studies and score the reports. [Release checks](#next-release) still apply. No tag or date is set. |
 | **Later** | More scientific domains and work on institutional clusters. See [remaining work](#remaining-work). |
@@ -15,7 +15,7 @@ The [development record](#development-record) at the end lists finished work wit
 
 ## Next release
 
-v0.17.0 is a research preview. The next milestone is independent review of generated analyses, research reports and claims, along with validation on more deployments.
+v0.18.0 is a research preview. The next milestone is independent review of generated analyses, research reports and claims, along with validation on more deployments.
 
 **Beta readiness.** Before proposing a beta, demonstrate repeatable installation, upgrades and recovery on representative deployments. Compare research outputs with independent judgments on held-out studies and publish the observed limitations. The [question set for generated analyses](accuracy.md#question-set) has to give similar results on questions written by someone else.
 
@@ -23,7 +23,7 @@ Repeat these checks on the revision selected for release.
 
 - [ ] Repeat the [cohort checks against R](chat-analysis.md#check-cohort-results-against-r) on the release candidate, including missing values, repeated identifiers and zero variance.
 - [ ] Synchronize the app, analysis environment, lockfile and notebook versions.
-- [ ] Run [verification](../README.md#verification), [PostgreSQL checks](postgres.md#verify-without-an-existing-database) and a fresh install and upgrade from v0.17.0.
+- [ ] Run [verification](../README.md#verification), [PostgreSQL checks](postgres.md#verify-without-an-existing-database) and a fresh install and upgrade from v0.18.0.
 - [ ] Rebuild and test the analysis image. Build both [worker images](workers.md#1-build-the-images) with the script on x86 and Arm, which includes containment. Exercise the workflow in a browser with synthetic data and check saved results and exports.
 - [ ] Document changes, limitations and [upgrade steps](system.md#back-up-and-upgrade). Publish and verify the GitHub tag and notes.
 - [ ] Regenerate [desktop screenshots and guides](../website/README.md) from the released revision. Verify the preview, publish to `gh-pages` and confirm live navigation, search and gallery behavior.
@@ -88,6 +88,19 @@ Start with public, precomputed research tables. Preserve study design, units and
 - **Genomics** · Expand single-table review to larger summary files. Check build, effect definitions and allele alignment before supporting cross-study comparisons.
 - **Proteomics** · Inspect sample annotations, intensity units, normalization and missingness by group. Distinguish peptide measurements from protein groups and identify ambiguous mappings. Record which rows and samples contributed to each figure.
 - **Validation** · Compare counts and statistics with independently produced reference outputs on public data. Keep raw human sequence files outside model prompts. Carry reviewed findings, plots and limitations into the same chat and exportable report.
+
+## Released in v0.18.0
+
+[Release notes](https://github.com/robert-mcdermott/solvio/releases/tag/v0.18.0) · [Changes since v0.17.0](https://github.com/robert-mcdermott/solvio/compare/v0.17.0...v0.18.0) · [Upgrade guide](system.md#back-up-and-upgrade)
+
+| Start here | What changed |
+| --- | --- |
+| [Whole papers](search.md#read-whole-papers) | A PubMed question in chat reads up to six open papers from start to end, with their tables. A citation opens the paper beside the chat, at the passage or table row. A program checks every quote. |
+| [Your own copy](search.md#add-your-own-copy) | Add the PDF of a paper that isn’t open, and Solvio writes the answer again with it. |
+| [Your PDFs](data-library.md#ask-about-your-pdfs) | Keep PDFs in Files, see their pages and ask about up to five of them with `@`. Citations mark the passage on the page. |
+| [Tables of papers](search.md#compare-papers) | Ask the same questions of up to 20 papers. Each value opens the passage behind it, and you can mark it as checked. |
+| [Values from papers](generated-analysis.md#values-from-papers) | A research task reads whole papers, and an analysis can use a value from one. The report links to the sentence. |
+| [Accuracy](accuracy.md#questions-about-papers) | Results of 100 questions about 20 papers, with the questions and marks. |
 
 ## Released in v0.17.0
 
@@ -344,7 +357,7 @@ Document each new researcher workflow in the linked user guide alongside the imp
 
 Update this page with each feature wave. Plan a release when a researcher can complete a new workflow end to end and the release checks pass. Move completed work to **Done on main** with a link to the user guide. At publication, link the GitHub release, reset the checklist for the next candidate and update the comparison link. [Product design](product.md#capabilities-and-verification) holds the detailed scope and verification criteria.
 
-Use patch numbers such as `v0.17.1` for fixes and a new minor version such as `v0.18.0` for features. All releases so far are research previews.
+Use patch numbers such as `v0.18.1` for fixes and a new minor version such as `v0.19.0` for features. All releases so far are research previews.
 
 ## Development record
 

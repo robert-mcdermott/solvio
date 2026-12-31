@@ -1240,6 +1240,7 @@ function App() {
         if (data.threads.some((t) => t.id === id)) await loadChat(id)
         else if (data.projects.some((p) => 'project/' + p.id === id)) openProject(id.slice(8))
         else if (id === 'files' && data.name && !data.guest) setShowFiles(true)
+        else if (id === 'files') show('account')
         setStartup('ready')
       })
       .catch((error) => {
@@ -1662,6 +1663,11 @@ function App() {
     navigate('', id)
   }
   function openFiles(file = '') {
+    // The workspace is still loading. Its effect opens the page of this address.
+    if (!ws.name && startup === 'loading') {
+      setMobile(false)
+      return history.replaceState(null, '', '#files')
+    }
     if (!ws.name || ws.guest) return show('account')
     setShownFile(file)
     setReading(null)

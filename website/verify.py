@@ -119,6 +119,7 @@ def verify(folder):
                 for section in (
                     "generated",
                     "checked",
+                    "papers",
                     "files",
                     "analysis",
                     "evidence",
@@ -180,6 +181,7 @@ def verify(folder):
                     assert name in WORKERS or tuple(size) == SIZES["desktop"]
                 categories = (
                     "Generated analyses",
+                    "Papers",
                     "Files",
                     "Workspace",
                     "Evidence",
