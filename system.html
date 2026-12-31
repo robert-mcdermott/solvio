@@ -182,7 +182,7 @@ SOLVIO_BEDROCK_MODELS=us.anthropic.claude-haiku-5-5,us.anthropic.claude-sonnet-5
 <tbody>
 <tr>
 <td>The model</td>
-<td>Questions, recent chat, attached text, column names, and whatever a <a href="generated-analysis.html">generated program</a> prints or draws, which can include values from your files</td>
+<td>Questions, recent chat, attached text, column names, <a href="data-library.html#ask-about-a-picture">pictures that you ask about</a>, and whatever a <a href="generated-analysis.html">generated program</a> prints or draws, which can include values from your files. In a research task, also the names, descriptions and column names of other files that could help, unless you turn that off on the approval card</td>
 <td>Use a provider account that your organization manages, or a model on your own hardware. The default, <code>ergo:cloud</code>, runs in Ollama’s cloud.</td>
 </tr>
 <tr>
@@ -193,7 +193,7 @@ SOLVIO_BEDROCK_MODELS=us.anthropic.claude-haiku-5-5,us.anthropic.claude-sonnet-5
 <tr>
 <td>Workers</td>
 <td>The files for each analysis</td>
-<td>Use <a href="workers.html">workers</a> that your organization runs. The copy on the worker is deleted when a run ends. One that loses its connection may keep it until someone clears it.</td>
+<td>Use <a href="workers.html">workers</a> that your organization runs. Files of up to 50 MB are deleted there when a run ends. <a href="workers.html#copies-of-large-files">Copies of larger files</a> stay until the file is deleted or nobody used it for 14 days. A worker that loses its connection may keep files until someone clears them.</td>
 </tr>
 </tbody>
 </table>
@@ -312,7 +312,7 @@ env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run 
 <li><strong>Workers.</strong> Open the Workers page. If a worker needs an update, the page <a href="workers.html#look-after-your-workers">shows the command</a>. Workers that were set up by hand keep working if their images were built from v0.8.0 or later. If they are older, <a href="workers.html#replace-an-image">replace the images</a>.</li>
 </ul>
 <h3 id="from-v080-or-later">From v0.8.0 or later</h3>
-<p>Migrations 0051 to 0053 are the only database changes. None of these releases needs a new setting. Apply the notes for every release newer than yours.</p>
+<p>Migrations 0051 to 0058 are the only database changes. None of these releases needs a new setting. Apply the notes for every release newer than yours.</p>
 <table>
 <thead>
 <tr>
@@ -321,6 +321,10 @@ env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run 
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>v0.17.0</td>
+<td>Run migrations 0054 to 0058. With the <a href="postgres.html#upgrade-an-older-profile">restricted PostgreSQL profile</a>, also apply <code>file_spaces.sql</code>. Deleted files can now be restored for 30 days and count toward the space until then. <a href="data-library.html#configure-storage">Set another number of days</a> if your rules need it. Editors can delete files that they uploaded themselves. Files can have 10 GiB, and the space grows to 20 GiB for a person and 100 GiB for a lab or a project. To keep other limits, <a href="data-library.html#configure-storage">set them</a> before you restart. Solvio no longer starts with <code>SOLVIO_LIBRARY_QUOTA_MIB=0</code>. Run <code>uv run manage.py check_storage</code> to test where files are kept. Then <a href="workers.html#look-after-your-workers">update your workers</a>, so that programs can read files over 50 MB and <a href="chat-analysis.html#ask-about-single-cell-data">single-cell data</a>. Until then, they keep working for smaller tables. An updated worker keeps up to 50 GB of <a href="workers.html#copies-of-large-files">copies of large files</a>. In a research task, the model can now see the names, descriptions and column names of other files to <a href="chat-analysis.html#research-a-question-in-several-steps">suggest one</a>. Researchers can turn this off on the approval card. They can also ask about a <a href="data-library.html#ask-about-a-picture">picture in Files</a>, and the provider of the chosen model gets a copy. To prevent this, <a href="models.html#models-that-can-see-images">turn images off for a model</a>.</td>
+</tr>
 <tr>
 <td>v0.16.0</td>
 <td>Run migration 0053. Your workers keep working and appear on the new <a href="workers.html">Workers page</a>. The build script now calls the <code>worker</code> image <code>builtin</code>. The old name still works.</td>
@@ -347,7 +351,7 @@ env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run 
 </tr>
 <tr>
 <td>v0.10.0</td>
-<td>When a model writes a program and can see images, it also receives up to four of the figures that the program drew. The approval card says so. To keep figures back, <a href="models.html#models-that-can-see-figures">turn this off for a model</a>.</td>
+<td>When a model writes a program and can see images, it also receives up to four of the figures that the program drew. The approval card says so. To keep figures back, <a href="models.html#models-that-can-see-images">turn this off for a model</a>.</td>
 </tr>
 </tbody>
 </table>
@@ -375,7 +379,7 @@ env -i HOME=&quot;$HOME&quot; PATH=&quot;$PATH&quot; SOLVIO_CLOUD_ONLY=1 uv run 
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.16.0">Release notes for v0.16.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.17.0">Release notes for v0.17.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

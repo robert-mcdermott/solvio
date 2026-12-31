@@ -58,7 +58,8 @@
 <p>Attach a CSV, TSV or Excel table and ask. Built-in methods calculate in your browser. They cover five descriptive methods, <a href="#compare-measurements-in-chat">guided comparisons and reports</a>, <a href="#compare-adjusted-models-in-chat">multivariable investigations</a>, <a href="#check-interactions-and-curvature">interactions and curvature</a>, <a href="#refine-a-model-in-chat">held-out model comparisons</a>, <a href="#adjust-for-multiple-variables">adjusted linear regression</a>, <a href="#model-a-binary-outcome">binary logistic regression</a>, <a href="#fit-a-line-in-the-browser">Python line fits</a> and <a href="#browser-bootstrap">bootstrap intervals</a>. Once the table opens, you can also <a href="analysis.html">choose columns manually or replay a saved analysis</a>, <a href="#python-drafts">export Python</a> or <a href="#save-to-a-project">save the analysis to a project</a>.</p>
 <p>For questions that the built-in methods don’t cover, Solvio can <a href="#write-code-for-a-question">write and run a program</a> or <a href="#research-a-question-in-several-steps">work in several steps</a>. Both need a worker that your administrator sets up.</p>
 <p>A local, single-user installation can also run a few fixed analyses in containers: <a href="bootstrap-pilot.html">bootstrap intervals and regression checks</a>, <a href="visit-pilot.html">repeated visits</a> and a <a href="scatter-pilot.html">3D scatter plot of synthetic data</a>. These are off by default. See <a href="#where-analyses-run">where analyses run</a>.</p>
-<p>For an <code>.h5ad</code> file, <a href="anndata.html#inspect-in-data-chat">inspect AnnData in Data Chat</a>. This optional feature is off by default and needs a local installation. It sends the entire file to local Podman after approval. <a href="anndata.html#plan-from-a-question">Plan quality checks from a question</a> in your browser or explicitly send the question alone to a model. Review the fields and approve a separate run to <a href="anndata.html#check-donor-coverage">compare donor coverage across conditions and visits</a>, <a href="anndata.html#summarize-donor-medians">summarize donor medians</a> or <a href="anndata.html#compare-two-visits">compare measurements within the same participants at two visits</a>. Download a figure or printable report. You can <a href="anndata.html#reuse-a-workflow">save the workflow</a> and review it against another inspected file.</p>
+<p>For a micrograph, gel or other picture, <a href="data-library.html#ask-about-a-picture">save it in Files and ask</a>. A model that can see pictures answers.</p>
+<p>For single-cell data, <a href="#ask-about-single-cell-data">save the <code>.h5ad</code> file in Files and ask</a>. A program on a worker answers. A local installation can also run fixed quality checks with <a href="anndata.html#inspect-in-data-chat">AnnData inspection in Data Chat</a>. This optional feature is off by default and needs a local installation. It sends the entire file to local Podman after approval. <a href="anndata.html#plan-from-a-question">Plan quality checks from a question</a> in your browser or explicitly send the question alone to a model. Review the fields and approve a separate run to <a href="anndata.html#check-donor-coverage">compare donor coverage across conditions and visits</a>, <a href="anndata.html#summarize-donor-medians">summarize donor medians</a> or <a href="anndata.html#compare-two-visits">compare measurements within the same participants at two visits</a>. Download a figure or printable report. You can <a href="anndata.html#reuse-a-workflow">save the workflow</a> and review it against another inspected file.</p>
 <p>In local development, open a project chat and type <code>/workflow</code> to <a href="hpc-testing.html#reuse-a-project-measurement">reuse a project measurement</a>. Choose one numeric column from a CSV or TSV, confirm missing values and units and save the input for the project. With the optional Nextflow runner, approve each calculation in chat and download the verified histogram and run record there.</p>
 <p>For optional help mapping a table, <a href="hpc-testing.html#plan-a-visit-analysis">plan a visit analysis</a> in a local project chat. Try “Estimate paired change in FEV1 in liters from baseline to month 3.” Choose <strong>Lung function</strong> and review exactly which labels the model would see. You can edit or omit labels before sending. Only the reviewed question, column IDs, labels and types go to the planner.</p>
 <p>Explore <a href="hpc-testing.html#try-three-synthetic-studies">three synthetic studies</a> in imaging, spirometry and hematology. In a saved review, <a href="hpc-testing.html#replay-a-project-measurement">export the methods and replay the estimate</a> with the matching input from project Artifacts.</p>
@@ -88,7 +89,7 @@
 Solvio reads each visible sheet in your browser and names whatever it left out, here a page of text and a hidden sheet. The trial is made up.
 </figcaption>
 </figure>
-<p>The message box lists each sheet with its size. Remove the ones that the question doesn’t need. Up to five are attached, within the 50 MB limit, and any others wait below them. If a program can’t be used, one sheet is attached at a time.</p>
+<p>The message box lists each sheet with its size. Remove the ones that the question doesn’t need. Up to five are attached, within the 50 MB limit for attached files, and any others wait below them. If a program can’t be used, one sheet is attached at a time.</p>
 <table>
 <thead>
 <tr>
@@ -206,14 +207,61 @@ Nothing runs until you approve it. Choose one analysis or several steps, and pic
 </blockquote>
 <p>Try it with this <a href="assets/synthetic-dose-response.csv">synthetic dose–response table</a>. It has three made-up compounds with true IC50s of 24, 190 and 1,500 nM.</p>
 <ol>
-<li>Attach up to five CSV, TSV or Excel tables, or choose library files, and ask. They can have 50 MB in total. Above 10 MB, Solvio compresses them, and says so if they are still too large to send. To skip the built-in methods, ask Solvio to write code.</li>
+<li>Attach up to five CSV, TSV or Excel tables, or choose library files, and ask. Attached files can have 50 MB in total. For larger ones, <a href="#ask-about-a-large-file">save them in Files</a> first. To skip the built-in methods, ask Solvio to write code.</li>
 <li>Read the card. It lists the files that will be sent, the model, the limits and the <a href="#see-which-workers-are-connected">workers</a> that can run it. Select <strong>Write and run code</strong>.</li>
 <li>Follow the steps in the chat, or leave and come back. If the program fails or a check doesn’t pass, the model corrects it. You can stop it at any time.</li>
-<li>Read the answer, figures, estimates, group sizes and excluded rows. The label names the model that wrote the program. Open the code and each run’s output, or download everything as a ZIP with a Jupyter notebook.</li>
+<li>Read the answer, figures, estimates, group sizes and excluded rows. The label names the model that wrote the program. Open the code and each run’s output, or download everything as a ZIP with a Jupyter notebook. To use a table or figure again, choose <a href="data-library.html#save-results-and-see-where-they-came-from"><strong>Save to Files</strong></a>.</li>
 <li>Wait for the label. While it says <strong>checking</strong>, Solvio is still testing the answer, usually for a minute or two. Stopping the checks keeps the answer.</li>
 <li>Select <strong>Change this analysis</strong> to revise it, for example “women only”. The earlier version stays in the chat.</li>
 </ol>
 <p>If the files can’t answer the question, Solvio says what is missing instead of substituting something else.</p>
+<h3 id="ask-about-a-large-file">Ask about a large file</h3>
+<p>A program can read tables of several gigabytes. Upload the file on the <a href="data-library.html#upload-a-large-file">Files page</a>, then choose <strong>Ask about this file</strong>, or type <code>@</code> in the message box and pick it.</p>
+<ul>
+<li><strong>Formats.</strong> CSV, TSV and Parquet, and CSV or TSV compressed with gzip, such as <code>readings.csv.gz</code>. Save a large Excel sheet as CSV first. For <code>.h5ad</code> files, see <a href="#ask-about-single-cell-data">single-cell data</a>.</li>
+<li><strong>The first question takes longer.</strong> A worker fetches the file once and reads it to find the rows, columns and blanks. The chat shows how much has arrived. On a 100 Mbit/s connection between Solvio and the worker, 5 GB takes about 7 minutes.</li>
+<li><strong>Later questions start sooner.</strong> The worker keeps its copy. It removes it when the file is deleted from Files, when it needs the space, or after 14 days without use.</li>
+<li><strong>Fewer checks.</strong> Solvio counts the groups in the file, runs the program again once and compares it with a second program. It doesn’t try <a href="generated-analysis.html#checks">shuffled copies</a>, which the answer says, or look for <a href="generated-analysis.html#problems-in-the-data">problems in the data</a>.</li>
+</ul>
+<p>A program still has 10 minutes and, by default, 8 GB of memory. If it runs out, ask about fewer columns or rows, or ask your administrator to <a href="workers.html#look-after-your-workers">raise the limits</a>.</p>
+<h3 id="ask-about-single-cell-data">Ask about single-cell data</h3>
+<p>Upload an <code>.h5ad</code> file on the <a href="data-library.html#upload-a-large-file">Files page</a>. A worker reads it, and the page shows the number of cells, genes and donors, and how many cells and donors have each label. Then choose <strong>Ask about this file</strong>.</p><figure id="shot-cellfile" >
+<a class="expand" aria-label="Enlarge screenshot. The details of a single-cell file list 32,142 cells from 24 donors, with the cells and donors of each type." href="assets/cellfile-desktop.png">
+<img loading="lazy" alt="The details of a single-cell file list 32,142 cells from 24 donors, with the cells and donors of each type." width="1340" height="990" src="assets/cellfile-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+After an upload, Solvio lists what the file holds. This one is synthetic. Check the donor column first, because answers compare donors and not cells.
+</figcaption>
+</figure><figure id="shot-donors" >
+<a class="expand" aria-label="Enlarge screenshot. A chart of nine cell types in the airways, with a dot for every donor. The answer says that smokers have more goblet cells and fewer ciliated cells." href="assets/donors-desktop.png">
+<img loading="lazy" alt="A chart of nine cell types in the airways, with a dot for every donor. The answer says that smokers have more goblet cells and fewer ciliated cells." width="1340" height="990" src="assets/donors-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+The program compared 24 donors and not their 32,142 cells. The file is synthetic, and the two differences found are the two that were built into it.
+</figcaption>
+</figure>
+<blockquote>
+<p>Which genes differ between current and never smokers in basal cells?</p>
+</blockquote>
+<blockquote>
+<p>Do people with type 2 diabetes have a lower share of beta cells? Adjust for age and sex.</p>
+</blockquote>
+<blockquote>
+<p>Show the stored UMAP colored by cell type, and the expression of INS and GCG.</p>
+</blockquote>
+<ul>
+<li><strong>Donors are compared, not cells.</strong> The cells of one donor are alike, so thousands of cells from three patients are still three patients. For a comparison between groups, the program adds up the counts of each donor’s cells, or works out the share of each cell type in every donor. A cell-by-cell test finds <a href="accuracy.html#cells-and-donors">many differences that aren’t there</a>.</li>
+<li><strong>Check the donor column.</strong> The page names the column that seems to hold the donor or sample. If your file has none, groups can’t be compared fairly, and the answer has a warning.</li>
+<li><strong>Raw counts.</strong> Comparisons of genes need them, in <code>X</code>, <code>raw</code> or a layer. If the file has none, the program compares average normalized values and says so.</li>
+<li><strong>Few cells.</strong> A donor needs at least 10 cells of a type, unless too few donors would be left. The answer says how many were left out.</li>
+<li><strong>Size.</strong> Programs read a file of several gigabytes in pieces. For new clusters or a new map of a large file, they use a random subset of the cells and say so. The page shows how much memory the file would need.</li>
+<li><strong>What the model sees.</strong> Column names and types, the labels of cells and donors, such as cell types and diagnoses, with their numbers, and whatever the program prints or draws. It doesn’t get the table of cells.</li>
+</ul>
+<p>For an open question, choose <strong>Several steps</strong>. Solvio can then compare cell types and genes, adjust for age or sex, and write one report. <a href="generated-analysis.html#single-cell-data">How the methods work</a>.</p>
 <h3 id="reproduce-a-result">Reproduce a result</h3>
 <p>Select <strong>Reproduce</strong> below an answer to run its program again on the same files. No model is used. Solvio compares the estimates, rows, group sizes and saved tables, and says what is the same and what isn’t. Uploads are removed after a day. If yours is gone, Solvio asks you to attach it again and accepts it only if the contents are the same.</p>
 <p>To repeat or extend the analysis outside Solvio, select <strong>Download code and results</strong>, open <code>analysis.ipynb</code> in Jupyter and put your files in a folder named <code>in</code>. The notebook already shows the saved output and figures. The README in the ZIP has the package versions and, for Python, a command that installs them. <a href="generated-analysis.html#reproducing-a-result">What counts as reproduced</a>.</p>
@@ -228,7 +276,7 @@ Nothing runs until you approve it. Choose one analysis or several steps, and pic
 See whether a server can run your question before you ask. The list updates while it is open.
 </figcaption>
 </figure>
-<p><strong>Many genes, proteins or cells.</strong> Attach a table with up to 60,000 columns, within the 50 MB limit, and ask in your own words:</p>
+<p><strong>Many genes, proteins or cells.</strong> Use a table with up to 60,000 columns and ask in your own words:</p>
 <blockquote>
 <p>Run a PCA of the expression data. Do the samples separate by condition or by batch?</p>
 </blockquote>
@@ -289,7 +337,7 @@ The model looked at its figure. Solvio then ran the program again, removed half 
 </tr>
 <tr>
 <td><strong>With a warning</strong></td>
-<td>The program <a href="generated-analysis.html#removed-duplicates">removed rows as duplicates</a>. Check that they are copies and not separate measurements with equal values. The warning above the answer shows what changes if they are kept.</td>
+<td>The program <a href="generated-analysis.html#removed-duplicates">removed rows as duplicates</a>. Check that they are copies and not separate measurements with equal values. The warning above the answer shows what changes if they are kept. With single-cell data, it can also mean that the program <a href="#ask-about-single-cell-data">compared cells instead of donors</a>.</td>
 </tr>
 <tr>
 <td><strong>Not tested</strong></td>
@@ -327,6 +375,15 @@ Steps that don’t need each other run at the same time. A finding appears as so
 
 The report opens with a plain answer and says how certain it is. Solvio draws the chart from the saved results. Download it all as Word or PDF.
 </figcaption>
+</figure><figure id="shot-suggested" >
+<a class="expand" aria-label="Enlarge screenshot. A research task waits. The model suggests two other files, one with ages and one with CRP, and gives a reason for each." href="assets/suggested-desktop.png">
+<img loading="lazy" alt="A research task waits. The model suggests two other files, one with ages and one with CRP, and gives a reason for each." width="1340" height="990" src="assets/suggested-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Claude Sonnet 5.5 chose these from the names, descriptions and column names. Nothing reads them before you add them.
+</figcaption>
 </figure>
 <blockquote>
 <p>Look into whether the combination shrank tumors by week 12, and in whom.</p>
@@ -338,9 +395,10 @@ The report opens with a plain answer and says how certain it is. Solvio draws th
 <li>Follow the checklist. Each step is an analysis, a PubMed search, a <a href="#look-up-genes-drugs-trials-and-datasets">lookup in another public database</a> or one of your <a href="#save-a-method-and-use-it-again">saved methods</a>. Up to three steps run at once, and a step that needs an earlier result waits for it. What a finished step found appears right away as an <strong>early finding</strong>. Once the steps that ran together have finished, Solvio follows the plan, changes a step, adds one or stops. It gives the reason for every change. A step can build one table from several files and save it for the steps after it. The checklist and the answers say which step made a table.</li>
 <li>Send a message at any time to guide the next step. Solvio reads it when the steps that run now have finished, and tells you what it will do about it, or why your files can’t answer it. If it needs a decision from you, it pauses and asks.</li>
 <li>Read the report. It opens with a short plain answer, <a href="generated-analysis.html#how-certain-the-answer-is">how certain it is</a> and the key figures. Every finding links to the steps behind it. The report lists what isn’t settled, who was analysed and how, and everything that was run, including steps that failed.</li>
-<li>Select <strong>Word</strong> or <strong>PDF</strong> for a file to share, or <strong>Report, notebooks and results</strong> for a ZIP with everything. In the ZIP, each analysis has its own folder with a Jupyter notebook, the program and its results.</li>
+<li>Select <strong>Word</strong> or <strong>PDF</strong> for a file to share, or <strong>Report, notebooks and results</strong> for a ZIP with everything. <strong>Save to Files</strong> <a href="data-library.html#save-results-and-see-where-they-came-from">keeps the report or a figure</a> in your library. In the ZIP, each analysis has its own folder with a Jupyter notebook, the program and its results.</li>
 <li>Select a question under <strong>Ask next</strong> to continue.</li>
 </ol>
+<p><strong>Other files that could help.</strong> If a question needs something that your files don’t have, such as age and sex, the model can suggest a file from <a href="data-library.html#keep-files-in-one-place">Files</a>. It chooses from the names, descriptions and column names of up to 40 CSV, TSV, Parquet or <code>.h5ad</code> files in your own or your lab’s space and in the project of the chat. The task then waits and shows each file with the reason. <strong>Add and continue</strong> lets programs read it like the files you attached. <strong>Go on without it</strong> plans with what is there, and the report says what it can’t show. A good <a href="data-library.html#keep-files-in-one-place">description</a> helps the model find a file. To keep the names to yourself, clear <strong>Suggest other files when they help</strong> on the card.</p>
 <p>You can leave the page while it works. <strong>Pause task</strong> stops every running step and keeps finished ones. <strong>Continue</strong> resumes with the steps that were interrupted. If a step can’t go on, for example because the model isn’t available, the others finish before the task pauses. A task runs up to eight steps and usually takes 3 to 10 minutes.</p>
 <p><strong>Early findings.</strong> They come from single steps, before the report compares them. A later step can put one in another light, so wait for the report before you use them. Steps that run together don’t know each other’s results. Compare their row counts if two of them should describe the same people.</p>
 <p><strong>What to check.</strong> Each analysis has its own <a href="#what-the-checks-tell-you">label and checks</a>. Solvio removes statements from the report if their numbers don’t appear in the steps they cite. The model also reads the report once more for results that are stated the wrong way round, and Solvio compares what the report says an interval still allows with the interval itself. What it can’t settle is listed under <strong>Check the direction</strong>. Solvio can’t check whether the plan was the right one or whether a sentence reads too much into a number. Treat steps that were added or changed after a result as exploratory.</p>
@@ -1781,7 +1839,7 @@ The browser resamples 14 observed week 8 scores 2,000 times. Download the notebo
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.16.0">Release notes for v0.16.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.17.0">Release notes for v0.17.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

@@ -85,7 +85,7 @@ This worker connects over SSH, for a Solvio that runs on your own computer. The 
 <li><strong>Name.</strong> Anyone who is offered generated programs can see it, so choose one that is fine to show.</li>
 <li><strong>How it reaches this Solvio.</strong> Choose <strong>Over SSH from this computer</strong> if Solvio runs on your own computer, and enter the login that you use with <code>ssh</code>. Choose <strong>Directly, at Solvio’s web address</strong> if Solvio has an address that starts with <code>https://</code>. See <a href="#where-to-run-the-command">which one to choose</a>.</li>
 <li><strong>What it runs.</strong> Leave <strong>Generated programs</strong> selected. Add <strong>Built-in lab analyses</strong> only if a lab needs them. See <a href="#what-a-worker-runs">the difference</a>.</li>
-<li><strong>Limits for each generated program.</strong> Open this to change how much of the server one program may use. The standard limits are 4 CPUs, 8 GB of memory and 10 minutes.</li>
+<li><strong>Limits for each generated program.</strong> Open this to change how much of the server one program may use. The standard limits are 4 CPUs, 8 GB of memory and 10 minutes, and 50 GB for <a href="#copies-of-large-files">copies of large files</a>.</li>
 </ul>
 <h3 id="step-3-run-the-command">Step 3. Run the command</h3>
 <p>The page now shows one command. Copy it and run it where the page says. When the page shows <strong>Ready</strong>, the worker is in use.</p><figure id="shot-workercommand" >
@@ -104,7 +104,7 @@ The code in the command works once. This one is an example. The page follows the
 <li>Linux, on an Intel, AMD or ARM processor</li>
 <li>Docker or Podman, usable by the account that runs the command</li>
 <li>Python 3.9 or later. Bash, curl, flock and gzip are normally there already.</li>
-<li>About 12 GB of free disk space, and internet access while it is being set up</li>
+<li>About 12 GB of free disk space, more if researchers use <a href="#copies-of-large-files">large files</a>, and internet access while it is being set up</li>
 </ul>
 <p>Use an ordinary account. The command never asks for administrator rights and puts everything in one folder, <code>~/.solvio-worker</code>. Anyone who can use Docker or Podman on that server may be able to read the data of a running job, so choose a server where that is acceptable.</p>
 <h3 id="where-to-run-the-command">Where to run the command</h3>
@@ -226,6 +226,15 @@ The code in the command works once. This one is an example. The page follows the
 </li>
 </ul>
 <p>Adding, updating or removing a worker needs no restart of Solvio and doesn’t disturb jobs on other workers. Changes appear in the lab’s activity log.</p>
+<h2 id="copies-of-large-files">Copies of large files</h2>
+<p>Files of up to 50 MB travel with each job and are deleted when it ends. For a larger file from the <a href="data-library.html">library</a>, and for Parquet and <code>.h5ad</code> files, the worker fetches a copy and keeps it, so that the next question starts at once.</p>
+<ul>
+<li><strong>Which files.</strong> Solvio gives a worker only the files of the job it has at that moment. The lab, project and person must still have access.</li>
+<li><strong>How much.</strong> Up to 50 GB unless you change <strong>Space for files</strong> in the worker’s settings. The worker removes the least recently used copies first, and always leaves 10% of the disk or 10 GiB free, whichever is smaller. Enter 0 to keep none. Large files then need another worker.</li>
+<li><strong>How long.</strong> A copy goes when someone deletes the file from Files, at the worker’s next contact with Solvio. It stays if the same contents are also saved elsewhere, such as in a lab’s files. Copies that nobody used for 14 days go as well.</li>
+<li><strong>Where.</strong> In <code>~/.solvio-worker/state/files</code>, named by checksum and readable by the worker’s account only. Programs see just the files of their own question. An administrator of that server can read them, so choose a server where that is acceptable.</li>
+</ul>
+<p>The first question about a file waits for the transfer. A fast connection between Solvio and its workers helps most here. Later questions prefer a worker that has the file.</p>
 <h2 id="if-something-goes-wrong">If something goes wrong</h2>
 <table>
 <thead>
@@ -252,6 +261,14 @@ The code in the command works once. This one is an example. The page follows the
 <td>Ask an administrator of the server to run <code>sudo loginctl enable-linger YOUR-ACCOUNT</code></td>
 </tr>
 <tr>
+<td>“No worker has room for files this large” in a chat</td>
+<td><a href="#look-after-your-workers">Update the worker</a> if the page offers it. Otherwise give it more <strong>Space for files</strong> in its settings, or free disk space on that server.</td>
+</tr>
+<tr>
+<td>“No worker can open single-cell files yet”</td>
+<td><a href="#look-after-your-workers">Update the worker</a>. The new version adds the packages for <code>.h5ad</code> files.</td>
+</tr>
+<tr>
 <td>Installed but not connected</td>
 <td>On the worker, run <code>journalctl --user -u solvio-worker -n 20</code> to see why</td>
 </tr>
@@ -272,7 +289,7 @@ The code in the command works once. This one is an example. The page follows the
 <li><strong>Names are visible.</strong> Everyone who is offered generated programs sees the names of the workers and <a href="chat-analysis.html#see-which-workers-are-connected">whether each is connected</a>. Choose names that are fine to show.</li>
 <li><strong>Approval.</strong> Researchers approve each question after seeing where their files go. Tell them <a href="system.html#use-internal-data">which data they may use</a>.</li>
 <li><strong>What leaves the browser.</strong> The files go to Solvio and the worker. The configured model receives the question, column names and types, and whatever the program prints, reports or <a href="generated-analysis.html#figures">draws</a>.</li>
-<li><strong>Limits.</strong> A question can use five files, up to 50 MB in total (10 MB after compression), and four runs of ten minutes. Checking an answer adds up to four more runs. Each person can have three questions in progress at once, across all their chats. When one finishes they can ask another, with no limit on the total. A question that finds no free worker within 30 minutes stops.</li>
+<li><strong>Limits.</strong> A question can use five files and four runs of ten minutes. Attached files can have 50 MB in total. <a href="#copies-of-large-files">Larger ones</a> come from the library. Checking an answer adds up to four more runs. Each person can have three questions in progress at once, across all their chats. When one finishes they can ask another, with no limit on the total. A question that finds no free worker within 30 minutes stops.</li>
 <li><strong>Research tasks and saved methods.</strong> The same switch and workers cover <a href="chat-analysis.html#research-a-question-in-several-steps">research in several steps</a> and <a href="chat-analysis.html#save-a-method-and-use-it-again">saved methods</a>. A task runs up to eight steps, at most three of them at the same time, and counts as one question in progress. The limits above apply to each step. Unless the researcher clears <strong>Search public databases when it helps</strong>, public services also receive search terms that the model writes, which can include gene or drug names from the results. They are PubMed, ClinicalTrials.gov, GEO, UniProt, NCBI Gene, Ensembl, Reactome, Open Targets and ChEMBL. They never receive the file.</li>
 </ul>
 <p>To offer generated programs only in some workspaces, use a <a href="#limit-who-can-use-generated-programs">policy file</a>.</p>
@@ -357,13 +374,13 @@ uv run manage.py code_run cancel RUN_ID
 <div class="source"><a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/workers.md">View Markdown on GitHub ↗</a></div>
 </article>
 <aside class="toc"><nav aria-label="On this page"><h2>On this page</h2>
-<a href="#add-a-worker">Add a worker</a><a href="#what-a-worker-runs">What a worker runs</a><a href="#look-after-your-workers">Look after your workers</a><a href="#if-something-goes-wrong">If something goes wrong</a><a href="#who-can-use-generated-programs">Who can use generated programs</a><a href="#how-it-stays-safe">How it stays safe</a><a href="#set-up-a-worker-by-hand">Set up a worker by hand</a>
+<a href="#add-a-worker">Add a worker</a><a href="#what-a-worker-runs">What a worker runs</a><a href="#look-after-your-workers">Look after your workers</a><a href="#copies-of-large-files">Copies of large files</a><a href="#if-something-goes-wrong">If something goes wrong</a><a href="#who-can-use-generated-programs">Who can use generated programs</a><a href="#how-it-stays-safe">How it stays safe</a><a href="#set-up-a-worker-by-hand">Set up a worker by hand</a>
 
 </nav></aside>
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.16.0">Release notes for v0.16.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.17.0">Release notes for v0.17.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

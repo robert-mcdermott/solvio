@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 
 <title>Inspect AnnData · Solvio</title>
-<meta name="description" content="Inspect a public AnnData file with Solvio’s optional Podman runner. Check donor coverage and compare measurements across visits.">
+<meta name="description" content="Inspect an AnnData file with Solvio’s optional Podman runner. Check donor coverage and compare measurements across visits.">
 <link rel="canonical" href="https://robert-mcdermott.github.io/solvio/anndata.html">
 <meta property="og:site_name" content="Solvio">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://robert-mcdermott.github.io/solvio/anndata.html">
 <meta property="og:title" content="Inspect AnnData · Solvio">
-<meta property="og:description" content="Inspect a public AnnData file with Solvio’s optional Podman runner. Check donor coverage and compare measurements across visits.">
+<meta property="og:description" content="Inspect an AnnData file with Solvio’s optional Podman runner. Check donor coverage and compare measurements across visits.">
 <meta property="og:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
@@ -19,7 +19,7 @@
 <meta property="og:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Inspect AnnData · Solvio">
-<meta name="twitter:description" content="Inspect a public AnnData file with Solvio’s optional Podman runner. Check donor coverage and compare measurements across visits.">
+<meta name="twitter:description" content="Inspect an AnnData file with Solvio’s optional Podman runner. Check donor coverage and compare measurements across visits.">
 <meta name="twitter:image" content="https://robert-mcdermott.github.io/solvio/assets/social.png">
 <meta name="twitter:image:alt" content="Solvio, open-source and self-hosted AI for biomedical research. Volcano plot comparing synthetic basal-like and luminal profiles across 600 genes.">
 <link rel="icon" href="assets/mark.svg">
@@ -54,6 +54,7 @@
 <article>
 <div class="eyebrow">Researcher guide</div>
 <h1 id="inspect-an-anndata-file">Inspect an AnnData file</h1>
+<p>To ask your own questions about an <code>.h5ad</code> file, such as which genes differ between groups, see <a href="chat-analysis.html#ask-about-single-cell-data">single-cell data in chat</a>. This page covers fixed checks that a local installation can run with Podman.</p>
 <p>Before comparing cohorts, check whether observations can be linked to donors, samples and visits. You can inspect a file in Data Chat or from the command line. Both use a local rootless Podman runner. Inspection in Data Chat is optional, off by default and limited to personal workspaces on a single-user local installation. It is not available in labs or production. Build the analysis image from the checkout that you run.</p>
 <h2 id="what-is-a-donor">What is a donor?</h2>
 <p>A <strong>donor</strong> is the individual whose cells or tissue were sampled. In a human study this is usually a participant or patient. For example, a study of immune cells might record fluorescence in blood samples collected from the same participants at two visits.</p>
@@ -194,7 +195,7 @@ uv run --locked -m solvio.verify_anndata review.zip --input cohort-visits.h5ad
 <h2 id="check-donor-coverage">Check donor coverage</h2>
 <p>Use this check before comparing groups. Map a donor identifier and at least one condition or visit field. A sample field is optional. Use unique donor IDs across the entire file. If the same ID is reused for different people in different cohorts, the pooled count will be misleading.</p>
 <ol>
-<li>Confirm the mapping and review the proposed grouping. Make sure the condition and visit fields contain only public category labels. The results and downloads show those labels. Never use personal identifiers as group labels.</li>
+<li>Confirm the mapping and review the proposed grouping. The results and downloads show the labels of the condition and visit fields, so never use personal identifiers as group labels.</li>
 <li>Select <strong>Approve &amp; run coverage checks</strong>. The browser resends the complete file and reviewed mapping to the local runner. The operation checks the file fingerprint and image ID. A changed mapping clears the results and requires approval again.</li>
 <li>Switch between <strong>Donors</strong> and <strong>Observations</strong> to see whether similar numbers of observations come from similar numbers of donors. Inspect the table for observations without donor or sample IDs. A sample ID associated with several donor IDs prompts a review of the sample annotations.</li>
 <li>Use <strong>Figure SVG</strong> for an editable vector figure or <strong>Printable report</strong> for a standalone HTML file containing the selected chart, counts, methods and provenance. Print it or save as PDF. <strong>Coverage JSON</strong> preserves the inventory, versioned operation, reviewed mapping, aggregate counts and tool fingerprints.</li>
@@ -255,7 +256,7 @@ visit (week)   1 missing   3 distinct   1 repeated
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.16.0">Release notes for v0.16.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.17.0">Release notes for v0.17.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

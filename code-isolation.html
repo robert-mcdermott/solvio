@@ -81,7 +81,10 @@
 </ul>
 <h2 id="files-and-retention">Files and retention</h2>
 <ul>
-<li>Files travel with the job. A question can have five files and 50 MB. Above 10 MB in total they are sent compressed, and may take up 10 MB in that form. Text tables shrink to between a half and a fifth, so most tables of 25 MB fit, and many of 50 MB.</li>
+<li>Files of up to 50 MB in total travel with the job. Above 10 MB in total they are sent compressed, and may take up 10 MB in that form. Text tables shrink to between a half and a fifth, so most tables of 25 MB fit, and many of 50 MB.</li>
+<li>Library files over 50 MB, Parquet and <code>.h5ad</code> files, and files that don’t fit together in one job stay in Files. The worker asks Solvio for them, and Solvio gives a worker only the files of the job it has at that moment. The worker checks each file against its checksum and mounts it read-only. A program sees only its own files, as in <code>in/readings.csv</code>.</li>
+<li>A new <code>.h5ad</code> file goes to a worker as soon as it is uploaded, for its preview. A fixed Solvio program reads it in the same kind of container, because a damaged file could harm the program that opens it.</li>
+<li><a href="workers.html#copies-of-large-files">The worker keeps those copies</a> for later questions. They go when the file is deleted from Files.</li>
 <li>The job’s copy of the inputs is deleted when the run ends. Uploads are deleted after 24 hours. Deleting a chat stops its program and removes the code and results.</li>
 <li><a href="chat-analysis.html#try-statistics-in-chat">Built-in methods</a> keep attached files in the browser. Writing code sends the original file to the server and the worker, and the approval card says so every time.</li>
 </ul>
@@ -120,7 +123,7 @@
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.16.0">Release notes for v0.16.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.17.0">Release notes for v0.17.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

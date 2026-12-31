@@ -596,6 +596,65 @@ The simulated table holds six cell types. One program found seven groups and a s
 </tbody>
 </table>
 <p>The made-up counts follow the model that edgeR and DESeq2 assume, so real data can differ.</p>
+<h3 id="single-cell-data">Single-cell data</h3>
+<p>Two public datasets with results that are well known. Each answer came from a question in plain words, with Claude Haiku 5.5, and counted donors.</p>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>What the answer found</th>
+<th>What is known</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://doi.org/10.1038/s44318-026-00744-w">Pancreatic islets</a>, 245,878 cells of 48 donors: genes that differ between women and men in beta cells</td>
+<td>39 genes. Those on the Y chromosome are lower in women, and XIST and TSIX higher</td>
+<td>The same genes, by their place on the chromosomes</td>
+</tr>
+<tr>
+<td>Islets: share of beta cells in type 2 diabetes</td>
+<td>31.0% against 43.7% without diabetes (difference −12.7 points, 95% CI −20.9 to −4.5)</td>
+<td>Beta cells are fewer in type 2 diabetes</td>
+</tr>
+<tr>
+<td>Islets: insulin in beta cells</td>
+<td>Lower in type 2 diabetes, as is SLC2A2</td>
+<td>Both are lower in type 2 diabetes</td>
+</tr>
+<tr>
+<td><a href="https://doi.org/10.1126/sciadv.aaw3413">Airway of smokers</a>, 796 cells of 12 donors: genes in basal cells</td>
+<td>9 genes, led by ALDH3A1, AKR1C2 and AKR1C1, which are higher in smokers</td>
+<td>These genes break down compounds in smoke</td>
+</tr>
+<tr>
+<td>Airway: shares of cell types</td>
+<td>Fewer club cells in smokers (11.6% against 42.5%). More goblet cells (20.0% against 1.2%), though not clearly so after correction for nine cell types</td>
+<td>Smoking goes with more goblet and fewer club cells</td>
+</tr>
+</tbody>
+</table>
+<p>All but the insulin result were calculated again with a separate script that uses none of Solvio’s code. The shares were the same. So were the genes tested and their fold changes, with slightly more genes past the 5% line: 42 instead of 39 in the islets and 10 instead of 9 in the airway. These are few questions on tidy files, so they show that the methods work and not how often an answer is right.</p>
+<h3 id="cells-and-donors">Cells and donors</h3>
+<p>The 17 donors without diabetes were split at random into two groups, ten times. No gene should differ between them in beta cells.</p>
+<table>
+<thead>
+<tr>
+<th>Comparison</th>
+<th>Genes called different, at a 5% false discovery rate</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cell by cell, with a rank-sum test on 4,000 cells</td>
+<td>5% to 15% of 1,500 common genes</td>
+</tr>
+<tr>
+<td>Solvio’s method, with one sum for each donor</td>
+<td>None of 15,817 genes, in all ten splits</td>
+</tr>
+</tbody>
+</table>
 <h2 id="run-the-tests-yourself">Run the tests yourself</h2>
 <h3 id="run-the-question-set">Run the question set</h3>
 <p>You need R with <code>drc</code>, <code>jsonlite</code> and <code>quantreg</code>, a Solvio account, and a connected worker. The questions go through the same requests as the browser, use the account’s own chats and are charged to the model’s provider. Delete the chats afterwards if you don’t want them.</p>
@@ -655,7 +714,7 @@ uv run benchmarks/research_tasks.py score output/tasks output/tasks-haiku
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.16.0">Release notes for v0.16.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.17.0">Release notes for v0.17.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>
