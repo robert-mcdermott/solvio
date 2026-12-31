@@ -1,0 +1,313 @@
+import { useEffect, useRef, useState } from 'react'
+import { ArrowLeftRight, TriangleAlert, Users } from 'lucide-react'
+import { api } from './api'
+import {
+  alsoApart,
+  groupWarnings,
+  kindText,
+  moveKind,
+  peopleText,
+  sizeOf,
+  titlesText,
+  type GroupAnswer,
+  type GroupCard,
+  type Kind,
+  type Rules,
+} from './studyGroups'
+import './sample-groups.css'
+
+// The saved tables of a study that a question reads, and the groups that an earlier answer used.
+// Unsure if it isn't known yet whether a file comes from a study.
+export type StudyRequest = { files: string[]; unsure?: boolean; earlier?: { question: string; rules: Rules } }
+export type AskingModel = { route: string; reasoning: string; modelVersion?: string }
+type Wish = { question: string; rules?: Rules; comment?: string }
+
+// Asks for the groups, applies changes and knows which question they were made for.
+export function useGroups(study: StudyRequest | undefined, model: AskingModel) {
+  const [answer, setAnswer] = useState<GroupAnswer>()
+  const [problem, setProblem] = useState('')
+  const [work, setWork] = useState<'' | 'asking' | 'changing'>('')
+  const [asked, setAsked] = useState('')
+  const [skipped, skip] = useState(false)
+  const latest = useRef(0)
+  useEffect(() => () => void latest.current++, [])
+
+  async function send(wish: Wish, about: string) {
+    const n = ++latest.current
+    const applying = !!wish.rules && !wish.comment
+    setWork(applying ? 'changing' : 'asking')
+    setProblem('')
+    try {
+      const found = await api<GroupAnswer>('public-datasets/groups', 'POST', {
+        files: study!.files, question: wish.question, ...model,
+        ...(wish.rules && { rules: wish.rules }), ...(wish.comment && { comment: wish.comment }),
+      })
+      if (n !== latest.current) return
+      setAnswer(found)
+      setAsked(about)
+      setWork('')
+      return true
+    } catch (e) {
+      if (n !== latest.current) return
+      setProblem(e instanceof Error ? e.message : 'The samples could not be read. Try again.')
+      setWork('')
+    }
+  }
+  const card = answer?.groups ?? undefined
+  return {
+    answer, card, problem, work, asked, skipped, skip, send,
+    unsure: !!study?.unsure && !answer,
+    // Nothing is left to choose for this question.
+    settled: (question: string) =>
+      !study || (!work && (skipped || (asked === question && (answer?.kind === 'none' || !!card)))),
+  }
+}
+export type GroupWork = ReturnType<typeof useGroups>
+
+export function SampleGroups({ groups, model, question, busy, fresh }: {
+  groups: GroupWork
+  model: string
+  question: string
+  busy: boolean
+  // Ask again from the question alone.
+  fresh: () => void
+}) {
+  const { answer, card, problem, work, skipped } = groups
+  const [wish, setWish] = useState('')
+  const still = busy || !!work
+  const waiting = work === 'asking' && (
+      <p className="sample-wait" role="status">
+        <span className="paper-spin" aria-hidden="true" />{' '}
+        {groups.unsure
+          ? 'Looking at the files…'
+          : card
+            ? model + ' changes the rules…'
+            : model + ' reads what the study recorded about its samples and proposes which ones to use…'}
+      </p>
+    )
+  if (waiting && !card) return waiting
+  if (skipped)
+    return (
+      <p>
+        The program will choose the samples itself, and the answer will say that you didn’t confirm them.{' '}
+        <button className="link" type="button" disabled={still} onClick={() => groups.skip(false)}>
+          Choose them after all
+        </button>
+      </p>
+    )
+  if (!answer)
+    return problem ? (
+      <Without problem={problem} still={still} again={fresh} skip={() => groups.skip(true)} />
+    ) : null
+  if (answer.kind === 'none') return null
+  async function change() {
+    const text = wish.trim()
+    if (!text || still) return
+    const done = await groups.send(
+      card ? { question, rules: card.rules, comment: text } : { question: question + '\n\nAbout the samples: ' + text },
+      groups.asked,
+    )
+    // What was typed stays if it could not be done.
+    if (done) setWish('')
+  }
+  const correct = (
+    <div className="sample-wish">
+      <label htmlFor="sample-wish">{card ? 'Is something wrong?' : 'Is it recorded in another way?'}</label>
+      <div>
+        <input
+          id="sample-wish"
+          maxLength={1000}
+          value={wish}
+          disabled={still}
+          placeholder={card ? 'For example, women only, or leave out the repeats' : 'For example, the titles say who smokes'}
+          onChange={(e) => setWish(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+            // Enter would start the question.
+            e.preventDefault()
+            void change()
+          }}
+        />
+        <button className="subtle" type="button" disabled={still || !wish.trim()} onClick={() => void change()}>
+          {card ? 'Change the rules' : 'Ask again'}
+        </button>
+      </div>
+    </div>
+  )
+  if (!card)
+    return (
+      <Without problem={problem || answer.why} still={still} again={fresh} skip={() => groups.skip(true)}>
+        {answer.kind !== 'several' && correct}
+      </Without>
+    )
+  return (
+    <section className="sample-groups" aria-label="Samples to confirm" aria-busy={!!work}>
+      <div>
+        <strong>{card.groups.length > 1 ? 'Check the groups' : 'Check the samples'}</strong>
+        <p>
+          {model} wrote these rules, and a program applied them to all {card.total.toLocaleString('en-US')} samples of{' '}
+          {card.accession}. A wrong group is the one mistake that no later check can find.{' '}
+          <button className="link" type="button" disabled={still} onClick={fresh}>
+            Propose again
+          </button>
+        </p>
+      </div>
+      <Groups card={card} still={still} apply={(rules) => void groups.send({ question, rules }, groups.asked)} />
+      {problem && <p role="alert">{problem}</p>}
+      {card.note && <p role="status">{card.note}</p>}
+      {correct}
+      {waiting}
+    </section>
+  )
+}
+
+function Without({ problem, still, again, skip, children }: {
+  problem: string
+  still: boolean
+  again: () => void
+  skip: () => void
+  children?: React.ReactNode
+}) {
+  return (
+    <section className="sample-groups" aria-label="Samples to confirm">
+      <div>
+        <strong>The samples couldn’t be chosen</strong>
+        <p role="alert">{problem}</p>
+      </div>
+      {children}
+      <div className="task-actions">
+        <button className="link" type="button" disabled={still} onClick={again}>
+          Try again
+        </button>
+        <button className="link" type="button" disabled={still} onClick={skip}>
+          Go on without confirming the samples
+        </button>
+      </div>
+    </section>
+  )
+}
+
+const SHOWN = 6
+
+function Groups({ card, still, apply }: { card: GroupCard; still: boolean; apply: (rules: Rules) => void }) {
+  const [every, setEvery] = useState(false)
+  const several = card.groups.length > 1
+  const names = card.groups.map((g) => g.name)
+  const place = (kind: Kind, at: number) => (
+    <li key={kind.id}>
+      <span>
+        {kindText(kind)}
+        {kind.moved && <em> · moved by you</em>}
+        {titlesText(kind) && <small>{titlesText(kind)}</small>}
+      </span>
+      <b>{kind.samples.toLocaleString('en-US')}</b>
+      {!kind.unusable && (
+        <select
+          aria-label={'Where these samples go: ' + kindText(kind)}
+          value={at}
+          disabled={still}
+          onChange={(e) => apply(moveKind(card.rules, kind, at, +e.target.value))}
+        >
+          {names.map((n, i) => (
+            <option key={i} value={i}>
+              {n}
+            </option>
+          ))}
+          <option value={-1}>Left out</option>
+        </select>
+      )}
+    </li>
+  )
+  const numbered = JSON.stringify([card.groups, card.left, card.every]).includes('#')
+  const left = every ? card.left : card.left.slice(0, SHOWN)
+  const facts = [...card.beside].sort((a, b) => +b.chosen - +a.chosen)
+  const main = facts.filter((b) => b.chosen)
+  const table = (rows: typeof facts) => (
+    <div className="sample-facts">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Also recorded</th>
+            {names.map((n, i) => (
+              <th scope="col" key={i}>
+                {n}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((b) => (
+            <tr key={b.fact}>
+              <th scope="row">{b.fact}</th>
+              {b.groups.map((g, i) => (
+                <td key={i}>{g}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+  return (
+    <>
+      <div className="sample-columns">
+        {card.groups.map((g, i) => (
+          <section key={i} aria-label={g.name}>
+            <h4>{g.name}</h4>
+            <p>{sizeOf(g)}</p>
+            <small>Rule: {g.rule}</small>
+            <ul>{g.kinds.map((k) => place(k, i))}</ul>
+          </section>
+        ))}
+      </div>
+      {numbered && <small>“#” stands for any number.</small>}
+      {card.every && <p>Only samples where {card.every}.</p>}
+      {several && (
+        <label className="sample-compare">
+          <ArrowLeftRight size={16} aria-hidden="true" /> Compared with{' '}
+          <select
+            value={card.rules.compare}
+            disabled={still}
+            onChange={(e) => apply({ ...card.rules, compare: +e.target.value })}
+          >
+            {names.map((n, i) => (
+              <option key={i} value={i}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {!!card.left.length && (
+        <section aria-label="Left out" className="sample-left">
+          <h4>Left out · {card.left.reduce((n, k) => n + k.samples, 0).toLocaleString('en-US')}</h4>
+          <ul>{left.map((k) => place(k, -1))}</ul>
+          {card.left.length > SHOWN && (
+            <button className="link" type="button" onClick={() => setEvery(!every)}>
+              {every ? 'Show fewer' : 'Show all ' + card.left.length + ' kinds'}
+            </button>
+          )}
+        </section>
+      )}
+      {groupWarnings(card).map((w) => (
+        <p key={w} className="sample-warning">
+          <TriangleAlert size={16} aria-hidden="true" /> <span>{w}</span>
+        </p>
+      ))}
+      <p className="sample-note">
+        <Users size={16} aria-hidden="true" />{' '}
+        <span>
+          {peopleText(card.person, card.groups)}
+          {card.scale && ' The values go ' + card.scale + '.'} {alsoApart(card)}
+        </span>
+      </p>
+      {!!main.length && table(main)}
+      {facts.length > main.length && (
+        <details>
+          <summary>{main.length ? 'Other facts' : 'What else was recorded'} for these samples</summary>
+          {table(facts.slice(main.length))}
+        </details>
+      )}
+    </>
+  )
+}

@@ -651,6 +651,9 @@ def check(result, files, requirements, produced, contents=None, counted=None):
     by_name = {r.file.rsplit("/", 1)[-1]: r for r in result.rows}
     for f in files:
         row = by_name.get(f["name"])
+        if not row and f.get("groups"):
+            # Solvio's own list of the confirmed samples. Its groups are counted instead.
+            continue
         if not row:
             rows.append(
                 f"rows has no entry for {f['name']}. If the program has no use for it, say so: read "

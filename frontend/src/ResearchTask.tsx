@@ -729,6 +729,16 @@ export function ReportView({
           <summary>
             <ChevronDown size={15} /> Who was analysed, and how
           </summary>
+          {report.samples && (
+            <>
+              <strong>{report.samples.title}</strong>
+              <ul>
+                {report.samples.lines.map((l) => (
+                  <li key={l}>{l}</li>
+                ))}
+              </ul>
+            </>
+          )}
           <div className="table-wrap">
             <table className="analysed">
               <thead>

@@ -1,0 +1,146 @@
+"""Solvio's tested methods for generated programs, version 5.
+
+This reads compressed tables, such as the values of a public study. It says when each person is
+compared with themselves. It also names the scale of logged values correctly in a large table. There,
+so many numbers occur that values also match the wrong logarithm by chance. Everything else comes from versions 1 to 4, which Solvio sends along. A released
+version never changes, so saved programs keep giving the same result.
+"""
+
+import csv
+import gzip
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import solvio_v4
+from solvio_v1 import MISSING, Problem, spelled
+from solvio_v2 import LOGS
+
+VERSION = 5
+# "none" is a blank among numbers and can name a group among words.
+BLANK = [m for m in MISSING if m != "none"]
+# Values that are looked up, spread over the table, and the largest ones.
+SPREAD, LARGEST = 5000, 500
+
+
+class Study(solvio_v4.Study):
+    """Reads tables, runs methods and writes out/result.json."""
+
+    # The column that names a person, while a comparison within people runs.
+    within = ""
+
+    def read(self, name):
+        """Read a CSV or TSV from in/, also if it is compressed, and count its rows."""
+        path = Path("in") / Path(name).name
+        if path.suffix.lower() != ".gz":
+            return super().read(name)
+        try:
+            table = self._unpacked(path, "utf-8-sig")
+        except UnicodeDecodeError:
+            table = self._unpacked(path, "latin-1")
+        file = table.attrs["file"] = path.name
+        self.files[file], self.columns[file] = len(table), set(table.columns)
+        self.excluded[file] = []
+        self.names[file] = {
+            c: set(table[c].map(spelled)) for c in table.columns[:30] if table[c].is_unique
+        }
+        self.pools.append(("", table.select_dtypes("number").to_numpy(dtype=float, copy=True)))
+        self.source_files[file] = table.copy()
+        return table
+
+    @staticmethod
+    def _unpacked(path, encoding):
+        """The table with the types that read gives to a plain file, in much less memory."""
+        with gzip.open(path, "rt", encoding=encoding, newline="") as lines:
+            first = next((line for line in lines if line.strip()), "")
+        mark = "\t" if first.count("\t") > first.count(",") else ","
+        header = [" ".join(c.split())[:120] for c in next(csv.reader([first], delimiter=mark), [])]
+        if len(set(header)) != len(header):
+            twice = next(h for i, h in enumerate(header) if h in header[:i])
+            raise Problem(f"{path.name} has more than one column named {twice!r}.")
+        how = dict(sep=mark, header=0, names=header, index_col=False, encoding=encoding)
+        how |= dict(keep_default_na=False, compression="gzip", skipinitialspace=True)
+        # Words stay words, also True and False.
+        words = {}
+        for column, cells in pd.read_csv(path, dtype=str, nrows=1000, **how).items():
+            bare = cells.mask(cells.str.strip().str.lower().isin(MISSING))
+            if (pd.to_numeric(bare, errors="coerce").isna() & bare.notna()).any():
+                words[column] = str
+        how |= dict(low_memory=False, float_precision="round_trip")
+        blank = {f(m) for m in BLANK for f in (str, str.upper, str.title)} | {"NaN"}
+        table = pd.read_csv(path, dtype=words, na_values=sorted(blank), **how)
+        made = {}
+        for column in table:
+            cells = table[column]
+            if not pd.api.types.is_numeric_dtype(cells) or cells.dtype == bool:
+                cells = cells.astype(object).where(cells.notna()).map(str, na_action="ignore")
+                cells = cells.str.strip()
+                cells = cells.mask(cells.str.lower().isin(BLANK))
+                bare = cells.mask(cells.str.lower() == "none")
+                numbers = pd.to_numeric(bare, errors="coerce")
+                cells = numbers if (numbers.notna() == bare.notna()).all() else cells
+            made[column] = cells
+        return pd.DataFrame(made)
+
+    # Comparisons within a person
+
+    def differential(self, table, features, group, high, low, adjust=(), fdr=0.05, scale=""):
+        """Compare many features on a log or similar scale between two groups."""
+        self.within = self._person(table, adjust)
+        try:
+            return super().differential(table, features, group, high, low, adjust, fdr, scale)
+        finally:
+            self.within = ""
+
+    def counts(self, table, features, group, high, low, adjust=(), fdr=0.05, method="edger"):
+        """Compare raw sequencing counts between two groups."""
+        self.within = self._person(table, adjust)
+        try:
+            return super().counts(table, features, group, high, low, adjust, fdr, method)
+        finally:
+            self.within = ""
+
+    @staticmethod
+    def _person(table, adjust):
+        """The column of the model that names who a sample comes from, if there is one."""
+        for column in adjust:
+            if column in table:
+                times = table[column].map(spelled, na_action="ignore").value_counts()
+                if len(times) >= len(table) / 4 and (times > 1).mean() > 0.5:
+                    return column
+        return ""
+
+    def note(self, text):
+        """Record an assumption or a limit."""
+        if self.within and "treated as independent" in str(text):
+            text = f"Samples with the same {self.within} are compared with each other."
+        super().note(text)
+
+    def _scaled(self, values):
+        """The scale of these values, if they were read, or are a plain logarithm of values read."""
+        seen = np.unique(values[np.isfinite(values) & (values != 0)])
+        if not len(seen):
+            return ""
+        # Large values lie far apart, so few of them match by chance.
+        parts = seen[:: max(1, len(seen) // SPREAD)], seen[-LARGEST:]
+        best, scale = 0.95, ""
+        for label, pool in self.pools:
+            pool = np.unique(pool[np.isfinite(pool)])
+            if not len(pool):
+                continue
+            for name, undo in ((label, lambda v: v), *LOGS.items()):
+                share = min(self._found(undo, part, pool) for part in parts)
+                if share > best:
+                    best, scale = share, name
+        return scale
+
+    @staticmethod
+    def _found(undo, values, pool):
+        """The share of these values that are in the pool after undoing the logarithm."""
+        with np.errstate(over="ignore"):
+            v = undo(values)
+        at = np.searchsorted(pool, v)
+        near = np.minimum(
+            abs(pool[(at - 1).clip(0)] - v), abs(pool[at.clip(max=len(pool) - 1)] - v)
+        )
+        return (near <= 1e-9 * abs(v)).mean()

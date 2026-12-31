@@ -378,6 +378,9 @@ def blocks(report, task, planner, writer):
         used = [f" (Used in step {v['step']}.)" for v in values]
         lines = paper_values.lines(values)
         yield "list", [line + use for line, use in zip(lines, used, strict=True)]
+    if samples := report.get("samples"):
+        yield "h", samples["title"]
+        yield "list", samples["lines"]
     if done["steps"]:
         yield "h", "What was analysed"
         rows = []

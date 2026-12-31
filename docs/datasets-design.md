@@ -1,6 +1,6 @@
 # Design: Public datasets
 
-[Step 1](#order-of-work) is built: [find a study in chat](search.md#find-public-datasets) and [save it to Files](data-library.md#save-a-public-study). Steps 2 to 5 are proposals. Open the [clickable mockup](datasets-mockup.html) in a browser to try the whole design.
+[Steps 1 and 2](#order-of-work) are built: [find a study in chat](search.md#find-public-datasets), [save it to Files](data-library.md#save-a-public-study) and [ask about it with groups that you confirm](chat-analysis.md#ask-about-a-public-study). Steps 3 to 5 are proposals. Open the [clickable mockup](datasets-mockup.html) in a browser to try the whole design.
 
 ## Goal
 

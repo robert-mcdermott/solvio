@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 FOLDER = Path(__file__).parent
-CURRENT = 4
+CURRENT = 5
 IMPORT = re.compile(r"^[ \t]*(?:from|import)[ \t]+solvio_v(\d{1,3})\b", re.M)
 NAMES = {
     "pca": "principal components",
@@ -33,7 +33,7 @@ analysis yourself, in the same program if you like. Do not use them for ordinary
 or a few outcomes.
 
 import sys; sys.path.insert(0, "in")
-from solvio_v4 import Study
+from solvio_v5 import Study
 s = Study()
 d = s.read("data.csv")                        # a DataFrame. Use this and not pandas, to count rows
 d = s.exclude(d, d["arm"].isna(), "no arm")   # records the rows left out

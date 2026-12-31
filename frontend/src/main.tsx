@@ -36,6 +36,7 @@ import { lockIntent, lockMapping, threshold, testIntent, evaluateMapping } from 
 import { applyIntent, applyMappings, requestModel } from './mappingRun'
 import { hasMention, libraryFile, type Entry as LibraryEntry } from './libraryInput'
 import { CodeOffer, type CodeOptions, type CodeRequest } from './CodeOffer'
+import type { StudyRequest } from './SampleGroups'
 import { ReproduceOffer, type ReproduceRequest } from './Reproduced'
 import { MethodOffer, MethodSave, type MethodChoice, type MethodFile, type MethodRequest, type SaveRequest } from './MethodOffer'
 import { LabMethods } from './LabMethods'
@@ -3969,7 +3970,7 @@ function App() {
       return true
     }
     return together(goal, inputs) && !inputs.some(f => isWorkbook(f.name)) &&
-      proposeCode(question, inputs.map(f => ({ name: f.name, size: f.versions[0].size, version: f.versions[0].id })),
+      proposeCode(question, inputs.map(f => ({ name: f.name, size: f.versions[0].size, version: f.versions[0].id, study: f.versions[0].study ?? '' })),
         { project: inputs.find(f => f.project)?.project ?? undefined })
   }
 
@@ -4195,7 +4196,21 @@ function App() {
     }, project?.id, true)
   }
 
-  async function runCode(question: string, { language, check, second, steps, remember }: CodeOptions) {
+  // The study behind an offer, and the groups that an earlier answer used.
+  function studyOf(offer: CodeRequest): StudyRequest | undefined {
+    if (!offer.parent) {
+      const saved = offer.files.filter(f => f.version && f.study !== '')
+      return saved.length ? { files: saved.map(f => f.version!), unsure: saved.every(f => !f.study) } : undefined
+    }
+    const source = turns.find(t => t.id === offer.parent!.id)
+    const plan = source?.plan.generated
+    const files = plan?.files.filter(f => f.study && f.version).map(f => f.version!) ?? []
+    return files.length
+      ? { files, earlier: plan!.grouping && { question: source!.question, rules: plan!.grouping.rules } }
+      : undefined
+  }
+
+  async function runCode(question: string, { language, check, second, steps, remember, groups, unconfirmed }: CodeOptions) {
     if (!codeOffer || !target || busy || pending || calculating) return
     const { files, parts, parent, project: destination } = codeOffer
     await submitCode(async current => {
@@ -4211,7 +4226,7 @@ function App() {
         ...steps,
         question, language, route, reasoning, modelVersion: target.version,
         thread: thread || null, project: destination || null,
-        files: ids, requirements: parts, parent: parent?.id, check, reference, remember,
+        files: ids, requirements: parts, parent: parent?.id, check, reference, remember, groups, unconfirmed,
         second: second && { route: second.id, version: second.version },
       })
     }, destination, !!parent)
@@ -4609,6 +4624,8 @@ function App() {
     <CodeOffer
       key={(codeOffer.parent?.id ?? '') + codeOffer.question}
       offer={codeOffer}
+      study={studyOf(codeOffer)}
+      reasoning={reasoning}
       model={target}
       models={ws.models.filter(m => m.version)}
       worker={codeWorker}
@@ -5941,7 +5958,7 @@ function App() {
                         setError('')
                         offerCode({
                           question: again ? t.question : '', parts: [], language: plan.language,
-                          files: plan.files.map((f) => ({ name: f.original, size: f.size })),
+                          files: plan.files.filter((f) => !f.groups).map((f) => ({ name: f.original, size: f.size })),
                           project: project?.id, parent: { id: t.id, question: t.question, answered: !again },
                         })
                       } : undefined}
@@ -5955,7 +5972,7 @@ function App() {
                             setError('')
                             offerCode({
                               question: '', parts: [], language: plan.language, steps: true,
-                              files: plan.files.map((f) => ({ name: f.original, size: f.size })),
+                              files: plan.files.filter((f) => !f.groups).map((f) => ({ name: f.original, size: f.size })),
                               project: project?.id, parent: { id: t.id, question: t.question, answered: false },
                             })
                           }
@@ -5977,7 +5994,7 @@ function App() {
                               setError('')
                               offerCode({
                                 question, parts: [], language: plan.language,
-                                files: plan.files.map((f) => ({ name: f.original, size: f.size })),
+                                files: plan.files.filter((f) => !f.groups).map((f) => ({ name: f.original, size: f.size })),
                                 project: project?.id, parent: { id: t.id, question, answered: false },
                               })
                             }

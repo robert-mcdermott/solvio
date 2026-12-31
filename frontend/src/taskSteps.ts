@@ -121,6 +121,8 @@ export type ResearchReport = DataNotes & {
   doubts?: { text: string; why: string }[]
   tests: number
   // The p-values by question, corrected for how many questions there were. Older reports have none.
+  // The samples of a public study and who chose them, in Solvio's words.
+  samples?: { title: string; lines: string[] }
   allowance?: {
     summary: string
     checks: number

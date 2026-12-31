@@ -10,6 +10,7 @@ These are the results of tests in which the right answer was known or worked out
 | [Open questions](#open-questions) | Research tasks with a hidden problem in the data | 34 of 36 conclusions right, 2 partly right |
 | [Repeated findings](#repeated-findings) | Whether a finding from one study shows up in another | All 8 verdicts as expected, with two models on four findings |
 | [Questions about papers](#questions-about-papers) | Whether an answer from a whole paper is right | 99 and 100 of 100 right with two models. All 19 questions that the paper doesn’t answer were recognized. |
+| [Groups in public studies](#groups-in-public-studies) | Whether a model picks the right samples for a question | 37 and 39 of 40 right with two models. The other choices were visible before anything ran. |
 | [The checks](#how-well-the-checks-work) | Whether the checks notice a fault | 13 of 15 planted faults caught, 3 of 23 correct answers flagged by mistake |
 
 **Read these as a guide and not as a promise.** All tests ran in December 2026 with Claude Haiku 5.5, Claude Sonnet 5.5 or GPT-6.2 Sol. Solvio’s developers ran them, with an AI assistant, and nobody outside the project has repeated them. Your data can be messier, and other models can do worse. A right number can still come from a method that doesn’t suit your study, so read the method before you use a result.
@@ -160,6 +161,24 @@ Each model answered each question once, with the paper open in the chat.
 **What this can’t show.** Solvio’s developers and their AI assistant wrote the questions and the expected answers, and nobody else has checked them. One expected answer was wrong and was corrected after the first run, because both models had found a number that the author had missed. A program compared the numbers, Claude Sonnet 5.5 marked the answers, and the assistant read those that were flagged and all answers to questions with a contradiction or without an answer. One mark was changed. Each question names its paper, so the test doesn’t show whether a search finds the right papers. The papers are public, and a model may have seen them. Figures and supplementary files are not read.
 
 The [questions and expected answers](../benchmarks/paper_questions.json) and the [marks](../benchmarks/paper_scores.json) are in the repository.
+
+## Groups in public studies
+
+Before a program compares groups in a [public study](chat-analysis.md#ask-about-a-public-study), a model proposes which samples belong to each group, and you confirm them. This test has 40 questions about 31 studies in GEO, on subjects such as smoking, diabetes, prostate cancer, kidney transplants and exercise. The right samples were chosen from the records and written down before the first run. For six questions, the study doesn’t record what is needed.
+
+| Result | Claude Haiku 5.5 | Claude Sonnet 5.5 |
+| --- | --- | --- |
+| The same samples, compared in the same direction | 37 | 39 |
+| Other samples, visible on the card | 2 | 1 |
+| The same samples, compared in the other direction | 1 | 0 |
+| Typical time | 9 seconds | 4 seconds |
+
+- **People with a doubtful diagnosis.** The titles of three samples say normal, but another field says that these people have diabetes. Both models left them out, and the card listed them under **Left out**.
+- **Two concentrations.** One question asked about smoke from e-cigarettes. Claude Haiku 5.5 took only the samples marked 18 mg and listed those marked 0 mg under **Left out**.
+- **Direction.** For acute and chronic rejection of a kidney, the question didn’t say which one to compare with the other. **Compared with** changes this.
+- **Questions without an answer.** Both models recognized all six and said what isn’t recorded.
+
+**What this can’t show.** The developers wrote the questions and the answers, with an AI assistant. They improved this step on 26 other questions first, but also saw results of these 40 while they worked on it. Nobody tested whether a researcher in a hurry notices a wrong group.
 
 ## How well the checks work
 

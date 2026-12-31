@@ -137,6 +137,33 @@ Upload an `.h5ad` file on the [Files page](data-library.md#upload-a-large-file).
 
 For an open question, choose **Several steps**. Solvio can then compare cell types and genes, adjust for age or sex, and write one report. [How the methods work](generated-analysis.md#single-cell-data).
 
+### Ask about a public study
+
+Save a study [from chat](search.md#find-public-datasets) or [by its GEO number](data-library.md#save-a-public-study). Then type `@` in the message box and pick its values, or choose **Ask about it** in the study.
+
+> Which genes differ most between current smokers and people who never smoked?
+
+> Which genes differ between adenomas and normal mucosa? Show the ten strongest.
+
+> How is NQO1 related to age in people who never smoked?
+
+Before a program runs, you confirm which samples it uses:
+
+1. **Check the groups.** The card shows up to four groups with their number of samples and people, and the rule behind each, such as “smoking status is *current*”. Below them is everything that was left out, sorted by kind.
+2. **Correct them.** Use the menu beside a kind to move it to another group or leave it out. **Compared with** sets the group that the others are compared with. For anything else, write what is wrong, such as “women only”, and choose **Change the rules**.
+3. **Read the notes.** They say whether a person gave several samples, whether the values look log-transformed, and whether something else separates the groups. If all samples of one group come from one hospital and those of the other from another, no analysis can tell the two apart.
+4. **Choose Use these samples and run code.** The answer lists the groups and rules under **Groups you confirmed**.
+
+A model writes the rules, and a program applies them to every sample. The model never sorts samples one by one, so the same rules always give the same groups. It can still misread the authors’ words, and later checks can’t notice that. [In a test with 40 questions](accuracy.md#groups-in-public-studies), every wrong choice could be seen on the card.
+
+- **If the study can’t answer.** The card says what isn’t recorded. If you know where to look, such as in the titles, write it and choose **Ask again**.
+- **Without confirming.** Choose **Go on without confirming the samples**. The program then chooses them itself, and the answer starts with a warning.
+- **Several samples from one person.** The program compares each person with themselves, or counts them once. If the study doesn’t record it, every sample counts as a person, and the answer says so.
+- **Several probes for one gene.** All are kept, with the name of the gene and the probe, such as “CD44 (209835_x_at)”. If a program needs one value for each gene, it takes the probe with the highest average and says so.
+- **Several steps.** You confirm the groups once, and every step of the task uses them. The report lists them too.
+- **Changes.** **Change this analysis** starts from the groups of the earlier answer and shows them again.
+- **What the model sees.** Your question, what the authors recorded about each sample, and the titles of the samples. This takes one or two more calls.
+
 ### Reproduce a result
 
 Select **Reproduce** below an answer to run its program again on the same files. No model is used. Solvio compares the estimates, rows, group sizes and saved tables, and says what is the same and what isn’t. Uploads are removed after a day. If yours is gone, Solvio asks you to attach it again and accepts it only if the contents are the same.
@@ -205,7 +232,7 @@ Try it with this [synthetic trial](examples/synthetic-combination-trial.csv). In
 6. Select **Word** or **PDF** for a file to share, or **Report, notebooks and results** for a ZIP with everything. **Save to Files** [keeps the report or a figure](data-library.md#save-results-and-see-where-they-came-from) in your library. In the ZIP, each analysis has its own folder with a Jupyter notebook, the program and its results.
 7. Select a question under **Ask next** to continue.
 
-**Other files that could help.** If a question needs something that your files don’t have, such as age and sex, the model can suggest a file from [Files](data-library.md#keep-files-in-one-place). It chooses from the names, descriptions and column names of up to 40 CSV, TSV, Parquet or `.h5ad` files in your own or your lab’s space and in the project of the chat. The task then waits and shows each file with the reason. **Add and continue** lets programs read it like the files you attached. **Go on without it** plans with what is there, and the report says what it can’t show. A good [description](data-library.md#keep-files-in-one-place) helps the model find a file. To keep the names to yourself, clear **Suggest other files when they help** on the card.
+**Other files that could help.** If a question needs something that your files don’t have, such as age and sex, the model can suggest a file from [Files](data-library.md#keep-files-in-one-place). It chooses from the names, descriptions and column names of up to 40 CSV, TSV, Parquet or `.h5ad` files in your own or your lab’s space and in the project of the chat. The task then waits and shows each file with the reason. **Add and continue** lets programs read it like the files you attached. **Go on without it** plans with what is there, and the report says what it can’t show. A good [description](data-library.md#keep-files-in-one-place) helps the model find a file. It doesn’t suggest [public studies](#ask-about-a-public-study), because you confirm their samples before a task starts. Add those yourself with `@`. To keep the names to yourself, clear **Suggest other files when they help** on the card.
 
 You can leave the page while it works. **Pause task** stops every running step and keeps finished ones. **Continue** resumes with the steps that were interrupted. If a step can’t go on, for example because the model isn’t available, the others finish before the task pauses. A task runs up to eight steps and usually takes 3 to 10 minutes.
 

@@ -26,6 +26,7 @@ import {
   type GeneratedPlan,
 } from './generatedCode'
 import { PaperValues } from './PaperValues'
+import { groupingLines, peopleText } from './studyGroups'
 import { SaveToFiles } from './SaveToFiles'
 import { turnCallLabel } from './usage'
 
@@ -348,6 +349,24 @@ export function CodeResult({
             <p>
               <strong>Method</strong> · {result.method}
             </p>
+          )}
+          {plan.grouping && (
+            <details className="trace" open>
+              <summary>
+                <ChevronDown size={15} /> {plan.grouping.groups.length > 1 ? 'Groups' : 'Samples'} you confirmed · {plan.grouping.study}
+              </summary>
+              <ul>
+                {groupingLines(plan.grouping).map((l) => (
+                  <li key={l.name}>
+                    <strong>{l.name}</strong> · {l.text}
+                  </li>
+                ))}
+              </ul>
+              <p>
+                {peopleText(plan.grouping.person, plan.grouping.groups)}
+                {plan.grouping.scale && ' The values go ' + plan.grouping.scale + '.'}
+              </p>
+            </details>
           )}
           {!!result.groups?.length &&
             (result.groups.some((g) => g.label.includes(',')) ? (

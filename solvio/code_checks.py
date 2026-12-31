@@ -1001,10 +1001,12 @@ def counterparts(first, second):
     return pairs
 
 
-def compare(first, second, features=()):
+def compare(first, second, features=(), confirmed=None):
     """Compare the two programs. Return the check and a table for the result.
 
     features names the files whose rows are genes or the like, which programs filter differently.
+    confirmed names the file with the samples that the researcher confirmed, and the samples table
+    that it was made from.
     """
     # The second program was asked for the first twenty.
     asked = first.estimates[:20]
@@ -1062,9 +1064,13 @@ def compare(first, second, features=()):
     used = {r.file.rsplit("/", 1)[-1]: r.used for r in second.rows}
     # Two programs that keep different rows disagree about the data, even if the results are near.
     moved = [p for p in pairs if p[1] and apart(*p) and not counted(p[0]) and id(p[0]) not in aside]
+    mine = {r.file.rsplit("/", 1)[-1]: r.used for r in first.rows}
+    chosen, table = confirmed or ("", "")
+    # Both took the confirmed samples. Whether they also opened the table behind them says nothing.
+    same = chosen in mine and mine[chosen] == used.get(chosen)
     for r in first.rows:
         name = r.file.rsplit("/", 1)[-1]
-        if used.get(name, r.used) == r.used:
+        if used.get(name, r.used) == r.used or same and name == table:
             continue
         note = f"This program used {r.used:,} rows of {name} and a second program {used[name]:,}."
         if moved and not problems and name not in features:

@@ -78,6 +78,7 @@ Checks look for wrong answers that run without errors. They catch calculation er
 - **Directions.** Estimates, test statistics and stated directions agree in sign.
 - **The interval of a Hodges-Lehmann difference** is as wide as it says. Programs often write this formula by hand, and a common slip halves the margin. Solvio tests the interval on the values in the file. It needs two groups of at least five that column values define, and one outcome column. With many equal values a slip can go unnoticed.
 - **Donors, not cells.** With [single-cell data](#single-cell-data), a warning appears if a program compares cells as if they were independent.
+- **Samples of a public study.** The program reads the [groups that you confirmed](chat-analysis.md#ask-about-a-public-study) and reports each with its number of samples. If you didn’t confirm any, the answer starts with a warning.
 - **Requirements and numbers.** Every requirement has an answer. Every number in the answer is in the result.
 
 **After the answer appears.** Clear **Check the answer** on the card to skip these.
@@ -188,7 +189,7 @@ Generated programs can call a small set of methods that Solvio maintains and tes
 | **PCA** | Centers, scales and maps the samples. | Variance explained, and the share linked to each annotation, such as condition or batch, with a permutation p-value. Can report each component separately. |
 | **UMAP or t-SNE** | Draws the map with a fixed seed. | How well known groups separate **in the data**, not on the map, and how much of each neighborhood the map keeps. |
 | **Clusters** | Finds the number of groups, which can be one, or uses the number you ask for. | How many rows each group has, which features are high or low in it, how clear the gaps between groups are and how stable the groups are. |
-| **Differences** | Compares every feature between two groups, with adjustment for batch. | Difference, interval and adjusted p-value for each feature, and a volcano plot. Uses moderated t-tests, as in limma. |
+| **Differences** | Compares every feature between two groups, with adjustment for batch. Can compare each person with themselves. | Difference, interval and adjusted p-value for each feature, and a volcano plot. Uses moderated t-tests, as in limma. |
 | **Sequencing counts** | Compares raw RNA-seq counts between two groups, with adjustment for batch. Runs edgeR, or DESeq2 or limma-voom on request. | Log2 fold change, interval and adjusted p-value for each gene, how many genes had too few counts to test, and a volcano plot. |
 | **Donor sums** | Adds up the raw counts of each donor’s cells, by cell type, in a [single-cell file](#single-cell-data). | One row for each donor, for **Sequencing counts**, and how many donors had too few cells. |
 | **Shares of cell types** | Compares how common each cell type is between two groups of donors, with adjustment for age, sex and the like. | Difference in percentage points, interval and corrected p-value for each type, and a chart with a dot for each donor. |
@@ -258,6 +259,7 @@ flowchart TB
 - **Each step is an ordinary question in the chat.** It uses the same runs, checks, limits and permissions. Steps that don’t need each other’s results run at the same time, up to three at once. Each finding appears as soon as its step ends.
 - **Decisions are visible.** After each result, a model sees the goal, all results and the remaining plan. It can follow the plan, change a step, add one, skip some, ask you or finish. A change needs a reason, which appears beside the step.
 - **Guidance gets an answer.** You can send a message while the task runs. The next decision must say what it does about it. Say what you know about the study. For example, whether CRP was measured before or after treatment started decides if an estimate should be adjusted for it.
+- **Groups of a public study stay fixed.** You [confirm them](chat-analysis.md#ask-about-a-public-study) before the task starts. Every step takes its samples from them, and can use only some of the groups.
 - **Other files need your yes.** The model can [suggest files](chat-analysis.md#research-a-question-in-several-steps) from the library once per task. It sees their names, descriptions, column names and number of rows. No program reads one before you add it. A repeat of an earlier finding uses only the files that you attached.
 - **Limits.** Six planned steps and eight in total. A failed step counts, and the task goes on without it. A model error, a used-up budget or a missing worker pauses the task and keeps its results.
 

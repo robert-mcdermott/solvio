@@ -35,6 +35,8 @@ from . import (
     code_runs,
     code_scales,
     code_tables,
+    dataset_groups,
+    dataset_questions,
     interval_ends,
     large_files,
     methods,
@@ -358,6 +360,7 @@ def examine(run, plan, contents=None):
     for item in seen.checks:
         if item["name"] == INTERVALS:
             item["problems"] += code_ranks.problems(seen.result, contents)
+    seen.checks += dataset_groups.check(plan, seen.result, run.program)
     if plan.get("saves"):
         if seen.result.rows:
             # Building a table is the whole task. The row counts describe it.
@@ -469,6 +472,7 @@ def task(turn, prior, runs=MAX_RUNS, guide=methods.GUIDE, first=True):
         if guide and large_files.single(plan["files"]):
             text += methods.CELLS
     text += getattr(turn, "large", "")
+    text += dataset_groups.guide(plan)
     if background := plan.get("background"):
         text += (
             "\n\nThis question is one step of a larger piece of research. Answer only this question. Where "
@@ -1085,7 +1089,8 @@ def conclude(turn, why=""):
         found = code_checks.untested(code_checks.SECOND, "This answer has no numbers to compare.")
     elif good:
         features = code_checks.by_feature(originals(plan))
-        found, rows = code_checks.compare(first, seen.result, features)
+        confirmed = dataset_groups.sources(plan)
+        found, rows = code_checks.compare(first, seen.result, features, confirmed)
         if found["problems"] and (why := code_duplicates.explains(first, seen.result)):
             found["problems"] = [*found["problems"][:5], why]
     else:
@@ -1314,6 +1319,8 @@ def write_up(plan, model):
         lines += ["", "**Solvio’s tested methods** · " + ", ".join(tested) + "."]
     if meanings := [f"{e['name']}: {e['how']}" for e in result["estimates"] if e.get("how")]:
         lines += ["", "**What the estimates mean** · " + " ".join(meanings[:20])]
+    if made := plan.get("grouping"):
+        lines += ["", *dataset_groups.written(made)]
     if groups := result.get("groups"):
         if any("," in g["label"] for g in groups):
             # A label such as “Cluster 1: high CD4, CD3” needs a line of its own.
@@ -1569,6 +1576,10 @@ class Start(BaseModel):
     reference: code_checks.Reference | None = None
     # Follow the project's instructions. A task also reads this person's earlier answers in it.
     remember: bool = True
+    # The samples of a public study, as the researcher confirmed them.
+    groups: dataset_questions.Confirmed | None = None
+    # The researcher chose to go on without that.
+    unconfirmed: bool = False
 
 
 class Refused(Exception):
@@ -1640,17 +1651,46 @@ def gather_files(request, lab, thread, data, plan):
             raise Refused(error("Choose a generated analysis from this chat.", 409))
         before = parent.plan["generated"]
         # A saved method may have read a relabeled copy. Start from the attached file.
+        given = [f for f in before["files"] if not f.get("groups")]
         ids = ids or [
-            f.get("source", f["input"])
-            for f in reattached(request, lab, restore(thread, before["files"]))
+            f.get("source", f["input"]) for f in reattached(request, lab, restore(thread, given))
         ]
+        if before.get("grouping") and not data.groups and not data.unconfirmed:
+            data.groups = dataset_questions.before(before)
         if before.get("result") or "method" in before:
             plan["parent"] = str(parent.pk)
         if base := before.get("method", {}).get("id") or before.get("base"):
             # A program that changes a method can later become its next version.
             plan["base"] = base
+    if data.groups and data.groups.add:
+        ids += from_files(request, lab, data.groups.add)
     gone = "The files are no longer on the server. Attach them again."
     pin_files(request, lab, ids, plan, gone if data.parent else "Attach a file and try again.")
+    if data.groups:
+        if len(plan["files"]) >= MAX_FILES:
+            raise Refused(
+                error(f"A question about a study can use up to {MAX_FILES - 1} files.", 413)
+            )
+        try:
+            dataset_questions.confirm(request, lab, plan, data.groups, keeper(request.user, lab))
+        except dataset_questions.Stale as exc:
+            raise Refused(error(str(exc), 409)) from exc
+    elif data.unconfirmed:
+        plan["unconfirmed"] = True
+
+
+def from_files(request, lab, versions):
+    """Attach saved files that the approval listed and the question didn't name."""
+    found = LibraryVersion.objects.select_related("file").filter(
+        pk__in=versions, file__in=research_files.accessible(request, lab)
+    )
+    try:
+        added = [str(attached(request.user, lab, v, fetched(v)).pk) for v in found]
+    except (*storage.ERRORS, Unreadable) as exc:
+        raise Refused(error("A table of this study could not be read. Try again.", 503)) from exc
+    if len(added) != len(set(versions)):
+        raise Refused(error(dataset_questions.CHANGED, 409))
+    return added
 
 
 def pin_files(request, lab, ids, plan, gone):
@@ -1665,6 +1705,7 @@ def pin_files(request, lab, ids, plan, gone):
         pk__in=[i.version for i in found.values() if i.version],
         file__in=research_files.accessible(request, lab),
     )
+    known = {str(v.pk): v for v in versions}
     items = large_files.lift([found[i] for i in ids], {v.pk: v for v in versions})
     sent = [i for i in items if not i.profile.get("mounted")]
     if sum(i.size for i in sent) > MAX_INPUT:
@@ -1675,6 +1716,8 @@ def pin_files(request, lab, ids, plan, gone):
     for item in items:
         name = simple_name(large_files.called(item), [f["name"] for f in plan["files"]])
         file = pinned(item, name)
+        if study := dataset_questions.of_study(known.get(file.get("version"))):
+            file["study"] = study["accession"]
         if file.get("made"):
             # Its step number belongs to a task that has ended or to one that goes on without this.
             file["made"] = dict(file["made"], before=True)
@@ -1737,6 +1780,11 @@ def keep_table(owner, lab, name, data, about):
         profile=about,
         data=code_files.packed(data),
     )
+
+
+def keeper(owner, lab):
+    """Stores a small table that Solvio makes, and returns it as a file of a plan."""
+    return lambda name, data, about: pinned(keep_table(owner, lab, name, data, about), name)
 
 
 def restore(thread, files):

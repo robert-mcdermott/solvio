@@ -107,7 +107,7 @@ Choose **Save to Files** and pick a space. Solvio copies the study from NCBI in 
 The samples have the same order in both tables. If a study used two kinds of chip, each gets its own pair, because their values can’t be compared directly.
 
 - **Where the values come from.** Solvio takes the table in the GEO record. For sequencing studies without one, it takes the counts that NCBI made from the reads, or a table of the authors if its columns clearly match the samples. **Where it came from** says which.
-- **Values are not changed.** They can be counts, intensities or already on a log scale. Check this before you compare groups.
+- **Values are not changed.** They can be counts, intensities or already on a log scale. When you [ask about the study](chat-analysis.md#ask-about-a-public-study), Solvio says which they seem to be.
 - **Interrupted copies continue.** If the connection or the server stops, Solvio goes on from the last part. A study is saved whole or not at all.
 - **Missing samples.** If the table lacks some samples, they stay in the samples table and are marked **no** under `has_values`.
 - **New versions.** Open one of the files and choose **Check for a new version**. If GEO has changed the study, the file gets a new version and keeps the old one.

@@ -37,6 +37,7 @@ from . import (
     code_data,
     code_files,
     code_runs,
+    dataset_groups,
     directions,
     interval_ends,
     lab_methods,
@@ -814,6 +815,13 @@ def reads(step, question, files, made, promised, last=False):
         listed = [f["name"] for f in files]
     # Otherwise a question about a shared table needs only the files that it names.
     chosen = list(dict.fromkeys([*listed, *named]))
+    if confirmed := next((f["name"] for f in files if f.get("groups")), None):
+        # Every step that reads the study takes its samples from the confirmed groups.
+        study = {f["name"] for f in files if f.get("study")}
+        if confirmed not in chosen and study & set(chosen):
+            for names_of in (chosen, listed, named):
+                if names_of:
+                    names_of.append(confirmed)
     if not fit(chosen):
         fewer = listed or named
         if not fewer or not fit(fewer):
@@ -1193,6 +1201,7 @@ async def plan_task(turn, call):
         goal=turn.question,
         files=described(files),
         **cells_rules(files),
+        **dataset_groups.for_planner(turn.plan["generated"]),
         literature=task["literature"],
         **reads_papers(task),
         **databases_for(task),
@@ -1375,6 +1384,7 @@ async def decide(turn, call):
         approach=task["approach"],
         files=described(files),
         **cells_rules(files),
+        **dataset_groups.for_planner(root.plan["generated"]),
         finished_steps=finished_steps(task, turns),
         planned_steps=[
             dict(
@@ -1684,6 +1694,11 @@ def step_fields(root, step):
             made = [f for f in plan["files"] if f.get("made") and not f["made"].get("before")]
             if made:
                 step["from"] = [dict(name=f["name"], step=f["made"]["step"]) for f in made]
+        given = root.plan["generated"]
+        if given.get("grouping") and any(f.get("groups") for f in plan["files"]):
+            plan["grouping"] = given["grouping"]
+        if given.get("unconfirmed"):
+            plan["unconfirmed"] = True
         if step.get("saves"):
             plan["saves"] = step["saves"]
         rules = task.get("study", {}).get("instructions")
@@ -1758,6 +1773,9 @@ def context_of(root, turns):
         paper_values.context(t.plan.get("generated", {}).get("paper_values", ())) for t in turns
     ]
     given = [root, *turns]
+    parts += (
+        dataset_groups.written(made) if (made := root.plan["generated"].get("grouping")) else []
+    )
     files = [f for t in given for f in t.plan.get("generated", {}).get("files", [])]
     parts += [c["name"] for f in files for c in f["columns"]]
     return " ".join(parts)
@@ -2003,6 +2021,7 @@ async def write_report(turn, call):
         goal=root.question,
         your_approach=task["approach"],
         files=described(root.plan["generated"]["files"]),
+        **dataset_groups.for_report(root.plan["generated"]),
         steps=finished_steps(task, turns),
         data_problems=[f["plain"] for f in problems],
         absent=task.get("absent", []),
@@ -2125,6 +2144,8 @@ async def write_report(turn, call):
     ):
         report["certainty"] = sure
     report["record"] = await sync_to_async(recorded)(task, turns)
+    if samples := dataset_groups.recorded(root.plan["generated"]):
+        report["samples"] = samples
     turn.plan["generated"].update(report=report, label="Research report")
     return Outcome(
         fields=dict(

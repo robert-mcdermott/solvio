@@ -67,6 +67,9 @@ const labels = {
   analysis: 'Analysis planning',
   datasets: 'Checking which studies fit',
   datasetsAgain: 'Checking which studies fit · Second try',
+  datasetGroups: 'Choosing the samples of a study',
+  datasetGroupsCheck: 'Choosing the samples of a study · Second look',
+  datasetGroupsAgain: 'Choosing the samples of a study · Third look',
 }
 
 export function estimatedCost(usdAmount: string | null) {

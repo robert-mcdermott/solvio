@@ -540,6 +540,25 @@ def test_a_built_in_result_catches_a_reversed_direction(name, value, state):
     assert "leaves out “Bayesian” · B minus A 1.15 (0.5 to 1.8)." in check["note"]
 
 
+def test_the_table_behind_confirmed_samples_may_be_left_aside():
+    def program(value, chosen, table):
+        rows = [
+            SimpleNamespace(file="in/groups.csv", used=chosen),
+            SimpleNamespace(file="in/GSE1_samples.csv", used=table),
+        ]
+        return SimpleNamespace(estimates=[estimate(value, value - 3, value + 3)], rows=rows)
+
+    both = ("groups.csv", "GSE1_samples.csv")
+    first = program(-3.2, 41, 0)
+    check, _ = code_checks.compare(first, program(-2.9, 41, 41), confirmed=both)
+    assert not check["problems"] and "samples.csv" not in check["note"]
+    # Other samples are still found, and so is a program that ignored the confirmed ones.
+    for other in (program(-2.9, 40, 40), program(-2.9, 0, 52)):
+        check, _ = code_checks.compare(first, other, confirmed=both)
+        assert "rows of groups.csv" in check["problems"][0]
+    assert code_checks.compare(first, program(-2.9, 41, 41))[0]["problems"]
+
+
 def test_programs_that_keep_different_rows_disagree():
     def program(value, used):
         rows = [SimpleNamespace(file="in/a.csv", used=used)]

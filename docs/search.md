@@ -92,7 +92,7 @@ Ask whether someone else has measured what you are interested in. Solvio searche
 1. **See which studies fit.** The list above the answer names the groups in each study, such as **Current smokers (37), never smokers (40)**, and says what is missing. A study that doesn’t fit stays in the list with the reason.
 2. **Open a study.** It opens beside the chat. **Overview** shows what was recorded and in how many samples, with the paper and the authors’ summary. **Samples** lists the people or samples, one per row.
 3. **Choose Save to Files.** Pick a space. Solvio copies the study in the background and saves [two tables](data-library.md#save-a-public-study): the samples and the values. You can leave the page meanwhile.
-4. **Ask about it.** This puts both tables into your next question. A question about the values needs a [worker](workers.md) that can run programs. Without one, you can ask about the samples.
+4. **Ask about it.** This puts both tables into your next question. Solvio proposes the groups, and you [confirm them](chat-analysis.md#ask-about-a-public-study) before anything runs. A question about the values needs a [worker](workers.md) that can run programs. Without one, you can ask about the samples.
 
 You can also ask a follow-up question, such as “Which of these studies recorded the age of every person?”
 

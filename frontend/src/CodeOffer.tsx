@@ -1,16 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, labId, type ResearchModel } from './api'
 import { MAX_ASK, otherFiles } from './fileSpaces'
 import type { Inventory } from './libraryInput'
 import { fileSize, type CodeLanguage, type CodeWorker } from './generatedCode'
 import { isCells, isKept, keptProblem } from './tableFiles'
+import { SampleGroups, useGroups, type StudyRequest } from './SampleGroups'
+import { confirmedOf } from './studyGroups'
 import { WorkerStatus } from './WorkerStatus'
 import { quoted } from './requestMatch'
 
 export type CodeRequest = {
   question: string
   language: CodeLanguage
-  files: { name: string; size: number; file?: File; version?: string }[]
+  // study is the GEO number of a table that was saved from there, or nothing if it isn't one.
+  files: { name: string; size: number; file?: File; version?: string; study?: string }[]
   // Words that no built-in method covers.
   parts: string[]
   // Why the built-in analysis stopped, if it did.
@@ -30,6 +33,9 @@ export type CodeOptions = {
   second?: ResearchModel
   // Use the project's instructions and, for several steps, its earlier answers.
   remember: boolean
+  // The samples of a public study as they were confirmed, or the choice to go on without that.
+  groups?: ReturnType<typeof confirmedOf>
+  unconfirmed?: boolean
   // Work through several steps instead of one analysis.
   steps?: { literature: boolean; databases: boolean; review: boolean; suggest: boolean }
 }
@@ -40,6 +46,8 @@ const listed = (names: string[]) =>
 // One approval covers the whole question, including corrections.
 export function CodeOffer({
   offer,
+  study,
+  reasoning,
   model,
   models,
   worker,
@@ -51,6 +59,9 @@ export function CodeOffer({
   cancel,
 }: {
   offer: CodeRequest
+  // Set if a file comes from a public study. Its samples are confirmed before anything runs.
+  study?: StudyRequest
+  reasoning: string
   model: ResearchModel
   models: ResearchModel[]
   worker: { online: boolean; workers: CodeWorker[]; seconds: number; space: number; cells: number }
@@ -86,10 +97,40 @@ export function CodeOffer({
   }, [several])
   const second = check ? models.find((m) => m.id === other) : undefined
   const parent = offer.parent
-  const one = offer.files.length === 1
-  const kept = offer.files.filter(isKept)
-  const cells = offer.files.some((f) => isCells(f.name))
-  const noRoom = keptProblem(offer.files, worker)
+  const groups = useGroups(study, { route: model.id, reasoning, modelVersion: model.version })
+  const asked = question.trim()
+  // A change to an earlier answer starts from the groups that it used.
+  const before = study?.earlier
+  const whole = parent?.answered ? (before?.question ?? parent.question) + '\n\nThe change: ' + asked : asked
+  function chooseSamples() {
+    groups.skip(false)
+    const same = before?.question === asked
+    void groups.send(
+      {
+        question: whole,
+        rules: before?.rules,
+        comment: !before || same ? undefined : parent?.answered ? asked : 'Choose the samples that this question needs.',
+      },
+      asked,
+    )
+  }
+  const begun = useRef(false)
+  useEffect(() => {
+    if (!study || !asked || begun.current) return
+    begun.current = true
+    chooseSamples()
+  }, [])
+  // The question changed since the samples were chosen, or they were never chosen.
+  const unchosen =
+    !!study && !!asked && !groups.work && !groups.problem && !groups.skipped && groups.asked !== asked
+  const settled = groups.settled(asked)
+  const confirmed = settled && !groups.skipped && groups.card
+  const start = review ? 'Plan the steps' : 'Start research'
+  const files = [...offer.files, ...(groups.card?.add ?? [])]
+  const one = files.length === 1
+  const kept = files.filter(isKept)
+  const cells = files.some((f) => isCells(f.name))
+  const noRoom = keptProblem(files, worker)
   // A change to one analysis stays one analysis.
   const choice = !parent?.answered
   return (
@@ -98,8 +139,10 @@ export function CodeOffer({
       aria-label={several ? 'Research this question' : 'Write code for this question'}
       onSubmit={(e) => {
         e.preventDefault()
-        if (question.trim())
-          run(question.trim(), {
+        if (unchosen) return chooseSamples()
+        if (asked && settled)
+          run(asked, {
+            ...(groups.skipped ? { unconfirmed: true } : confirmed && { groups: confirmedOf(confirmed) }),
             language,
             check,
             second,
@@ -167,6 +210,10 @@ export function CodeOffer({
           </label>
         </fieldset>
       )}
+      {unchosen && <p>These files come from a public study. You confirm which of its samples to use before anything runs.</p>}
+      {study && !unchosen && (
+        <SampleGroups groups={groups} model={model.model} question={whole} busy={busy} fresh={chooseSamples} />
+      )}
       {!several && offer.parts.length > 0 && (
         <p>The program must cover {quoted(offer.parts)}.</p>
       )}
@@ -185,9 +232,10 @@ export function CodeOffer({
         {Math.round(worker.seconds / 60)} minutes each.
       </p>
       <p>
-        <strong>Where your data goes.</strong> {offer.files.map((f) => f.name + ' (' + fileSize(f.size) + ')').join(', ')}{' '}
+        <strong>Where your data goes.</strong> {files.map((f) => f.name + ' (' + fileSize(f.size) + ')').join(', ')}{' '}
         {one ? 'goes' : 'go'} to the server and the worker. {second ? 'Both models receive' : 'The model receives'}{' '}
         your question, the column names and types,{' '}
+        {study && 'what the study recorded about its samples, '}
         {cells && 'the labels of cells and donors, such as cell types and diagnoses, with their numbers, '}
         and whatever the program prints, reports or draws, which can include values from {one ? 'the file' : 'the files'}.
         {kept.length > 0 && (
@@ -316,8 +364,8 @@ export function CodeOffer({
         <p role="status">{status || 'Sending…'}</p>
       ) : (
         <div className="task-actions">
-          <button className="primary" type="submit" disabled={!question.trim() || !!noRoom}>
-            {several ? (review ? 'Plan the steps' : 'Start research') : 'Write and run code'}
+          <button className="primary" type="submit" disabled={!asked || !!noRoom || !(settled || unchosen)}>
+            {unchosen ? 'Choose the samples' : confirmed ? 'Use these samples and ' + (several ? start.toLowerCase() : 'run code') : several ? start : 'Write and run code'}
           </button>
           <button className="link" type="button" onClick={cancel}>
             {parent ? 'Cancel' : 'Edit question'}
