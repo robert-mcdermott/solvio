@@ -56,7 +56,7 @@ The script leaves out worker names. Read the JSON before you commit it, because 
 
 The Files scenes show a made-up researcher whose files are in `website/files/`. The tables and the picture are complete. For the single-cell file, `airway_cells.json` holds only its size, its checksum and what Solvio read in it, because the file of 294 MiB is too large for the repository. The demonstration therefore can’t open it. The large upload is an empty file whose last parts are held back.
 
-The chats `pain`, `suggested` and `picture` belong to that researcher. When you export one of them again, keep the filenames of `FILES` in `answers.py`.
+The chats `pain`, `smoking`, `suggested` and `picture` belong to that researcher. When you export one of them again, keep the filenames of `FILES` in `answers.py`.
 
 ## Social previews
 
