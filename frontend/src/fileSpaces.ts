@@ -1,4 +1,6 @@
 import { matchesMetadata } from './libraryDiscovery.ts'
+import { isSavedTable } from './tableFiles.ts'
+import { isWorkbook } from './workbook.ts'
 import type { Entry, Inventory } from './libraryInput'
 
 export const sizeText = (n: number) =>
@@ -67,6 +69,16 @@ export function listed(data: Inventory, { project, path, query, kind, sort }: Vi
     return (x < y ? -1 : x > y ? 1 : 0) * (sort.down ? -1 : 1)
   })
 }
+
+// Files that a program could read, besides those of the question, where its chat can find them.
+export const otherFiles = (data: Inventory, project: string | undefined, versions: (string | undefined)[]) =>
+  data.files.filter(
+    (f) =>
+      (!f.project || f.project === project) &&
+      isSavedTable(f.name) &&
+      !isWorkbook(f.name) &&
+      !f.versions.some((v) => versions.includes(v.id)),
+  )
 
 export const MAX_ASK = 5
 export function askProblem(files: Entry[]) {

@@ -5,6 +5,7 @@ import {
   firstRows,
   kindOf,
   listed,
+  otherFiles,
   sizeText,
   spaceOf,
   subfolders,
@@ -148,4 +149,15 @@ test('kinds and sizes', () => {
   }
   assert.deepEqual([null, 'p1', 'p2'].map((p) => usedBytes(data, p)), [300, 40, 0])
   assert.deepEqual([null, 'p1'].map((p) => spaceLimit(data, p)), [1000, 5000])
+})
+
+test('other files are those that a program can read where the chat can find them', () => {
+  const names = (project, versions = []) => otherFiles(data, project, versions).map((f) => f.mention)
+  assert.deepEqual(names(undefined), ['@lab/sleep.csv', '@lab/Base/a.csv', '@lab/Baseline/c.csv'])
+  assert.deepEqual(names('p1').at(-1), '@trial/Base/a.csv')
+  assert.deepEqual(names('p2').at(-1), '@other/x.h5ad')
+  const attached = files[0].versions[0].id
+  assert.deepEqual(names(undefined, [attached, undefined]), ['@lab/Base/a.csv', '@lab/Baseline/c.csv'])
+  const book = { ...data, files: [file('@lab/book.xlsx')] }
+  assert.deepEqual(otherFiles(book, undefined, []), [])
 })

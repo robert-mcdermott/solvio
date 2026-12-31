@@ -25,6 +25,7 @@ import {
   type CodeAttempt,
   type GeneratedPlan,
 } from './generatedCode'
+import { SaveToFiles } from './SaveToFiles'
 import { turnCallLabel } from './usage'
 
 const purposes = {
@@ -298,7 +299,9 @@ export function CodeResult({
                   loading="lazy"
                 />
               </a>
-              <figcaption>{f.caption || f.name}</figcaption>
+              <figcaption>
+                {f.caption || f.name} <SaveToFiles turn={turn.id} files={[{ file: f.name }]} />
+              </figcaption>
             </figure>
           ))}
           {result.estimates.length > 0 && (
@@ -390,9 +393,12 @@ export function CodeResult({
           {others.length > 0 && (
             <p className="code-files">
               {others.map((f) => (
-                <a key={f.name} href={outputLink(turn.id, f.name, labId, true)} download={f.name}>
-                  <Download size={14} /> {f.name} <small>{fileSize(f.size)}</small>
-                </a>
+                <span key={f.name}>
+                  <a href={outputLink(turn.id, f.name, labId, true)} download={f.name}>
+                    <Download size={14} /> {f.name} <small>{fileSize(f.size)}</small>
+                  </a>{' '}
+                  <SaveToFiles turn={turn.id} files={[{ file: f.name }]} />
+                </span>
               ))}
             </p>
           )}

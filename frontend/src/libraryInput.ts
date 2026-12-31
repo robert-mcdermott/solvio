@@ -24,7 +24,15 @@ import {
   needsValidationFile,
 } from './chatCalculation'
 
-export type Version = Omit<FilePin, 'format'> & { prepared?: boolean; release?: string; size: number; sha256: string; created: string }
+export type Version = Omit<FilePin, 'format'> & {
+  prepared?: boolean
+  release?: string
+  size: number
+  sha256: string
+  created: string
+  // A result saved from a chat: the question that has it, and its name there.
+  made?: { turn: string; file: string }
+}
 export type Entry = {
   id: string
   project: string | null

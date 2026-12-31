@@ -692,6 +692,8 @@ class StudyWatch(models.Model):
 class LibraryVersion(models.Model):
     release = models.CharField(max_length=48, null=True)
     preparation = models.JSONField(null=True)
+    # For a result saved from a chat: the question, the programs and the versions they read.
+    origin = models.JSONField(null=True)
     columns = models.JSONField(null=True)
     # What a worker found in a file that is too large for this server: rows, and columns with types.
     profile = models.JSONField(null=True)

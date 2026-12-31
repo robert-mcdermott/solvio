@@ -38,6 +38,7 @@ import {
   usedBytes,
 } from './fileSpaces'
 import { CellsPreview, type CellsFile } from './CellsPreview'
+import { FileOrigin } from './FileOrigin'
 import { isCells, isKept, isSavedTable, keptProblem, MAX_BYTES } from './tableFiles'
 import { isWorkbook } from './workbook'
 import { libraryFile, MAX_READ, saveFile, type Entry, type Inventory, type Version } from './libraryInput'
@@ -84,9 +85,12 @@ function day(value: string) {
   })
 }
 
-export function FilesPage({ ws, ask, back }: {
+export function FilesPage({ ws, start, ask, openChat, back }: {
   ws: Workspace
+  // The file to show first.
+  start?: string
   ask: (files: Entry[]) => void
+  openChat: (chat: string, turn: string) => void
   back?: () => void
 }) {
   const lab = ws.lab
@@ -126,13 +130,23 @@ export function FilesPage({ ws, ask, back }: {
     try {
       const next = await api<Inventory>('files')
       if (live.current) setData(next)
+      return next
     } catch (e) {
       if (live.current) setError((e as Error).message)
     }
   }
+  // Show a file in its folder, with its details.
+  function reveal(id: string, list = data) {
+    const file = list?.files.find((f) => f.id === id)
+    if (!file) return setError('That file is no longer here.')
+    visit(file.project, file.folder)
+    setOpenId(id)
+  }
   useEffect(() => {
     live.current = true
-    void refresh()
+    void refresh().then((next) => {
+      if (start && next && live.current) reveal(start, next)
+    })
     return () => {
       live.current = false
       stop.current = true
@@ -679,6 +693,8 @@ export function FilesPage({ ws, ask, back }: {
           write={write}
           busy={busy}
           close={() => setOpenId('')}
+          show={reveal}
+          openChat={openChat}
           ask={() => ask([opened])}
           save={(version) => void save(opened, version)}
           describe={() => setDialog({ kind: 'describe', file: opened })}
@@ -832,7 +848,7 @@ function reading({ name }: Entry, size: number, worker?: { space: number; cells:
     return 'Programs written by a model can’t read this file, because it is larger than 50 MB. Some built-in analyses can.'
 }
 
-function Details({ file, place, mine, worker, write, busy, close, ask, save, describe, replace }: {
+function Details({ file, place, mine, worker, write, busy, close, show, openChat, ask, save, describe, replace }: {
   file: Entry
   place: string
   mine: boolean
@@ -841,6 +857,8 @@ function Details({ file, place, mine, worker, write, busy, close, ask, save, des
   write: boolean
   busy: boolean
   close: () => void
+  show: (file: string) => void
+  openChat: (chat: string, turn: string) => void
   ask: () => void
   save: (version: Version) => void
   describe: () => void
@@ -865,6 +883,9 @@ function Details({ file, place, mine, worker, write, busy, close, ask, save, des
     return () => document.removeEventListener('keydown', key)
   }, [])
   const latest = file.versions[0]
+  // The newest version that a chat made. A later one can be an upload.
+  const [traced, trace] = useState(file.versions.find((v) => v.made)?.id)
+  const origin = file.versions.find((v) => v.id === traced) ?? file.versions.find((v) => v.made)
   const note = reading(file, latest.size, worker)
   return (
     <aside className="file-detail" role="dialog" aria-label={file.name}>
@@ -903,6 +924,15 @@ function Details({ file, place, mine, worker, write, busy, close, ask, save, des
         </p>
       </section>
       <Preview key={latest.id} file={file} />
+      {origin && (
+        <FileOrigin
+          key={'from' + origin.id}
+          version={origin}
+          current={origin === latest}
+          show={show}
+          openChat={openChat}
+        />
+      )}
       {!!file.columns?.length && (
         <section>
           <h3>Columns</h3>
@@ -930,6 +960,16 @@ function Details({ file, place, mine, worker, write, busy, close, ask, save, des
                 {i === 0 && file.by && ' · ' + (mine ? 'You' : file.by)}
               </small>
             </span>
+            {v.made && v !== origin && (
+              <button
+                type="button"
+                className="link"
+                aria-label={'Where version ' + v.number + ' came from'}
+                onClick={() => trace(v.id)}
+              >
+                Where it came from
+              </button>
+            )}
             <button type="button" className="link" aria-label={'Download version ' + v.number} onClick={() => save(v)}>
               Download
             </button>

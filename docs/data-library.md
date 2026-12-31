@@ -22,6 +22,27 @@ Choose a space at the top of the **Files** page.
 
 The **Files** button beside the message box opens a smaller list of the same files, so that you can pick one while you write.
 
+### Save results and see where they came from
+
+Choose **Save to Files** at a table or figure that a [generated analysis](chat-analysis.md#write-code-for-a-question) made, or at the end of a [research report](chat-analysis.md#research-a-question-in-several-steps) to keep it as Word or PDF. Solvio suggests the folder `Results`. You can change the name and the place. In a project chat, you can also save to the project. Nothing is saved until you choose **Save**, and a program can’t change or delete a file in the library.
+
+To save over an earlier result, give the same name. The file gets a new version and keeps the old ones. You can then use a saved table in any chat, like a file that you uploaded.
+
+Open a saved result on the **Files** page to see **Where it came from**:
+
+| | What it shows |
+| --- | --- |
+| Question | What was asked. **Open the chat** appears only for the person whose chat it is |
+| Made from | The files and versions that the program read. Choose one that you can open to go to it |
+| Program | The code, the date, its [label](generated-analysis.md#labels) and any warnings |
+| Model | Who wrote the program. For a report, also who wrote the text |
+
+If a result was made from a table that an earlier step built, the programs of both are listed. If it was made from a saved result, choose that file to see its own origin. In this way you can follow a number back to the first upload.
+
+- **It stays with the file.** The record remains when the chat is deleted, and goes along when you copy the file to another space.
+- **Others can read it.** Everyone who can open the file sees the question, the program and the names of its inputs. In a lab or a shared project, check that these can be shared. The rest of the chat stays private.
+- **Each version has its own.** Choose **Where it came from** beside an older version.
+
 ### Upload a large file
 
 A file over 16 MiB goes up in parts, in the background. You can use the rest of Solvio meanwhile. The sidebar shows how much has arrived, and the **Files** page shows each upload with the time left.

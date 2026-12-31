@@ -45,6 +45,7 @@ from . import (
     research_report,
     several_tests,
     studies,
+    suggested_files,
 )
 from .access import body, error, limited, owned, scope, workspace_transaction
 from .audit import record
@@ -63,9 +64,11 @@ from .code_chat import (
     misread,
     model_for,
     pack,
+    pin_files,
     pinned,
     place,
     queue,
+    reattached,
     reply,
     restore,
     second_model,
@@ -542,6 +545,8 @@ def read(raw, model):
             and data["ask"].strip()
         ):
             return " ".join(data["ask"].split())[:500]
+        if model is Plan and not data.get("steps") and isinstance(data.get("suggest"), list):
+            return data["suggest"]
         try:
             return model.model_validate(data)
         except ValidationError as exc:
@@ -1184,12 +1189,25 @@ async def plan_task(turn, call):
             ),
         )
 
+    others = []
+    if task.get("suggest") and "offered" not in task and suggested_files.room(files) > 0:
+        others = await sync_to_async(suggested_files.offered)(root)
+    if others:
+        payload["other_files"] = [item for item, _ in others]
+        payload["rules_for_other_files"] = suggested_files.RULES
+    payload |= suggested_files.told(task)
+
     def parse(raw, last):
         found = read(raw, Plan)
         if isinstance(found, str):
             if notes:
                 raise BadReply("The researcher has answered. Reply with a plan now.")
             return found
+        if isinstance(found, list):
+            picks, problem = suggested_files.chosen(found, others, files, last)
+            if problem:
+                raise BadReply(problem)
+            return picks
         # Later steps must ask for the table under the name that it will get.
         for old in [s.saves for s in found.steps if s.saves and s.kind == "analysis"]:
             name = free_name(old, files)
@@ -1212,6 +1230,14 @@ async def plan_task(turn, call):
         task.update(state="paused", asked=found)
         return Outcome(
             fields=dict(status="complete", stage="Waiting for you", plan=turn.plan, answer=found)
+        )
+    if isinstance(found, list):
+        # Nothing opens these files before the researcher adds them.
+        task.update(state="paused", suggested=found)
+        lines = [f"- {f['mention']}: {f['why']}" for f in found]
+        answer = "\n".join(["These files could help to answer the question:", "", *lines])
+        return Outcome(
+            fields=dict(status="complete", stage="Waiting for you", plan=turn.plan, answer=answer)
         )
     task.pop("asked", None)
     for note in task["notes"][:seen]:
@@ -2390,6 +2416,8 @@ class StartTask(Start):
     databases: bool = False
     # Show the plan before anything runs.
     review: bool = False
+    # Tell the planner which other files the chat's spaces hold, so that it can ask for one.
+    suggest: bool = False
 
 
 def finding(user, lab, project, chosen, plan):
@@ -2455,6 +2483,7 @@ def start(request):
                 review=data.review or bool(repeat),
                 literature=literature,
                 databases=databases,
+                suggest=data.suggest and not repeat,
                 approach="",
                 steps=[],
                 notes=[],
@@ -2499,6 +2528,8 @@ class Action(BaseModel):
     action: Literal["start", "note", "continue", "report", "stop"]
     text: str = Field(default="", max_length=1000)
     steps: list[EditedStep] | None = Field(default=None, min_length=1, max_length=PLANNED)
+    # The attached copies of the suggested files that the researcher adds. An empty list adds none.
+    files: list[UUID] | None = Field(default=None, max_length=MAX_FILES)
 
 
 @require_POST
@@ -2510,7 +2541,37 @@ def act(request, pk):
         data = Action.model_validate(body(request))
     except ValidationError:
         return error("Check the steps. Each needs a complete question.")
-    return change(request, pk, data)
+    try:
+        return change(request, pk, data)
+    except Refused as exc:
+        return exc.response
+
+
+def add_files(request, lab, root, ids):
+    """Give the plan the suggested files that the researcher approved, and record the answer."""
+    task, plan = root.plan["task"], root.plan["generated"]
+    suggested = task.pop("suggested")
+    ids = [str(i) for i in ids]
+    found = CodeInput.objects.filter(pk__in=ids, owner=request.user, lab=lab).defer("data")
+    added = {str(i.version) for i in found}
+    if len(added) != len(ids) or not added <= {f["version"] for f in suggested}:
+        raise Refused(error("Add only files that were suggested here.", 409))
+    if ids:
+        before = reattached(request, lab, restore(root.thread, plan["files"]))
+        kept = [f["input"] for f in before]
+        if len(kept) + len(ids) > MAX_FILES:
+            raise Refused(error(f"One question can use up to {MAX_FILES} files.", 413))
+        gone = "The first files were removed after 24 hours. Attach them and start the task again."
+        pin_files(request, lab, [*kept, *ids], plan, gone)
+        record(
+            lab,
+            request.user,
+            "Suggested files added",
+            run=str(root.pk),
+            mode="chat",
+            files=len(ids),
+        )
+    task["offered"] = [dict(f, added=f["version"] in added) for f in suggested]
 
 
 @workspace_transaction
@@ -2556,6 +2617,12 @@ def change(request, pk, data):
     elif data.action == "continue":
         if not text and task.get("asked"):
             return error("Answer the question to continue.")
+        if task.get("suggested"):
+            if data.files is None:
+                return error("Add the suggested files, or go on without them.")
+            add_files(request, lab, root, data.files)
+        elif data.files:
+            return error("Start a new question to use other files.", 409)
         if not task["steps"]:
             # Nothing is planned yet, so plan again with what is now known.
             if root.thread.turns.filter(status__in=OPEN).exists():
@@ -2664,8 +2731,12 @@ def report_of(root):
 
 def zone_of(request):
     """The reader's time zone, so that a report written in the evening isn't dated tomorrow."""
+    return zone_named(request.GET.get("tz"))
+
+
+def zone_named(name):
     try:
-        return ZoneInfo(request.GET.get("tz") or "UTC")
+        return ZoneInfo(name or "UTC")
     except (KeyError, ValueError, OSError):  # An unknown name is a KeyError.
         return ZoneInfo("UTC")
 
@@ -2705,6 +2776,19 @@ FILES = {
 }
 
 
+def rendered(root, turn, name, zone):
+    """The report as a Word or PDF file: its type, its contents and a filename."""
+    kind, write = FILES[name]
+    title, *rest = paper(root, turn, turns_of(root), zone)
+    return kind, write(title, *rest), called(title, name)
+
+
+def called(title, name):
+    """Named after the report, so that several can be told apart in one folder."""
+    plain = re.sub(r"[^\w]+", "-", title).strip("-")[:70].strip("-") or "report"
+    return plain + name[name.rindex(".") :]
+
+
 @require_GET
 @workspace_transaction
 def export(request, pk, name):
@@ -2719,12 +2803,7 @@ def export(request, pk, name):
             raise Http404
         kind, data, saved = "image/png", report_files.estimates_png(chart), "estimates.png"
     else:
-        kind, write = FILES[name]
-        title, *rest = paper(root, turn, turns_of(root), zone_of(request))
-        data = write(title, *rest)
-        # Named after the report, so that several can be told apart in one folder.
-        plain = re.sub(r"[^\w]+", "-", title).strip("-")[:70].strip("-") or "report"
-        saved = plain + name[name.rindex(".") :]
+        kind, data, saved = rendered(root, turn, name, zone_of(request))
     shown = name.endswith(".png") and "download" not in request.GET
     return HttpResponse(
         data,

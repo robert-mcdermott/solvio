@@ -1,6 +1,6 @@
 # Design: Files
 
-These steps are built: the [Files page](data-library.md#keep-files-in-one-place), [large uploads](data-library.md#upload-a-large-file) with [S3 storage](data-library.md#use-an-s3-bucket), [large files for programs](chat-analysis.md#ask-about-a-large-file), and [single-cell data](chat-analysis.md#ask-about-single-cell-data). The last step is planned. Open the [clickable mockup](files-mockup.html) in a browser to see the first draft of the page.
+All five steps are built: the [Files page](data-library.md#keep-files-in-one-place), [large uploads](data-library.md#upload-a-large-file) with [S3 storage](data-library.md#use-an-s3-bucket), [large files for programs](chat-analysis.md#ask-about-a-large-file), [single-cell data](chat-analysis.md#ask-about-single-cell-data), and [saved results with their origin](data-library.md#save-results-and-see-where-they-came-from). Open the [clickable mockup](files-mockup.html) in a browser to see the first draft of the page.
 
 ## Goal
 
@@ -110,8 +110,8 @@ flowchart LR
 
 ## Agents and files
 
-- **Finding files.** In a research task, the model can see the names, descriptions and columns of files in the chat’s spaces and suggest one. The approval card lists it, and nothing is read before approval.
-- **Saving results.** Tables, figures and prepared data get **Save to Files**. Solvio suggests a `Results` folder. Nothing is saved without a click, and a program can never change or delete a file.
+- **Finding files.** In a research task, the model can see the names, descriptions and columns of files in the chat’s spaces and suggest one. The task waits until the researcher adds the file or goes on without it, and nothing is read before that.
+- **Saving results.** Tables, figures and reports get **Save to Files**. Solvio suggests a `Results` folder. Nothing is saved without a click, and a program can never change or delete a file.
 - **Where a file came from.** Each saved result records its chat, the question, the input versions, the program and the model that wrote it. The Files page shows this, so a table can be traced back months later.
 
 ## Moving from a folder to S3
@@ -138,7 +138,7 @@ Each step is useful alone and gets its own review.
 | **2. Large uploads and S3** (built) | Resumable uploads up to 10 GB, larger limits, `check_storage`, `move_files` | A 10 GB upload survives a dropped connection. A test bucket on AWS passes. A move that is interrupted twice loses nothing |
 | **3. Full-size files for programs** (built) | Workers fetch and keep files, Parquet and compressed tables | A question about a 5 GB file runs on both processor types. Deleting the file removes the workers’ copies. One lab can’t reach another’s copy |
 | **4. Single-cell data** (built) | `.h5ad` previews and questions | [Known results are found again](accuracy.md#single-cell-data) in a public dataset, counted by donor |
-| **5. Results and agents** | Save to Files, where a file came from, agents that suggest files | A saved table leads back to its chat, inputs, program and model |
+| **5. Results and agents** (built) | Save to Files, where a file came from, agents that suggest files | A saved table leads back to its chat, inputs, program and model |
 
 **Later.** Connect a bucket or shared folder that a lab already has, read-only, without copying it. This needs a rule for files that change outside Solvio.
 

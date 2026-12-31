@@ -38,6 +38,9 @@ export type ResearchTask = DataNotes & {
   // What the researcher said while it ran, and what Solvio did about it.
   notes: { text: string; after: number; used?: boolean; reply?: string }[]
   asked?: string
+  // Files that the planner asks for, and later what the researcher did with them.
+  suggested?: SuggestedFile[]
+  offered?: (SuggestedFile & { added: boolean })[]
   notice?: string
   // Why the task pauses once the steps that still run have finished.
   held?: string
@@ -142,6 +145,20 @@ export type TaskAction = {
   action: 'start' | 'note' | 'continue' | 'report' | 'stop'
   text?: string
   steps?: { id?: string; title?: string; question: string }[]
+  // The attached copies of the suggested files to add. An empty list goes on without them.
+  files?: string[]
+}
+
+// A file that the planner asks for. Nothing has opened it yet.
+export type SuggestedFile = {
+  version: string
+  name: string
+  mention: string
+  place: string
+  why: string
+  size: number
+  columns: number
+  description?: string
 }
 
 // The first question of a task holds its plan. Its other questions only point to it.

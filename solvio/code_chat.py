@@ -1645,19 +1645,18 @@ def gather_files(request, lab, thread, data, plan):
         if base := before.get("method", {}).get("id") or before.get("base"):
             # A program that changes a method can later become its next version.
             plan["base"] = base
+    gone = "The files are no longer on the server. Attach them again."
+    pin_files(request, lab, ids, plan, gone if data.parent else "Attach a file and try again.")
+
+
+def pin_files(request, lab, ids, plan, gone):
+    """Make these inputs the files of a plan. They have to fit into one job, or on a worker."""
     found = {
         str(i.pk): i
         for i in CodeInput.objects.filter(pk__in=ids, owner=request.user, lab=lab).defer("data")
     }
     if not ids or len(set(ids)) != len(ids) or set(found) != set(ids):
-        raise Refused(
-            error(
-                "The files are no longer on the server. Attach them again."
-                if data.parent
-                else "Attach a file and try again.",
-                409,
-            )
-        )
+        raise Refused(error(gone, 409))
     versions = LibraryVersion.objects.select_related("file").filter(
         pk__in=[i.version for i in found.values() if i.version],
         file__in=research_files.accessible(request, lab),

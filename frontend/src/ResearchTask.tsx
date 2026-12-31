@@ -15,6 +15,8 @@ import {
 import { useState } from 'react'
 import { labId, type Turn } from './api'
 import { CodeProgress } from './CodeResult'
+import { SaveToFiles } from './SaveToFiles'
+import { SuggestedFiles } from './SuggestedFiles'
 import { excluded, filesLabel, outputLink, shown, type GeneratedPlan } from './generatedCode'
 import {
   asksFor,
@@ -281,6 +283,17 @@ export function ResearchTaskCard({
               </ul>
             </details>
           )}
+          {!!task.offered?.length && (
+            <small>
+              {[
+                [true, 'You added ', ' as ' + turn.model + ' suggested.'],
+                [false, 'You left out ', ', which ' + turn.model + ' suggested.'],
+              ].map(([added, before, after]) => {
+                const names = task.offered!.filter((f) => f.added === added).map((f) => f.name)
+                return names.length ? before + names.join(' and ') + after + ' ' : ''
+              })}
+            </small>
+          )}
           {!task.report && <DataNotice look={task.look} absent={task.absent} />}
           {task.repeat && task.steps.length > 0 && (
             <RepeatPlan
@@ -305,7 +318,7 @@ export function ResearchTaskCard({
               </p>
               <PlanEditor task={task} busy={busy} act={send} />
             </>
-          ) : (
+          ) : task.steps.length === 0 ? null : (
             <ol className="research-steps">
               {numbered(task).map(({ step, n }) => (
                 <li key={step.id} data-state={step.state}>
@@ -366,6 +379,9 @@ export function ResearchTaskCard({
           )}
           {turn.status !== 'complete' && planning && (
             <p className="notice">{turn.notice || 'Stopped before a plan was ready.'}</p>
+          )}
+          {task.state === 'paused' && !!task.suggested?.length && (
+            <SuggestedFiles files={task.suggested} model={turn.model} act={act} />
           )}
           {task.state === 'paused' &&
             (task.asked ? (
@@ -440,7 +456,7 @@ export function ResearchTaskCard({
               </button>
             </div>
           )}
-          {act && !answerBelow && !task.repeat?.fixed && (task.state === 'paused' || (planning && turn.status !== 'running')) && (
+          {act && !answerBelow && !task.suggested?.length && !task.repeat?.fixed && (task.state === 'paused' || (planning && turn.status !== 'running')) && (
             <Guidance
               label={task.asked ? 'Your answer' : 'Guidance for the next step'}
               placeholder={task.asked ? 'Your answer' : 'Guidance for the next step (optional)'}
@@ -652,7 +668,8 @@ export function ReportView({
             />
           </a>
           <figcaption>
-            {f.caption || f.name} <span className="cites">{cite(f.step)}</span>
+            {f.caption || f.name} <span className="cites">{cite(f.step)}</span>{' '}
+            <SaveToFiles turn={f.turn} files={[{ file: f.name }]} />
           </figcaption>
         </figure>
       ))}
@@ -882,6 +899,15 @@ export function ReportView({
             >
               <Download size={15} /> Report, notebooks and results
             </a>
+            <SaveToFiles
+              turn={root}
+              files={[
+                { file: 'report.docx', label: 'Word' },
+                { file: 'report.pdf', label: 'PDF' },
+              ]}
+              name={report.title || 'Research report'}
+              look="subtle"
+            />
           </>
         )}
         <button

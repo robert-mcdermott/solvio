@@ -34,7 +34,7 @@ The program can also decline. If you ask about smokers and the file has no smoki
 
 The label is part of the saved result. It appears in reports, exports, shared chats and the text sent with follow-up questions. **Generated** always means that a model wrote the program. A generated answer never becomes “verified”.
 
-**The model is named.** Every generated answer says which model wrote its program. **Code and output** names the model for each program, including the second one. A research report names the model that planned the steps and wrote the summary. A saved method names the model that wrote it, and says that no model was used to run it. Copies and ZIP downloads carry the same names.
+**The model is named.** Every generated answer says which model wrote its program. **Code and output** names the model for each program, including the second one. A research report names the model that planned the steps and wrote the summary. A saved method names the model that wrote it, and says that no model was used to run it. Copies, ZIP downloads and [files saved from a result](data-library.md#save-results-and-see-where-they-came-from) carry the same names.
 
 ## How a run works
 
@@ -258,6 +258,7 @@ flowchart TB
 - **Each step is an ordinary question in the chat.** It uses the same runs, checks, limits and permissions. Steps that don’t need each other’s results run at the same time, up to three at once. Each finding appears as soon as its step ends.
 - **Decisions are visible.** After each result, a model sees the goal, all results and the remaining plan. It can follow the plan, change a step, add one, skip some, ask you or finish. A change needs a reason, which appears beside the step.
 - **Guidance gets an answer.** You can send a message while the task runs. The next decision must say what it does about it. Say what you know about the study. For example, whether CRP was measured before or after treatment started decides if an estimate should be adjusted for it.
+- **Other files need your yes.** The model can [suggest files](chat-analysis.md#research-a-question-in-several-steps) from the library once per task. It sees their names, descriptions, column names and number of rows. No program reads one before you add it. A repeat of an earlier finding uses only the files that you attached.
 - **Limits.** Six planned steps and eight in total. A failed step counts, and the task goes on without it. A model error, a used-up budget or a missing worker pauses the task and keeps its results.
 
 **A literature step** goes through the usual PubMed search. Solvio refuses a search that contains a file name, a column name with an underscore or a digit, or a group label that looks like a code, such as `KX-4471`. Names that you typed may be used, and so may standard human gene symbols. Ordinary words from the files, such as a drug name used as a label, can still reach PubMed.

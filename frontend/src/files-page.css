@@ -568,6 +568,7 @@ button.file-name:hover b {
   justify-content: flex-end;
   gap: 9px;
   margin-top: 19px;
+  padding: 0;
 }
 .sidebar nav [aria-current='page'] {
   background: var(--selected);
@@ -629,4 +630,67 @@ button.file-name:hover b {
   .file-detail {
     padding: 18px 16px 40px;
   }
+}
+
+.file-ask label + label {
+  display: block;
+  margin-top: 14px;
+}
+.save-result {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.save-result > button,
+.save-result > span,
+.origin-program .file-go button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.save-result > .link,
+.save-result > span {
+  font-size: 13px;
+}
+.file-origin dl {
+  margin: 0;
+}
+.file-origin dl > div {
+  display: grid;
+  grid-template-columns: 82px 1fr;
+  gap: 10px;
+  padding: 6px 0;
+  font-size: 13.5px;
+}
+.file-origin dt {
+  color: var(--muted);
+}
+.file-origin dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.origin-input {
+  display: block;
+}
+.origin-input small,
+.origin-program > small {
+  display: block;
+}
+.origin-input + .origin-input {
+  margin-top: 6px;
+}
+.origin-program {
+  padding: 10px 0 2px;
+  border-top: 1px solid var(--line);
+}
+.origin-program > p {
+  margin: 0 0 4px;
+}
+.origin-program .notice {
+  margin: 8px 0;
+}
+.origin-program .file-go {
+  margin-top: 8px;
 }

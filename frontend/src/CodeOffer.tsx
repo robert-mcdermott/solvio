@@ -1,5 +1,7 @@
-import { useState } from 'react'
-import type { ResearchModel } from './api'
+import { useEffect, useState } from 'react'
+import { api, labId, type ResearchModel } from './api'
+import { MAX_ASK, otherFiles } from './fileSpaces'
+import type { Inventory } from './libraryInput'
 import { fileSize, type CodeLanguage, type CodeWorker } from './generatedCode'
 import { isCells, isKept, keptProblem } from './tableFiles'
 import { WorkerStatus } from './WorkerStatus'
@@ -29,7 +31,7 @@ export type CodeOptions = {
   // Use the project's instructions and, for several steps, its earlier answers.
   remember: boolean
   // Work through several steps instead of one analysis.
-  steps?: { literature: boolean; databases: boolean; review: boolean }
+  steps?: { literature: boolean; databases: boolean; review: boolean; suggest: boolean }
 }
 
 const listed = (names: string[]) =>
@@ -68,6 +70,20 @@ export function CodeOffer({
   const [search, setSearch] = useState(true)
   const [review, setReview] = useState(false)
   const [remember, setRemember] = useState(true)
+  // Whether the planner may ask for other saved files, and how many there are.
+  const [suggest, setSuggest] = useState(true)
+  const [others, setOthers] = useState(0)
+  useEffect(() => {
+    if (!several || offer.files.length >= MAX_ASK) return
+    let live = true
+    api<Inventory>('files')
+      .then((d) => live && setOthers(otherFiles(d, offer.project, offer.files.map((f) => f.version)).length))
+      // Without the list, the task uses the attached files.
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [several])
   const second = check ? models.find((m) => m.id === other) : undefined
   const parent = offer.parent
   const one = offer.files.length === 1
@@ -93,6 +109,7 @@ export function CodeOffer({
                   literature: search && searches.includes('PubMed'),
                   databases: search && searches.some((s) => s !== 'PubMed'),
                   review,
+                  suggest: suggest && others > 0,
                 }
               : undefined,
           })
@@ -220,6 +237,22 @@ export function CodeOffer({
                 {second && ' and ' + second.model} also {second ? 'receive' : 'receives'} them, if there are any.
               </>
             )}
+          </span>
+        </label>
+      )}
+      {several && others > 0 && (
+        <label className="code-check">
+          <input
+            type="checkbox"
+            checked={suggest}
+            disabled={busy}
+            onChange={(e) => setSuggest(e.target.checked)}
+          />
+          <span>
+            <strong>Suggest other files when they help</strong> · {model.model} also receives the names, descriptions
+            and column names of {others === 1 ? 'one other file' : (others > 40 ? '40 of ' : '') + others + ' other files'} in{' '}
+            {labId ? 'Lab files' : 'My files'}
+            {offer.project && ' and this project'}. It asks you before a program reads one.
           </span>
         </label>
       )}

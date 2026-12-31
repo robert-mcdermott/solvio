@@ -166,6 +166,7 @@ import {
   X,
 } from 'lucide-react'
 import { ShareChat } from './SharedChats'
+import { KeepFiles } from './SaveToFiles'
 import { Labs, WorkspaceButton } from './Labs'
 import {
   api,
@@ -420,6 +421,8 @@ function App() {
   const [projectHome, setProjectHome] = useState('')
   // The Files page covers the open chat, which stays as it was.
   const [showFiles, setShowFiles] = useState(false)
+  // The file that the Files page shows first.
+  const [shownFile, setShownFile] = useState('')
   const [note, setNote] = useState<{ turn: Turn; project: string }>()
   const [draft, setDraft] = useState<Selection>()
   const [editing, setEditing] = useState<Thread>()
@@ -1587,8 +1590,9 @@ function App() {
   function openProject(id: string) {
     navigate('', id)
   }
-  function openFiles() {
+  function openFiles(file = '') {
     if (!ws.name || ws.guest) return show('account')
+    setShownFile(file)
     setReading(null)
     setMobile(false)
     close()
@@ -4575,7 +4579,7 @@ function App() {
           },
           run: (goal, entries, inspect, model, resolved) => runLibrary(goal, entries, inspect, model, undefined, resolved),
           code: codeForLibrary,
-          openPage: openFiles,
+          openPage: () => openFiles(),
         } : undefined}
         suggestion={storedEdit || pipelineFollowup || workflowExport || compareRuns || workflowChange ? undefined : suggestion}
         plan={
@@ -5030,7 +5034,7 @@ function App() {
             <Search />
             Search chats<kbd>⌘ K</kbd>
           </button>
-          <button aria-current={showFiles ? 'page' : undefined} onClick={openFiles}>
+          <button aria-current={showFiles ? 'page' : undefined} onClick={() => openFiles()}>
             <FolderOpen />
             Files
             <UploadBadge />
@@ -5283,7 +5287,10 @@ function App() {
         )}
         {showFiles ? (
           <FilesPage
+            key={shownFile}
             ws={ws}
+            start={shownFile}
+            openChat={(chat, turn) => void loadChat(chat, turn)}
             ask={askFiles}
             back={thread || turns.length || text.trim() || workingInChat ? closeFiles : undefined}
           />
@@ -5403,6 +5410,7 @@ function App() {
             >
               <div className="line-length">
                 <div inert={workingInChat}>
+                  <KeepFiles.Provider value={ws.name && !ws.guest && editable ? { ws, project: project?.id ?? null, open: openFiles } : null}>
                   {turns.flatMap((t) => { const part = partOf(t, turns), exchange =
                     <Exchange
                       key={t.id}
@@ -5848,6 +5856,7 @@ function App() {
                       </Suspense>
                     ),
                   ]})}
+                  </KeepFiles.Provider>
                   {turns.some(t=>t.plan.studyRelease) && <ReleaseHistory key={thread} openHistory={openReleaseHistory} turns={turns} jump={jumpToResult} />}
                   {project && ws.labCompute && ws.lab && (
                     <LabCompute key={project.id + thread} project={project.id} lab={ws.lab}

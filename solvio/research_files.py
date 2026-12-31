@@ -18,6 +18,7 @@ from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Prefetch, Q, Sum
+from django.db.models.fields.json import KT
 from django.http import Http404, HttpResponse, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -71,6 +72,12 @@ def visible(request, lab):
     return Q(project__in=projects(request)) | (Q(lab=lab) if lab else Q(owner=request.user))
 
 
+def workspace_files(user, lab, project):
+    """The same for work without a request: the person's or lab's own files and those of one project."""
+    own = Q(lab=lab) if lab else Q(owner=user)
+    return LibraryFile.objects.filter(own | Q(project=project) if project else own, deleted=None)
+
+
 def accessible(request, lab):
     return LibraryFile.objects.filter(visible(request, lab), deleted=None)
 
@@ -121,8 +128,12 @@ def removable(file, user, lab):
 
 
 def aliases(request, lab):
-    entries = list(projects(request).values_list("pk", "title"))
-    names = {pk: slugify(title) or "project" for pk, title in entries}
+    return named_spaces(projects(request).only("title"), lab)
+
+
+def named_spaces(found, lab):
+    """How a mention names each space. Two projects with the same title need more than that."""
+    names = {p.pk: slugify(p.title) or "project" for p in found}
     counts = Counter(names.values())
     return {
         pk: f"{name}~{pk.hex}" if counts[name] > 1 or name == ("lab" if lab else "me") else name
@@ -183,8 +194,10 @@ def count_parts(upload):
 def listing(request, lab, *, prepared=None):
     folders = aliases(request, lab)
     items = []
-    versions_query = LibraryVersion.objects.defer("preparation").annotate(
-        prepared_copy=Q(preparation__isnull=False)
+    versions_query = LibraryVersion.objects.defer("preparation", "origin").annotate(
+        prepared_copy=Q(preparation__isnull=False),
+        origin_turn=KT("origin__turn"),
+        origin_file=KT("origin__file"),
     )
     files = list(
         accessible(request, lab)
@@ -215,6 +228,12 @@ def listing(request, lab, *, prepared=None):
                         "created": v.created,
                         **({"release": v.release} if v.release else {}),
                         **({"prepared": True} if v.prepared_copy else {}),
+                        # A result of a chat, by the question and the name it has there.
+                        **(
+                            {"made": {"turn": v.origin_turn, "file": v.origin_file}}
+                            if v.origin_turn
+                            else {}
+                        ),
                     }
                     for v in versions
                 ],
@@ -737,6 +756,7 @@ def copy_version(request, pk):
                 sha256=version.sha256,
                 suffix=version.suffix,
                 store=storage.store_id(),
+                origin=version.origin,
             ),
             stream,
             description=version.file.description,
