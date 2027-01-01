@@ -4146,9 +4146,9 @@ def test_direct_grant_and_web_search_in_chat(chat, monkeypatch):
     async def plan(question, previous, route):
         if "resubmission" in question:
             assert previous == ["funding opportunities"]
-            return ["funding", "resubmission"], None
+            return ["funding", "resubmission"], None, []
         assert not previous and "web" in question
-        return ["funding", "opportunities"], None
+        return ["funding", "opportunities"], None, []
 
     async def reply(*args, **kwargs):
         yield "Here is the announcement [1]."

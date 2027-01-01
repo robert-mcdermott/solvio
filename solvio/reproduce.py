@@ -11,7 +11,7 @@ from django.db import IntegrityError, transaction
 from django.views.decorators.http import require_POST
 from pydantic import BaseModel, Field, ValidationError
 
-from . import code_runs, large_files
+from . import code_runs, dataset_questions, large_files
 from .access import body, error, limited
 from .audit import record
 from .code_chat import (
@@ -21,6 +21,7 @@ from .code_chat import (
     accepted,
     again,
     enter,
+    keeper,
     model_for,
     pinned,
     place,
@@ -405,7 +406,9 @@ def start(request):
             if not run:
                 return error("Choose a finished analysis with generated code.", 409)
             made = origin.plan["generated"]
-            files, missing = gather(request, lab, thread, made["files"])
+            keep = keeper(request.user, lab)
+            made_again = dataset_questions.renewed(request, lab, made, keep)
+            files, missing = gather(request, lab, thread, made_again)
             if any(f.get("source") for f in missing):
                 return error(
                     "The renamed copy of your file was removed after a day. Run the method on the "

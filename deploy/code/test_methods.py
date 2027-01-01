@@ -1,11 +1,13 @@
 """Solvio's tested methods against planted answers and published reference values.
 
-uv run --locked --with numpy,pandas,scipy,scikit-learn,seaborn,umap-learn \
+uv run --locked --with "numpy,pandas<3,scipy,scikit-learn,seaborn,statsmodels,umap-learn" \
   python -m pytest -q deploy/code/test_methods.py
 
+Use the pandas version of the image, because pandas 3 reads some numbers in another way.
 The tests of sequencing counts also need R with edgeR and DESeq2, as in the analysis image.
 """
 
+import gzip
 import importlib.util
 import json
 import shutil
@@ -34,10 +36,10 @@ def version(number):
     return module
 
 
-v1, v2, v3, v4 = map(version, range(1, 5))
+v1, v2, v3, v4, v5 = map(version, range(1, 6))
 
 
-@pytest.fixture(params=[v1, v2, v3, v4], ids=["v1", "v2", "v3", "v4"])
+@pytest.fixture(params=[v1, v2, v3, v4, v5], ids=["v1", "v2", "v3", "v4", "v5"])
 def study(request, tmp_path, monkeypatch):
     (tmp_path / "in").mkdir()
     (tmp_path / "out").mkdir()
@@ -705,7 +707,7 @@ needs["voom"] = needs["edger"]
 each = pytest.mark.parametrize("method", [pytest.param(m, marks=k) for m, k in needs.items()])
 
 
-@pytest.fixture(params=[v2, v3, v4], ids=["v2", "v3", "v4"])
+@pytest.fixture(params=[v2, v3, v4, v5], ids=["v2", "v3", "v4", "v5"])
 def second(request, tmp_path, monkeypatch):
     (tmp_path / "in").mkdir()
     (tmp_path / "out").mkdir()
@@ -845,6 +847,7 @@ def test_counts_uses_depth_that_a_log_scale_loses(second):
     assert any("times the counts of the smallest" in note for note in second.assumptions)
 
 
+@pytest.mark.parametrize("module", [v2, v5], ids=["v2", "v5"])
 @pytest.mark.parametrize(
     "change, scale",
     [
@@ -855,7 +858,7 @@ def test_counts_uses_depth_that_a_log_scale_loses(second):
         (lambda v: np.log2(v) - 3.3, ""),
     ],
 )
-def test_differential_names_the_scale_of_its_values(tmp_path, monkeypatch, change, scale):
+def test_differential_names_the_scale_of_its_values(tmp_path, monkeypatch, change, scale, module):
     random = np.random.default_rng(6)
     values = np.exp(random.normal(4, 0.5, (12, 40))).round(2)
     values[6:, 0] *= 20
@@ -866,7 +869,7 @@ def test_differential_names_the_scale_of_its_values(tmp_path, monkeypatch, chang
     monkeypatch.chdir(tmp_path)
     d.to_csv("in/tpm.csv", index=False)
     for said in ("", "log2, centered"):
-        study = v2.Study()
+        study = module.Study()
         d = study.read("tpm.csv")
         # Changing the table that was read must not hide how it was changed.
         d[names] = change(d[names])
@@ -877,6 +880,89 @@ def test_differential_names_the_scale_of_its_values(tmp_path, monkeypatch, chang
         between = f"difference in {wanted}, " if wanted else ""
         assert result["estimates"][3]["name"] == f"g0, {between}b minus a"
         assert (f"The values compared are {wanted}." in result["method"]) == bool(wanted)
+
+
+@pytest.mark.parametrize("adjust, within", [(["person"], True), (["batch"], False), ([], False)])
+def test_a_paired_comparison_is_not_called_independent(tmp_path, monkeypatch, adjust, within):
+    random = np.random.default_rng(4)
+    (tmp_path / "in").mkdir()
+    (tmp_path / "out").mkdir()
+    monkeypatch.chdir(tmp_path)
+    people = np.repeat([f"P{i}" for i in range(12)], 2)
+    level = np.repeat(random.normal(8, 3, (12, 30)), 2, axis=0)
+    values = level + random.normal(0, 0.2, (24, 30))
+    values[1::2, 0] += 1
+    d = pd.DataFrame(values, columns=[f"g{i}" for i in range(30)]).assign(
+        person=people, tissue=["normal", "tumor"] * 12, batch=["a"] * 12 + ["b"] * 12
+    )
+    study = v5.Study()
+    d = study.read(put("pairs.csv", d))
+    found = study.differential(
+        d, study.numeric(d), "tissue", high="tumor", low="normal", adjust=adjust
+    )
+    # Only within a person does the change show.
+    assert (found["adjusted_p"].min() < 0.001) == within
+    notes = " ".join(saved(study)["assumptions"])
+    assert ("Samples with the same person are compared with each other." in notes) == within
+    assert ("treated as independent" in notes) != within
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "latin-1"])
+def test_a_compressed_table_is_read_like_a_plain_one(tmp_path, monkeypatch, encoding):
+    """The worker fetches a large file as it is stored, so a program finds it compressed."""
+    (tmp_path / "in").mkdir()
+    (tmp_path / "out").mkdir()
+    monkeypatch.chdir(tmp_path)
+    text = (
+        " probe ,gene,dose,GSM1,GSM2,passed,site,later\n"
+        "1007_s_at,MIR4640; DDR1,none,1.25,7,True,007,\n"
+        '"1053, at",N/A,low,NA,8,False, 12 ,\n'
+        "\n"
+        "117_at,Müller,NaN,0.1,none,TRUE,-,\n"
+    )
+    # Words that only start after many rows.
+    text += (
+        "".join(f"p{i},g,low,{i / 7!r},{i},True,1,\n" for i in range(1200))
+        + "z,g,low,1,2,x,3,late\n"
+    )
+    Path("in/plain.csv").write_text(text, encoding=encoding)
+    Path("in/packed.csv.gz").write_bytes(gzip.compress(text.encode(encoding)))
+    study = v5.Study()
+    plain, packed = study.read("plain.csv"), study.read("packed.csv.gz")
+    pd.testing.assert_frame_equal(packed, plain, check_dtype=False, check_exact=True)
+    assert [pd.api.types.is_numeric_dtype(packed[c]) for c in packed] == [
+        *(False, False, False, True, True, False, True, False)
+    ]
+    assert packed["dose"][0] == "none" and pd.isna(packed["GSM2"][2])
+    # What counts rows and recognizes excluded samples knows it too.
+    kept = study.exclude(packed, packed["gene"].isna(), "no gene")
+    assert len(kept) == len(packed) - 1
+    rows = {r["file"]: r for r in saved(study)["rows"]}
+    assert rows["packed.csv.gz"]["excluded"] == [{"reason": "no gene", "n": 1}]
+    assert rows["packed.csv.gz"]["read"] == rows["plain.csv"]["read"] == 1204
+
+
+@pytest.mark.parametrize(
+    "change, scale",
+    [
+        (np.log2, "log2(value)"),
+        (lambda v: np.log2(v.clip(lower=1)), "log2(value)"),
+        (lambda v: np.log2(v + 1), "log2(value + 1)"),
+        (lambda v: np.log(v), "ln(value)"),
+        (lambda v: v, ""),
+    ],
+)
+def test_a_large_table_names_the_right_logarithm(tmp_path, monkeypatch, change, scale):
+    """With one decimal, most of a million values also match the logarithm of value + 1 by chance."""
+    random = np.random.default_rng(3)
+    names = [f"g{i}" for i in range(9000)]
+    values = np.exp(random.normal(5, 1.5, (60, 9000))).round(1) + 0.1
+    (tmp_path / "in").mkdir()
+    monkeypatch.chdir(tmp_path)
+    pd.DataFrame(values, columns=names).to_csv("in/chips.csv", index=False)
+    study = v5.Study()
+    d = study.read("chips.csv")
+    assert study._scaled(change(d[names]).to_numpy(dtype=float)) == scale
 
 
 @pytest.mark.parametrize("order", ["after joining", "before joining", "by hand"])

@@ -25,6 +25,7 @@ from . import (
     code_runs,
     cohort_evidence,
     conclusion_audit,
+    dataset_copies,
     datasets,
     expression_evidence,
     expression_results,
@@ -181,6 +182,7 @@ def workspace(request):
             "generatedCode": code_runs.available(request.user, lab),
             "wholePapers": open_papers.describe(request.user, lab),
             "comparePapers": paper_comparisons.offered(request.user),
+            "publicDatasets": dataset_copies.offered(request.user, lab),
             "entraSession": "entra_binding" in request.session,
             "signInProvider": "entra"
             if "entra_binding" in request.session
@@ -522,6 +524,7 @@ def replay_search(data, thread):
             "window",
             "retryOf",
             "readPapers",
+            "readDatasets",
             "reading",
         }
     ):

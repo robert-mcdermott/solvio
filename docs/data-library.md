@@ -93,6 +93,61 @@ If a result was made from a table that an earlier step built, the programs of bo
 - **Others can read it.** Everyone who can open the file sees the question, the program and the names of its inputs. In a lab or a shared project, check that these can be shared. The rest of the chat stays private.
 - **Each version has its own.** Choose **Where it came from** beside an older version.
 
+### Save a public study
+
+Choose **Add public dataset** and enter the number of a study, or the address of its page:
+
+- **GEO**, for gene expression: `GSE994`
+- **cBioPortal**, for tumors with mutations and survival: `brca_metabric`
+- **CELLxGENE**, for single cells: the address of the dataset’s page
+
+The study opens beside your files with its samples and what was recorded for them. If you don’t know a study yet, [ask in chat](search.md#find-public-datasets).
+
+Choose **Save to Files** and pick a space. Solvio copies the study in the background and shows the progress on this page. It goes into a folder of its own, such as `Public data/GSE994`.
+
+- **Interrupted copies continue.** If the connection or the server stops, Solvio goes on from the last part. A study is saved whole or not at all.
+- **New versions.** Open one of the files and choose **Check for a new version**. If the study has changed, the file gets a new version and keeps the old one.
+- **Cite it.** The details of each file show the paper to cite, the link, the date and a checksum.
+
+If Solvio can’t use a study, it [says why](search.md#what-to-know-about-public-datasets). The size counts toward the space, like any upload. In a lab, people who can add files can save a study.
+
+#### Gene expression from GEO
+
+| File | What it holds |
+| --- | --- |
+| `GSE994_samples.csv` | One row per sample, with each recorded fact in its own column, in the authors’ words |
+| `GSE994_values.csv.gz` | One row per gene or probe and one column per sample. The digits stay exactly as they are in GEO. A `gene` column is added from NCBI’s or the chip maker’s list if there is one |
+
+The samples have the same order in both tables. If a study used two kinds of chip, each gets its own pair, because their values can’t be compared directly.
+
+- **Where the values come from.** Solvio takes the table in the GEO record. For sequencing studies without one, it takes the counts that NCBI made from the reads, or a table of the authors if its columns clearly match the samples. **Where it came from** says which.
+- **Values are not changed.** They can be counts, intensities or already on a log scale. When you [ask about the study](chat-analysis.md#ask-about-a-public-study), Solvio says which they seem to be.
+- **Missing samples.** If the table lacks some samples, they stay in the samples table and are marked **no** under `has_values`.
+
+#### Tumor studies
+
+When you save a study from cBioPortal, type the genes that you need, or choose **Add 50 common cancer genes**. Older names work too, such as HER2 for ERBB2. A study can have up to 100 genes, and you can choose **Add genes** later.
+
+| File | What it holds |
+| --- | --- |
+| `brca_metabric_samples.csv` | One row per tumor sample, with everything recorded about the sample and the patient, such as age, stage, treatment and survival. For each gene, three columns say whether it is mutated, how, and its copy number |
+| `brca_metabric_values.csv.gz` | The expression of the same genes, if the study measured it. One row per gene and one column per sample |
+
+- **Genes without values.** If the study has no values for a gene that you chose, its details say so.
+- **Blank means not tested.** Many studies read only some of the genes, and not the same ones in every sample. Such a sample is blank under `TP53 mutated`, and never **no**. Three columns say which samples were tested at all.
+- **Several samples of one patient.** The `Patient` column tells them apart. When you ask a question, Solvio counts each patient once or says so.
+- **Clinical facts keep the authors’ words.** Solvio adds something in two cases. It writes the meaning beside the numbers for copy number and for smoking in TCGA, such as `2: current smoker`. And where two facts have the same name, such as the clinical and the pathologic stage, it says which is which.
+- **Not included.** Gene fusions, and the expression of all genes at once. To look for genes that differ, use a study from GEO.
+
+#### Single cells from CELLxGENE
+
+| File | What it holds |
+| --- | --- |
+| `…_cells.h5ad` | The original file, with every cell, the names of the cell types and the counts of all genes |
+| `…_samples.csv` | One row per donor and sample, with what was recorded about the donor and the number of cells |
+
+These files can have several gigabytes. A server accepts [up to 2 GiB](search.md#studies-per-question) unless an administrator has raised the limit. You can use the saved file like [one of your own](chat-analysis.md#ask-about-single-cell-data).
+
 ### Upload a large file
 
 A file over 16 MiB goes up in parts, in the background. You can use the rest of Solvio meanwhile. The sidebar shows how much has arrived, and the **Files** page shows each upload with the time left.

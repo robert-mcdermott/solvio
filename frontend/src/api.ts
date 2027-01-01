@@ -844,6 +844,10 @@ export type Turn = {
     generated?: import('./generatedCode').GeneratedPlan
     // The open papers that were read whole for this answer.
     reading?: import('./wholePapers').PaperReading
+    // The public studies that were read for this answer.
+    datasets?: import('./geoStudies').FoundStudies
+    // The finding that these studies should check.
+    finding?: { project: string; entry: string; turn: string; step: number; name: string; asked: string; studies: string[] }
     // The pictures from the library that this question is about.
     pictures?: import('./pictures').ShownPicture[]
     // The researcher's own PDFs that this question names, or that were added to an answer.
@@ -1121,6 +1125,7 @@ export type Turn = {
       retry?: string
       retryAtMost?: number
       readPapers?: { limit: number; services: string[] }
+      readDatasets?: { limit: number; service: string; wider?: string }
     })[]
     expires?: string
   }
@@ -1170,6 +1175,8 @@ export type Workspace = {
     // The workspace reviews searches of PubMed Central first.
     review?: boolean
   } | null
+  // Present where a public collection is available. Without `save` its studies can only be looked at.
+  publicDatasets?: { save: boolean; collections: import('./geoStudies').Collection[]; mostGenes: number } | null
   // Present where papers can be compared in a table. Without `change` a table stays as it is.
   comparePapers?: { limit: number; columns: number; change: boolean } | null
   // Present wherever a worker can run generated code. The person can switch it off.

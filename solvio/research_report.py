@@ -9,7 +9,7 @@ import tomllib
 from functools import cache
 from pathlib import Path
 
-from . import paper_values, several_tests
+from . import dataset_fit, paper_values, several_tests
 from .code_chat import PYTHON_PACKAGES, R_PACKAGES, python_packages, versions
 from .code_checks import listed
 from .code_contract import number
@@ -367,6 +367,10 @@ def blocks(report, task, planner, writer):
     if earlier := report.get("earlier"):
         yield "h", "Compared with earlier answers"
         yield "list", [f"{FITS[e['fit']]}. {e['text']} (“{e['asked']}”)" for e in earlier]
+    if public := report.get("studies"):
+        yield "h", "Public studies to check this in"
+        yield "p", PUBLIC, ""
+        yield "list", [f"{dataset_fit.line(s)} (Step {s['step']})" for s in public]
     if known := data_text(report):
         yield "h", "Check in the data"
         yield "list", known
@@ -378,6 +382,9 @@ def blocks(report, task, planner, writer):
         used = [f" (Used in step {v['step']}.)" for v in values]
         lines = paper_values.lines(values)
         yield "list", [line + use for line, use in zip(lines, used, strict=True)]
+    if samples := report.get("samples"):
+        yield "h", samples["title"]
+        yield "list", samples["lines"]
     if done["steps"]:
         yield "h", "What was analysed"
         rows = []
@@ -430,13 +437,21 @@ def blocks(report, task, planner, writer):
     yield "table", ["Step", "Origin", "Outcome"], rows, [44, 14, 42]
 
 
+PUBLIC = (
+    "These studies seem to have the groups that the question needs, judged from what their authors "
+    "recorded. They weren’t analysed for this report, and some of their people may also be in the data "
+    "used here."
+)
+
+
 def repeat_table(again):
     """Both results side by side."""
     rows = [
         [r["source"], ", ".join(files), f"{used:,}", r["shown"]]
         for r, files, used in zip(again["rows"], again["files"], again["used"], strict=False)
     ]
-    return "table", ["", "Files", "Rows used", again["name"]], rows, [16, 30, 16, 38]
+    counted = again.get("counted", "Rows") + " used"
+    return "table", ["", "Files", counted, again["name"]], rows, [16, 30, 16, 38]
 
 
 def repeat_plan(again):

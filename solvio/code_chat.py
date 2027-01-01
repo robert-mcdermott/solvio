@@ -35,6 +35,8 @@ from . import (
     code_runs,
     code_scales,
     code_tables,
+    dataset_groups,
+    dataset_questions,
     interval_ends,
     large_files,
     methods,
@@ -72,6 +74,8 @@ from .code_contract import (
     png_size,
     profile,
     read_result,
+    shortened,
+    slip,
     stray_numbers,
     without_strays,
 )
@@ -358,6 +362,7 @@ def examine(run, plan, contents=None):
     for item in seen.checks:
         if item["name"] == INTERVALS:
             item["problems"] += code_ranks.problems(seen.result, contents)
+    seen.checks += dataset_groups.check(plan, seen.result, run.program)
     if plan.get("saves"):
         if seen.result.rows:
             # Building a table is the whole task. The row counts describe it.
@@ -469,6 +474,7 @@ def task(turn, prior, runs=MAX_RUNS, guide=methods.GUIDE, first=True):
         if guide and large_files.single(plan["files"]):
             text += methods.CELLS
     text += getattr(turn, "large", "")
+    text += dataset_groups.guide(plan)
     if background := plan.get("background"):
         text += (
             "\n\nThis question is one step of a larger piece of research. Answer only this question. Where "
@@ -832,12 +838,17 @@ async def advance(turn, call, call_second):
             kind, value = parse_reply(raw, plan["language"])
             if kind == "program":
                 if left:
+                    if not last and (fault := slip(*value)):
+                        raise BadReply(fault)
                     return Outcome(jobs=[Job(*value)])
                 raise BadReply("No runs are left. Reply with answer or cannot_answer.")
             if kind == "cannot_answer":
                 return Outcome(fields=decline(turn, value, runs))
             if not seen or not seen.result or seen.declined:
-                raise BadReply("There is no result to report yet. Send a program.")
+                raise BadReply(
+                    "No program has given a result yet, so there is nothing to report. Output that you "
+                    "wrote yourself doesn't count. Send a program, and Solvio runs it."
+                )
             strays = stray_numbers(value, seen.result, context)
             if not strays:
                 value, wrong = await reread(turn, call, messages, raw, value, seen.result, context)
@@ -992,12 +1003,14 @@ async def second(turn, prior, runs, call, final):
             {"role": "assistant", "content": fence(runs[-1].language, runs[-1].program)},
             {"role": "user", "content": feedback(seen, runs, left)},
         ]
-    for _ in range(2):
+    for tries in range(2):
         name = f"codeCheck{len(turn.usage) + 1}"
         try:
             raw = await call(messages, "Checking the answer · writing a second program", name)
             kind, value = parse_reply(raw, plan["language"])
             if kind == "program":
+                if not tries and (fault := slip(*value)):
+                    raise BadReply(fault)
                 return Job(*value, "second")
             if sound:
                 return None
@@ -1085,7 +1098,8 @@ def conclude(turn, why=""):
         found = code_checks.untested(code_checks.SECOND, "This answer has no numbers to compare.")
     elif good:
         features = code_checks.by_feature(originals(plan))
-        found, rows = code_checks.compare(first, seen.result, features)
+        confirmed = dataset_groups.sources(plan)
+        found, rows = code_checks.compare(first, seen.result, features, confirmed)
         if found["problems"] and (why := code_duplicates.explains(first, seen.result)):
             found["problems"] = [*found["problems"][:5], why]
     else:
@@ -1214,7 +1228,7 @@ def answered(turn, seen, runs, prose, removed):
         checks.append(seen.people)
     turn.plan["generated"].update(
         passed=not any(c["problems"] for c in checks),
-        prose=prose,
+        prose=shortened(prose),
         removed=removed,
         checks=checks,
         result=described_result(result),
@@ -1314,6 +1328,8 @@ def write_up(plan, model):
         lines += ["", "**Solvio’s tested methods** · " + ", ".join(tested) + "."]
     if meanings := [f"{e['name']}: {e['how']}" for e in result["estimates"] if e.get("how")]:
         lines += ["", "**What the estimates mean** · " + " ".join(meanings[:20])]
+    if made := plan.get("grouping"):
+        lines += ["", *dataset_groups.written(made)]
     if groups := result.get("groups"):
         if any("," in g["label"] for g in groups):
             # A label such as “Cluster 1: high CD4, CD3” needs a line of its own.
@@ -1569,6 +1585,10 @@ class Start(BaseModel):
     reference: code_checks.Reference | None = None
     # Follow the project's instructions. A task also reads this person's earlier answers in it.
     remember: bool = True
+    # The samples of a public study, as the researcher confirmed them.
+    groups: dataset_questions.Confirmed | None = None
+    # The researcher chose to go on without that.
+    unconfirmed: bool = False
 
 
 class Refused(Exception):
@@ -1640,17 +1660,46 @@ def gather_files(request, lab, thread, data, plan):
             raise Refused(error("Choose a generated analysis from this chat.", 409))
         before = parent.plan["generated"]
         # A saved method may have read a relabeled copy. Start from the attached file.
+        given = [f for f in before["files"] if not f.get("groups")]
         ids = ids or [
-            f.get("source", f["input"])
-            for f in reattached(request, lab, restore(thread, before["files"]))
+            f.get("source", f["input"]) for f in reattached(request, lab, restore(thread, given))
         ]
+        if before.get("grouping") and not data.groups and not data.unconfirmed:
+            data.groups = dataset_questions.before(before)
         if before.get("result") or "method" in before:
             plan["parent"] = str(parent.pk)
         if base := before.get("method", {}).get("id") or before.get("base"):
             # A program that changes a method can later become its next version.
             plan["base"] = base
+    if data.groups and data.groups.add:
+        ids += from_files(request, lab, data.groups.add)
     gone = "The files are no longer on the server. Attach them again."
     pin_files(request, lab, ids, plan, gone if data.parent else "Attach a file and try again.")
+    if data.groups:
+        if len(plan["files"]) >= MAX_FILES:
+            raise Refused(
+                error(f"A question about a study can use up to {MAX_FILES - 1} files.", 413)
+            )
+        try:
+            dataset_questions.confirm(request, lab, plan, data.groups, keeper(request.user, lab))
+        except dataset_questions.Stale as exc:
+            raise Refused(error(str(exc), 409)) from exc
+    elif data.unconfirmed:
+        plan["unconfirmed"] = True
+
+
+def from_files(request, lab, versions):
+    """Attach saved files that the approval listed and the question didn't name."""
+    found = LibraryVersion.objects.select_related("file").filter(
+        pk__in=versions, file__in=research_files.accessible(request, lab)
+    )
+    try:
+        added = [str(attached(request.user, lab, v, fetched(v)).pk) for v in found]
+    except (*storage.ERRORS, Unreadable) as exc:
+        raise Refused(error("A table of this study could not be read. Try again.", 503)) from exc
+    if len(added) != len(set(versions)):
+        raise Refused(error(dataset_questions.CHANGED, 409))
+    return added
 
 
 def pin_files(request, lab, ids, plan, gone):
@@ -1665,6 +1714,7 @@ def pin_files(request, lab, ids, plan, gone):
         pk__in=[i.version for i in found.values() if i.version],
         file__in=research_files.accessible(request, lab),
     )
+    known = {str(v.pk): v for v in versions}
     items = large_files.lift([found[i] for i in ids], {v.pk: v for v in versions})
     sent = [i for i in items if not i.profile.get("mounted")]
     if sum(i.size for i in sent) > MAX_INPUT:
@@ -1675,6 +1725,11 @@ def pin_files(request, lab, ids, plan, gone):
     for item in items:
         name = simple_name(large_files.called(item), [f["name"] for f in plan["files"]])
         file = pinned(item, name)
+        if study := dataset_questions.of_study(known.get(file.get("version"))):
+            file["study"] = study["accession"]
+            kept = ("chosen", "keys", "columns", "scaled")
+            if about := {k: study[k] for k in kept if study.get(k)}:
+                file["about"] = about
         if file.get("made"):
             # Its step number belongs to a task that has ended or to one that goes on without this.
             file["made"] = dict(file["made"], before=True)
@@ -1737,6 +1792,11 @@ def keep_table(owner, lab, name, data, about):
         profile=about,
         data=code_files.packed(data),
     )
+
+
+def keeper(owner, lab):
+    """Stores a small table that Solvio makes, and returns it as a file of a plan."""
+    return lambda name, data, about: pinned(keep_table(owner, lab, name, data, about), name)
 
 
 def restore(thread, files):
@@ -1989,6 +2049,10 @@ def pack(archive, turn, folder=""):
     if not result:
         return False
     program = "analysis." + ("R" if run.language == "r" else "py")
+    # Nobody else has the samples that the researcher confirmed, so they come along.
+    confirmed = next((f for f in plan["files"] if f.get("groups")), None)
+    chosen = CodeInput.objects.filter(pk=confirmed["input"]).first() if confirmed else None
+    beside = methods.attached(run.program) if run.language == "python" else {}
     files = "\n".join(
         f"- `in/{f['name']}` · {f['rows']:,} rows · SHA-256 `{f['sha256']}`"
         + (f" · uploaded as {f['original']}" if f["original"] != f["name"] else "")
@@ -2021,7 +2085,7 @@ def pack(archive, turn, folder=""):
 
 ## Repeat this analysis
 
-1. Place the input files in {"the" if methods.attached(run.program) else "a"} folder named `in`. They are not included here.
+1. Place the input files in {"the" if beside or chosen else "a"} folder named `in`. {f"Only `{confirmed['name']}`, the confirmed samples, is there already." if chosen else "They are not included here."}
 2. Run `{command}` with the packages below, or open `analysis.ipynb` in Jupyter to see the results and carry on from them. Both replace the saved files in `out`.
 {f"3. Compare `out/result.json` with `{notebooks.SAVED}`. The notebook does this for you." if saved else ""}
 {start_with(run)}
@@ -2036,9 +2100,10 @@ def pack(archive, turn, folder=""):
     if saved:
         archive.writestr(folder + notebooks.SAVED, saved.content())
     archive.writestr(folder + program, run.program)
-    beside = methods.attached(run.program) if run.language == "python" else {}
     for name, data in beside.items():
         archive.writestr(folder + "in/" + name, data)
+    if chosen:
+        archive.writestr(folder + "in/" + confirmed["name"], code_files.contents(chosen))
     archive.writestr(folder + "printed_output.txt", result.stdout)
     if result.stderr:
         archive.writestr(folder + "printed_errors.txt", result.stderr)

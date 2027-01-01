@@ -125,6 +125,11 @@ FEATURES = {
     "papertable": Feature("Compare papers in a table", "compare-papers", "Papers"),
     "ownpaper": Feature("Ask about your own PDFs", "ask-about-your-pdfs", "Papers"),
     "papervalue": Feature("Use a value from a paper", "values-from-papers", "Papers"),
+    "datasets": Feature("Find public datasets", "find-public-datasets", "Public data"),
+    "samples": Feature("Confirm the groups", "ask-about-a-public-study", "Public data"),
+    "publicstudy": Feature(
+        "Answer from a published study", "ask-about-a-public-study", "Public data"
+    ),
     "filespage": Feature("Keep files for your lab", "keep-files-in-one-place", "Files"),
     "cellfile": Feature("Look inside single-cell data", "ask-about-single-cell-data", "Files"),
     "donors": Feature("Compare donors, not cells", "ask-about-single-cell-data", "Files"),

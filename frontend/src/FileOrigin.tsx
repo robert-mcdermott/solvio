@@ -1,37 +1,52 @@
 import { useEffect, useState } from 'react'
 import { ChevronDown, Copy, Download } from 'lucide-react'
 import { api, download } from './api'
+import { DatasetFacts } from './PublicDatasets'
+import type { DatasetOrigin } from './geoStudies'
 import { sources, type Origin, type OriginInput, type OriginProgram } from './savedResult'
 import type { Version } from './libraryInput'
 
 const when = (value: string) =>
   new Date(value).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
 
-// What made a file that was saved from a chat.
-export function FileOrigin({ version, current, show, openChat }: {
+// What made a file that was saved from a chat, or the public study that a table came from.
+export function FileOrigin({ version, current, show, openChat, place, showStudy }: {
   version: Version
   // Whether this is the newest version.
   current: boolean
   // Open another file on this page.
   show: (file: string) => void
   openChat: (chat: string, turn: string) => void
+  // Where a newer version of a public study can be added.
+  place?: { project: string | null; folder: string }
+  showStudy?: (accession: string) => void
 }) {
-  const [found, setFound] = useState<Origin>()
+  const [answer, setFound] = useState<Origin | DatasetOrigin>()
   const [problem, setProblem] = useState('')
   useEffect(() => {
     let live = true
-    api<Origin>('files/versions/' + version.id + '/origin')
+    setProblem('')
+    api<Origin | DatasetOrigin>('files/versions/' + version.id + '/origin')
       .then((o) => live && setFound(o))
-      .catch((e: Error) => live && setProblem(e.message))
+      .catch((e: Error) => {
+        if (!live) return
+        setFound(undefined)
+        setProblem(e.message)
+      })
     return () => {
       live = false
     }
-  }, [])
+  }, [version.id])
+  const study = answer?.kind === 'dataset' ? answer : undefined
+  const found = answer?.kind === 'dataset' ? undefined : answer
   const from = found && sources(found.programs)
   return (
     <section className="file-origin">
       <h3>{current ? 'Where it came from' : 'Where version ' + version.number + ' came from'}</h3>
-      {!found && <p role="status">{problem || 'Looking it up…'}</p>}
+      {!answer && <p role="status">{problem || 'Looking it up…'}</p>}
+      {study && (
+        <DatasetFacts from={study} at={current ? place : undefined} sha256={version.sha256} show={showStudy} />
+      )}
       {found && (
         <>
           <dl>

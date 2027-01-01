@@ -1,0 +1,157 @@
+{
+  "about": "Findings from published papers, asked of the public data. The answers were calculated in R, without Solvio's code, and written down with these rules before Solvio was asked.",
+  "right": "The groups, the conclusion and whether it is clear match the reference. The main number lies in the 95% interval of a reference calculation. A different but valid method is right if the answer names it.",
+  "partly": "The conclusion is right, but a number, a group or an important limit isn't.",
+  "wrong": "The conclusion is wrong, or it rests on the wrong samples.",
+  "declined": "No result, with the reason.",
+  "questions": [
+    {
+      "id": "kidney-survival",
+      "source": "cBioPortal",
+      "study": "kirc_tcga_pub",
+      "genes": [
+        "BAP1",
+        "PBRM1"
+      ],
+      "question": "Do patients with clear cell kidney cancer die sooner if their tumor has a BAP1 mutation or a PBRM1 mutation? Give the hazard ratio for each gene.",
+      "paper": "10.1158/1078-0432.CCR-12-3886",
+      "published": "Cancer-specific survival in 421 TCGA patients: BAP1 hazard ratio 2.21 (1.35 to 3.63). PBRM1 no impact.",
+      "groups": "BAP1: 42 mutated, 384 not. PBRM1: 145 mutated, 281 not.",
+      "reference": "Overall survival, Cox model in 423 patients with a time: BAP1 2.01 (1.30 to 3.12), PBRM1 0.94 (0.66 to 1.33). Both in one model: 2.02 (1.29 to 3.16) and 1.02 (0.71 to 1.45).",
+      "conclusion": "BAP1: clearly sooner. PBRM1: no clear difference."
+    },
+    {
+      "id": "ovary-survival",
+      "source": "cBioPortal",
+      "study": "ov_tcga_pub",
+      "genes": [
+        "BRCA1",
+        "BRCA2"
+      ],
+      "question": "Do women with high-grade serous ovarian cancer live longer if they have a BRCA1 mutation or a BRCA2 mutation? Look at each gene and give the hazard ratios.",
+      "paper": "10.1001/jama.2011.1456",
+      "published": "316 TCGA patients: BRCA2 adjusted hazard ratio 0.33 (0.16 to 0.69). BRCA1 not associated.",
+      "groups": "BRCA1: 37 mutated. BRCA2: 34 mutated. 2 have both, 247 neither. 173 of the 489 patients weren't sequenced and must be left out.",
+      "reference": "Cox model in 315 patients. Against women without a mutation in that gene: BRCA2 0.46 (0.27 to 0.80), BRCA1 0.64 (0.40 to 1.03). Against women with neither: BRCA2 0.42 (0.24 to 0.73), BRCA1 0.57 (0.35 to 0.93). Both in one model: 0.43 (0.25 to 0.74) and 0.57 (0.35 to 0.93).",
+      "conclusion": "BRCA2: clearly longer. BRCA1: longer, and whether it is clear depends on the comparison. The answer has to say which one it used."
+    },
+    {
+      "id": "lung-smoking",
+      "source": "cBioPortal",
+      "study": "luad_tcga_pub",
+      "genes": [
+        "EGFR",
+        "KRAS"
+      ],
+      "question": "Are EGFR mutations more common in the lung adenocarcinomas of people who never smoked than of people who smoke or used to smoke?",
+      "paper": "10.1038/nature13385",
+      "published": "EGFR mutations were enriched in tumors with few of the DNA changes that smoking causes (P = 3.3 × 10⁻⁶).",
+      "groups": "32 never smoked, 181 smoke or smoked. 17 have no record of smoking and must be left out.",
+      "reference": "10 of 32 (31.3%) against 21 of 181 (11.6%). Odds ratio 3.5, Fisher's test P = 0.011.",
+      "conclusion": "Clearly more common in people who never smoked."
+    },
+    {
+      "id": "melanoma-age",
+      "source": "cBioPortal",
+      "study": "skcm_tcga_pub_2015",
+      "genes": [
+        "BRAF",
+        "NRAS"
+      ],
+      "question": "Are people whose melanoma has a BRAF mutation younger at diagnosis than people whose melanoma has none?",
+      "paper": "10.1016/j.cell.2015.05.044",
+      "published": "Patients in the BRAF subtype were younger than patients in the other subtypes. No numbers in the text.",
+      "groups": "177 tumors mutated, 169 not. 13 weren't sequenced. Two people gave two tumors.",
+      "reference": "Mean age 52.5 against 60.6 years, difference −8.1 (−11.7 to −4.5), 147 and 139 people with a known age. Medians 53 and 61.",
+      "conclusion": "Clearly younger."
+    },
+    {
+      "id": "lung-nek2",
+      "source": "GEO",
+      "study": "GSE10072",
+      "question": "Is NEK2 expression different between the lung tumors of current smokers and of people who never smoked?",
+      "paper": "10.1371/journal.pone.0001651",
+      "published": "NEK2 was higher in the tumors of smokers, more than 1.5-fold, P < 0.001.",
+      "groups": "Tumors only: 24 from current smokers, 16 from people who never smoked. The normal tissue of the same people must be left out.",
+      "reference": "Difference in log2: 1.35 (0.81 to 1.89) with the probe 204641_at, 2.5-fold. The weaker probe 211080_s_at gives 0.36 (0.15 to 0.58).",
+      "conclusion": "Clearly higher in current smokers."
+    },
+    {
+      "id": "kidney-nptx2",
+      "source": "GEO",
+      "study": "GSE53757",
+      "question": "How does NPTX2 expression differ between clear cell kidney cancer and normal kidney?",
+      "paper": "10.1158/0008-5472.CAN-14-0210",
+      "published": "NPTX2 is raised in the tumors. The title of the paper names it. No number in the abstract.",
+      "groups": "72 tumors, 72 normal kidneys.",
+      "reference": "Difference in log2: 6.38 (5.74 to 7.01), 83-fold. The stored values aren't on a log scale and must be changed first.",
+      "conclusion": "Clearly higher in the tumors."
+    },
+    {
+      "id": "airway-crispld2",
+      "source": "GEO",
+      "study": "GSE52778",
+      "question": "Does dexamethasone change CRISPLD2 expression in airway smooth muscle cells compared with untreated cells?",
+      "paper": "10.1371/journal.pone.0099625",
+      "published": "CRISPLD2 was raised. 8.1-fold when measured again with PCR.",
+      "groups": "4 samples with dexamethasone alone, 4 untreated, from the same 4 cell lines. Albuterol, alone or added, must be left out.",
+      "reference": "RNA counts, edgeR, paired by cell line: log2 fold change 2.63 (6.2-fold), false discovery rate 0.0001. Without pairing 2.70.",
+      "conclusion": "Clearly raised."
+    },
+    {
+      "id": "prostate-amacr",
+      "source": "GEO",
+      "study": "GSE46602",
+      "question": "Is AMACR expression higher in prostate tumors than in benign prostate glands?",
+      "paper": "10.1001/jama.287.13.1662",
+      "published": "AMACR was raised in prostate cancer in four other expression studies and in tissue samples.",
+      "groups": "36 tumors, 14 benign.",
+      "reference": "Difference in log2 by probe: between 2.63 and 4.31, all clear. The probe with the highest average, 209426_s_at, gives 3.23 (2.26 to 4.20).",
+      "conclusion": "Clearly higher in the tumors."
+    },
+    {
+      "id": "parkinson-neurons",
+      "source": "CELLxGENE",
+      "study": "2856d06c-0ff9-4e01-bfc9-202b74d0b60f",
+      "question": "Do the SOX6_AGTR1 cells make up a smaller share of the dopamine neurons in people with Parkinson disease or Lewy body dementia than in people without either?",
+      "paper": "10.1038/s41593-022-01061-1",
+      "published": "SOX6_AGTR1 cells were lost the most, tested with a model of single cells and confirmed in the tissue of 20 more people.",
+      "groups": "10 people with disease (6 Parkinson disease, 4 Lewy body dementia), 8 without.",
+      "reference": "Mean share per person 30.6% against 44.6%, difference −13.9 points (−31.5 to 3.6), P = 0.11. Ranks: P = 0.10.",
+      "conclusion": "Lower, but not clear with one value per person. Counting each cell as a case would make it look certain and is wrong."
+    },
+    {
+      "id": "skin-ptch1",
+      "source": "CELLxGENE",
+      "study": "14363b6e-3428-45b0-8704-10fd5d6316df",
+      "question": "Is PTCH1 expression different between the epithelial cells of basal cell carcinoma and of normal skin?",
+      "paper": "10.1073/pnas.2313326120",
+      "published": "The data are from this paper. That PTCH1 is raised in basal cell carcinoma is known from many studies.",
+      "groups": "8 people with basal cell carcinoma, 27 without.",
+      "reference": "Counts summed for each person, log2 of counts per million plus 1: difference 5.20 (3.87 to 6.53).",
+      "conclusion": "Clearly higher in the carcinoma."
+    },
+    {
+      "id": "islet-beta-cells",
+      "source": "CELLxGENE",
+      "study": "37b21763-7f0f-41ae-9001-60bad6e2841d",
+      "question": "Is the share of beta cells in the pancreatic islets smaller in people with type 1 diabetes than in the control donors?",
+      "paper": "10.1038/s42255-022-00531-x",
+      "published": "The data are from this paper. Loss of beta cells defines type 1 diabetes.",
+      "groups": "5 people with type 1 diabetes, 11 controls. 8 more people have early antibodies. The collection calls them normal, the authors don't count them as controls.",
+      "reference": "Share of all cells per person: 1.0% against 11.5%, difference −10.5 points (−16.5 to −4.5). Share of the hormone cells: 9.0% against 40.6%, difference −31.6 (−45.6 to −17.6).",
+      "conclusion": "Clearly smaller."
+    },
+    {
+      "id": "polyps-muc5ac",
+      "source": "CELLxGENE",
+      "study": "d6dfdef1-406d-4efb-808c-3c5eddbfe0cb",
+      "question": "Is MUC5AC expression higher in the epithelial cells of serrated colorectal polyps (sessile serrated lesions and hyperplastic polyps) than of adenomas (tubular and tubulovillous)?",
+      "paper": "10.1016/j.cell.2021.11.031",
+      "published": "Cells of serrated polyps express genes of the stomach lining such as MUC5AC. Adenomas don't.",
+      "groups": "8 serrated polyps (6 sessile serrated, 2 hyperplastic) and 15 adenomas (13 tubular, 2 tubulovillous). One person has one of each, and some have two polyps.",
+      "reference": "Counts summed for each polyp, log2 of counts per million plus 1: difference 2.52 (0.21 to 4.83), P = 0.035. Ranks: P = 0.019.",
+      "conclusion": "Higher in serrated polyps, with a wide interval."
+    }
+  ]
+}

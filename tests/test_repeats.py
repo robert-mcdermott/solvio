@@ -116,6 +116,27 @@ def test_the_chance_to_see_the_effect_grows_with_the_rows():
     assert repeats.chance_text(dict(FIRST, rows=0, read=0), 100) == ""
 
 
+def test_the_chance_on_a_public_study_uses_the_sizes_of_its_groups():
+    def plan(*sizes, several=0):
+        groups = [dict(samples=n, people=None) for n in sizes]
+        return dict(
+            grouping=dict(
+                groups=groups, person=dict(known=False, several=several, count=sum(sizes))
+            )
+        )
+
+    first = dict(FIRST, rows=100, read=100, sizes=[50, 50])
+    even, uneven = repeats.chance_of(first, plan(50, 50)), repeats.chance_of(first, plan(95, 5))
+    assert "about 60%" in even and "the 100 samples in the confirmed groups" in even
+    # As many samples tell less if nearly all of them are in one group.
+    assert "about 15%" in uneven
+    assert "with themselves" not in even
+    # Each person was their own comparison, which this study can't do.
+    before = dict(first, paired=True)
+    assert "with themselves, and this study can’t" in repeats.chance_of(before, plan(50, 50))
+    assert "with themselves" not in repeats.chance_of(before, plan(50, 50, several=50))
+
+
 def test_the_chance_counts_only_the_rows_that_can_be_used():
     # A survey of thousands, in which the finding is about the few with one disease.
     first = dict(FIRST, rows=200, read=5000)

@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from solvio import large_tables
-from solvio.code_contract import Result
+from solvio.code_contract import Result, check_groups
 from solvio.large_tables import Unreadable
 
 np = pytest.importorskip("numpy")
@@ -198,7 +198,7 @@ def test_the_reader_describes_and_counts_like_a_table(tmp_path, monkeypatch):
 @pytest.fixture
 def study(tmp_path, monkeypatch):
     folder = Path(__file__).resolve().parents[1] / "solvio/methods"
-    for v in range(1, 5):
+    for v in range(1, 6):
         (tmp_path / f"solvio_v{v}.py").write_bytes((folder / f"v{v}.py").read_bytes())
         sys.modules.pop(f"solvio_v{v}", None)
     monkeypatch.syspath_prepend(str(tmp_path))
@@ -410,6 +410,116 @@ def test_a_table_of_ones_own_cannot_leave_out_cells(study):
     own = data[0].reset_index(drop=True)
     with pytest.raises(study.Problem, match="on a table from read or cells"):
         s.exclude(own, own["leiden"] == "2", "doublets")
+
+
+def test_a_donor_with_too_few_cells_leaves_a_confirmed_group(study):
+    import solvio_v5
+
+    obs, var, counts = made()
+    # Only 5 cells of the first patient are left.
+    first = np.flatnonzero((obs["donor_id"] == "P0").to_numpy())
+    kept = np.setdiff1d(np.arange(len(obs)), first[5:])
+    written(Path("in"), data=(obs.iloc[kept].reset_index(drop=True), var, counts[kept]))
+    people = obs.groupby("donor_id", observed=True)["disease"].first().astype(str)
+    groups = people.map({"asthma": "ill", "normal": "healthy"}).rename("group").reset_index()
+    groups.insert(0, "sample", groups["donor_id"])
+    groups.to_csv("in/groups.csv", index=False)
+    s = solvio_v5.Study()
+    c = s.cells("lung.h5ad")
+    c["group"] = c["donor_id"].astype(str).map(people.map({"asthma": "ill", "normal": "healthy"}))
+    d, x = s.per_donor(c, "donor_id", keep=["group"], least=10, mean=True)
+    s.differential(d, x, "group", high="ill", low="healthy")
+    # The program may report them again.
+    s.group("ill", {"group": "ill"}, 4, file="groups.csv", each="donor_id", least=10)
+    s.save()
+    _, read = result()
+    assert [(g.file, g.where, g.each, g.least, g.n) for g in read.groups] == [
+        ("groups.csv", {"group": "ill"}, "donor_id", 10, 4),
+        ("groups.csv", {"group": "healthy"}, "donor_id", 10, 5),
+    ]
+    contents = {"groups.csv": Path("in/groups.csv").read_bytes()}
+    assert check_groups(read, contents, {"lung.h5ad": []}) == []
+    # More donors than the researcher confirmed, or no single-cell file that could explain it.
+    read.groups[0].n = 6
+    assert "has 5 different values" in check_groups(read, contents, {"lung.h5ad": []})[0]
+    assert "no row of groups.csv" in check_groups(read, contents)[0]
+
+
+@pytest.mark.parametrize("samples", [1, 2])
+@pytest.mark.parametrize("read_it", [True, False])
+def test_confirmed_donors_can_be_compared_within_cell_types(study, read_it, samples):
+    import solvio_v5
+
+    data = made()
+    written(Path("in"), data=data)
+    people = data[0].groupby("donor_id", observed=True)["disease"].first().astype(str)
+    named = people.map({"asthma": "ill", "normal": "healthy"})
+    pd.DataFrame(
+        {"sample": f"{d} | S{n}", "group": named[d], "person": d, "donor_id": d}
+        for d in named.index
+        for n in range(samples)
+    ).to_csv("in/groups.csv", index=False)
+    s = solvio_v5.Study()
+    listed = s.read("groups.csv") if read_it else pd.read_csv("in/groups.csv")
+    c = s.cells("lung.h5ad")
+    of = listed.drop_duplicates("donor_id").set_index("donor_id")["group"]
+    c["group"] = c["donor_id"].astype(str).map(of)
+    d, x = s.per_donor(c, "donor_id", by="cell_type", keep=["group"], least=10, mean=True)
+    for kind in ("B cell", "T cell"):
+        one = d[d["cell_type"] == kind]
+        s.differential(one, x, "group", high="ill", low="healthy")
+    s.save()
+    _, read = result()
+    assert {(g.label, g.file, g.each, g.least) for g in read.groups} == {
+        (f"{name}, {kind}", "groups.csv", "donor_id", 10)
+        for name in ("ill", "healthy")
+        for kind in ("B cell", "T cell")
+    }
+    contents = {"groups.csv": Path("in/groups.csv").read_bytes()}
+    assert check_groups(read, contents, {"lung.h5ad": []}) == []
+    read.groups[0].n = 7
+    assert "has 7" in check_groups(read, contents, {"lung.h5ad": []})[0]
+
+
+def test_large_plain_values_are_not_taken_for_logarithms(study):
+    import solvio_v5
+
+    plain = np.array([320.5, 410.25, 900.0])
+    for undo in solvio_v5.LOGS.values():
+        assert solvio_v5.Study._found(undo, plain, np.array([1.0, 2.0, 3.0])) == 0
+
+
+def test_one_donor_in_both_groups_is_no_dead_end(study):
+    import solvio_v5
+
+    obs, var, counts = made()
+    written(Path("in"), data=(obs, var, counts))
+    s = solvio_v5.Study()
+    c = s.cells("lung.h5ad")
+    c["polyp"] = np.where(c["disease"] == "asthma", "serrated", "adenoma")
+    own = np.flatnonzero((c["donor_id"] == "P1").to_numpy())
+    c.iloc[own[:30], c.columns.get_loc("polyp")] = "serrated"
+    sides = dict(high="serrated", low="adenoma")
+    d, x = s.per_donor(c, "donor_id", by="polyp", least=10, mean=True)
+    # The model of each person would drop the nine others.
+    table = s.differential(d, x, "polyp", **sides, adjust=["donor_id"])
+    s.save()
+    _, read = result()
+    assert [g.n for g in read.groups] == [6, 5]
+    assert any("1 of 10 donor_id is in both groups" in a for a in read.assumptions)
+    means = d.groupby("polyp")[x[5]].mean()
+    row = table[(table == x[5]).any(axis=1)].iloc[0]
+    assert row["difference"] == pytest.approx(means["serrated"] - means["adenoma"], rel=1e-4)
+    # With more of them, the comparison has to be within people.
+    for i in (3, 5):
+        own = np.flatnonzero((c["donor_id"] == f"P{i}").to_numpy())
+        c.iloc[own[:30], c.columns.get_loc("polyp")] = "serrated"
+    d, x = s.per_donor(c, "donor_id", by="polyp", least=10, mean=True)
+    with pytest.raises(solvio_v5.Problem, match="put donor_id in adjust"):
+        s.differential(d, x, "polyp", **sides)
+    plain = pd.DataFrame(d.to_numpy(), columns=d.columns).rename(columns={"donor_id": "person"})
+    with pytest.raises(solvio_v5.Problem, match="Only 3 of 10 people have several rows"):
+        s.differential(plain.infer_objects(), x, "polyp", **sides, adjust=["person"])
 
 
 def test_shares_can_be_adjusted_for_what_describes_a_donor(study):

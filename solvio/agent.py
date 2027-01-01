@@ -20,6 +20,8 @@ from . import (
     conclusion_check,
     conclusion_revision,
     corrections,
+    dataset_fit,
+    dataset_questions,
     discovery,
     estimate_evidence,
     estimate_extraction,
@@ -350,6 +352,12 @@ def dialogue(turn, history, *, include_findings=True):
             payload["authorAffiliation"] = scope["affiliation"]
         if dates := turn.plan.get("publicationDates"):
             payload["publicationDateRange"] = dates
+    if turn.plan.get("readDatasets") and (listed := dataset_fit.for_answer(turn)):
+        payload["studyList"] = listed
+        if finding := turn.plan.get("finding"):
+            payload["theFindingCameFrom"] = dataset_questions.source_of(finding)
+        elif studies := turn.plan.get("analysed"):
+            payload["theFindingCameFrom"] = dict(studies=studies)
     if turn.mode == "chat":
         brief = turn.plan.get("brief", {}).get("text") or getattr(turn, "_brief_text", None)
         if brief:
@@ -1231,7 +1239,17 @@ async def search(
         elif prior and (spec := funding.followup(turn.question, prior, resolved)):
             turn.plan = {"terms": [spec["recipient"]], "sources": [REPORTER], "portfolio": spec}
         else:
-            turn.plan = await prepare(mode, turn.question, previous, turn.tools, route)
+            finding = turn.plan.get("finding")
+            asked = dataset_questions.for_search(turn)
+            turn.plan = await prepare(mode, asked, previous, turn.tools, route)
+            if finding and turn.plan:
+                terms = await dataset_questions.public_terms(turn, finding, turn.plan["terms"])
+                if not terms:
+                    turn.status, turn.plan = "failed", {"policy": policy, "finding": finding}
+                    turn.notice = dataset_questions.NOT_SENT
+                    yield turn
+                    return
+                turn.plan.update(finding=finding, terms=terms)
         if unavailable := turn.plan.get("unavailableReference"):
             turn.status = "failed"
             turn.answer = (
@@ -1315,6 +1333,7 @@ async def search(
         # batch before dispatching any public request, including parallel lookups.
         required = required_reviews(turn.plan["sources"])
         papers.allow(turn, reviewing=checkpoint == "requested" or bool(required))
+        dataset_fit.allow(turn)
         if required:
             turn.plan["reviewTools"] = required
             turn.plan["reviewRequested"] = checkpoint == "requested"
@@ -1778,6 +1797,9 @@ its uncertainty and how both scored against the constant baseline. They have no
 complete-case comparator. Do not rank scores across these subsets. Preserve the
 sign and direction of each paired reduction. Population splits are descriptive."""
 
+    judged = bool(turn.plan.get("readDatasets") and dataset_fit.for_answer(turn))
+    if judged:
+        system += dataset_fit.GUIDE
     if turn.plan.get("reuseFrom"):
         system += """
 Use the preceding answer only to understand the requested transformation. Restrict
@@ -1798,7 +1820,7 @@ verdict. Do not transfer another table's cutoff or assume a default.
 Keep groups, endpoints and contrasts separate, even within a publication. Do not
 infer independence, pool scores, interpret rounded zero as certainty, or conclude
 agreement or conflict from score signs alone. State what the excerpts cannot resolve."""
-    if "lookups" in turn.plan:
+    if "lookups" in turn.plan and not judged:
         found = {s["focus"] for s in turn.searches if s.get("citations")}
         missing = [n for n, _, _ in lookups(turn.plan) if n not in found]
         system += """
@@ -2574,6 +2596,12 @@ async def run(turn, history, route, *, subject=None, save_batch=None):
                     if turn.plan.get("checkpoint") == "approved":
                         verify_approval(turn)
                     async with aclosing(papers.read_all(turn, route)) as steps:
+                        async for step in steps:
+                            yield step
+                if turn.plan.get("readDatasets"):
+                    if turn.plan.get("checkpoint") == "approved":
+                        verify_approval(turn)
+                    async with aclosing(dataset_fit.read_all(turn, route, history)) as steps:
                         async for step in steps:
                             yield step
                 async with aclosing(synthesize(turn, history, route)) as parts:

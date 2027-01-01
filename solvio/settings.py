@@ -192,6 +192,14 @@ if not 0 <= PAPERS_PER_QUESTION <= 12:
 PAPERS_PER_COMPARISON = int(os.getenv("SOLVIO_PAPERS_PER_COMPARISON", "20"))
 if PAPERS_PER_COMPARISON and not 2 <= PAPERS_PER_COMPARISON <= 30:
     raise ImproperlyConfigured("Set SOLVIO_PAPERS_PER_COMPARISON to 0 or a number from 2 to 30.")
+# How many public studies one question looks at. With 0, answers list them by title only.
+DATASETS_PER_QUESTION = int(os.getenv("SOLVIO_DATASETS_PER_QUESTION", "12"))
+if not 0 <= DATASETS_PER_QUESTION <= 20:
+    raise ImproperlyConfigured("Set SOLVIO_DATASETS_PER_QUESTION to a number from 0 to 20.")
+# The largest table that can be copied from a public study, in GiB. With 0, none can be saved.
+DATASET_MAX_COPY = int(os.getenv("SOLVIO_DATASET_MAX_GIB", "2")) * 1024**3
+if not 0 <= DATASET_MAX_COPY <= 100 * 1024**3:
+    raise ImproperlyConfigured("Set SOLVIO_DATASET_MAX_GIB to a number from 0 to 100.")
 
 
 def gibibytes(name, default):

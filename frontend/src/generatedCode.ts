@@ -7,6 +7,11 @@ export type CodeInput = {
   // Missing until a worker has read a large file for the first time.
   rows?: number
   columns?: { name: string; type: string; blank: number }[]
+  // The saved version that it came from, and its study if it is a public one.
+  version?: string
+  study?: string
+  // Solvio's own list of the samples that the researcher confirmed.
+  groups?: boolean
   // The worker keeps this file, because it is too large to send with each job.
   mounted?: boolean
   // How this table was read from a workbook or a compressed file.
@@ -79,6 +84,8 @@ export type GeneratedPlan = {
   // The method that this program started from.
   base?: string
   files: CodeInput[]
+  // The samples of a public study, as the researcher confirmed them.
+  grouping?: import('./studyGroups').Grouping
   requirements: string[]
   language: CodeLanguage
   parent?: string

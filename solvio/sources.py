@@ -23,6 +23,10 @@ ALEX = "OpenAlex"
 SEMANTIC = "Semantic Scholar"
 GENE = "NCBI Gene"
 GEO = "GEO"
+CBIO = "cBioPortal"
+CELLS = "CELLxGENE"
+# Collections of studies whose data can be saved to Files and analysed again.
+STUDIES = (GEO, CBIO, CELLS)
 UNIPROT = "UniProt"
 ENSEMBL = "Ensembl"
 REACTOME = "Reactome"
@@ -77,6 +81,14 @@ TOOLS = {
         Tool("search_open_targets", TARGETS, "Target and disease descriptions", single=True),
         Tool("search_chembl", CHEMBL, "Compound identifiers and classifications", single=True),
         Tool("search_geo", GEO, "Public expression dataset descriptions", 6, version=2),
+        Tool(
+            "search_cbioportal",
+            CBIO,
+            "Tumor studies with mutations, expression and often survival",
+            6,
+            timeout=90,
+        ),
+        Tool("search_cellxgene", CELLS, "Single-cell datasets with their donors", 6, timeout=90),
     ]
 }
 
@@ -252,6 +264,23 @@ def samples(row):
     return int(n) if re.fullmatch(r"[0-9]{1,7}", n) else 0
 
 
+def closeness(row, terms):
+    """Sorts GEO series: gene expression, then the terms in the title or summary, then the size."""
+    title, text = (f" {row.get(k) or ''}".casefold() for k in ("title", "summary"))
+    stems = [[w.removesuffix("s") for w in re.findall(r"\w+", t.casefold())] for t in terms]
+    found = [
+        2 * all(w in title for w in words) + all(w in title + text for w in words)
+        for words in stems
+    ]
+    usable = "expression profiling" in str(row.get("gdstype", "")).casefold()
+    return -usable, -sum(found), -samples(row)
+
+
+def studies_named(terms):
+    """Whether the terms of a GEO search are the numbers of studies."""
+    return bool(terms) and all(re.fullmatch(r"GSE\d{1,8}", t, re.I) for t in terms)
+
+
 def dataset(row):
     """What decides whether a finding can be checked in a GEO series, then its summary."""
     n = samples(row)
@@ -420,7 +449,7 @@ def exact_query(kind, terms):
         return " AND ".join(
             f"(AREA[ConditionSearch]({t}) OR AREA[InterventionSearch]({t}))" for t in terms
         )
-    if kind == GEO:
+    if kind == GEO and not studies_named(terms):
         return " AND ".join(f"{t}[Title]" for t in terms) + " AND gse[Entry Type]"
     return ""
 
@@ -438,8 +467,14 @@ def called(name, records):
 
 
 def query_for(kind, terms, *, service=None):
+    if kind in (CBIO, CELLS):
+        # These words stay here. Solvio searches its own copy of the list.
+        return " · ".join(terms)
     if kind == GENE:
         return f"{terms[0]}[Gene Name] AND human[Organism]"
+    if kind == GEO and studies_named(terms):
+        numbers = " OR ".join(f"{t.upper()}[Accession]" for t in terms)
+        return (f"({numbers})" if len(terms) > 1 else numbers) + " AND gse[Entry Type]"
     if kind == GEO:
         return " AND ".join(terms) + " AND gse[Entry Type]"
     if kind == UNIPROT:

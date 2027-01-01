@@ -78,6 +78,7 @@ Checks look for wrong answers that run without errors. They catch calculation er
 - **Directions.** Estimates, test statistics and stated directions agree in sign.
 - **The interval of a Hodges-Lehmann difference** is as wide as it says. Programs often write this formula by hand, and a common slip halves the margin. Solvio tests the interval on the values in the file. It needs two groups of at least five that column values define, and one outcome column. With many equal values a slip can go unnoticed.
 - **Donors, not cells.** With [single-cell data](#single-cell-data), a warning appears if a program compares cells as if they were independent.
+- **Samples of a public study.** The program reads the [groups that you confirmed](chat-analysis.md#ask-about-a-public-study) and reports each with its number of samples. If you didn’t confirm any, the answer starts with a warning.
 - **Requirements and numbers.** Every requirement has an answer. Every number in the answer is in the result.
 
 **After the answer appears.** Clear **Check the answer** on the card to skip these.
@@ -85,8 +86,8 @@ Checks look for wrong answers that run without errors. They catch calculation er
 | Check | How it works | Fails when |
 | --- | --- | --- |
 | **Same numbers when run again** | Solvio runs the program twice more on the same files. | A value moves by more than 1% of its interval, or a p-value by more than a fifth. |
-| **Numbers come from the data** | It runs on three random halves of the rows. Files that share an ID lose the same rows. A sheet that describes the columns of another file, such as samples and their counts, stays whole. | An estimate and its interval or p-value never change. |
-| **No effect when shuffled** | It runs on 40 copies with the outcome column shuffled. Survival time and event move together. When each row is a gene, whole samples can swap places. See [Shuffling](#shuffling). | Effects appear far more often than chance allows, such as 8 of 40 at the 5% level (10 of 40 when many estimates are tested), a prediction stays strong, or a typical copy still finds more than a few of the genes. |
+| **Numbers come from the data** | It runs on three random halves of the rows. Files that share an ID lose the same rows. A sheet that describes the columns of another file, such as samples and their counts, stays whole, unless the program used only the sheet. | An estimate and its interval or p-value never change. |
+| **No effect when shuffled** | It runs on 40 copies with the outcome column shuffled. Survival time and event move together. When each row is a gene, whole samples can swap places. If everyone was measured in each group of a public study, each person’s own samples swap. See [Shuffling](#shuffling). | Effects appear far more often than chance allows, such as 8 of 40 at the 5% level (10 of 40 when many estimates are tested), a prediction stays strong, or a typical copy still finds more than a few of the genes. |
 | **Second program** | A model gets the question, the files’ column descriptions, and the names and definitions of the quantities to report. It never sees the first program or its values. | Values differ by more than half of the 95% margin of error, intervals differ twofold in width, p-values fall on opposite sides of 0.05 and differ fivefold, a number of groups differs, or the programs kept different rows and got different results. Smaller differences are marked in the table. |
 | **[Joined table](#joined-tables)** | For a step that saves a table for later steps. The second program builds it too, and Solvio compares the two row by row. | Rows or entries differ by more than rounding or spelling. |
 | **Built-in method** | The browser calculates the closest built-in result, as it would without generated code. | The direction is reversed. Otherwise both results are shown, because the methods differ. |
@@ -101,6 +102,7 @@ The first three share one container run of up to three minutes, so a slow progra
 - **Samples in columns.** A table with a row for each gene often names the groups only in its headings, such as `ctrl_1` to `ctrl_5` and `drug_1` to `drug_5`. Solvio then swaps whole samples between the groups. A sound comparison finds almost no genes in such a copy. This tests the number of genes that differ, not each gene. It needs a single file and at least three samples in each group.
 - **One measurement at several times.** A file can hold pain 1, 2, 24 and 48 hours after surgery in columns of their own, up to 60 of them. Solvio moves all values of a person together. With three or more times, it also mixes the values within each person, so that a change over time disappears as well. The names may differ only in the time, such as `pain_1h` and `pain_24h`. Columns that are only numbered, such as `pain_1` to `pain_8`, are not mixed this way, because they could be different markers.
 - **Survival time from dates.** If a program works out the time from two dates in one file, Solvio moves all of a person’s dates together with the event, apart from the date of birth and dates that define the groups. An effect of the calendar year itself isn’t tested this way.
+- **Everyone in each group.** In a public study, a person can have a sample in every group, such as treated and untreated cells. Each person’s own samples then swap. With fewer than five such people, this gives the real groups back too often, so the check is left out.
 - **It doesn’t apply** to paired, one-sample and descriptive results, equivalence tests, Poisson models, or measures of fit such as AIC and calibration.
 
 ### Figures
@@ -188,7 +190,7 @@ Generated programs can call a small set of methods that Solvio maintains and tes
 | **PCA** | Centers, scales and maps the samples. | Variance explained, and the share linked to each annotation, such as condition or batch, with a permutation p-value. Can report each component separately. |
 | **UMAP or t-SNE** | Draws the map with a fixed seed. | How well known groups separate **in the data**, not on the map, and how much of each neighborhood the map keeps. |
 | **Clusters** | Finds the number of groups, which can be one, or uses the number you ask for. | How many rows each group has, which features are high or low in it, how clear the gaps between groups are and how stable the groups are. |
-| **Differences** | Compares every feature between two groups, with adjustment for batch. | Difference, interval and adjusted p-value for each feature, and a volcano plot. Uses moderated t-tests, as in limma. |
+| **Differences** | Compares every feature between two groups, with adjustment for batch. Can compare each person with themselves. | Difference, interval and adjusted p-value for each feature, and a volcano plot. Uses moderated t-tests, as in limma. |
 | **Sequencing counts** | Compares raw RNA-seq counts between two groups, with adjustment for batch. Runs edgeR, or DESeq2 or limma-voom on request. | Log2 fold change, interval and adjusted p-value for each gene, how many genes had too few counts to test, and a volcano plot. |
 | **Donor sums** | Adds up the raw counts of each donor’s cells, by cell type, in a [single-cell file](#single-cell-data). | One row for each donor, for **Sequencing counts**, and how many donors had too few cells. |
 | **Shares of cell types** | Compares how common each cell type is between two groups of donors, with adjustment for age, sex and the like. | Difference in percentage points, interval and corrected p-value for each type, and a chart with a dot for each donor. |
@@ -230,6 +232,7 @@ A test that treats cells as independent finds [many differences that aren’t th
 - **Adjustment.** Genes and shares can be adjusted for what describes a donor, such as age, sex or BMI. Ages are often stored as text, such as “45-year-old stage”. The program turns them into numbers first. As text, every age would be its own group, and most donors would drop out of the comparison, so the methods refuse that.
 - **Group sizes.** They count donors, and Solvio counts them again in the file.
 - **Warnings.** Solvio warns if a program compares cells across groups of donors, if the file names no donors, or if a result is far more certain than the number of donors allows. It can miss a subtler case, such as a model that allows too little for differences between donors.
+- **Donors in two groups.** If less than a quarter of the donors are in both groups, such as one person with two kinds of polyps, each of their samples counts as a separate donor and the answer says so. The interval is then slightly too wide. With more of them, the program compares each donor with themselves.
 - **Fewer checks.** Solvio runs the program again and compares it with a second program. It doesn’t make shuffled copies of these files.
 - **Files.** `.h5ad` files with dense or sparse matrices. The model writes Python, because R can’t open them. Convert Seurat objects to `.h5ad` first.
 
@@ -258,6 +261,7 @@ flowchart TB
 - **Each step is an ordinary question in the chat.** It uses the same runs, checks, limits and permissions. Steps that don’t need each other’s results run at the same time, up to three at once. Each finding appears as soon as its step ends.
 - **Decisions are visible.** After each result, a model sees the goal, all results and the remaining plan. It can follow the plan, change a step, add one, skip some, ask you or finish. A change needs a reason, which appears beside the step.
 - **Guidance gets an answer.** You can send a message while the task runs. The next decision must say what it does about it. Say what you know about the study. For example, whether CRP was measured before or after treatment started decides if an estimate should be adjusted for it.
+- **Groups of a public study stay fixed.** You [confirm them](chat-analysis.md#ask-about-a-public-study) before the task starts. Every step takes its samples from them, and can use only some of the groups.
 - **Other files need your yes.** The model can [suggest files](chat-analysis.md#research-a-question-in-several-steps) from the library once per task. It sees their names, descriptions, column names and number of rows. No program reads one before you add it. A repeat of an earlier finding uses only the files that you attached.
 - **Limits.** Six planned steps and eight in total. A failed step counts, and the task goes on without it. A model error, a used-up budget or a missing worker pauses the task and keeps its results.
 
@@ -265,7 +269,7 @@ flowchart TB
 
 **[Values from papers](#values-from-papers)** can go into an analysis, such as the smallest gain that patients notice.
 
-**A lookup** reads one public database, such as [ClinicalTrials.gov, GEO or UniProt](chat-analysis.md#look-up-genes-drugs-trials-and-datasets), if you allow it on the approval card. Solvio checks the names with the same rules and sends them as they are. The report treats a record as background and not as support for a result. Gene, protein and pathway records are human.
+**A lookup** reads one public database, such as [ClinicalTrials.gov, GEO or UniProt](chat-analysis.md#look-up-genes-drugs-trials-and-datasets), if you allow it on the approval card. A step that looks for public studies in GEO, cBioPortal or CELLxGENE also reads the samples of up to 12 of them and says which ones fit, as [in chat](search.md#find-public-datasets). A study that the task itself analysed is never recommended for checking its result. The report lists those in which you could check a result. Solvio checks the names with the same rules and sends them as they are. The report treats a record as background and not as support for a result. Gene, protein and pathway records are human.
 
 **Steps can share a table.** When several steps need files that are joined or cleaned in the same way, one step builds that table for the others, up to 10 MB. Each answer that uses it names the step that made it. Because later answers start from that table, [a second program builds it too](#joined-tables).
 
@@ -281,6 +285,7 @@ flowchart TB
 | Up to two more figures | Drawn by the programs of the steps, picked by the model |
 | Findings and what isn’t settled | The model. Solvio checks the numbers. |
 | How it compares with earlier answers in the project | The model, without numbers |
+| Public studies to check the result in, if a step looked for them | The model judges them from their public records. A program counts the groups. |
 | Who was analysed, and how | The saved runs: rows used and left out, group sizes, methods, assumptions and package versions |
 | Correction for the number of tests, [the count across the project](#counting-across-a-project), and everything that was run | Solvio |
 
@@ -393,6 +398,8 @@ A [repeat on new data](chat-analysis.md#repeat-a-finding-on-new-data) runs one a
 - **Before you fix the plan**, Solvio estimates how likely the new data are to show an effect as large as the first one. It assumes that the same share of rows can be used as at first and says how many that is. The chance is lower if the plan leaves out more rows or if the first result was too large, which is common.
 - **The same kind of people.** If the new file holds many people whom the first study didn’t include, such as patients at another stage, the model is asked to leave them out. If its plan still keeps them, the plan shows a warning. Solvio notices this only in columns that the analysis uses, when at least 10% of the values lie outside the first range. It never judges this by the outcome.
 - **The same data.** Solvio refuses a file that the finding came from, and a table if at least half of its rows are in the first data. It compares rows if at least three columns have the same names, and says so if it can’t.
+- **The same people in two public studies.** Solvio [leaves out samples](chat-analysis.md#repeat-a-finding-on-a-public-study) of the new study that are also in the first one. It compares their numbers in GEO first. Then it compares which genes are high and low in each sample, because this stays the same when a lab scales its values again. Two samples count as the same if each is the other’s closest match by a clear margin. [How well this works](accuracy.md#samples-in-two-studies).
+- **Groups that you confirmed.** For a public study, the plan can’t change them. The estimate of how likely an effect is to show uses the number of people in these groups.
 - **Data you used before.** The plan says if you already tested a question on the new files in this project, or already repeated this finding on them. The first repeat is the one that counts.
 - **Running it again.** You can run the same plan again only if it gave no result.
 

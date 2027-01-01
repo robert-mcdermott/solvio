@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowUpRight, ChevronDown, Plus, Settings2, X } from 'lucide-react'
 import { api } from './api'
 import type { Project, ProjectDetail } from './api'
-import { again, foundIn, type RepeatRequest, type Study, type StudyQuestion } from './projectStudy'
+import { again, fileNames, foundIn, repeatRequest, type RepeatRequest, type Study, type StudyQuestion } from './projectStudy'
 
 export type AskAgain = {
   project: string
@@ -18,6 +18,7 @@ export function StudyRecord({
   open,
   ask,
   repeat,
+  find,
 }: {
   project: ProjectDetail | (Project & { instructions: string })
   shared: boolean
@@ -26,6 +27,8 @@ export function StudyRecord({
   ask?: (question: string, from?: AskAgain) => void
   // Test a finding again on other data.
   repeat?: (request: RepeatRequest) => void
+  // Whether public studies can be searched here.
+  find?: boolean
 }) {
   const [study, setStudy] = useState<Study>()
   const [error, setError] = useState('')
@@ -104,7 +107,7 @@ export function StudyRecord({
                   {q.own
                     ? 'Added by you'
                     : q.files?.length
-                      ? 'Suggested by a report · ' + q.files.map((f) => f.name).join(', ')
+                      ? 'Suggested by a report · ' + fileNames(q.files).join(', ')
                       : 'Suggested by a report'}
                 </small>
               </div>
@@ -206,19 +209,16 @@ export function StudyRecord({
               {aside?.id !== e.id && (
                 <div className="study-actions">
                   {repeat && e.findings && e.aside === undefined && (
+                    <button className="subtle" onClick={() => repeat(repeatRequest(project.id, e))}>
+                      Repeat on new data
+                    </button>
+                  )}
+                  {repeat && find && e.findings && e.aside === undefined && (
                     <button
                       className="subtle"
-                      onClick={() =>
-                        repeat({
-                          project: project.id,
-                          entry: e.id,
-                          asked: e.asked,
-                          files: e.files.map((f) => f.name),
-                          findings: e.findings!,
-                        })
-                      }
+                      onClick={() => repeat({ ...repeatRequest(project.id, e), search: true })}
                     >
-                      Repeat on new data
+                      Find a public dataset
                     </button>
                   )}
                   <button

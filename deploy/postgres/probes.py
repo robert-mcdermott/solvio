@@ -22,7 +22,16 @@ from django.test import Client, override_settings
 from django.utils import timezone
 from PIL import Image
 
-from solvio import pdf_files, pipeline_review, recovered, watches, worker
+from solvio import (
+    dataset_copies,
+    dataset_records,
+    pdf_files,
+    pipeline_review,
+    recovered,
+    study_lists,
+    watches,
+    worker,
+)
 from solvio.accounting import record_calls
 from solvio.catalog import make_route, routes
 from solvio.db_scope import bind_workspace
@@ -34,6 +43,7 @@ from solvio.models import (
     CodeInput,
     CodeRun,
     Conversation,
+    DatasetCopy,
     EvidenceTemplate,
     Lab,
     LabBudget,
@@ -51,10 +61,12 @@ from solvio.models import (
     Paper,
     Preference,
     Project,
+    PublicDataset,
     ScreeningConflictReview,
     ScreeningResolution,
     ScreeningRound,
     SharedChat,
+    StudyList,
     StudyRecord,
     TrialAssessment,
     Turn,
@@ -354,6 +366,7 @@ def upgrade():
         cursor.execute(Path("deploy/postgres/file_spaces.sql").read_text())
         cursor.execute(Path("deploy/postgres/open_papers.sql").read_text())
         cursor.execute(Path("deploy/postgres/library_papers.sql").read_text())
+        cursor.execute(Path("deploy/postgres/public_datasets.sql").read_text())
         cursor.execute(Path("deploy/postgres/artifacts.sql").read_text())
         cursor.execute(Path("deploy/postgres/evidence.sql").read_text())
         cursor.execute(Path("deploy/postgres/study_review.sql").read_text())
@@ -431,6 +444,53 @@ def library_papers():
     denied(lambda: LibraryPaper.objects.update(state="waiting"))
     assert not LibraryPaper.objects.exists()
     print("Text of PDFs stayed out of the database")
+
+
+def public_datasets(guest):
+    """The web service asks for a study, the worker stores it, and nothing is saved to Files."""
+    now = timezone.now()
+    record = dict(fetched=now, content={"title": "Example"})
+    connect("solvio_web")
+    denied(lambda: PublicDataset.objects.create(accession="GSE1", **record))
+    PublicDataset.objects.create(accession="GSE1", asked=now)
+    denied(lambda: PublicDataset.objects.update(**record))
+    denied(lambda: PublicDataset.objects.all().delete())
+    denied(lambda: DatasetCopy.objects.create(accession="GSE1", uploader=1, folder="a"))
+    assert guest.get("/api/public-datasets/GSE1").status_code == 403
+    connect("solvio_worker")
+    denied(lambda: DatasetCopy.objects.exists())
+    assert dataset_records.claim() == "GSE1"
+    dataset_records.keep("GSE1", {"title": "Example", "facts": [], "samples": []})
+    # The worker has nothing to save, and this must not stop it.
+    async_to_sync(dataset_copies.poll)()
+    connect("solvio_web")
+    assert PublicDataset.objects.get().content["title"] == "Example"
+    assert PublicDataset.objects.update(used=now) == 1
+    connect("solvio_worker")
+    assert PublicDataset.objects.all().delete()[0] == 1
+    study_lists.store("CELLxGENE", [{"key": "a", "title": "Example"}])
+    assert StudyList.objects.update(claimed=None) == 1
+    connect("solvio_web")
+    assert not DatasetCopy.objects.exists()
+    assert study_lists.stored("CELLxGENE")[1]["a"]["title"] == "Example"
+    assert StudyList.objects.update(used=now) == 1
+    denied(lambda: StudyList.objects.update(content=[]))
+    denied(lambda: StudyList.objects.create(kind="cBioPortal"))
+    denied(lambda: StudyList.objects.all().delete())
+    print("Records of public studies were stored by the worker and only read by the web service")
+
+
+def study_lookup(owner):
+    """A signed-in person can look a study up, and is told that it can't be saved."""
+    asked = owner.get("/api/public-datasets/GSE2")
+    assert asked.json() == {"state": "reading"}, asked.content[:160]
+    listed = owner.get("/api/public-datasets/copies")
+    assert listed.json() == {"copies": [], "saved": []}, listed.content[:160]
+    refused = owner.post(
+        "/api/public-datasets/copies", json.dumps({"accession": "GSE2"}), "application/json"
+    )
+    assert refused.status_code == 403, refused.content[:160]
+    print("A public study could be looked up but not saved to Files")
 
 
 def open_papers():
@@ -1258,6 +1318,7 @@ def main():
     generated_code(guest)
     open_papers()
     library_papers()
+    public_datasets(guest)
     trial_review(guest)
     dataset_approval(guest)
     request(guest, "projects", title="Transient")
@@ -1269,6 +1330,7 @@ def main():
     ):
         request(browser, "account/register", username=name, password="Example-test-password-0945")
     paper_tables(owner)
+    study_lookup(owner)
     private = request(owner, "projects", title="Personal")["id"]
     request(owner, f"projects/{private}/papers", items=[{"title": "Private paper"}])
     second_lab = request(owner, "labs", name="Other lab")["id"]
@@ -1771,7 +1833,7 @@ def main():
         connect("solvio_worker")
         job = async_to_sync(worker.claim)()
         with (
-            patch("solvio.evidence.plan", return_value=(["example", "review"], False)),
+            patch("solvio.evidence.plan", return_value=(["example", "review"], None, [])),
             patch("solvio.evidence.retrieve") as lookup,
         ):
             async_to_sync(worker.execute)(job)
@@ -2175,7 +2237,7 @@ def main():
         owner, "chat", mode="investigation", adaptive=True, multiStep=True, question="Example"
     )
     connect("solvio_worker")
-    with patch("solvio.evidence.plan", return_value=(["example", "survey"], False)):
+    with patch("solvio.evidence.plan", return_value=(["example", "survey"], None, [])):
         async_to_sync(worker.execute)(claim())
 
     async def followup(*args, **kwargs):
@@ -2267,7 +2329,7 @@ def main():
     funded = request(owner, "chat", mode="research", tools=[reporter], question="Example funding")
     connect("solvio_worker")
     with (
-        patch("solvio.evidence.plan", return_value=(["example"], False)),
+        patch("solvio.evidence.plan", return_value=(["example"], None, [])),
         patch("solvio.evidence.retrieve", return_value=([{"kind": reporter, "count": 1}], [award])),
         patch("solvio.agent.generate", answer),
     ):

@@ -39,7 +39,7 @@ def research(client, monkeypatch):
     async def plan(question, previous, route):
         calls.append("planning")
         Meter(route, "planning").report(10, 5)
-        return ["public", "study"], False
+        return ["public", "study"], False, []
 
     async def lookup(kind, terms):
         calls.append(kind)

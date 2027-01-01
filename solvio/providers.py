@@ -129,13 +129,23 @@ def output_limit(
             # Abstract screening compares several studies in one request.
             limit = 16384 if screening else 8192
     elif planning:
-        limit = 2048 if route.levels or extended_planning else 512
+        # A short JSON reply, but some models reason first without being asked.
+        limit = 2048
     else:
         limit = 16384 if route.levels and effort not in ("off", "none") else 4096
         if papers:
             # Models that reason without being asked weigh up to 84 passages first.
             limit = max(limit, 10240)
     return min(limit, route.context_window // 2) if route.context_window else limit
+
+
+def reply_object(raw):
+    """The JSON object in a reply. A model that corrects itself sends another one, which counts."""
+    decoder, at, found = json.JSONDecoder(), raw.index("{"), None
+    while at >= 0:
+        found, end = decoder.raw_decode(raw, at)
+        at = raw.find("{", end)
+    return found
 
 
 async def sees(route):

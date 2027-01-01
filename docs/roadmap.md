@@ -1,10 +1,10 @@
 # Solvio roadmap
 
-Updated December 31, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.18.0...main) · [Design and verification criteria](product.md)
+Updated December 31, 2026 · [GitHub releases](https://github.com/robert-mcdermott/solvio/releases) · [Changes since the last tag](https://github.com/robert-mcdermott/solvio/compare/v0.19.0...main) · [Design and verification criteria](product.md)
 
 | Status | Scope |
 | --- | --- |
-| **Current release** | [v0.18.0](https://github.com/robert-mcdermott/solvio/releases/tag/v0.18.0). See [what it adds](#released-in-v0180). |
+| **Current release** | [v0.19.0](https://github.com/robert-mcdermott/solvio/releases/tag/v0.19.0). See [what it adds](#released-in-v0190). |
 | **Needs outside evaluation** | Chat analyses, [generated analyses](generated-analysis.md) and research tasks work and have been [tested by the developers](accuracy.md). Nobody outside the project has scored them yet. |
 | **Next release** | Have a person outside the project write [open questions](accuracy.md#open-questions) on real studies and score the reports. [Release checks](#next-release) still apply. No tag or date is set. |
 | **Later** | More scientific domains and work on institutional clusters. See [remaining work](#remaining-work). |
@@ -15,7 +15,7 @@ The [development record](#development-record) at the end lists finished work wit
 
 ## Next release
 
-v0.18.0 is a research preview. The next milestone is independent review of generated analyses, research reports and claims, along with validation on more deployments.
+v0.19.0 is a research preview. The next milestone is independent review of generated analyses, research reports and claims, along with validation on more deployments.
 
 **Beta readiness.** Before proposing a beta, demonstrate repeatable installation, upgrades and recovery on representative deployments. Compare research outputs with independent judgments on held-out studies and publish the observed limitations. The [question set for generated analyses](accuracy.md#question-set) has to give similar results on questions written by someone else.
 
@@ -23,7 +23,7 @@ Repeat these checks on the revision selected for release.
 
 - [ ] Repeat the [cohort checks against R](chat-analysis.md#check-cohort-results-against-r) on the release candidate, including missing values, repeated identifiers and zero variance.
 - [ ] Synchronize the app, analysis environment, lockfile and notebook versions.
-- [ ] Run [verification](../README.md#verification), [PostgreSQL checks](postgres.md#verify-without-an-existing-database) and a fresh install and upgrade from v0.18.0.
+- [ ] Run [verification](../README.md#verification), [PostgreSQL checks](postgres.md#verify-without-an-existing-database) and a fresh install and upgrade from v0.19.0.
 - [ ] Rebuild and test the analysis image. Build both [worker images](workers.md#1-build-the-images) with the script on x86 and Arm, which includes containment. Exercise the workflow in a browser with synthetic data and check saved results and exports.
 - [ ] Document changes, limitations and [upgrade steps](system.md#back-up-and-upgrade). Publish and verify the GitHub tag and notes.
 - [ ] Regenerate [desktop screenshots and guides](../website/README.md) from the released revision. Verify the preview, publish to `gh-pages` and confirm live navigation, search and gallery behavior.
@@ -40,7 +40,7 @@ Repeat these checks on the revision selected for release.
 | Needs evaluation | [Generated analyses](generated-analysis.md) for questions that no built-in method covers. Available wherever a worker can run it, with a personal switch. Researchers approve each question in chat, a worker runs the program in a container, and Solvio tests the answer with repeat runs, shuffled outcomes and a second program. Programs can call [tested methods](generated-analysis.md#tested-methods) for PCA, UMAP, t-SNE, clustering, heatmaps, comparisons of thousands of features and RNA-seq counts, and use limma, edgeR, DESeq2 and Gene Ontology in R. | The [first 48 questions](accuracy.md#question-set), written by the developers, were answered right by Claude Sonnet 5.5 and GPT-6.2 Sol. The 25 [sealed questions](accuracy.md#sealed-questions) have been scored and reviewed. Measure accuracy, refusals and silently ignored requirements on questions from outside the project. |
 | Needs evaluation | [Research tasks](generated-analysis.md#research-tasks) that plan several analyses, adapt to each result and write a report. [Lab methods](generated-analysis.md#lab-methods) that a second person approves and that run without a model. | A [first set of 18 open questions](accuracy.md#open-questions) gave no wrong conclusions. Have someone outside the project score open questions on real studies. Check that methods refuse files they don’t fit. |
 | Needs evaluation | [Study records](chat-analysis.md#continue-a-study-over-several-chats) that let new research in a project use earlier answers and count tests over all chats. | Check on real studies that repeated questions are matched correctly and that reports describe earlier answers fairly. |
-| Needs evaluation | [Repeat a finding on new data](chat-analysis.md#repeat-a-finding-on-new-data) with a plan that is fixed before the new result is known. | [Three pairs of real studies](accuracy.md#repeated-findings) gave the expected verdicts with two models. Try pairs in which a real finding didn’t repeat, and studies chosen by someone outside the project. |
+| Needs evaluation | [Repeat a finding on new data](chat-analysis.md#repeat-a-finding-on-new-data) with a plan that is fixed before the new result is known. The new data can be a [public study](chat-analysis.md#repeat-a-finding-on-a-public-study), without the samples that are also in the first one. | [Six pairs of real studies](accuracy.md#repeated-findings) gave the expected verdicts, also for three findings that don’t repeat. Try studies and findings chosen by someone outside the project, and studies that don’t come from gene chips. |
 | Parked | [gVisor isolation](code-isolation.md#gvisor-strongly-recommended) for generated code. Strongly recommended, not required. | Repeat the hostile programs under gVisor, check the limits and measure the slowdown. |
 | Planned | [Agent-proposed workflows](product.md#pipeline-discovery-and-custom-proposals) assembled from reviewed steps. | Flag missing inputs, show dependencies and resource needs, and keep newly generated code in draft until reviewed and tested. |
 | Planned | [Institutional pipeline execution](hpc-testing.md#validate-at-a-participating-institution) with an approved scheduler account and site-specific configuration. | Compare the same synthetic run locally and on a real cluster. Check identity, limits, cancellation, restart and artifact access. |
@@ -62,6 +62,7 @@ These areas have shipped and still need independent checks.
 | [Pictures](data-library.md#ask-about-a-picture) | Ask a model about a micrograph, gel, scan or photo. | Counts and readings on real pictures, scored by a person who knows them. Repeat with models on AWS Bedrock. |
 | [Whole papers](search.md#read-whole-papers) | Chat research and research tasks read up to six open papers whole and open each citation at its passage or table row. A program checks every quote. An analysis can use a value from a paper, and a [table](search.md#compare-papers) compares up to 20 papers. | How answers do on questions by people outside the project. In [our own test](accuracy.md#questions-about-papers) with 100 questions on 20 papers, two models had 99 and 100 right. |
 | [Your PDFs](data-library.md#ask-about-your-pdfs) | Keep papers in Files, ask about up to five at once and open each citation on its page. **Add PDF** brings your copy into an answer. | More layouts. The reader was compared with 48 papers from open journals. Try manuscripts, older papers, supplements and other languages. |
+| [Public datasets](search.md#find-public-datasets) | Chat finds studies in GEO, cBioPortal and CELLxGENE that fit a question and counts their groups. **Save to Files** copies the samples and values. [84 saved studies](accuracy.md#copies-of-public-studies) matched their source. A model [proposes the groups](chat-analysis.md#ask-about-a-public-study) and you confirm them. | Whether the best studies are found, judged by people who know a field. Studies with unusual tables and single-cell datasets of several gigabytes. Whether researchers notice a wrong group on the card. |
 | [Large files and storage](data-library.md#configure-storage) | Keep files of up to 10 GiB in a folder or an S3 bucket. Uploads continue after an interruption. | Storage services other than AWS, slow connections and many people at once. |
 | [OpenAI models](models.md#configure-multiple-providers) | Turn on models by ID. GPT-6.2 Sol was tried in chat, PubMed research and generated analyses. | Every other OpenAI model, long reasoning, and use through other gateways. |
 | [Excel workbooks in chat](chat-analysis.md#use-an-excel-workbook) | Attach a workbook and Solvio reads each visible sheet as a table. It names whatever it changed or left out. | Files saved by Excel, Google Sheets and R. Development used files from three other writers and hand-made ones. |
@@ -88,6 +89,19 @@ Start with public, precomputed research tables. Preserve study design, units and
 - **Genomics** · Expand single-table review to larger summary files. Check build, effect definitions and allele alignment before supporting cross-study comparisons.
 - **Proteomics** · Inspect sample annotations, intensity units, normalization and missingness by group. Distinguish peptide measurements from protein groups and identify ambiguous mappings. Record which rows and samples contributed to each figure.
 - **Validation** · Compare counts and statistics with independently produced reference outputs on public data. Keep raw human sequence files outside model prompts. Carry reviewed findings, plots and limitations into the same chat and exportable report.
+
+## Released in v0.19.0
+
+[Release notes](https://github.com/robert-mcdermott/solvio/releases/tag/v0.19.0) · [Changes since v0.18.0](https://github.com/robert-mcdermott/solvio/compare/v0.18.0...v0.19.0) · [Upgrade guide](system.md#back-up-and-upgrade)
+
+| Start here | What changed |
+| --- | --- |
+| [Public datasets](search.md#find-public-datasets) | Ask in chat which public studies could answer a question. Solvio looks in GEO, cBioPortal and CELLxGENE, counts the groups of each study and says what is missing. |
+| [Save a study](data-library.md#save-a-public-study) | Copy the samples and values of a study to Files. For tumors, you choose the genes. |
+| [Groups you confirm](chat-analysis.md#ask-about-a-public-study) | A model proposes which samples to compare, and you check and correct them before a program runs. |
+| [Repeat a finding on a public study](chat-analysis.md#repeat-a-finding-on-a-public-study) | Find a study in GEO for an earlier result and repeat it there. Samples that are in both studies are left out. |
+| [Studies named in papers](search.md#find-public-datasets) | Select a GEO number in a paper to open the study. |
+| [Accuracy](accuracy.md#known-findings-in-public-data) | Twelve published findings repeated on public data by three models, with the questions and marks. |
 
 ## Released in v0.18.0
 
@@ -168,7 +182,7 @@ Start with public, precomputed research tables. Preserve study design, units and
 
 | Start here | What changed |
 | --- | --- |
-| [Look up genes, drugs, trials and datasets](chat-analysis.md#look-up-genes-drugs-trials-and-datasets) | A step in a research task can read one of eight public databases. Only names are sent, never the file. |
+| [Look up genes, drugs, trials and datasets](chat-analysis.md#look-up-genes-drugs-trials-and-datasets) | A step in a research task can read one of ten public databases. Only names are sent, never the file. |
 | [Allow for the number of tests](generated-analysis.md#allowing-for-the-number-of-tests) | A research report corrects its p-values for the number of questions tested and says which results don’t hold up. |
 | [Swapped samples](generated-analysis.md#checks) | When each row of a table is a gene, Solvio swaps whole samples between the groups to test the comparison. |
 

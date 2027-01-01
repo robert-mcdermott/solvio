@@ -54,7 +54,7 @@ export function Modal({
   useEffect(() => {
     const el = dialog.current!
     el.showModal()
-    el.querySelector('input')?.focus()
+    el.querySelector<HTMLElement>('input, textarea[data-first]')?.focus()
     return () => el.close()
   }, [])
   return (
@@ -424,8 +424,8 @@ export function Info({ ws, panel }: { ws: Workspace; panel: Panel }) {
             <h3>Follow up on an answer</h3>
             <p>
               Ask for the records you need, such as articles or dataset accessions.
-              {ws.tools.some((t) => t.toolId === 'search_geo') &&
-                ' Solvio can look up public expression datasets in GEO.'}{' '}
+              {ws.publicDatasets &&
+                ' Solvio can look up public datasets in ' + ws.publicDatasets.collections.join(', ').replace(/, ([^,]+)$/, ' and $1') + '.'}{' '}
               Ask “Put those in a table with citations.” When you see <strong>Use previous sources</strong>,
               Solvio uses the last answer’s records without another search.
               Ask for new studies to search again.

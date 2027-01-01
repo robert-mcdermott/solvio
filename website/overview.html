@@ -20,6 +20,9 @@
   'papertable': 'Ask the same questions of up to 20 papers. Each value opens the passage behind it, and the table downloads as CSV.',
   'ownpaper': 'Keep a PDF in Files and ask about it. A citation opens the page and marks the passage. Up to five papers fit in one question.',
   'papervalue': 'An analysis can use a cut-off or definition from a published paper. The report links to the sentence it came from.',
+  'datasets': 'Ask whether someone has measured it before. Solvio reads the records of up to 12 studies and says which groups each one has.',
+  'samples': 'See who is in each group, who was left out and why. Move samples or change the rules before a program uses them.',
+  'publicstudy': 'Get figures and estimates from a published study, with the groups you confirmed and the program behind them.',
   'files': 'Ask which files hold a measurement. Solvio finds them by name, column or description, and you can use one in the chat.',
   'noticed': 'Solvio looks at each table before anything is planned. It points out codes such as 999, values a person can’t have and blanks that pile up in one group.',
   'checks': 'Open the list to see each check, what wasn’t tested, and how the estimates compare with those of the second program.',
@@ -60,7 +63,7 @@
 </div>
 </section>
 <nav class="topics wrap" aria-label="On this page">
-<a href="#generated">Your questions</a><a href="#papers">Papers</a><a href="#files">Files</a><a href="#accuracy">Accuracy</a><a href="#analysis">Statistics</a><a href="#evidence">Evidence</a><a href="#example">Guided example</a><a href="#workflows">Workflows</a><a href="#hpc">Computing</a><a href="#labs">Labs</a>
+<a href="#generated">Your questions</a><a href="#papers">Papers</a><a href="#publicdata">Public data</a><a href="#files">Files</a><a href="#accuracy">Accuracy</a><a href="#analysis">Statistics</a><a href="#evidence">Evidence</a><a href="#example">Guided example</a><a href="#workflows">Workflows</a><a href="#hpc">Computing</a><a href="#labs">Labs</a>
 <a href="gallery.html">All {{features|length}} screenshots →</a>
 </nav>
 
@@ -126,6 +129,18 @@
 </div>
 </section>
 
+<section class="highlights workflow-band" id="publicdata">
+<div class="wrap">
+<div class="eyebrow">Public data</div>
+<div class="section-head">
+<h2>Check your idea in data that already exist</h2>
+<p>Ask in plain words, and Solvio <a href="search.html#find-public-datasets">finds studies</a> of gene expression in GEO, tumors in cBioPortal and single cells in CELLxGENE. It says which groups each study has and what is missing. <a href="data-library.html#save-a-public-study">Save one to your Files</a>, <a href="chat-analysis.html#ask-about-a-public-study">confirm the samples</a> and ask about it like any other file. You can also <a href="chat-analysis.html#repeat-a-finding-on-a-public-study">repeat your own finding</a> in people you never measured. Solvio leaves out samples that are in both studies.</p>
+</div>
+<p class="sample-note">The studies are real, and Claude Sonnet 5.5 wrote the answers. The tumor data come from <a href="https://www.cancer.gov/tcga">TCGA</a> through <a href="https://www.cbioportal.org/study/summary?id=kirc_tcga_pub">cBioPortal</a>. For research only. Programs need a <a href="workers.html#add-a-worker">worker server</a>.</p>
+{{collection('Public data',6,'examples of public data')}}
+</div>
+</section>
+
 <section class="highlights" id="files">
 <div class="wrap">
 <div class="eyebrow">Files</div>
@@ -163,6 +178,10 @@
 <tr><th scope="row">Research reports with the right conclusion</th><td>6 of 6</td><td>6 of 6</td><td>6 of 6</td></tr>
 </tbody>
 <tbody>
+<tr class="set"><th scope="rowgroup" colspan="4">12 published findings asked of public studies</th></tr>
+<tr><th scope="row">Answers right in full</th><td>12 of 12</td><td>12 of 12</td><td>Not tested</td></tr>
+</tbody>
+<tbody>
 <tr class="set"><th scope="rowgroup" colspan="4">100 questions about 20 published papers</th></tr>
 <tr><th scope="row">Answers right in full</th><td>80 of 81</td><td>81 of 81</td><td>Not tested</td></tr>
 <tr><th scope="row">Recognized that the paper has no answer</th><td>19 of 19</td><td>19 of 19</td><td>Not tested</td></tr>
@@ -171,6 +190,7 @@
 </div>
 <p class="sample-note"><strong>Don’t expect these rates on your own data.</strong> The sealed questions were reviewed after the run, and the scores are the ones from before. No one outside the project has written or scored questions yet. The files are small, and a model may have seen the public ones before. One wrong answer passed every check. <a href="accuracy.html#sealed-questions">Read about the misses</a>.</p>
 <p class="sample-note"><strong>Published studies.</strong> The six studies are about heart failure, breast and bowel cancer, liver transplantation, smoking and pain after lung surgery. The expected answers were written before any run, and the developers judged the reports. Solvio was improved with the help of these studies. On the first try, 14 of the 18 reports were right and 4 partly right, which is the better guide for new data. <a href="accuracy.html#published-studies">See each study and result</a>.</p>
+<p class="sample-note"><strong>Public studies.</strong> The twelve findings are about kidney, lung, ovarian, prostate and skin cancer, melanoma, diabetes, Parkinson disease, airway cells and polyps, in studies from GEO, cBioPortal and CELLxGENE. The expected answers were calculated in R and written down before any run, and the developers marked the answers. Solvio was improved with their help. On the first try, these two models had 23 of 24 right and one partly right. Ergo, the default model, had 10 of 12 on the first try and 12 of 12 at the end. <a href="accuracy.html#known-findings-in-public-data">Compare the numbers</a>.</p>
 <p class="sample-note"><strong>Papers.</strong> The questions and expected answers were written from the papers before any run, by the developers and their AI assistant. Solvio was improved with their help, and before that each model had 98 of 100 right. From the abstracts alone, neither model answered any of the 81 in full. <a href="accuracy.html#questions-about-papers">See what was asked</a>.</p>
 <p class="sample-note"><strong>Repeated findings.</strong> Two Claude models repeated four findings from real public studies on birth weight, breast cancer, and depression and haemoglobin in kidney disease. All eight verdicts were the ones worked out beforehand. The developers chose the studies, and Solvio was improved with their help. <a href="accuracy.html#repeated-findings">Compare the numbers</a>.</p>
 <p class="sample-note"><strong>Open questions.</strong> A research task gets a goal and chooses its own steps. On 18 goals with a hidden problem in the data, Claude Sonnet 5.5 reached the right conclusion 18 times and Claude Haiku 5.5 16 times, with 2 partly right. This set was made and judged during Solvio’s own development, and nobody else has checked it. <a href="accuracy.html#open-questions">See the goals and how they were scored</a>.</p>

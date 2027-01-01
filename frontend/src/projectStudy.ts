@@ -1,4 +1,6 @@
-export type StudyFile = { name: string; size: number }
+import { collectionOf } from './geoStudies.ts'
+
+export type StudyFile = { name: string; size: number; study?: string }
 export type StudyEntry = {
   id: string
   kind: 'task' | 'analysis'
@@ -26,6 +28,38 @@ export type RepeatRequest = {
   asked: string
   files: string[]
   findings: StudyFinding[]
+  // The numbers of the public studies that the finding came from.
+  studies: string[]
+  // Look for a public study instead of using data that are here.
+  search?: boolean
+  // A public study in Files that was chosen already, and the finding, by its place in the list.
+  study?: string
+  chosen?: number
+}
+// What files are called for a reader. The tables of a public study go by its number.
+export const fileNames = (files: Pick<StudyFile, 'name' | 'study'>[]) => [
+  ...new Set(files.map((f) => (f.study && collectionOf(f.study) !== 'CELLxGENE' ? f.study : f.name))),
+]
+export const repeatRequest = (project: string, e: StudyEntry): RepeatRequest => ({
+  project,
+  entry: e.id,
+  asked: e.asked,
+  files: fileNames(e.files),
+  findings: e.findings ?? [],
+  studies: [...new Set(e.files.flatMap((f) => f.study ?? []))],
+})
+
+// What to look for in GEO. The names of files are of no use there and stay here.
+export function searchQuestion(asked: string, finding: string, files: string[]) {
+  let text = asked.replace(/@(?:[\w-]+|"[^"]*")\/(?:"[^"]*"|[^\s,;:?!)]+)|@"[^"]*"/g, ' ')
+  for (const name of files) text = text.replaceAll('@' + name, ' ').replaceAll(name, ' ')
+  text = text.replace(/\s+/g, ' ').replace(/\s+([,.;:?!)])/g, '$1').replace(/(?:\s*\b(?:in|from|with|using|of|and))+\s*([,.;:?!]|$)/gi, '$1')
+  text = text.replace(/^[\s,;:.]+|[\s,;:]+$/g, '').replace(/^\p{Ll}/u, (c) => c.toUpperCase())
+  return [
+    'Which other public dataset could show whether this finding holds in other people?',
+    'The finding: ' + finding.replace(/[\s.]+$/, '') + '.',
+    text && 'It answered this question: ' + text,
+  ].filter(Boolean).join('\n')
 }
 export type StudyQuestion = {
   text: string
@@ -62,7 +96,7 @@ export function foundIn(e: StudyEntry) {
     date,
     e.kind === 'task' ? 'Research report' : 'One analysis',
     e.certainty ? 'Certainty: ' + e.certainty : e.label,
-    e.files.map((f) => f.name).join(', '),
+    fileNames(e.files).join(', '),
   ]
     .filter(Boolean)
     .join(' · ')

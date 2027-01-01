@@ -16,6 +16,7 @@ import { useState } from 'react'
 import { labId, type Turn } from './api'
 import { CodeProgress } from './CodeResult'
 import { PaperValues, PlaceLink } from './PaperValues'
+import { StudiesToCheck } from './PublicDatasets'
 import { SaveToFiles } from './SaveToFiles'
 import { SuggestedFiles } from './SuggestedFiles'
 import { excluded, filesLabel, outputLink, shown, type GeneratedPlan } from './generatedCode'
@@ -722,6 +723,9 @@ export function ReportView({
           </ul>
         </>
       )}
+      {!!report.studies?.length && (
+        <StudiesToCheck studies={report.studies} model={turn.model} />
+      )}
       <PaperValues values={record?.values} title="Values from papers" />
       <DataNotice look={report.look} absent={report.absent} />
       {record && record.steps.length > 0 && (
@@ -729,6 +733,16 @@ export function ReportView({
           <summary>
             <ChevronDown size={15} /> Who was analysed, and how
           </summary>
+          {report.samples && (
+            <>
+              <strong>{report.samples.title}</strong>
+              <ul>
+                {report.samples.lines.map((l) => (
+                  <li key={l}>{l}</li>
+                ))}
+              </ul>
+            </>
+          )}
           <div className="table-wrap">
             <table className="analysed">
               <thead>

@@ -16,7 +16,7 @@ from .search_http import (
     registry_disclosure,
     route_for,
 )
-from .sources import PMC, PUBMED, REPORTER, TOOLS, TRIALS, WEB
+from .sources import PMC, PUBMED, REPORTER, STUDIES, TOOLS, TRIALS, WEB
 
 
 def unique_object(items):
@@ -102,8 +102,10 @@ class SearchResult(Contract):
     records: list[EvidenceRecord]
 
 
-def validate_result(kind, service, count, records, *, watch=False, screen=False):
+def validate_result(kind, service, count, records, *, watch=False, screen=False, most=None):
     limit = WATCH_LIMIT if watch and kind == PUBMED and service == NCBI else TOOLS[kind].limit
+    if most and kind in STUDIES:
+        limit = most
     if screen:
         if kind != PUBMED or watch:
             raise ValueError("Invalid candidate screen")

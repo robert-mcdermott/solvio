@@ -263,6 +263,20 @@
   line-height: 1.5;
   color: var(--body-text);
 }
+.paper-data {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin: 0;
+  padding: 8px 22px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--body-text);
+}
+.paper-data svg {
+  color: var(--strong-accent);
+}
 .paper-text {
   flex: 1;
   min-height: 0;
@@ -334,6 +348,12 @@
   outline: 2px solid #b98300;
   outline-offset: -2px;
 }
+/* The question box needs its own width beside the panel. */
+@media (max-width: 1340px) {
+  .paper-reader {
+    width: 41%;
+  }
+}
 @media (max-width: 1180px) {
   .paper-reader {
     position: fixed;
@@ -347,6 +367,7 @@
 @media (max-width: 560px) {
   .paper-reader > header,
   .paper-used,
+  .paper-data,
   .paper-text {
     padding-left: 16px;
     padding-right: 16px;

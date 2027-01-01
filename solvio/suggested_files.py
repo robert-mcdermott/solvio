@@ -92,6 +92,9 @@ def offered(root):
         if any(str(v.pk) in here or v.sha256 in same for v in versions):
             continue
         version = versions[0]
+        if (version.origin or {}).get("kind") == "dataset":
+            # The samples of a public study have to be confirmed before a question starts.
+            continue
         about = dict(name=file.name, size=version.size, sha256=version.sha256)
         if large_files.stays(version) and large_files.refused(workers, [about]):
             continue

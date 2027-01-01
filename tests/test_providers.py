@@ -175,6 +175,30 @@ def test_passage_budget_accounts_for_reasoning_and_small_contexts():
     )
 
 
+def test_a_short_plan_leaves_room_for_reasoning():
+    """Some models reason first and can't be told not to, so their levels are unknown here."""
+    route = SimpleNamespace(levels=[], context_window=None)
+    assert providers.output_limit(route, True, "default") == 2048
+
+
+@pytest.mark.parametrize(
+    "raw,found",
+    [
+        ('{"terms": ["a"]}', {"terms": ["a"]}),
+        ('```json\n{"a": {"b": [1]}}\n```', {"a": {"b": [1]}}),
+        ('{"a": 1}\n\nWait, that breaks a rule. Corrected:\n\n{"a": 2}', {"a": 2}),
+    ],
+)
+def test_the_last_object_of_a_reply_counts(raw, found):
+    assert providers.reply_object(raw) == found
+
+
+@pytest.mark.parametrize("raw", ["No.", '{"a": [{"b": 1}', '{"a": 1} or {maybe}'])
+def test_a_broken_reply_is_not_read_in_part(raw):
+    with pytest.raises(ValueError):
+        providers.reply_object(raw)
+
+
 def test_flash_cloud_disables_thinking_for_structured_calls_only():
     route = SimpleNamespace(
         provider="ollama",

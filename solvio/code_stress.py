@@ -51,12 +51,15 @@ def left_out(files, seed):
     return set(random.Random(seed).sample(sorted(found), len(found) // 2))
 
 
-def changed(data, mark, kind, seed, together, key=None, without=(), samples=(), visits=()):
+def changed(
+    data, mark, kind, seed, together, key=None, without=(), samples=(), visits=(), within=None
+):
     """Return a table with half of its rows, or with each set of columns shuffled as one.
 
     samples are the places of columns that swap their contents as a whole. The names stay in place,
     so this also works for a program that finds its columns by position. visits are sets of columns
-    with one measurement at several times, which also change places within each row.
+    with one measurement at several times, which also change places within each row. within is the
+    column of the person, if everyone is compared with themselves. Their own rows then swap.
     """
     head, header, body, encoding = opened(data, mark)
     pick = random.Random(seed)
@@ -67,12 +70,17 @@ def changed(data, mark, kind, seed, together, key=None, without=(), samples=(), 
         body = [body[i] for i in sorted(pick.sample(range(len(body)), (len(body) + 1) // 2))]
     else:
         body = [r + [""] * (len(header) - len(r)) for r in body]
+        people = keys(body, header.index(within)) if within else [""] * len(body)
+        apart = {}
+        for row, person in zip(body, people, strict=True):
+            apart.setdefault(person, []).append(row)
         for columns in together:
             places = [header.index(c) for c in columns]
-            moved = [[row[p] for p in places] for row in pick.sample(body, len(body))]
-            for row, cells in zip(body, moved, strict=True):
-                for p, cell in zip(places, cells, strict=True):
-                    row[p] = cell
+            for rows in apart.values():
+                moved = [[row[p] for p in places] for row in pick.sample(rows, len(rows))]
+                for row, cells in zip(rows, moved, strict=True):
+                    for p, cell in zip(places, cells, strict=True):
+                        row[p] = cell
         for columns in visits:
             places = [header.index(c) for c in columns]
             for row in body:
@@ -124,7 +132,7 @@ def attempt(spec, kind, seed, end):
             kind == "shuffle" and (f["shuffle"] or samples)
         ):
             sets = f["shuffle"], f.get("key"), without, samples, f.get("visits", [])
-            data = changed(data, f["mark"], kind, seed, *sets)
+            data = changed(data, f["mark"], kind, seed, *sets, within=f.get("within"))
         (folder / "in" / f["name"]).write_bytes(data)
     for name_kept in spec.get("beside", []):
         shutil.copy(Path("in") / name_kept, folder / "in" / name_kept)

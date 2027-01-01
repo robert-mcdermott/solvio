@@ -517,6 +517,8 @@ dialog:has(.result-card) {
 
 .task-plan {
   display: grid;
+  /* A long model name in a menu must not make it wider than a phone. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   padding: clamp(14px, 3vw, 24px);
   background: var(--panel);
@@ -697,6 +699,7 @@ form.task-plan textarea {
   min-height: 84px;
 }
 .code-language select {
+  max-width: 100%;
   font: inherit;
   padding: 6px 8px;
   color: var(--text);

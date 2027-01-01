@@ -760,6 +760,17 @@ input[type='checkbox']:disabled {
 .study-repeat [data-verdict='repeated'] {
   color: var(--text);
 }
+/* Two buttons beside a long answer would leave it a narrow column. */
+.study-list li:has(.study-actions .subtle + .subtle) {
+  flex-wrap: wrap;
+}
+.study-list li:has(.study-actions .subtle + .subtle) > div:first-child {
+  flex-basis: 100%;
+}
+.study-list li:has(.study-actions .subtle + .subtle) > .study-actions {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+}
 @media (max-width: 640px) {
   .study-list li:has(.study-actions .subtle) {
     flex-wrap: wrap;

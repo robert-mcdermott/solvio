@@ -4,6 +4,7 @@ import {
   ChevronRight,
   ChevronUp,
   Copy,
+  Database,
   Dna,
   Download,
   Ellipsis,
@@ -45,6 +46,8 @@ import { PdfPages } from './PdfPages'
 import { alertLabels } from './publications'
 import { CellsPreview, type CellsFile } from './CellsPreview'
 import { FileOrigin } from './FileOrigin'
+import { AddDataset, DatasetPanel, StudyCopies, refresh as refreshStudies } from './PublicDatasets'
+import { collectionOf } from './geoStudies'
 import { isCells, isKept, isSavedTable, keptProblem, MAX_BYTES } from './tableFiles'
 import { isWorkbook } from './workbook'
 import { libraryFile, MAX_READ, saveFile, type Entry, type Inventory, type Version } from './libraryInput'
@@ -126,6 +129,9 @@ export function FilesPage({ ws, start, ask, compare, openChat, back }: {
   const [progress, setProgress] = useState<{ message: string; canStop: boolean }>()
   const [toast, setToast] = useState<{ text: string; undo?: () => void }>()
   const [dropping, setDropping] = useState(false)
+  // A public study that is looked at before it is saved, and whether its number is being asked for.
+  const [study, setStudy] = useState('')
+  const [adding, setAdding] = useState(false)
   const stop = useRef(false)
   const live = useRef(true)
   const uploader = useRef<HTMLInputElement>(null)
@@ -207,6 +213,20 @@ export function FilesPage({ ws, start, ask, compare, openChat, back }: {
     return () => document.removeEventListener('click', outside)
   }, [menu])
 
+  useEffect(() => {
+    if (!study) return
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) setStudy('')
+    }
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  }, [study])
+  // Whether studies of the collection that a file came from can be looked up here.
+  const offered = (f: Entry) => {
+    const from = collectionOf(f.versions.find((v) => v.study)?.study ?? '')
+    return !!from && !!ws.publicDatasets?.collections.includes(from)
+  }
+
   const without = (id: string) =>
     setGone((list) => (Array.isArray(list) ? list.filter((f) => f.id !== id) : list))
 
@@ -218,6 +238,7 @@ export function FilesPage({ ws, start, ask, compare, openChat, back }: {
     setQuery('')
     setPicked([])
     setOpenId('')
+    setStudy('')
     setMenu('')
     setError('')
     setToast(undefined)
@@ -233,6 +254,7 @@ export function FilesPage({ ws, start, ask, compare, openChat, back }: {
       const next = await run()
       if (!live.current) return false
       if (next) setData(next)
+      if (ws.publicDatasets) void refreshStudies()
       setToast(done)
       return true
     } catch (e) {
@@ -447,6 +469,11 @@ export function FilesPage({ ws, start, ask, compare, openChat, back }: {
                 <button type="button" className="subtle" disabled={busy} onClick={() => setDialog({ kind: 'folder' })}>
                   <FolderPlus /> New folder
                 </button>
+                {ws.publicDatasets?.save && (
+                  <button type="button" className="subtle" onClick={() => setAdding(true)}>
+                    <Database /> Add public dataset
+                  </button>
+                )}
                 <button type="button" className="primary" disabled={busy} onClick={() => uploader.current?.click()}>
                   <Upload /> Upload
                 </button>
@@ -567,6 +594,7 @@ export function FilesPage({ ws, start, ask, compare, openChat, back }: {
                 </div>
               )}
               <UploadList title={title} report={setError} />
+              <StudyCopies ws={ws} changed={() => void refresh()} />
               {path && !query.trim() && (
                 <div className="file-crumbs" role="navigation" aria-label="Folder">
                   <button type="button" className="link" onClick={() => visit(project)}>
@@ -645,7 +673,10 @@ export function FilesPage({ ws, start, ask, compare, openChat, back }: {
                           setPicked(e.target.checked ? [...picked, f.id] : picked.filter((id) => id !== f.id))
                         }
                       />
-                      <button type="button" className="file-name" onClick={() => setOpenId(f.id)}>
+                      <button type="button" className="file-name" onClick={() => {
+                        setStudy('')
+                        setOpenId(f.id)
+                      }}>
                         <Icon name={f.name} />
                         <span>
                           <b title={f.name}>{f.name}</b>
@@ -726,7 +757,32 @@ export function FilesPage({ ws, start, ask, compare, openChat, back }: {
           )}
         </div>
       </div>
-      {opened && (
+      {study && (
+        <DatasetPanel
+          accession={study}
+          ws={ws}
+          project={project}
+          write={write}
+          ask={ask}
+          openFile={(id) => {
+            setStudy('')
+            void refresh().then((next) => next && reveal(id, next))
+          }}
+          close={() => setStudy('')}
+        />
+      )}
+      {adding && (
+        <AddDataset
+          from={ws.publicDatasets?.collections ?? []}
+          close={() => setAdding(false)}
+          look={(accession) => {
+            setAdding(false)
+            setOpenId('')
+            setStudy(accession)
+          }}
+        />
+      )}
+      {opened && !study && (
         <Details
           key={opened.id}
           file={opened}
@@ -738,6 +794,10 @@ export function FilesPage({ ws, start, ask, compare, openChat, back }: {
           close={() => setOpenId('')}
           show={reveal}
           openChat={openChat}
+          showStudy={offered(opened) ? setStudy : undefined}
+          renew={write && ws.publicDatasets?.save && offered(opened) ? {
+            project: opened.project ?? (lab ? 'lab' : null), folder: opened.folder ?? '',
+          } : undefined}
           ask={() => ask([opened])}
           save={(version) => void save(opened, version)}
           describe={() => setDialog({ kind: 'describe', file: opened })}
@@ -901,7 +961,7 @@ function reading({ name, paper }: Entry, size: number, worker?: { space: number;
     return 'Programs written by a model can’t read this file, because it is larger than 50 MB. Some built-in analyses can.'
 }
 
-function Details({ file, place, mine, worker, write, busy, close, show, openChat, ask, save, describe, replace }: {
+function Details({ file, place, mine, worker, write, busy, close, show, openChat, showStudy, renew, ask, save, describe, replace }: {
   file: Entry
   place: string
   mine: boolean
@@ -912,6 +972,9 @@ function Details({ file, place, mine, worker, write, busy, close, show, openChat
   close: () => void
   show: (file: string) => void
   openChat: (chat: string, turn: string) => void
+  showStudy?: (accession: string) => void
+  // Where a newer version of a public study goes.
+  renew?: { project: string | null; folder: string }
   ask: () => void
   save: (version: Version) => void
   describe: () => void
@@ -936,9 +999,9 @@ function Details({ file, place, mine, worker, write, busy, close, show, openChat
     return () => document.removeEventListener('keydown', key)
   }, [])
   const latest = file.versions[0]
-  // The newest version that a chat made. A later one can be an upload.
-  const [traced, trace] = useState(file.versions.find((v) => v.made)?.id)
-  const origin = file.versions.find((v) => v.id === traced) ?? file.versions.find((v) => v.made)
+  // The newest version from a chat or a public study. A later one can be an upload.
+  const [traced, trace] = useState('')
+  const origin = file.versions.find((v) => v.id === traced) ?? file.versions.find((v) => v.made || v.study)
   const note = reading(file, latest.size, worker)
   return (
     <aside className="file-detail" role="dialog" aria-label={file.name}>
@@ -991,11 +1054,14 @@ function Details({ file, place, mine, worker, write, busy, close, show, openChat
       )}
       {origin && (
         <FileOrigin
-          key={'from' + origin.id}
+          // The next version of a study keeps the message that it was found.
+          key={'from' + (origin.study ? 'study' : origin.id)}
           version={origin}
           current={origin === latest}
           show={show}
           openChat={openChat}
+          showStudy={showStudy}
+          place={renew}
         />
       )}
       {!!file.columns?.length && (
@@ -1025,7 +1091,7 @@ function Details({ file, place, mine, worker, write, busy, close, show, openChat
                 {i === 0 && file.by && ' · ' + (mine ? 'You' : file.by)}
               </small>
             </span>
-            {v.made && v !== origin && (
+            {(v.made || v.study) && v !== origin && (
               <button
                 type="button"
                 className="link"

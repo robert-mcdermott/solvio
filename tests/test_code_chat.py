@@ -634,6 +634,74 @@ def test_groups_are_counted_in_the_file():
     assert "groups is empty" in problems(estimates=[dict(name="x", value=1, null=0)])[0]
 
 
+def test_a_part_of_a_confirmed_group_is_counted_in_the_table_that_divides_it():
+    files = {
+        "groups.csv": b"sample,group\na,tumors\nb,tumors\nc,tumors\n",
+        "s_samples.csv": b"sample,BAP1,months\na,yes,5\nb,yes,\nc,no,7\nd,,9\n",
+    }
+
+    def problems(**group):
+        rows = [dict(file="groups.csv", read=3, used=2, excluded=[dict(reason="blank", n=1)])]
+        rows += [dict(file="s_samples.csv", read=4, used=2, excluded=[dict(reason="blank", n=2)])]
+        parsed = code_contract.Result.model_validate(
+            dict(
+                status="answered",
+                rows=rows,
+                estimates=[dict(name="x", value=1)],
+                groups=[dict(label="mutated", n=1, **group)],
+            )
+        )
+        return code_contract.check_groups(parsed, files)
+
+    whole = dict(file="groups.csv", where=dict(group="tumors"))
+    assert "give in file the table with the column that divides it" in problems(**whole)[0]
+    told = problems(**whole, without_blanks_in=["months"])[0]
+    assert "s_samples.csv has it. Give that file" in told
+    assert problems(file="s_samples.csv", where=dict(BAP1="yes")) == []
+
+
+def test_a_confirmed_group_can_be_counted_in_people():
+    """Two polyps of one person are two rows, and the program compares people."""
+    data = b"sample,group,person\n1,adenoma,a\n2,adenoma,a\n3,adenoma,b\n4,serrated,c\n"
+
+    def problems(n, name="groups.csv"):
+        group = dict(label="adenoma", n=n, file=name, where=dict(group="adenoma"))
+        parsed = code_contract.Result.model_validate(
+            dict(
+                status="answered",
+                rows=[dict(file=name, read=4, used=4)],
+                estimates=[dict(name="x", value=1)],
+                groups=[group],
+            )
+        )
+        return code_contract.check_groups(parsed, {name: data})
+
+    assert problems(3) == problems(2) == []
+    # The condition has to stay, because every confirmed group must be listed.
+    (told,) = problems(1)
+    assert 'keep where and add each="person"' in told and "leave where empty" not in told
+    assert "leave where empty" in problems(2, "mine.csv")[0]
+
+
+def test_an_extra_part_of_the_people_needs_no_condition():
+    data = b"group,person\nill,a\nill,b\nwell,c\nwell,a\n"
+
+    def problems(*groups):
+        parsed = code_contract.Result.model_validate(
+            dict(
+                status="answered",
+                rows=[dict(file="t.csv", read=4, used=4)],
+                estimates=[dict(name="x", value=1)],
+                groups=[dict(each="person", **g) for g in groups],
+            )
+        )
+        return code_contract.check_groups(parsed, {"t.csv": data})
+
+    ill, part = dict(label="ill", where=dict(group="ill"), n=2), dict(label="ill, not in both", n=1)
+    assert problems(ill, part) == []
+    assert len(problems(part)) == 1 and len(problems(ill, part | dict(n=4))) == 1
+
+
 def recount(*groups, estimates=(), rows=None, data=None):
     """What the check says about groups of a file where two outcomes have different blanks."""
     data = data or (
@@ -1145,6 +1213,21 @@ def test_replies_are_read_strictly():
     assert parse(left) == ("program", ("python", "x = 1\n"))
     kept = 's = """\n</parameter>\n"""\n'
     assert parse(program(kept)) == ("program", ("python", kept))
+    # A program whose end is written like a JSON string, also in place of the last line break.
+    meant = 'x = "a\\tb"\nif x:\n    print("one\\ntwo")\n    print(f"{x}")\n'
+    first, rest = meant.split("if x:\n")
+    end = json.dumps(rest)[1:-1]
+    assert parse(f"{FENCE}python\n{first}if x:\n{end}{FENCE}") == ("program", ("python", meant))
+    mixed = first + "if x:\n" + rest.replace("\\n", "\\\\n").replace('"', '\\"')
+    assert parse(program(mixed)) == ("program", ("python", meant))
+    # A quote that belongs to a sound program stays, and so does a program that can't be repaired.
+    for kept in ('print("a \\"b\\" c\\n")\n', 'x = (1,\nprint(\\"a")\n'):
+        assert parse(program(kept)) == ("program", ("python", kept))
+    # A program right behind a sentence counts, and not the output that the model made up after it.
+    made_up = f'{FENCE}json\n{{"answer": "B exceeded A."}}\n{FENCE}'
+    for tag in ("python", "r"):
+        glued = f"I look at the data first.{program('x = 1', tag)}\n{made_up}\nThat looks odd."
+        assert parse(glued) == ("program", (tag, "x = 1\n"))
     nested = program('s = """\n```json\n"""', "python")
     assert parse(nested + "\n")[0] == "program"
     for bad in ("", "no code", f'{FENCE}json\n{{"answer": ""}}\n{FENCE}', program("rm", "bash")):
@@ -1152,6 +1235,32 @@ def test_replies_are_read_strictly():
             parse(bad)
     with pytest.raises(code_contract.BadReply):
         parse(program("x = 1"), "r")
+
+
+def test_a_program_that_cannot_be_read_goes_back_without_a_run(desk):
+    d = desk
+    turn = Turn.objects.get(pk=d.ask().json()["id"])
+    d.script = [program("x = (1]\n"), program("x = 1\n")]
+    d.step()
+    assert CodeRun.objects.get(turn=turn).program == "x = 1\n"
+    assert code_contract.slip("python", "x = 1\nd.loc(a].copy()\n").startswith(
+        "Python can't read line 2 of your program: d.loc(a].copy()"
+    )
+    spec = 'print(f"{x[0]:>{w}} {{ ] {d!r}", {1: [2]})  # (]\n'
+    for language, code in (("python", 's = "a ] b"\n'), ("python", spec), ("r", "x <- (1]\n")):
+        assert not code_contract.slip(language, code)
+
+
+def test_long_decimals_in_an_answer_are_rounded():
+    short = code_contract.shortened
+    assert short("12,005.1234567 and 1,234,567.12345678 cells") == short(
+        "12005.1234567 and 1234567.12345678 cells"
+    )
+    assert short("0.17952541633609737, p=0.0000111627908, -0.1964779005524862.") == (
+        "0.1795, p=1.116e-05, -0.1965."
+    )
+    for kept in ("2.63 and 0.000123", "doi 10.12345678/abc", "v1.12345678.2"):
+        assert short(kept) == kept
 
 
 def test_workspace_settings_leave_built_in_jobs_alone(desk):

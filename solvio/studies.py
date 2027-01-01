@@ -116,10 +116,26 @@ def files_of(root):
             size=f.get("size", 0),
             sha256=f["sha256"],
             **({"version": f["version"]} if f.get("version") else {}),
+            **({"study": f["study"]} if f.get("study") else {}),
             **({"made": f["made"]["turn"]} if f.get("made", {}).get("turn") else {}),
         )
         for f in root.plan["generated"].get("files", ())
+        # The confirmed groups of a public study have the same name in every question.
+        if not f.get("groups")
     ]
+
+
+def finding(user, lab, project_id, wanted):
+    """The finding that someone wants to repeat, as (its answer, all answers of the project, itself).
+
+    None if it is no longer there.
+    """
+    entries = gather(user, lab, project_id)
+    entry = next((e for e in entries if e["id"] == str(wanted.entry)), None)
+    for found in repeats.offers([entry])[entry["id"]] if entry else ():
+        if found["step"] == wanted.step and found["estimate"]["name"] == wanted.estimate:
+            return entry, entries, found
+    return None
 
 
 def repeat_of(root):
@@ -416,7 +432,7 @@ def repeated(entries):
                     verdict=repeat["verdict"],
                     label=repeat["label"],
                     name=repeat["name"],
-                    files=[f["name"] for f in e["files"]],
+                    files=repeats.names_of(e["files"]),
                 )
             )
     return found

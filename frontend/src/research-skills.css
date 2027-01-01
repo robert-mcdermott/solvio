@@ -167,3 +167,6 @@ dialog:has(.research-skills) {
   font-size: 12px;
   margin-bottom: 6px;
 }
+small + .history-limit {
+  margin-left: 10px;
+}

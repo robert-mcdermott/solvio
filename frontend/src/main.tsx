@@ -36,6 +36,7 @@ import { lockIntent, lockMapping, threshold, testIntent, evaluateMapping } from 
 import { applyIntent, applyMappings, requestModel } from './mappingRun'
 import { hasMention, libraryFile, type Entry as LibraryEntry } from './libraryInput'
 import { CodeOffer, type CodeOptions, type CodeRequest } from './CodeOffer'
+import type { StudyRequest } from './SampleGroups'
 import { ReproduceOffer, type ReproduceRequest } from './Reproduced'
 import { MethodOffer, MethodSave, type MethodChoice, type MethodFile, type MethodRequest, type SaveRequest } from './MethodOffer'
 import { LabMethods } from './LabMethods'
@@ -44,8 +45,8 @@ import { asksForSteps, latestTask, partOf, planOf, refreshed, stagesOf, taskSear
 import { readColumns, suggest, type LabMethod } from './methodMatch'
 import { builtInReference } from './builtInReference'
 import type { AskAgain } from './StudyRecord'
-import type { RepeatRequest } from './projectStudy'
-import { RepeatFinding, type RepeatChoice } from './RepeatFinding'
+import { repeatRequest, type RepeatRequest, type Study, type StudyFinding } from './projectStudy'
+import { FindStudy, RepeatFinding, type RepeatChoice } from './RepeatFinding'
 import { Workers } from './Workers'
 import { FilesPage } from './FilesPage'
 import { UploadBadge } from './UploadList'
@@ -216,6 +217,8 @@ import { Composer } from './Composer'
 import { hasReviewableClaims } from './citations'
 import { Exchange, Records } from './Reading'
 import { PaperReader } from './PaperReader'
+import { DatasetPanel } from './PublicDatasets'
+import { isStudy } from './geoStudies'
 import { CompareDialog, type CompareRequest } from './CompareDialog'
 import { aboutTable, choices, type Choice } from './comparePapers'
 import { changeTable, type TableChange } from './PaperTable'
@@ -237,7 +240,11 @@ function requestedReview({ mode, plan }: Turn) {
   return plan.reviewRequested ?? !!plan.checkpoint
 }
 
-type AcceptedCode = Accepted & { question: string; plan: Turn['plan']; sources?: Turn['sources'] }
+type AcceptedCode = Accepted & {
+  question: string; plan: Turn['plan']; sources?: Turn['sources']
+  // Nothing for a question in chat.
+  mode?: Turn['mode']; tools?: string[]
+}
 const labels: Record<Panel, string> = {
   labs: 'Workspaces',
   createProject: 'New project',
@@ -495,6 +502,9 @@ function App() {
     at?: number
     note?: number
     list?: boolean
+    // A public study that the paper names, shown in its place, and where in the text it was opened.
+    study?: string
+    top?: number
   } | null>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
@@ -1200,9 +1210,15 @@ function App() {
   const tools =
     requestMode === 'research' || requestMode === 'deep' ? (routeChoice?.tools ?? sources) : []
   const selected = turns.find((t) => t.id === reading?.turn)
-  const openPaper = selected && reading && !reading.list ? readPaper(selected, reading.index + 1) : undefined
+  const openPaper = selected && reading && !reading.list && !reading.study ? readPaper(selected, reading.index + 1) : undefined
+  const publicStudy = (turn: Turn, index: number) => {
+    const source = turn.sources[index]
+    return ws.publicDatasets?.collections.some((c) => c === source?.kind) && isStudy(source.key) ? source : undefined
+  }
+  const openStudy = !selected || !reading || reading.list ? undefined
+    : reading.study ? { key: reading.study, title: undefined } : publicStudy(selected, reading.index)
   const openPlace = useCallback(
-    ({ turn, source, note }: PaperPlace) => setReading({ turn, index: source - 1, note }), [],
+    ({ turn, source, note }: Pick<PaperPlace, 'turn' | 'source' | 'note'>) => setReading({ turn, index: source - 1, note }), [],
   )
   const report = (e: unknown) => setError(e instanceof Error ? e.message : String(e))
   const [signinFailed, setSigninFailed] = useState(false)
@@ -1832,6 +1848,22 @@ function App() {
     offerCode(undefined)
     offerFinding(request)
   }
+  // Offer the finding that this chat is about, on a public study that is in Files.
+  async function repeatOn(study: string) {
+    const kept = [...turns].reverse().find((t) => t.plan.finding)?.plan.finding
+    const at = kept?.project ?? project!.id
+    const serial = generation.current
+    const { entries } = await api<Study>('projects/' + at + '/study')
+    if (serial !== generation.current) return
+    const entry = entries.find((e) => e.findings?.length && (kept ? e.id === kept.entry : e.thread === thread))
+    if (!entry)
+      throw Error(kept ? 'This finding is no longer in the project.' : 'This chat has no clear result to repeat yet.')
+    const chosen = entry.findings!.findIndex((f) => f.step === kept?.step && f.estimate === kept.name)
+    repeatFinding({ ...repeatRequest(at, entry), study, chosen: Math.max(0, chosen) })
+    if (innerWidth <= 1180) setReading(null)
+  }
+  const canRepeat = !!project && !!ws.generatedCode?.enabled && !!codeWorker &&
+    turns.some((t) => t.plan.finding || t.plan.generated?.result || t.plan.task)
   function pick(p: (typeof prompts)[number]) {
     setDataset(undefined)
     close()
@@ -3962,7 +3994,7 @@ function App() {
       return true
     }
     return together(goal, inputs) && !inputs.some(f => isWorkbook(f.name)) &&
-      proposeCode(question, inputs.map(f => ({ name: f.name, size: f.versions[0].size, version: f.versions[0].id })),
+      proposeCode(question, inputs.map(f => ({ name: f.name, size: f.versions[0].size, version: f.versions[0].id, study: f.versions[0].study ?? '' })),
         { project: inputs.find(f => f.project)?.project ?? undefined })
   }
 
@@ -4003,9 +4035,15 @@ function App() {
     }
     setWs((w) => ({ ...w, threads: [item, ...w.threads.filter((t) => t.id !== item.id)] }))
     if (!current()) return false
+    // A repeat or a search for a study starts its own chat, also from inside another one.
+    if (thread && accepted.thread !== thread) {
+      const unsent = text
+      navigate('')
+      setText(unsent)
+    }
     setTurns((old) => [...old, {
-      ...accepted, mode: 'chat', attachment: null, route, reasoning,
-      contextVersion: target?.version, project_origin: destination ?? null, tools: [],
+      attachment: null, route, reasoning, ...accepted, mode: accepted.mode ?? 'chat', tools: accepted.tools ?? [],
+      contextVersion: target?.version, project_origin: destination ?? null,
       status: 'running', answer: '', notice: '', sources: accepted.sources ?? [], searches: [], review: [],
     }])
     setProgress('Waiting to start')
@@ -4188,7 +4226,21 @@ function App() {
     }, project?.id, true)
   }
 
-  async function runCode(question: string, { language, check, second, steps, remember }: CodeOptions) {
+  // The study behind an offer, and the groups that an earlier answer used.
+  function studyOf(offer: CodeRequest): StudyRequest | undefined {
+    if (!offer.parent) {
+      const saved = offer.files.filter(f => f.version && f.study !== '')
+      return saved.length ? { files: saved.map(f => f.version!), unsure: saved.every(f => !f.study) } : undefined
+    }
+    const source = turns.find(t => t.id === offer.parent!.id)
+    const plan = source?.plan.generated
+    const files = plan?.files.filter(f => f.study && f.version).map(f => f.version!) ?? []
+    return files.length
+      ? { files, earlier: plan!.grouping && { question: source!.question, rules: plan!.grouping.rules } }
+      : undefined
+  }
+
+  async function runCode(question: string, { language, check, second, steps, remember, groups, unconfirmed }: CodeOptions) {
     if (!codeOffer || !target || busy || pending || calculating) return
     const { files, parts, parent, project: destination } = codeOffer
     await submitCode(async current => {
@@ -4204,23 +4256,36 @@ function App() {
         ...steps,
         question, language, route, reasoning, modelVersion: target.version,
         thread: thread || null, project: destination || null,
-        files: ids, requirements: parts, parent: parent?.id, check, reference, remember,
+        files: ids, requirements: parts, parent: parent?.id, check, reference, remember, groups, unconfirmed,
         second: second && { route: second.id, version: second.version },
       })
     }, destination, !!parent)
   }
 
   // Plans the repeat of a finding in a new chat. Nothing runs until its plan is fixed.
-  function runFinding({ files, finding, check, remember }: RepeatChoice) {
+  function runFinding({ files, finding, check, remember, groups }: RepeatChoice) {
     if (!findingOffer || !target?.version || busy || pending || calculating) return
     const { project: destination, entry } = findingOffer
     void submitCode(async current => {
-      const ids = await sendFiles(files.map(file => ({ name: file.name, size: file.size, file })), current)
+      const ids = await sendFiles(files, current)
       return ids && api<AcceptedCode>('code/tasks', 'POST', {
         question: finding.estimate, route, reasoning, modelVersion: target.version,
-        thread: null, project: destination, files: ids, check, remember,
+        thread: null, project: destination, files: ids, check, remember, groups,
         repeat: { entry, step: finding.step, estimate: finding.estimate },
       })
+    }, destination, true)
+  }
+
+  // Looks for a public study in a new chat, whose list can be repeated on.
+  function searchStudies(question: string, finding: StudyFinding) {
+    if (!findingOffer || !target?.version || busy || pending || calculating) return
+    const { project: destination, entry } = findingOffer
+    void submitCode(async () => {
+      const accepted = await api<AcceptedCode>('public-datasets/search', 'POST', {
+        question, route, reasoning, modelVersion: target.version, project: destination, entry,
+        step: finding.step, estimate: finding.estimate,
+      })
+      return { ...accepted, mode: 'research', tools: ['GEO'] }
     }, destination, true)
   }
 
@@ -4602,6 +4667,8 @@ function App() {
     <CodeOffer
       key={(codeOffer.parent?.id ?? '') + codeOffer.question}
       offer={codeOffer}
+      study={studyOf(codeOffer)}
+      reasoning={reasoning}
       model={target}
       models={ws.models.filter(m => m.version)}
       worker={codeWorker}
@@ -4610,13 +4677,28 @@ function App() {
       busy={calculating}
       status={computeStatus}
       run={(question, options) => void runCode(question, options)}
+      renew={files => offerCode({ ...codeOffer, files })}
       cancel={() => { offerCode(undefined); setError(''); focus() }}
+    />
+  ) : findingOffer?.search && target ? (
+    <FindStudy
+      key={findingOffer.entry + 'search'}
+      offer={findingOffer}
+      model={target}
+      busy={calculating}
+      run={searchStudies}
+      own={() => offerFinding({ ...findingOffer, search: false })}
+      cancel={() => { offerFinding(undefined); setError('') }}
     />
   ) : findingOffer && target && codeWorker ? (
     <RepeatFinding
-      key={findingOffer.entry}
+      key={findingOffer.entry + (findingOffer.study ?? '')}
       offer={findingOffer}
       model={target}
+      reasoning={reasoning}
+      publicData={!!ws.publicDatasets}
+      search={ws.publicDatasets && ws.tools.some(t => t.name === 'GEO')
+        ? chosen => offerFinding({ ...findingOffer, search: true, chosen }) : undefined}
       worker={codeWorker}
       refresh={checkWorkers}
       busy={calculating}
@@ -4762,6 +4844,7 @@ function App() {
           session: JSON.stringify([ws.name, ws.lab?.id, project?.id, thread, turns.length]),
           project, projects: ws.projects, fresh: !project && !thread, lab: ws.lab?.name,
           storageRunner: !!ws.anndataPilot, labInvestigations: ws.labInvestigations,
+          programs: !!codeWorker && !!target?.version,
           localFollowup: !!studyWatch.inspect || (storedEdit?.action.kind==='prepare' && !!storedEdit.action.guide) || storedEdit?.action.kind==='studyUpdate',
           versionSaved: updates.versionSaved,
           preview: previewSource(latest, project?.id),
@@ -5934,7 +6017,7 @@ function App() {
                         setError('')
                         offerCode({
                           question: again ? t.question : '', parts: [], language: plan.language,
-                          files: plan.files.map((f) => ({ name: f.original, size: f.size })),
+                          files: plan.files.filter((f) => !f.groups).map((f) => ({ name: f.original, size: f.size })),
                           project: project?.id, parent: { id: t.id, question: t.question, answered: !again },
                         })
                       } : undefined}
@@ -5948,7 +6031,7 @@ function App() {
                             setError('')
                             offerCode({
                               question: '', parts: [], language: plan.language, steps: true,
-                              files: plan.files.map((f) => ({ name: f.original, size: f.size })),
+                              files: plan.files.filter((f) => !f.groups).map((f) => ({ name: f.original, size: f.size })),
                               project: project?.id, parent: { id: t.id, question: t.question, answered: false },
                             })
                           }
@@ -5970,7 +6053,7 @@ function App() {
                               setError('')
                               offerCode({
                                 question, parts: [], language: plan.language,
-                                files: plan.files.map((f) => ({ name: f.original, size: f.size })),
+                                files: plan.files.filter((f) => !f.groups).map((f) => ({ name: f.original, size: f.size })),
                                 project: project?.id, parent: { id: t.id, question, answered: false },
                               })
                             }
@@ -6720,7 +6803,7 @@ function App() {
           at={reading.at}
           note={reading.note}
           moment={reading}
-          go={({ at, note }) => setReading({ ...reading, at, note })}
+          go={({ at, note }) => setReading({ ...reading, at, note, top: undefined })}
           list={() => setReading({ ...reading, at: undefined, note: undefined, list: true })}
           ask={editable && !busy && !awaiting && selected.id === turns.at(-1)?.id ? () => {
             // A question that is being written stays.
@@ -6728,15 +6811,43 @@ function App() {
             if (innerWidth <= 1180) setReading(null)
             focus()
           } : undefined}
+          top={reading.top}
+          study={ws.publicDatasets?.collections.includes('GEO') ? (study, top) => setReading({ ...reading, study, top }) : undefined}
           close={() => setReading(null)}
         />
       )}
-      {selected && reading && !openPaper && (
+      {selected && reading && openStudy && (
+        <DatasetPanel
+          accession={openStudy.key}
+          title={openStudy.title}
+          found={selected.plan.datasets?.studies.find((s) => s.accession === openStudy.key)}
+          genes={selected.plan.datasets?.genes}
+          moment={reading}
+          ws={ws}
+          project={project?.id ?? null}
+          write={editable}
+          all={reading.study ? undefined : () => setReading({ ...reading, list: true })}
+          back={reading.study ? () => setReading({ ...reading, study: undefined }) : undefined}
+          repeat={editable && !busy && !awaiting && canRepeat ? () => repeatOn(openStudy.key) : undefined}
+          ask={editable && !busy && !awaiting && !blockTable && !file ? (files) => {
+            // A question that is being written stays.
+            const names = files.map((f) => f.mention).join(' ') + ' '
+            setText((old) => (old.includes(names.trim()) ? old : names + old))
+            if (innerWidth <= 1180) setReading(null)
+            focus()
+          } : undefined}
+          openFile={openFiles}
+          close={() => setReading(null)}
+        />
+      )}
+      {selected && reading && !openPaper && !openStudy && (
         <Records
           list={selected.sources}
           active={reading.index}
           setActive={(index) => setReading({ ...reading, index, list: true })}
           read={(index) => readPaper(selected, index + 1)
+            ? () => setReading({ turn: selected.id, index }) : undefined}
+          study={(index) => publicStudy(selected, index)
             ? () => setReading({ turn: selected.id, index }) : undefined}
           bookmarks={ws.bookmarks}
           toggle={toggle}

@@ -172,6 +172,14 @@ def test_a_result_about_one_gene_need_not_change_when_others_are_removed():
     # A summary of all genes that never changes is still flagged.
     check = depends(one, many)
     assert len(check["problems"]) == 1 and "Median fold change stayed" in check["problems"][0]
+    # A few genes can have a second row or no name.
+    rows = [[str(i), f"g{i}"] for i in range(40)] + [["40", "g3"], ["41", ""]]
+    study = {"values.csv": (["gene_id", "gene"], rows)}
+    for name, found in (("Mean change, g7", {0}), ("Mean change, g3", set()), ("Mean", set())):
+        assert code_checks.about_one_row(outcome(name=name), study) == found
+    # In a column of groups, a name that stands there once is no row of its own.
+    arms = {"a.csv": (["arm"], [["drug"]] * 9 + [["placebo"]])}
+    assert not code_checks.about_one_row(outcome(name="Change, drug minus placebo"), arms)
     # A number in a name is not the ID of a row.
     assert not code_checks.about_one_row(
         outcome(name="Change at week 12"), {"a.csv": (["id"], [["12"], ["13"]])}

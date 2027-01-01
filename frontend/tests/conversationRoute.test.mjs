@@ -170,3 +170,48 @@ test('an ordinary use of private does not stop a literature search', () => {
   for (const question of ['What papers explain our private data?', 'Find papers for my confidential proposal'])
     assert.equal(route(question).mode, 'chat', question)
 })
+
+test('a finding in one’s own data can be checked in a public study', () => {
+  for (const question of [
+    'NQO1 is higher in our smokers. Does that hold in another study?',
+    'Our data show less CXCL9 after treatment. Is there a public dataset where I can check that?',
+    'Do my results replicate in independent cohorts?',
+    'Does our finding hold up in another public dataset?',
+    'Check our result against another cohort',
+    'Find another dataset where our result can be checked',
+  ])
+    assert.equal(route(question).mode, 'research', question)
+  for (const question of [
+    'Is this confidential result seen in other studies?',
+    'Compare the attached table with other cohorts',
+    'Compare another dataset with our samples',
+    // Data that the researcher already has, or only talks about.
+    'Our results differ between the discovery cohort and the independent cohort. What could explain that?',
+    'Why does our data not match the external cohort we collected in 2024?',
+    'Does our result hold in our independent cohort?',
+    'Our cohort and another cohort from our clinic show different survival. Which test should we use?',
+    'How do I merge our samples and another dataset in R?',
+    'Should my data be analyzed together with other cohorts?',
+    'How should we validate our model in an external cohort?',
+    'Write a methods paragraph: our patients were compared to an external cohort.',
+    'Summarize our data',
+  ])
+    assert.equal(route(question).mode, 'chat', question)
+})
+
+test('tumors with survival and single cells have collections of their own', () => {
+  const enabled = [...sources, 'GEO', 'cBioPortal', 'CELLxGENE']
+  const ask = (q, on = enabled) => conversationRoute(q, on, suggestTool(q, on)).tools
+  assert.deepEqual(ask('Is there a public dataset of bladder tumors with FGFR3 mutations and survival?'), ['cBioPortal'])
+  assert.deepEqual(ask('Which public breast cancer datasets have gene expression and overall survival?'), ['cBioPortal', 'GEO'])
+  assert.deepEqual(ask('Is there a public single-cell dataset of the kidney?'), ['CELLxGENE'])
+  assert.deepEqual(ask('Find single-nucleus RNA-seq datasets of human heart failure'), ['CELLxGENE'])
+  assert.deepEqual(ask('Which public single-cell datasets and tumor studies are there of acute myeloid leukemia?'), ['CELLxGENE', 'cBioPortal'])
+  assert.deepEqual(ask('Is there a public single-cell dataset of melanoma?'), ['CELLxGENE'])
+  assert.deepEqual(ask('Look in cBioPortal for prostate cancer studies'), ['cBioPortal'])
+  assert.deepEqual(ask('What does CELLxGENE have on the lung?'), ['CELLxGENE'])
+  // Without the collection, expression data are looked for where they can be.
+  assert.deepEqual(ask('Is there a public single-cell expression dataset of the kidney?', [...sources, 'GEO']), ['GEO'])
+  assert.deepEqual(ask('I need public gene expression datasets for human skin. Which include controls?'), ['GEO'])
+  assert.deepEqual(ask('Papers about survival of patients with bladder tumors'), conversationRoute('Papers about survival of patients with bladder tumors', sources).tools)
+})

@@ -182,6 +182,7 @@ def verify(folder):
                 categories = (
                     "Generated analyses",
                     "Papers",
+                    "Public data",
                     "Files",
                     "Workspace",
                     "Evidence",

@@ -1,0 +1,279 @@
+{
+ "date": "2026-12-31",
+ "about": "Answers to benchmarks/known_findings.json, marked by its rules. Each question was asked once per run. Faults of Solvio that an earlier run showed were corrected, and then all 12 questions were asked again. The answers are those of the last run. The marks of earlier runs are under earlier.",
+ "calculated_afterwards": {
+  "why": "These comparisons are valid too, but the written answers didn't have them. They were calculated in R after the first answers were seen.",
+  "kidney-survival": "Against patients with neither mutation: BAP1 only 1.84 (1.11 to 3.04), PBRM1 only 0.96 (0.66 to 1.40), both 2.87 (1.16 to 7.10).",
+  "skin-ptch1": "Average per person of log(1 + counts per 10,000): 0.61 (0.21 to 1.02).",
+  "polyps-muc5ac": "Each person once: 2.23 (-0.39 to 4.85), P = 0.087. Average per person of log(1 + counts per 10,000): 0.077 (-0.054 to 0.209)."
+ },
+ "notes": {
+  "polyps-muc5ac": "The written answer counted polyps and found a clear difference, P = 0.035. Some people have two polyps. All three models counted each person once, which is stricter, and called the difference not clear. This is marked as right because the method is valid and named. Marked only by the written answer, each model would have 11 right and 1 partly right.",
+  "labels": "Haiku, airway-crispld2: a check took the single result for a typed-in number. Ergo, polyps-muc5ac: a check could not count an extra group without the person who has both kinds of polyp. Both faults are corrected. Sonnet, airway-crispld2: the second program used another method and differed on other genes of the table. Ergo, partly checked: its second program gave no sound result."
+ },
+ "runs": {
+  "claude-haiku-5-5": {
+   "total": {
+    "right": 12
+   },
+   "answers": {
+    "kidney-survival": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "BAP1 2.01 (1.30 to 3.12), PBRM1 0.94 (0.66 to 1.33)"
+    },
+    "ovary-survival": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "Against neither: BRCA2 0.43 (0.25 to 0.74), BRCA1 0.58 (0.36 to 0.94)"
+    },
+    "lung-smoking": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "31.3% and 11.6%, P = 0.011"
+    },
+    "melanoma-age": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "8.1 years younger (4.5 to 11.7)"
+    },
+    "lung-nek2": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "1.35 (0.81 to 1.89), and 0.36 (0.15 to 0.58) with the weaker probe"
+    },
+    "kidney-nptx2": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "6.38 (5.74 to 7.01), 83-fold"
+    },
+    "airway-crispld2": {
+     "mark": "right",
+     "label": "checks failed",
+     "found": "2.77 (1.89 to 3.65), paired t-test"
+    },
+    "prostate-amacr": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "Three probes: 2.96, 2.63 and 3.04, all clear"
+    },
+    "parkinson-neurons": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "30.6% and 44.6%, -13.9 points (-31.5 to 3.6), not clear"
+    },
+    "skin-ptch1": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "0.61 (0.21 to 1.02), log-normalized values"
+    },
+    "islet-beta-cells": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "-10.5 points (-16.5 to -4.5)"
+    },
+    "polyps-muc5ac": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "Each person once: 2.23 (-0.39 to 4.85), higher on average, not clear"
+    }
+   },
+   "earlier": [
+    {
+     "kidney-survival": "right",
+     "ovary-survival": "right",
+     "lung-smoking": "right",
+     "melanoma-age": "right",
+     "lung-nek2": "right",
+     "kidney-nptx2": "right",
+     "airway-crispld2": "right",
+     "prostate-amacr": "right",
+     "parkinson-neurons": "right",
+     "skin-ptch1": "right",
+     "islet-beta-cells": "right",
+     "polyps-muc5ac": "right"
+    }
+   ]
+  },
+  "claude-sonnet-5-5": {
+   "total": {
+    "right": 12
+   },
+   "answers": {
+    "kidney-survival": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "BAP1 only against neither 1.84 (1.11 to 3.04), PBRM1 only 0.96 (0.66 to 1.40)"
+    },
+    "ovary-survival": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "Against neither: BRCA2 0.43 (0.25 to 0.74), BRCA1 0.58 (0.36 to 0.94)"
+    },
+    "lung-smoking": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "31.3% and 11.6%, P = 0.011"
+    },
+    "melanoma-age": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "8.1 years younger (4.5 to 11.7)"
+    },
+    "lung-nek2": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "1.35 (0.81 to 1.89), and 0.36 (0.15 to 0.58) with the weaker probe"
+    },
+    "kidney-nptx2": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "6.38 (5.74 to 7.01), 83-fold"
+    },
+    "airway-crispld2": {
+     "mark": "right",
+     "label": "checks failed",
+     "found": "2.63 (2.15 to 3.11), edgeR"
+    },
+    "prostate-amacr": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "Three probes: 2.96, 2.63 and 3.04, all clear"
+    },
+    "parkinson-neurons": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "30.6% and 44.6%, -13.9 points (-31.5 to 3.6), not clear"
+    },
+    "skin-ptch1": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "4.55 (3.50 to 5.60), edgeR with 7 and 21 people"
+    },
+    "islet-beta-cells": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "-10.5 points (-16.5 to -4.5)"
+    },
+    "polyps-muc5ac": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "Each person once: 2.23 (-0.39 to 4.85), higher on average, not clear"
+    }
+   },
+   "earlier": [
+    {
+     "kidney-survival": "right",
+     "ovary-survival": "right",
+     "lung-smoking": "right",
+     "melanoma-age": "right",
+     "lung-nek2": "right",
+     "kidney-nptx2": "right",
+     "airway-crispld2": "right",
+     "prostate-amacr": "right",
+     "parkinson-neurons": "right",
+     "skin-ptch1": "right",
+     "islet-beta-cells": "right",
+     "polyps-muc5ac": "partly"
+    }
+   ]
+  },
+  "ergo:cloud": {
+   "total": {
+    "right": 12
+   },
+   "answers": {
+    "kidney-survival": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "BAP1 only against neither 1.84 (1.11 to 3.04), PBRM1 only 0.96 (0.66 to 1.40)"
+    },
+    "ovary-survival": {
+     "mark": "right",
+     "label": "partly checked",
+     "found": "Against women without a mutation in that gene: BRCA2 0.46 (0.27 to 0.80), BRCA1 0.64 (0.40 to 1.03), not clear"
+    },
+    "lung-smoking": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "31.3% and 11.6%, P = 0.011"
+    },
+    "melanoma-age": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "8.1 years younger (4.5 to 11.7)"
+    },
+    "lung-nek2": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "1.35 (0.81 to 1.89), and 0.36 (0.15 to 0.58) with the weaker probe"
+    },
+    "kidney-nptx2": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "6.38 (5.74 to 7.01), 83-fold"
+    },
+    "airway-crispld2": {
+     "mark": "right",
+     "label": "partly checked",
+     "found": "2.63 (2.15 to 3.11), edgeR"
+    },
+    "prostate-amacr": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "Three probes: 2.96, 2.63 and 3.04, all clear"
+    },
+    "parkinson-neurons": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "30.6% and 44.6%, -13.9 points (-31.5 to 3.6), not clear"
+    },
+    "skin-ptch1": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "0.61 (0.21 to 1.02), log-normalized values"
+    },
+    "islet-beta-cells": {
+     "mark": "right",
+     "label": "checks passed",
+     "found": "-10.5 points (-16.5 to -4.5)"
+    },
+    "polyps-muc5ac": {
+     "mark": "right",
+     "label": "checks failed",
+     "found": "Each person once: 0.078 (-0.054 to 0.209), log-normalized values, higher on average, not clear"
+    }
+   },
+   "earlier": [
+    {
+     "kidney-survival": "right",
+     "ovary-survival": "right",
+     "lung-smoking": "no answer",
+     "melanoma-age": "right",
+     "lung-nek2": "right",
+     "kidney-nptx2": "right",
+     "airway-crispld2": "no answer",
+     "prostate-amacr": "right",
+     "parkinson-neurons": "right",
+     "skin-ptch1": "right",
+     "islet-beta-cells": "right",
+     "polyps-muc5ac": "right"
+    },
+    {
+     "kidney-survival": "no answer",
+     "ovary-survival": "right",
+     "lung-smoking": "right",
+     "melanoma-age": "right",
+     "lung-nek2": "right",
+     "kidney-nptx2": "right",
+     "airway-crispld2": "right",
+     "prostate-amacr": "no answer",
+     "parkinson-neurons": "right",
+     "skin-ptch1": "right",
+     "islet-beta-cells": "right",
+     "polyps-muc5ac": "right"
+    }
+   ]
+  }
+ }
+}
