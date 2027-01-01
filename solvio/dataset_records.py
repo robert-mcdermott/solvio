@@ -1,7 +1,7 @@
-"""Records of public studies in GEO: read once, kept for everyone, and shown to those who may ask.
+"""Records of public studies: read once, kept for everyone, and shown to those who may ask.
 
 A record says who was measured and what was noted about them. It holds no values and nothing about
-the people who looked at it. NCBI receives the number of the study, and never a question.
+the people who looked at it. The collection receives the number of the study, and never a question.
 """
 
 import asyncio
@@ -18,35 +18,51 @@ from django.http import Http404, JsonResponse
 from django.utils import timezone
 from django.views.decorators.http import require_GET
 
-from . import geo_files, geo_records
+from . import cbioportal, cellxgene, geo_files, geo_records, study_lists
 from .access import allowed, error, is_guest, scope
-from .geo_records import PROBLEMS, Unusable
+from .geo_records import Unusable
 from .models import PublicDataset
-from .ncbi import NCBI
 from .search_policy import search_access
-from .sources import GEO
+from .sources import CBIO, CELLS
+from .study_kinds import available, folder, kind_of, page, said
 
 log = logging.getLogger(__name__)
 
 FRESH = timedelta(days=30)
-# A study that could not be read may be public soon, and NCBI may answer again in a moment.
+# A study that could not be read may be public soon, and a service may answer again in a moment.
 AGAIN = timedelta(hours=1)
 SOON = timedelta(seconds=15)
-LEASE = timedelta(minutes=2)
+LEASE = timedelta(minutes=5)
 SECONDS = 60
 PRIVATE = {"Cache-Control": "private, no-store"}
 # Rows of the samples table that the interface gets at once.
 SHOWN = 200
 
 
-def permitted(user, lab):
-    """Whether this workspace may ask GEO."""
-    return (
-        user.is_authenticated
-        and allowed(user)
-        and not is_guest(user)
-        and search_access(lab).services.get(GEO) == NCBI
-    )
+def collections(user, lab):
+    """The collections that this person may ask in this workspace."""
+    if not user.is_authenticated or not allowed(user) or is_guest(user):
+        return []
+    return available(search_access(lab).services)
+
+
+def permitted(user, lab, accession):
+    kind = kind_of(accession)
+    return bool(kind) and kind.name in collections(user, lab)
+
+
+async def read_study(client, accession):
+    """The record of a study from its collection."""
+    kind = kind_of(accession).name
+    if kind == CELLS:
+        # The list says where the file is. The first one takes the service half a minute.
+        about = await study_lists.entry(CELLS, client, accession)
+        async with asyncio.timeout(SECONDS):
+            return await cellxgene.read_study(client, about)
+    async with asyncio.timeout(SECONDS):
+        if kind == CBIO:
+            return await cbioportal.read_study(client, accession)
+        return await geo_files.read_study(client, accession)
 
 
 def current(row):
@@ -86,12 +102,11 @@ def stored(accession):
 
 
 async def obtain(client, accession):
-    """The record of a study, from the last days or from NCBI."""
+    """The record of a study, from the last days or from its collection."""
     if record := await sync_to_async(stored)(accession):
         return record
     try:
-        async with asyncio.timeout(SECONDS):
-            record = await geo_files.read_study(client, accession)
+        record = await read_study(client, accession)
     except Unusable as exc:
         await sync_to_async(keep)(accession, problem=str(exc))
         raise
@@ -122,11 +137,8 @@ async def poll():
         return
     problem, record = "away", None
     try:
-        async with (
-            asyncio.timeout(SECONDS),
-            httpx.AsyncClient(timeout=30, trust_env=False) as client,
-        ):
-            record = await geo_files.read_study(client, accession)
+        async with httpx.AsyncClient(timeout=30, trust_env=False) as client:
+            record = await read_study(client, accession)
             problem = ""
     except Unusable as exc:
         problem = str(exc)
@@ -171,14 +183,28 @@ def described(record, most=SHOWN):
     return {
         **shown,
         "pubmed": record["pubmed"],
-        "url": geo_records.PAGE + record["accession"],
-        "organisms": sorted({s["organism"] for s in record["samples"] if s.get("organism")})[:5],
+        "url": page(record["accession"]),
+        "collection": kind_of(record["accession"]).name,
+        "unit": kind_of(record["accession"]).unit,
+        "folder": folder(record),
+        "organisms": record.get("organisms")
+        or sorted({s["organism"] for s in record["samples"] if s.get("organism")})[:5],
         "platforms": [p for p in geo_records.groups(record) if p][:20],
         "count": len(record["samples"]),
         "facts": geo_records.outline(record, labels=8, facts=400),
         "columns": lines[0],
         "rows": lines[1:],
-        "problem": PROBLEMS.get(record["problem"], ""),
+        "problem": said(record["accession"], record["problem"]),
+        **{
+            k: record[k]
+            for k in ("paper", "year", "doi", "group", "cells", "donors")
+            if record.get(k)
+        },
+        # A dataset can consist of cells that are all in another one, too.
+        **({"copy": True} if record.get("first") == [False] else {}),
+        **({"cellTypes": record["cell_types"]} if record.get("cell_types") else {}),
+        **({"often": record["often"][:40]} if "often" in record else {}),
+        **({"measured": measured(tables[0]["use"])} if tables and "use" in tables[0] else {}),
         "tables": [
             {
                 "source": t["source"],
@@ -196,15 +222,23 @@ def described(record, most=SHOWN):
     }
 
 
+def measured(use):
+    """The measurements of a tumor study that can be saved for chosen genes, by their names there."""
+    return {
+        what: {"name": p["name"], "about": p["said"], "scaled": bool(p.get("scaled"))}
+        for what, p in use.items()
+    }
+
+
 @require_GET
 def show(request, accession):
     """The record of a study. If it isn't here yet, the worker reads it and the browser asks again."""
-    if not geo_records.STUDY.fullmatch(accession):
+    if not (kind := kind_of(accession)):
         raise Http404
     with transaction.atomic():
         lab = scope(request)
-        if not permitted(request.user, lab):
-            return error("GEO isn’t available in this workspace.", 403)
+        if not permitted(request.user, lab, accession):
+            return error(f"{kind.name} isn’t available in this workspace.", 403)
         row = PublicDataset.objects.filter(pk=accession).first()
         if not current(row) and not (row and row.asked):
             now = timezone.now()
@@ -213,8 +247,9 @@ def show(request, accession):
     if not row or row.content is None:
         if not current(row):
             return JsonResponse({"state": "reading"}, headers=PRIVATE)
-        return JsonResponse({"state": "failed", "problem": PROBLEMS[row.problem]}, headers=PRIVATE)
-    # An older record stays useful while NCBI is asked again.
+        why = said(accession, row.problem)
+        return JsonResponse({"state": "failed", "problem": why}, headers=PRIVATE)
+    # An older record stays useful while the collection is asked again.
     touch(row)
     record = geo_records.unpack(row.content)
     study = described(record, None if request.GET.get("rows") == "all" else SHOWN)

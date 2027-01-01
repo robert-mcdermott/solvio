@@ -111,6 +111,13 @@ export function chatMenu(
   ].filter(([cmd]) => cmd.startsWith(text.trim().toLowerCase()))
 }
 
+// “Which public datasets could show the time to recurrence?” looks for data. These tools need a table.
+const findsData =
+  /\b(?:geo|gse\d+|cbio ?portal|cell ?x ?gene|public(?:ly available)? (?:[\w-]+ ){0,4}(?:data ?sets?|data|stud(?:y|ies)|cohorts?)|(?:which|find|are there|is there|any) (?:[\w-]+ ){0,6}(?:data ?sets?|cohorts?))\b/
+
+// A saved public study. Its samples are confirmed first and a program does the rest.
+const savedStudy = /(?:^|\s)@\S+_(?:samples\.csv|values\.csv\.gz|cells\.h5ad)(?:\s|$)/
+
 export function chatSkill(text: string, explicitOnly = false): Skill | undefined {
   const q = text.trim().toLowerCase()
   const command = q.split(/\s+/)[0]
@@ -118,6 +125,8 @@ export function chatSkill(text: string, explicitOnly = false): Skill | undefined
   if (
     explicitOnly ||
     !q ||
+    findsData.test(q) ||
+    savedStudy.test(q) ||
     /\b(explain|define|teach|how (do|can|should) i|what (is|are|does|do|can)|when (is|should)|how (does|is)|describe|interpret|why|find papers|literature|search|pubmed|papers about|review articles|do not|don't|without)\b/.test(
       q,
     )

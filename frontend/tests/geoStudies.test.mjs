@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  afterSaving,
+  cancerGenes,
+  collectionOf,
   copyShare,
   factName,
   factText,
+  genesIn,
   isStudy,
+  measuredText,
   mentionsOf,
   repeatable,
   sharedText,
@@ -14,6 +19,7 @@ import {
   studiesNamed,
   studyFacts,
   studyGaps,
+  studyLabel,
   studyNumber,
   studyPill,
   studyReason,
@@ -81,6 +87,8 @@ test('facts keep the authors’ words and say what is blank', () => {
     'current (3), never (2); blank for 1 sample',
   )
   assert.equal(factText({ name: 'age', known: 6, range: [21, 73.5], words: 2 }, 6), '21 to 73.5; 2 samples with words instead')
+  assert.equal(factText({ name: 'Year of Diagnosis', known: 6, range: [2001, 2010] }, 6), '2001 to 2010')
+  assert.equal(factText({ name: 'Days to last contact', known: 6, range: [0, 2861] }, 6), '0 to 2,861')
   assert.equal(factText({ name: 'id', known: 6, different: 6, example: 'P1' }, 6), '6 different values, such as “P1”')
   assert.equal(factText({ name: 'day', known: 6, values: [['1', 6]], more: 3 }, 6), '1 (6) and 3 more values')
   assert.equal(factText({ name: 'title', known: 6, pattern: true, values: [['# lesional', 6]] }, 6), '… lesional (6)')
@@ -174,4 +182,79 @@ test('a repeat can use studies of its project, of the lab and of the researcher'
   assert.deepEqual(offered.map((s) => s.title), ['Airways', 'Airways', 'GSE6 GPL96 · Airways', 'GSE6 GPL570 · Airways'])
   assert.deepEqual(offered.map((s) => s.accession), ['GSE2', 'GSE3', 'GSE6', 'GSE6'])
   assert.ok(offered.every((s) => s.files.length === 2))
+})
+
+const cells = '0a1b2c3d-0000-4000-8000-00000000000a'
+
+test('a number says which collection it is from', () => {
+  assert.equal(collectionOf('GSE1'), 'GEO')
+  assert.equal(collectionOf('brca_metabric'), 'cBioPortal')
+  assert.equal(collectionOf(cells), 'CELLxGENE')
+  assert.equal(collectionOf('metabric'), undefined)
+  assert.equal(studyNumber(' BRCA_metabric '), 'brca_metabric')
+  assert.equal(studyNumber('https://www.cbioportal.org/study/summary?id=brca_metabric'), 'brca_metabric')
+  assert.equal(studyNumber('https://www.cbioportal.org/results?cancer_study_list=ov_tcga&tab=x'), 'ov_tcga')
+  assert.equal(studyNumber(`https://cellxgene.cziscience.com/e/${cells}.cxg/`), cells)
+  assert.equal(studyNumber('https://example.org/some_page'), '')
+  assert.equal(studyLabel(cells, 'Kidney atlas'), 'Kidney atlas')
+  assert.equal(studyLabel('GSE1', 'Kidney atlas'), 'GSE1')
+})
+test('donors and tumors are counted in their own words', () => {
+  const donors = study({ accession: cells, donors: 45, samples: undefined, cells: 300123, paper: 'Doe et al. (2021) Cell' })
+  assert.equal(studyFacts(donors), 'CELLxGENE · 45 donors · 300,123 cells · Doe et al. (2021) Cell')
+  assert.equal(
+    studyReason({ ...donors, groups: [{ name: 'disease', samples: 20 }, { name: 'healthy', samples: 1 }] }),
+    'Disease (20 donors), healthy (1 donor).',
+  )
+  const tumors = study({ accession: 'brca_x', genes: [['TP53', 864, 2433], ['PTEN', 3, 90]], why: 'Survival for each patient' })
+  assert.equal(
+    studyReason(tumors),
+    'Survival for each patient. TP53 is mutated in 864 of 2,433 tested samples. PTEN is mutated in 3 of 90 tested samples.',
+  )
+  const shares = [{ with: cells, name: 'Kidney atlas', unit: 'donor', samples: 3 }]
+  assert.equal(sharedText(study({ shares })), '3 donors are also in “Kidney atlas”. Don’t count both.')
+  assert.equal(factText({ name: 'sex', known: 5, values: [['male', 5]] }, 6, 'donor'), 'male (5); blank for 1 donor')
+})
+test('the heading names the collections that were read', () => {
+  const list = [study(), study({ accession: 'brca_x' }), study({ accession: cells })]
+  assert.equal(studiesHeading({ ...found(...list), unjudged: true }), 'Three studies in GEO, cBioPortal and CELLxGENE')
+  assert.equal(studiesHeading({ ...found(list[1]), unjudged: true }), 'One study in cBioPortal')
+})
+test('genes are read from what a person types', () => {
+  assert.deepEqual(genesIn('tp53, PIK3CA;\nHLA-A TP53'), { genes: ['TP53', 'PIK3CA', 'HLA-A'], wrong: [] })
+  assert.deepEqual(genesIn('TP53 (p53) 123'), { genes: ['TP53'], wrong: ['(p53)', '123'] })
+  assert.deepEqual(genesIn(''), { genes: [], wrong: [] })
+  assert.ok(genesIn(cancerGenes.join(' ')).wrong.length === 0 && new Set(cancerGenes).size === 50)
+})
+test('what a tumor study measured is listed', () => {
+  const m = { name: '', about: '', scaled: false }
+  assert.equal(measuredText({ measured: { mutations: m, copies: m, expression: m } }), 'mutations, copy number and expression')
+  assert.equal(measuredText({ measured: { mutations: m, expression: { ...m, scaled: true } } }), 'mutations and expression (listed as z-scores)')
+  assert.equal(measuredText({}), '')
+})
+test('progress names the service that is asked', () => {
+  assert.equal(stageText({ stage: 'copying', accession: cells }), 'Copying from CELLxGENE')
+  assert.equal(stageText({ stage: 'genes', accession: 'brca_x' }), 'Asking cBioPortal for the genes')
+  assert.equal(stageText({ stage: 'away', accession: 'GSE1' }), 'NCBI doesn’t answer. Solvio tries again by itself.')
+})
+test('saved tables of the other collections say what they hold', () => {
+  assert.equal(valuesText({ source: 'h5ad', cells: 1200, donors: 9 }), '1,200 cells of 9 donors, the original file from CELLxGENE.')
+  assert.equal(
+    valuesText({ source: 'portal', rows: 2, measured: { expression: 'mRNA expression' }, scaled: false }),
+    '2 genes from cBioPortal: mRNA expression.',
+  )
+  const dataset = { ...cellsStudy() }
+  assert.deepEqual(repeatable([dataset], null), [])
+})
+function cellsStudy() {
+  return {
+    accession: 'brca_x', title: 'Tumors', project: null, folder: 'Public data/brca_x', count: 3,
+    files: [{ file: 'a', name: 'brca_x_samples.csv' }, { file: 'b', name: 'brca_x_values.csv.gz' }],
+  }
+}
+
+test('only studies from GEO are offered for a repeat', () => {
+  assert.equal(afterSaving(['GSE1', 'GSE2']), 'You can then repeat the finding on it from the study record.')
+  assert.equal(afterSaving(['brca_tcga']), 'You can then ask the same question about it.')
+  assert.match(afterSaving(['brca_tcga', 'GSE1']), /same question about it\. On a study from GEO, you can also repeat/)
 })

@@ -123,8 +123,22 @@ def test_a_reply_that_can_not_be_used(raw):
         dataset_fit.judged(raw, {1: record()}, QUESTION)
 
 
+@pytest.mark.parametrize(
+    ("question", "genes"),
+    [
+        ("Does survival differ by TP53 mutation?", ["TP53"]),
+        ("Do HER2 positive tumors with lost p53 and PD-L1 differ?", ["ERBB2", "TP53", "CD274"]),
+        ("FGFR3-mutant and BRCA1/2-mutant tumors", ["FGFR3", "BRCA1", "BRCA2"]),
+        ("The set of MSK-IMPACT patients, and the IMPACT of age", []),
+        ("met patients who can kit up", []),
+    ],
+)
+def test_genes_are_found_in_a_question(question, genes):
+    assert dataset_fit.genes_of(question) == genes
+
+
 def test_a_question_about_one_study_needs_no_judgment():
-    assert dataset_fit.judged(reply(need=""), {1: record()}, QUESTION) == ({}, "")
+    assert dataset_fit.judged(reply(need=""), {1: record()}, QUESTION) == ({}, "", ["NQO1"])
 
 
 def test_the_text_for_the_answer_holds_the_recorded_facts():
@@ -144,7 +158,13 @@ def test_shared_samples_count_for_the_later_study():
     assert dataset_fit.overlaps(records, [2, 1, 3], {}) == {
         1: [{"with": "GSE900002", "samples": 3}]
     }
-    saved = {"GSE77": [{"sample": "GSM900101"}], "GSE900003": records[3]["samples"]}
+    saved = {
+        n: {"accession": n, "title": "Saved", "samples": samples}
+        for n, samples in (
+            ("GSE77", [{"sample": "GSM900101"}]),
+            ("GSE900003", records[3]["samples"]),
+        )
+    }
     assert dataset_fit.overlaps(records, [3], saved) == {
         3: [{"with": "GSE77", "samples": 1, "saved": True}]
     }
@@ -266,10 +286,10 @@ def ncbi(monkeypatch):
 
 
 def test_studies_close_to_the_question_come_first(ncbi):
-    attempts, records = asyncio.run(evidence.find_studies(["smokers", "airway"], 12))
+    attempts, records = asyncio.run(evidence.find_studies(GEO, ["smokers", "airway"], 12))
     assert [r["key"] for r in records] == ["GSE900004", "GSE900001", "GSE900003", "GSE900002"]
     assert [(a["count"], a["kept"]) for a in attempts] == [(2, 2), (4, 2)]
-    _, records = asyncio.run(evidence.find_studies(["smokers", "airway"], 2))
+    _, records = asyncio.run(evidence.find_studies(GEO, ["smokers", "airway"], 2))
     assert len(records) == 2
 
 
@@ -294,7 +314,7 @@ class Model:
         yield said
 
 
-def ask(monkeypatch, *replies):
+def ask(monkeypatch, *replies, **given):
     user = User.objects.create_user("ann")
     thread = Conversation.objects.create(owner=user, title="x")
     turn = Turn.objects.create(
@@ -304,12 +324,13 @@ def ask(monkeypatch, *replies):
         tools=[GEO],
         provider="ollama",
         model="ergo:cloud",
-        plan={"policy": signature(None)},
+        plan={"policy": signature(None), **given},
         status="running",
         started=timezone.now(),
     )
     terms = '{"terms":["smokers","airway"],"trials":false,"resource":"expression_data"}'
-    model = Model(terms, *replies)
+    # A step that looks up given words needs no model to choose them.
+    model = Model(*([] if "lookups" in given else [terms]), *replies)
     for module in ("agent", "evidence", "dataset_fit"):
         monkeypatch.setattr(f"solvio.{module}.generate", model)
 
@@ -356,6 +377,24 @@ def test_a_question_gets_its_studies_with_reasons(monkeypatch, ncbi):
     assert not any("NQO1" in term for term in ncbi.asked)
     # The next question about these studies needs no new reading.
     assert PublicDataset.objects.exclude(content=None).count() == 3
+
+
+def test_a_lookup_never_recommends_the_study_that_the_task_analysed(monkeypatch, ncbi):
+    again = {**GOOD, "study": "GSE900004"}
+    turn, model, _ = ask(
+        monkeypatch,
+        reply(GOOD, NOT, again),
+        "Use GSE900001 first [1].",
+        lookups=[{"kind": GEO, "terms": ["smokers", "airway"]}],
+        analysed=["GSE900004"],
+    )
+    assert turn.status == "complete", turn.notice
+    listed = {e["accession"]: e for e in turn.plan["datasets"]["studies"]}
+    assert listed["GSE900004"]["first"] and not dataset_fit.usable(listed["GSE900004"])
+    assert dataset_fit.usable(listed["GSE900001"]) and "first" not in listed["GSE900001"]
+    told = json.loads(model.calls[-1][2])
+    assert told["theFindingCameFrom"] == {"studies": ["GSE900004"]}
+    assert [s.get("thisIsTheFirstData", False) for s in told["studyList"]].count(True) == 1
 
 
 def test_an_unreadable_judgment_is_asked_for_once_more(monkeypatch, ncbi):

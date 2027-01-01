@@ -439,8 +439,8 @@ def blocks(report, task, planner, writer):
 
 PUBLIC = (
     "These studies seem to have the groups that the question needs, judged from what their authors "
-    "recorded in GEO. They weren’t analysed for this report, and some of their people may also be in "
-    "the data used here."
+    "recorded. They weren’t analysed for this report, and some of their people may also be in the data "
+    "used here."
 )
 
 

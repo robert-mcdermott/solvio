@@ -14,6 +14,7 @@ from solvio.catalog import routes
 from solvio.meter import Meter
 from solvio.models import CodeInput, LabEvent, LibraryVersion, Turn
 from solvio.providers import ProviderError
+from solvio.sources import GEO, UNIPROT
 from tests.test_code_chat import desk, final, native_pool, program, result, shared  # noqa: F401
 from tests.test_file_spaces import store  # noqa: F401
 from tests.test_research_tasks import block, lead, planned  # noqa: F401
@@ -122,6 +123,31 @@ def proposed(d, **more):
 
 
 # The card
+
+
+def test_a_gene_that_was_not_saved_is_offered_before_a_model_is_asked(table):
+    d, tumors = table, "blca_made_2020"
+    origin = {"accession": tumors, "collection": "cBioPortal", "chosen": ["TP53"]}
+    text = b"sample,Patient,TP53 mutated\nS1,P1,yes\nS2,P2,no\nS3,P3,no\nS4,P4,yes\n"
+    saved = d.save(tumors + "_samples.csv", text, "samples", "Public data/" + tumors, **origin)
+    asking = {"files": [saved], "question": "Do tumors with FGFR3 or HER2 changes differ by TP53?"}
+    answer = d.groups(**asking).json()
+    assert (answer["kind"], answer["genes"], answer["study"]) == (
+        "genes",
+        ["FGFR3", "ERBB2"],
+        tumors,
+    )
+    assert answer["place"] == {"project": None, "folder": "Public data/" + tumors}
+    assert answer["why"].startswith("The saved study doesn’t have FGFR3 and ERBB2 yet.")
+    assert not d.asked
+    # The researcher can go on without it.
+    one = {"name": "mutated", "all": [{"fact": "TP53 mutated", "test": "is", "values": ["yes"]}]}
+    two = {"name": "other", "all": [{"fact": "TP53 mutated", "test": "is", "values": ["no"]}]}
+    d.said = [{"groups": [one, two]}] * 2
+    card = d.groups(**asking, withoutGenes=True).json()["groups"]
+    assert [g["samples"] for g in card["groups"]] == [2, 2]
+    # Whose tumor it is comes from the collection and not from the model.
+    assert card["person"]["how"] == "Patient"
 
 
 def test_groups_are_proposed_from_the_saved_tables(table):
@@ -413,6 +439,17 @@ def test_a_task_plans_with_the_groups_and_gives_them_to_its_steps(table, lead, m
         root, {"id": "s1", "kind": "analysis", "question": step.question, "files": chosen}
     )
     assert fields["plan"]["generated"]["grouping"]["groups"][0]["samples"] == 3
+    # A search for studies to check the result in knows which one the task used.
+    look = {
+        "id": "s2",
+        "kind": "lookup",
+        "question": "Which studies?",
+        "names": ["lung", "smoking"],
+    }
+    fields = research_tasks.step_fields(root, {**look, "database": GEO})
+    assert fields["plan"]["analysed"] == [STUDY]
+    fields = research_tasks.step_fields(root, {**look, "database": UNIPROT})
+    assert "analysed" not in fields["plan"]
 
 
 def test_a_task_never_suggests_a_study_by_itself(table):

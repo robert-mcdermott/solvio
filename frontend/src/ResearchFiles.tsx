@@ -33,6 +33,8 @@ export type LibraryContext = {
   lab?: string
   storageRunner: boolean
   labInvestigations?: boolean
+  // A worker can run a program that a model writes for a question.
+  programs?: boolean
   preview?: import('./api').Attachment['inspection']
   schemaRoute?: import('./schemaPlanning').SchemaRoute
   saveStudy: (
@@ -57,6 +59,7 @@ export type LibraryContext = {
 }
 
 function capability(file: Entry, available: boolean, labInvestigations?: boolean) {
+  if (file.versions[0].study) return 'Public study'
   if (
     labInvestigations &&
     /\.(?:xlsx|parquet|(?:csv|tsv)(?:\.gz)?)$/i.test(file.name) &&
@@ -786,6 +789,11 @@ export function useResearchFiles(
       <small>Match saved column names · Plot a unique small table in this workspace</small>
     ) : chat.intent ? (
       <small>Search or manage files here · No model call</small>
+    ) : mentioned && !disabled && scope?.programs && refs.some((f) => f.versions[0].study) ? (
+      <small role="status">
+        Public study · You check the samples before a program uses them ·{' '}
+        {refs.map((f) => f.name + ' v' + f.versions[0].number).join(' · ')}
+      </small>
     ) : mentioned && !disabled ? (
       <small role="status">
         {refs.length === 1

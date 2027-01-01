@@ -12,10 +12,12 @@ from solvio import sources as src
 from solvio.outbound import AccessChanged
 from solvio.search_http import EUROPE, ROUTES, PublicSearch
 from solvio.search_policy import load_search, public_tools, signature
+from solvio.study_lists import LISTED
 from solvio.web_search import DUCK, SERPER
 
 
-@pytest.mark.parametrize(("kind", "service"), list(ROUTES))
+# Lists that are searched on this server have tests of their own.
+@pytest.mark.parametrize(("kind", "service"), [r for r in ROUTES if r[0] not in LISTED])
 async def test_catalog_to_wire(kind, service, settings, monkeypatch):
     provider = "ncbi" if service == ncbi.NCBI else "europe_pmc"
     env = {"SOLVIO_PUBMED_PROVIDER": provider}

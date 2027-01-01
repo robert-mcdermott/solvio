@@ -29,6 +29,7 @@ from . import (
     publication_dates,
     pubmed_inventory,
     screening_synthesis,
+    study_lists,
     study_updates,
     terminology,
     topic_screen,
@@ -37,7 +38,7 @@ from . import (
 from .cohort_reviews import digest
 from .ncbi import NCBI
 from .outbound import services
-from .providers import generate
+from .providers import generate, reply_object
 from .publications import add_alerts, conflicting_ids, doi, pmid, publication_screen
 from .search_http import (
     EUROPE,
@@ -49,6 +50,8 @@ from .search_http import (
     route_for,
 )
 from .sources import (
+    CBIO,
+    CELLS,
     CHEMBL,
     ENSEMBL,
     GENE,
@@ -57,6 +60,7 @@ from .sources import (
     PUBMED,
     REACTOME,
     REPORTER,
+    STUDIES,
     TOOLS,
     TRIALS,
     UNIPROT,
@@ -103,6 +107,8 @@ def inventory_query(key, spec, kind, service, terms):
 
 REFERENCE_SOURCES = {
     "expression_data": GEO,
+    "tumor_data": CBIO,
+    "single_cell_data": CELLS,
     "gene_summary": GENE,
     "gene_location": ENSEMBL,
     "protein_function": UNIPROT,
@@ -113,7 +119,8 @@ REFERENCE_SOURCES = {
 
 PLANNER = """Extract search concepts from the latest biomedical question, using previous
 questions only to resolve references. Put an exact human gene symbol or compound name first when relevant,
-but never use a gene symbol for expression_data, because those studies measure all genes. Return only JSON with this shape:
+but never use a gene symbol for expression_data, tumor_data or single_cell_data, because those studies measure
+all genes. Return only JSON with this shape:
 {"terms":["melanoma","immunotherapy","survival"],"trials":false,"resource":"literature"}
 Choose the requested deliverable, not just the topic. Default to literature for research
 findings, methods, associations, disease mechanisms or papers. For a reference lookup
@@ -122,6 +129,13 @@ expression_data for public gene expression series or accessions, also when the q
 whether a difference in gene expression holds in another study, dataset or cohort without asking
 for papers (use short disease, exposure and tissue terms, omit genes and generic words like
 dataset, gene expression, accession and controls, put an exact GSE ID first);
+tumor_data for data of tumors from many patients that can be analysed again, when the question needs
+mutations, copy number, or a gene or clinical fact together with patients' survival (give the
+cancer type first, then at most one condition such as metastatic);
+single_cell_data for data of single cells or nuclei, or when the question asks in which cell types
+something differs (give the disease or tissue first, then a cell type if one is named);
+if the question names data of more than one of these three collections, or could also be answered by
+another of them, name the others in "also", as in "resource":"tumor_data","also":["expression_data"];
 gene_summary for a human gene record, gene_location for its coordinates,
 protein_function for a reviewed human protein record or function,
 pathway for a named human pathway record, compound for a chemical identifier or classification,
@@ -171,7 +185,7 @@ async def proposal(prompt, question, previous, route):
         if len(raw) > 3000:
             return {}
     try:
-        data = json.loads(raw[raw.index("{") : raw.rindex("}") + 1])
+        data = reply_object(raw)
         return data if isinstance(data, dict) else {}
     except (ValueError, RecursionError):
         return {}
@@ -185,11 +199,19 @@ def search_terms(terms):
         return []
 
 
-async def plan(question, previous, route=None) -> tuple[list[str], str | None]:
+async def plan(question, previous, route=None) -> tuple[list[str], str | None, list[str]]:
+    """The search words, the reference to read, and other collections of studies that may help."""
     data = await proposal(PLANNER, question, previous, route)
-    resource = data.get("resource")
+    resource, also = data.get("resource"), data.get("also")
     source = REFERENCE_SOURCES.get(resource) if isinstance(resource, str) else None
-    return search_terms(data.get("terms")), TRIALS if data.get("trials") is True else source
+    others = [
+        REFERENCE_SOURCES[name]
+        for name in (also if isinstance(also, list) and source in STUDIES else ())
+        if isinstance(name, str) and REFERENCE_SOURCES.get(name) in STUDIES
+    ]
+    if data.get("trials") is True:
+        source, others = TRIALS, []
+    return search_terms(data.get("terms")), source, others
 
 
 def investigation_steps(data):
@@ -455,6 +477,8 @@ async def search(
     if not terms:
         trace.update(failure="invalid_input", error="Invalid search terms")
         return trace, []
+    if kind in study_lists.LISTED:
+        return await study_lists.search(kind, terms, trace, studies or tool.limit)
     started = monotonic()
     previous_ms = 0
     if screen and (key or affiliation or named_study):
@@ -1084,16 +1108,19 @@ def preview_search(plan, available):
             for key in ("query", "retry"):
                 if key in preview:
                     preview[key] = publication_dates.constrain(preview[key], service, dates)
-        if kind == GEO and plan.get("readDatasets"):
+        if kind in study_lists.LISTED:
+            preview["local"] = True
+        if kind in STUDIES and plan.get("readDatasets"):
+            most = dataset_fit.each(plan)
             asked = [
                 (exact_query if exact else query_for)(kind, words)
-                for words, exact in study_searches(terms)
+                for words, exact in study_searches(kind, terms)
             ]
             preview.pop("retry", None)
-            preview.update(query=asked[0], limit=plan["readDatasets"])
+            preview.update(query=asked[0], limit=most)
             if len(asked) > 1:
-                preview.update(retry=asked[1], retryAtMost=plan["readDatasets"] - 1)
-            preview["readDatasets"] = dataset_fit.disclosure(plan, available)
+                preview.update(retry=asked[1], retryAtMost=most - 1)
+            preview["readDatasets"] = dataset_fit.disclosure(plan, available, kind)
             if len(asked) > 2:
                 preview["readDatasets"]["wider"] = asked[2]
         if not index and plan.get("orchestrated") and "findingRef" not in plan:
@@ -1166,22 +1193,25 @@ async def retrieve_link(kind, terms, *, strict_ids=False, project_inventory=Fals
 FEW_STUDIES = 4
 
 
-def study_searches(terms):
-    """The searches of GEO for one question, in order: in titles, anywhere, and with fewer words."""
-    if studies_named(terms):
+def study_searches(kind, terms):
+    """The searches of GEO for one question, in order: in titles, anywhere, and with fewer words.
+
+    The lists of the other collections are here, so one search ranks all of their studies.
+    """
+    if kind != GEO or studies_named(terms):
         return [(terms, False)]
     wider = [(terms[:2], False)] if can_relax(GEO, terms) else []
     return [(terms, True), (terms, False), *wider]
 
 
-async def find_studies(terms, most):
+async def find_studies(kind, terms, most):
     """Public studies whose descriptions are read next, those with the words in the title first."""
     attempts, records = [], []
-    async with httpx.AsyncClient(timeout=TOOLS[GEO].timeout) as client:
-        for n, (words, exact) in enumerate(study_searches(terms)):
+    async with httpx.AsyncClient(timeout=TOOLS[kind].timeout) as client:
+        for n, (words, exact) in enumerate(study_searches(kind, terms)):
             if len(records) >= (most if n < 2 else FEW_STUDIES):
                 break
-            trace, found = await search(client, GEO, words, exact=exact, studies=most)
+            trace, found = await search(client, kind, words, exact=exact, studies=most)
             known = {r["key"] for r in records}
             new = [r for r in found if r["key"] not in known][: most - len(records)]
             trace["kept"] = len(new)
@@ -1210,7 +1240,7 @@ async def retrieve(
     studies=None,
 ):
     if studies:
-        return await find_studies(terms, studies)
+        return await find_studies(kind, terms, studies)
     options = {"published": published} if published else {}
     if whole:
         options["whole"] = True
@@ -1334,7 +1364,7 @@ async def prepare(mode, question, previous, tools, route):
             if REPORTER not in services():
                 return {}
             return {"terms": [spec["recipient"]], "sources": [REPORTER], "portfolio": spec}
-    terms, suggested = await plan(question, previous, route)
+    terms, suggested, others = await plan(question, previous, route)
     if not terms:
         return {}
     kinds = [PUBMED]
@@ -1350,13 +1380,17 @@ async def prepare(mode, question, previous, tools, route):
         elif mode == "research" and suggested in REFERENCE_SOURCES.values():
             # A model can suggest a registered read-only reference, never a
             # web search, execution tool, custom endpoint or disabled service.
-            if suggested not in services():
+            kinds = [k for k in dict.fromkeys([suggested, *others]) if k in services()]
+            if not kinds:
                 return {"unavailableReference": suggested}
-            kinds = [suggested]
     if len(kinds) == 1 and TOOLS[kinds[0]].single:
         terms = terms[:1]
-    if kinds == [GEO]:
-        terms = dataset_fit.named(question)[:4] or dataset_fit.concepts(terms)
+    if set(kinds) <= set(STUDIES):
+        if numbers := dataset_fit.named(question)[:4]:
+            # Every number says itself which collection it is from.
+            terms, kinds = numbers, dataset_fit.kinds_of(numbers, kinds)
+        else:
+            terms = dataset_fit.concepts(terms)
     if kinds == [REPORTER] and (spec := funding.scope(question, previous, terms)):
         return {"terms": [spec["recipient"]], "sources": kinds, "portfolio": spec}
     result = {"terms": terms, "sources": kinds}
@@ -1579,8 +1613,8 @@ async def collect(plan, completed, *, fetch=None, save_batch=None, contrast=()):
     async def lookup(kind):
         # The papers found are read whole afterwards, so their excerpts aren't needed.
         options = {"whole": True} if kind == PMC and plan.get("readPapers") else {}
-        if kind == GEO and plan.get("readDatasets"):
-            return kind, await fetch(kind, plan["terms"], studies=plan["readDatasets"])
+        if kind in STUDIES and plan.get("readDatasets"):
+            return kind, await fetch(kind, plan["terms"], studies=dataset_fit.each(plan))
         if kind in (PUBMED, PMC) and (scope := plan.get("affiliationSearch")):
             return kind, await fetch(kind, plan["terms"], affiliation=scope, **options)
         if kind in (PUBMED, PMC) and (dates := plan.get("publicationDates")):

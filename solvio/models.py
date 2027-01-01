@@ -855,12 +855,12 @@ class OpenArticle(models.Model):
 
 
 class PublicDataset(models.Model):
-    """The record of one public study in GEO, kept once for everyone and only while it is used.
+    """The record of one public study, kept once for everyone and only while it is used.
 
     It has no link to the people or questions that looked at it.
     """
 
-    accession = models.CharField(max_length=16, primary_key=True)
+    accession = models.CharField(max_length=64, primary_key=True)
     # Set while someone waits for a new reading, and by the worker that does it.
     asked = models.DateTimeField(null=True, db_index=True)
     claimed = models.DateTimeField(null=True)
@@ -871,6 +871,18 @@ class PublicDataset(models.Model):
     content = models.JSONField(null=True)
 
 
+class StudyList(models.Model):
+    """All studies of one public collection, fetched from it about once a week and searched here."""
+
+    kind = models.CharField(max_length=20, primary_key=True)
+    content = models.JSONField(default=list)
+    fetched = models.DateTimeField(null=True)
+    used = models.DateTimeField(default=timezone.now)
+    # The last time that a new list was asked for, and by whom it is being fetched.
+    tried = models.DateTimeField(default=timezone.now)
+    claimed = models.DateTimeField(null=True)
+
+
 class DatasetCopy(models.Model):
     """A public study on its way to Files. The worker copies, checks and saves it."""
 
@@ -879,7 +891,9 @@ class DatasetCopy(models.Model):
     project = models.ForeignKey(Project, null=True, on_delete=models.CASCADE)
     lab = models.ForeignKey(Lab, null=True, on_delete=models.CASCADE)
     folder = models.CharField(max_length=200)
-    accession = models.CharField(max_length=16)
+    accession = models.CharField(max_length=64)
+    # The genes to save from a tumor study.
+    genes = models.JSONField(default=list)
     title = models.CharField(max_length=500, blank=True, default="")
     # Who asked for it. Their access is checked again before anything is saved.
     uploader = models.PositiveBigIntegerField()

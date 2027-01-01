@@ -1213,7 +1213,7 @@ function App() {
   const openPaper = selected && reading && !reading.list && !reading.study ? readPaper(selected, reading.index + 1) : undefined
   const publicStudy = (turn: Turn, index: number) => {
     const source = turn.sources[index]
-    return ws.publicDatasets && source?.kind === 'GEO' && isStudy(source.key) ? source : undefined
+    return ws.publicDatasets?.collections.some((c) => c === source?.kind) && isStudy(source.key) ? source : undefined
   }
   const openStudy = !selected || !reading || reading.list ? undefined
     : reading.study ? { key: reading.study, title: undefined } : publicStudy(selected, reading.index)
@@ -4669,6 +4669,7 @@ function App() {
       busy={calculating}
       status={computeStatus}
       run={(question, options) => void runCode(question, options)}
+      renew={files => offerCode({ ...codeOffer, files })}
       cancel={() => { offerCode(undefined); setError(''); focus() }}
     />
   ) : findingOffer?.search && target ? (
@@ -4835,6 +4836,7 @@ function App() {
           session: JSON.stringify([ws.name, ws.lab?.id, project?.id, thread, turns.length]),
           project, projects: ws.projects, fresh: !project && !thread, lab: ws.lab?.name,
           storageRunner: !!ws.anndataPilot, labInvestigations: ws.labInvestigations,
+          programs: !!codeWorker && !!target?.version,
           localFollowup: !!studyWatch.inspect || (storedEdit?.action.kind==='prepare' && !!storedEdit.action.guide) || storedEdit?.action.kind==='studyUpdate',
           versionSaved: updates.versionSaved,
           preview: previewSource(latest, project?.id),
@@ -6811,6 +6813,7 @@ function App() {
           accession={openStudy.key}
           title={openStudy.title}
           found={selected.plan.datasets?.studies.find((s) => s.accession === openStudy.key)}
+          genes={selected.plan.datasets?.genes}
           moment={reading}
           ws={ws}
           project={project?.id ?? null}

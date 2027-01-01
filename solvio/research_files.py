@@ -198,7 +198,7 @@ def listing(request, lab, *, prepared=None):
         prepared_copy=Q(preparation__isnull=False),
         origin_turn=KT("origin__turn"),
         origin_file=KT("origin__file"),
-        # The number of a public study that was saved from GEO.
+        # The number of the public study that this table was saved from.
         origin_study=KT("origin__accession"),
     )
     files = list(

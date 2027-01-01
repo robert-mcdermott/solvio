@@ -194,7 +194,7 @@ export function asksFor({ kind, names, needs, values, state }: Pick<ResearchStep
 
 // The databases that a task may read besides PubMed, in the order the server lists them.
 const databases = [
-  'ClinicalTrials.gov', 'GEO', 'UniProt', 'NCBI Gene', 'Ensembl', 'Reactome', 'Open Targets', 'ChEMBL',
+  'ClinicalTrials.gov', 'GEO', 'cBioPortal', 'CELLxGENE', 'UniProt', 'NCBI Gene', 'Ensembl', 'Reactome', 'Open Targets', 'ChEMBL',
 ]
 export const taskSearches = (tools: { name: string }[]) =>
   ['PubMed', ...databases].filter((name) => tools.some((t) => t.name === name))

@@ -85,28 +85,34 @@ If a paper is already in your Files, you don’t need to add it. Solvio finds it
 
 ## Find public datasets
 
-Ask whether someone else has measured what you are interested in. Solvio searches GEO, NCBI’s public database of gene expression studies, and reads what was recorded for the samples of up to 12 of them.
+Ask whether someone else has measured what you are interested in. Solvio searches three public collections and reads what was recorded for the samples of up to 12 studies.
 
-> NQO1 is higher in the airway cells of our smokers than in people who never smoked. Is there a public dataset where I can check that?
+| Collection | What it holds | Ask, for example |
+| --- | --- | --- |
+| [GEO](https://www.ncbi.nlm.nih.gov/geo/) | Gene expression in tissue and cells, for all kinds of questions | NQO1 is higher in the airway cells of our smokers than in people who never smoked. Is there a public dataset where I can check that? |
+| [cBioPortal](https://www.cbioportal.org) | Tumors with mutations, copy number and often survival | Which public studies of bladder cancer have FGFR3 mutations and survival? |
+| [CELLxGENE](https://cellxgene.cziscience.com) | Single cells, with the kinds of cells named by the authors | Is there a public single-cell dataset of the airways with smokers and people who never smoked? |
 
-1. **See which studies fit.** The list above the answer names the groups in each study, such as **Current smokers (37), never smokers (40)**, and says what is missing. A study that doesn’t fit stays in the list with the reason.
-2. **Open a study.** It opens beside the chat. **Overview** shows what was recorded and in how many samples, with the paper and the authors’ summary. **Samples** lists the people or samples, one per row.
-3. **Choose Save to Files.** Pick a space. Solvio copies the study in the background and saves [two tables](data-library.md#save-a-public-study): the samples and the values. You can leave the page meanwhile.
-4. **Ask about it.** This puts both tables into your next question. Solvio proposes the groups, and you [confirm them](chat-analysis.md#ask-about-a-public-study) before anything runs. A question about the values needs a [worker](workers.md) that can run programs. Without one, you can ask about the samples.
+Solvio picks the collection from your question, or more than one if several could answer it. To choose yourself, name it in the question or select it under **Tools**.
+
+1. **See which studies fit.** The list above the answer names the groups in each study, such as **Current smokers (37), never smokers (40)**, and says what is missing. For tumors, it also says in how many a gene is mutated. A study that doesn’t fit stays in the list with the reason.
+2. **Open a study.** It opens beside the chat. **Overview** shows what was recorded and in how many samples, with the paper and the authors’ summary. **Samples** lists the samples, one per row. For single cells, this tab is called **Donors**.
+3. **Choose Save to Files.** Pick a space. For a tumor study, also [choose the genes](data-library.md#tumor-studies). Solvio copies the study in the background and saves [two files](data-library.md#save-a-public-study): the samples and the values. You can leave the page meanwhile.
+4. **Ask about it.** This puts both files into your next question. Solvio proposes the groups, and you [confirm them](chat-analysis.md#ask-about-a-public-study) before anything runs. A question about the values needs a [worker](workers.md) that can run programs. Without one, you can ask about the samples.
 
 You can also ask a follow-up question, such as “Which of these studies recorded the age of every person?”
 
 There are three other ways to a study:
 
-- **From a finding.** In the study record of a project, [**Find a public dataset**](chat-analysis.md#repeat-a-finding-on-a-public-study) looks for studies in which an earlier result could be repeated.
+- **From a finding.** In the study record of a project, [**Find a public dataset**](chat-analysis.md#repeat-a-finding-on-a-public-study) looks in GEO for studies in which an earlier result could be repeated.
 - **From a paper.** If a [paper that Solvio read](#read-whole-papers) names a GEO number, such as GSE994, select it in the text to open the study. For a PDF, use the list above its pages or switch to **Text**. **Back to the paper** returns to the place where you were.
 - **From a research task.** The report [lists studies](chat-analysis.md#look-up-genes-drugs-trials-and-datasets) that a step found.
 
 ### What to know about public datasets
 
-**How the fit is judged.** The model you chose reads your question and the recorded facts, and names the groups. A program then counts the samples in each group. If a count can’t be confirmed in the record, the group isn’t shown. Still, look at the samples before you rely on a study. The authors’ words can be short or unclear, and a study that Solvio didn’t find can be better.
+**How the fit is judged.** The model you chose reads your question and the recorded facts, and names the groups. A program then counts the samples in each group. If a count can’t be confirmed in the record, the group isn’t shown. The number of tumors with a mutation comes from cBioPortal. Still, look at the samples before you rely on a study. The authors’ words can be short or unclear, and a study that Solvio didn’t find can be better.
 
-**The same people twice.** Researchers often use samples again in a later study. If two studies in the list share sample numbers, Solvio says how many. Such studies don’t confirm each other. When you repeat a finding, Solvio also [compares the values](chat-analysis.md#repeat-a-finding-on-a-public-study), because the same sample can have two numbers.
+**The same people twice.** Researchers often use samples again in a later study. If two studies in the list share sample numbers, Solvio says how many. Such studies don’t confirm each other. The large cancer projects are the best example: the patients of TCGA are in several studies of cBioPortal. When you repeat a finding, Solvio also [compares the values](chat-analysis.md#repeat-a-finding-on-a-public-study), because the same sample can have two numbers.
 
 **When a study can’t be used.** Solvio says why. The common reasons are:
 
@@ -114,10 +120,13 @@ There are three other ways to a study:
 | --- | --- |
 | Only raw files | The values have to be computed from sequencing reads or scans first |
 | The authors’ files don’t match the samples | It isn’t certain which value belongs to which sample |
-| Single cells | These studies come in many layouts. If you have the study as an `.h5ad` file, [upload it](chat-analysis.md#ask-about-single-cell-data) |
+| Single cells in GEO | These studies come in many layouts. Look for the study in CELLxGENE, or [upload it](chat-analysis.md#ask-about-single-cell-data) if you have it as an `.h5ad` file |
 | Another kind of study | It didn’t measure gene expression |
+| Too many samples | The limit is 30,000 samples in a tumor study |
 
-**What is sent.** NCBI receives search words and GEO numbers. The model receives your question and the public descriptions, in one or two more calls for each search. Your files are never sent. Solvio only uses open data. It doesn’t sign in anywhere, so studies that need an application, such as those in dbGaP, are not included.
+**When a service doesn’t answer.** Solvio says so and goes on with the other collections. A study that is already in your Files stays usable.
+
+**What is sent.** NCBI receives search words and the numbers of studies in GEO. cBioPortal and CELLxGENE don’t receive your words. Solvio fetches the list of everything they hold about once a week and searches it on your server. They only learn which studies are opened or saved, and cBioPortal also which genes you save. The model receives your question and the public descriptions, in one or two more calls for each search. Your files are never sent. Solvio only uses open data. It doesn’t sign in anywhere, so studies that need an application, such as those in dbGaP, aren’t included.
 
 **What is kept.** The record of a study is stored once for the whole installation, without a note of who asked for it. It is removed after 30 days without use.
 
@@ -589,7 +598,7 @@ When the approved plan looks for conflicting evidence, the planner can finish af
 
 Planning, two decisions, passage selection, synthesis, citation review and a second reading use up to seven model calls. Each eligible PubMed search can add up to six screening calls and one recovery call. Solvio uses that pass only for missing or malformed assessments, up to eight abstracts across batches. It checks each passage against the same paper and keeps valid earlier decisions. The pass adds no searches or new papers. Solvio skips interrupted worker slots and provider failures, and reports any remaining gaps. Auto literature plans allow one focused retry for missed primary papers and one shared retry if synthesis or citation review is interrupted. Checking for gaps before stopping and after drafting can add up to two more model calls. An investigation with a selected reviewer can include one whole-answer check even on its first question. The three-search maximum with **Follow evidence** is 36 calls with this check and a [verified revision](#verify-a-revised-conclusion). Counts refer to retained samples. Use the dedicated inventory searches for comprehensive counts. Approval does not authorize general web searches, file access, code execution or workflow launches.
 
-Depending on workspace permissions, Auto can use PubMed abstracts, PubMed Central excerpts, ClinicalTrials.gov registrations, NIH RePORTER topics and GEO dataset descriptions. Registry entries describe plans and dataset descriptions do not contain the underlying observations. To review a follow-up that can switch between PubMed, PubMed Central and ClinicalTrials.gov, use [Adaptive investigation](#adaptive-investigation).
+Depending on workspace permissions, Auto can use PubMed abstracts, PubMed Central excerpts, ClinicalTrials.gov registrations, NIH RePORTER topics and dataset descriptions from GEO, cBioPortal and CELLxGENE. Registry entries describe plans and dataset descriptions do not contain the underlying observations. To review a follow-up that can switch between PubMed, PubMed Central and ClinicalTrials.gov, use [Adaptive investigation](#adaptive-investigation).
 
 API clients send `"mode": "investigation"`, `"orchestrated": true`, a question and the current `searchPolicy` to `POST /api/chat`. Send the returned `plan.reviewId` when [approving the plan](#review-a-search-plan). The approved list stays in `plan.queries`. The one-based `plan.searchOrder` includes the current selection, while `plan.finished` lists completed attempts. Restricted PostgreSQL deployments require the [multi-step script](postgres.md#what-each-script-allows).
 
@@ -1156,7 +1165,9 @@ API clients can send `"reviewSearch": true` on a public `POST /api/chat`. The ev
 | PubMed Central | One query and up to two open-access article requests by PMC ID |
 | [Whole papers](#read-whole-papers) | One PubMed Central ID per request, for up to six papers in an answer and 20 in a [table](#compare-papers). NCBI is asked first, with one repeat on transient failure, and then Europe PMC once. A stored paper needs no request |
 | NCBI Gene and GEO | One query per source and up to one summary request per source, with up to three Gene IDs or six GEO record IDs |
-| [Public datasets](#find-public-datasets) | Up to three GEO queries and one summary request, then a few requests to NCBI’s file server for each of up to 12 studies. A stored record needs no request. Saving copies one table per kind of chip and a list of gene names |
+| [Public datasets](#find-public-datasets) in GEO | Up to three queries and one summary request, then a few requests to NCBI’s file server for each of up to 12 studies. A stored record needs no request. Saving copies one table per kind of chip and a list of gene names |
+| cBioPortal | The list of all studies about once a week, without your words. Then a few requests for the samples of each study. Saving asks for the chosen genes |
+| CELLxGENE | The list of all datasets about once a week, without your words. Then the parts of each data file that describe the donors. Saving copies the whole file |
 | Web search | One query to the selected provider, up to five retained snippets, no automatic visits to results |
 | Other public sources | One query each, with the record cap shown in the source picker |
 
@@ -1230,9 +1241,9 @@ A [comparison](#compare-papers) reads up to 20 papers. Set `SOLVIO_PAPERS_PER_CO
 
 ### Studies per question
 
-Solvio reads the sample descriptions of up to 12 [public studies](#find-public-datasets) for a question. Set `SOLVIO_DATASETS_PER_QUESTION` to a number from 0 to 20 in both web and worker environments to change this. With `0`, answers list studies by title only.
+Solvio reads the sample descriptions of up to 12 [public studies](#find-public-datasets) for a question, from all collections together. Set `SOLVIO_DATASETS_PER_QUESTION` to a number from 0 to 20 in both web and worker environments to change this. With `0`, answers list studies by title only.
 
-A table that is copied to Files can have up to 2 GiB. Set `SOLVIO_DATASET_MAX_GIB` to a number from 0 to 100 to change this. With `0`, nobody can save a public study. The worker needs about three times the size of a study as free disk space while it copies. Checking a table needs little memory and is stopped at 3 GB. Studies are copied one at a time, and each person can have 10 waiting.
+A file that is copied to Files can have up to 2 GiB. Many single-cell datasets are larger, so raise this if your researchers use them. Set `SOLVIO_DATASET_MAX_GIB` to a number from 0 to 100 to change this. With `0`, nobody can save a public study. The worker needs about three times the size of a study as free disk space while it copies, and a little more than its size for a single-cell dataset. Checking a table needs little memory and is stopped at 3 GB. Studies are copied one at a time, and each person can have 10 waiting.
 
 ### Allowed services
 
@@ -1241,6 +1252,8 @@ Omitting `SOLVIO_SEARCH_SERVICES` enables the supported databases and the select
 | Service | Enabled sources |
 | --- | --- |
 | `ncbi` | NCBI Gene and GEO with its [public datasets](#find-public-datasets), PubMed when selected, and whole open papers with it |
+| `cbioportal` | Studies of tumors in cBioPortal |
+| `cellxgene` | Single-cell datasets in CELLxGENE |
 | `europe_pmc` | Open-access PubMed Central excerpts, whole open papers and PubMed when selected |
 | `clinical_trials` | ClinicalTrials.gov |
 | `nih_reporter` | NIH RePORTER projects and awards |

@@ -139,13 +139,17 @@ For an open question, choose **Several steps**. Solvio can then compare cell typ
 
 ### Ask about a public study
 
-Save a study [from chat](search.md#find-public-datasets) or [by its GEO number](data-library.md#save-a-public-study). Then type `@` in the message box and pick its values, or choose **Ask about it** in the study.
+Save a study [from chat](search.md#find-public-datasets) or [by its number](data-library.md#save-a-public-study). Then type `@` in the message box and pick one of its files, or choose **Ask about it** in the study.
 
 > Which genes differ most between current smokers and people who never smoked?
 
 > Which genes differ between adenomas and normal mucosa? Show the ten strongest.
 
 > How is NQO1 related to age in people who never smoked?
+
+> Do patients with a TP53 mutation in their breast tumor live shorter, with age and stage taken into account?
+
+> What share of each donor’s cells are ciliated cells, and does it differ between current smokers and people who never smoked?
 
 Before a program runs, you confirm which samples it uses:
 
@@ -154,10 +158,12 @@ Before a program runs, you confirm which samples it uses:
 3. **Read the notes.** They say whether a person gave several samples, whether the values look log-transformed, and whether something else separates the groups. If all samples of one group come from one hospital and those of the other from another, no analysis can tell the two apart.
 4. **Choose Use these samples and run code.** The answer lists the groups and rules under **Groups you confirmed**.
 
-A model writes the rules, and a program applies them to every sample. The model never sorts samples one by one, so the same rules always give the same groups. It can still misread the authors’ words, and later checks can’t notice that. [In a test with 40 questions](accuracy.md#groups-in-public-studies), every wrong choice could be seen on the card.
+A model writes the rules, and a program applies them to every sample. The model never sorts samples one by one, so the same rules always give the same groups. It can still misread the authors’ words, and later checks can’t notice that. [In a test with 80 questions](accuracy.md#groups-in-public-studies), every wrong choice could be seen on the card.
 
 - **If the study can’t answer.** The card says what isn’t recorded. If you know where to look, such as in the titles, write it and choose **Ask again**.
 - **Without confirming.** Choose **Go on without confirming the samples**. The program then chooses them itself, and the answer starts with a warning.
+- **Tumors.** A sample that wasn’t tested for a gene belongs to no group, and the card lists it under **Left out**. If the study doesn’t record survival or another outcome that you ask about, the card says so.
+- **Single cells.** The groups are made of donors, not of cells. The kinds of cells come from the file itself, with the names that the authors gave them.
 - **Several samples from one person.** The program compares each person with themselves, or counts them once. If the study doesn’t record it, every sample counts as a person, and the answer says so.
 - **Several probes for one gene.** All are kept, with the name of the gene and the probe, such as “CD44 (209835_x_at)”. If a program needs one value for each gene, it takes the probe with the highest average and says so.
 - **Several steps.** You confirm the groups once, and every step of the task uses them. The report lists them too.
@@ -294,7 +300,7 @@ Solvio reaches the verdict [by a fixed rule](generated-analysis.md#repeating-a-f
 
 #### Repeat a finding on a public study
 
-You don’t need data of your own for the repeat. Someone else may have measured the same thing already.
+You don’t need data of your own for the repeat. Someone else may have measured the same thing already. This works with gene expression studies in GEO. Studies from cBioPortal and CELLxGENE can’t be used for a repeat yet, but you can [ask about them](#ask-about-a-public-study).
 
 1. In the study record, select **Find a public dataset** below the answer. Solvio writes the question from the finding. You can edit it before you select **Search GEO**.
 2. The answer lists [the studies that fit](search.md#find-public-datasets), with their groups. The study that the finding came from is marked **The first data**.
@@ -326,6 +332,8 @@ A goal can ask for more than your file holds. Solvio then adds a step that reads
 | --- | --- |
 | ClinicalTrials.gov | Registered trials of a treatment in a condition, with status, phase and planned outcomes |
 | GEO | Public expression studies on a condition and a tissue or treatment. Solvio reads their samples, and the report lists the studies in which you could check the result |
+| cBioPortal | Public studies of one kind of cancer, with mutations and often survival. Listed in the report in the same way |
+| CELLxGENE | Public single-cell datasets of a tissue, a disease or a kind of cell. Listed in the report in the same way |
 | UniProt, NCBI Gene | What a human protein or gene does |
 | Ensembl | Type and position of a human gene |
 | Reactome | Human pathways |

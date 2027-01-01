@@ -51,6 +51,7 @@ from . import (
     research_report,
     several_tests,
     studies,
+    study_lists,
     suggested_files,
 )
 from .access import body, error, limited, owned, scope, workspace_transaction
@@ -108,17 +109,21 @@ from .providers import IncompleteResponse, ProviderError
 from .research_report import blocks, data_text, markdown, numbered
 from .search_policy import enabled_services, signature
 from .sources import (
+    CBIO,
+    CELLS,
     CHEMBL,
     ENSEMBL,
     GENE,
     GEO,
     PUBMED,
     REACTOME,
+    STUDIES,
     TARGETS,
     TOOLS,
     TRIALS,
     UNIPROT,
 )
+from .study_kinds import kind_of
 from .tool_registry import SearchArguments
 
 # Steps in a first plan, and steps that may run once some were added.
@@ -138,6 +143,16 @@ DATABASES = {
     "condition and one tissue or treatment. The title of a study must have all names. The facts recorded "
     "for the samples of these studies are then read, so the question should say which groups the "
     "study must have. Nothing is downloaded, and no step of this task can analyse such a study.",
+    CBIO: "Public studies of human tumors with mutations, copy number and, in many of them, survival, in "
+    "which a finding about a kind of cancer could be checked in other people. The first name is always "
+    "the kind of cancer, such as “breast cancer”. A gene can follow. The question should say which "
+    "groups and which outcome the study must have. Nothing is downloaded, and no step of this task can "
+    "analyse such a study.",
+    CELLS: "Public single-cell datasets with the kinds of cells named by their authors, in which a finding "
+    "about a tissue or a kind of cell could be checked in other donors. The names are one tissue, such as "
+    "“lung”, and one disease or kind of cell. A gene finds nothing. The question should say which "
+    "donors the dataset must have. Nothing is downloaded, and no step of this task can analyse such a "
+    "dataset.",
     UNIPROT: "What a human protein does. Give gene symbols.",
     GENE: "Summaries of human genes. Give gene symbols.",
     ENSEMBL: "Type and position of human genes. Give gene symbols.",
@@ -169,8 +184,10 @@ KINDS = """Kinds of step
   in "databases", which says what each one holds. Give what to look up in "names", such as
   ["IL6", "CXCL8"], with at most six names. Write the "question" as what the researcher wants to know
   about them. If the main result is a clear difference in gene expression between groups of people, one
-  lookup in GEO at the end is useful even if the goal doesn't ask for it. Only the names leave this server. Use standard public names, such as gene symbols, drugs
-  and diseases, and never a code, label or file name of the researcher's. Records say what is already
+  lookup in GEO at the end is useful even if the goal doesn't ask for it. The same holds for one lookup
+  in cBioPortal if the main result is about survival or mutations in tumors. Only the names leave this
+  server. Use standard public names, such as gene symbols, drugs and diseases, and never a code, label
+  or file name of the researcher's. Records say what is already
   known. They don't test anything, so use a lookup only if the goal asks what a gene, protein, drug or
   pathway is or does, which trials exist, or where a finding could be checked again. If the names
   depend on a result, leave "names" out of the plan and give them when the step runs. Only available
@@ -1089,6 +1106,14 @@ def check_lookup(step, task, files, results, said):
             SearchArguments(terms=[name])
         except ValidationError as exc:
             raise BadReply(f"“{name}” is too long for a name. Use a short one.") from exc
+    if names and found in (CBIO, CELLS) and study_lists.only_genes(found, names):
+        # Such a search would find nothing, because the lists say what was studied and not which genes.
+        if found == CELLS:
+            raise BadReply(
+                "Name the tissue or the kind of cell in “names”. A gene alone finds nothing."
+            )
+        if not study_lists.in_general(names):
+            raise BadReply("Name the kind of cancer first in “names”. A gene alone finds nothing.")
     step.names = names
 
 
@@ -1686,6 +1711,10 @@ def step_fields(root, step):
             fresh=True,
             lookups=[dict(kind=kind, terms=t) for t in sets],
         )
+        used = {f["study"] for f in root.plan["generated"]["files"] if f.get("study")}
+        if used and kind in STUDIES:
+            # These can't show whether a result of this task holds in other people.
+            plan["analysed"] = sorted(used)
         return dict(common, mode="research", tools=[kind], plan=plan)
     plan = None
     if step["kind"] == "method":
@@ -2036,7 +2065,7 @@ MOST_STUDIES = 4
 
 
 def public_studies(task, turns, files=()):
-    """The studies in GEO that a step found and that could show whether a finding holds.
+    """The public studies that a step found and that could show whether a finding holds.
 
     files are those of the task. A study that it analysed itself has no other people.
     """
@@ -2327,7 +2356,8 @@ def found_papers(turn):
     n = len(turn.sources)
     if read := (turn.plan.get("datasets") or {}).get("studies"):
         fit = sum(dataset_fit.usable(s) for s in read)
-        return f"{len(read)} stud{'y' if len(read) == 1 else 'ies'} read in GEO, {fit or 'none'} could be used"
+        places = " and ".join(sorted({kind_of(s["accession"]).name for s in read}))
+        return f"{len(read)} stud{'y' if len(read) == 1 else 'ies'} read in {places}, {fit or 'none'} could be used"
     thing, source = "paper", PUBMED
     if looked := turn.plan.get("lookups"):
         thing, source = "record", looked[0]["kind"]

@@ -16,6 +16,8 @@ from .outbound import AccessChanged, before_request, services
 from .publications import PMID, add_alerts, doi, publication_alerts
 from .sources import (
     ALEX,
+    CBIO,
+    CELLS,
     CHEMBL,
     ENSEMBL,
     GENE,
@@ -99,6 +101,9 @@ ROUTES = {
     (REACTOME, REACTOME): Route("https://reactome.org/ContentService/search/query"),
     (TARGETS, TARGETS): Route("https://api.platform.opentargets.org/api/v4/graphql", method="POST"),
     (CHEMBL, CHEMBL): Route("https://www.ebi.ac.uk/chembl/api/data/molecule/search.json"),
+    # The list of all studies. Solvio keeps it and searches it itself.
+    (CBIO, CBIO): Route("https://api.cbioportal.org/api/studies"),
+    (CELLS, CELLS): Route("https://api.cellxgene.cziscience.com/curation/v1/datasets"),
 }
 
 

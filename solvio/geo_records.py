@@ -346,8 +346,10 @@ def single_cells(record, files=()):
 def columns(record, samples=None):
     """The columns of the samples table: name in the table and how to read it from a sample."""
     samples = samples or record["samples"]
-    used = {name for name in FIXED if name != "description"}
-    found = [(name, name, None) for name in FIXED if name != "description"]
+    # Other collections have only facts.
+    fixed = [n for n in FIXED if n != "description"] if "collection" not in record else FIXED[:1]
+    used = set(fixed)
+    found = [(name, name, None) for name in fixed]
     if any(s.get("description") for s in samples):
         used.add("description")
         found.append(("description", "description", None))
@@ -389,12 +391,18 @@ def pattern(text):
 
 
 def outline(record, *, labels=12, facts=60):
-    """Each recorded fact with its values and how many samples have them."""
+    """Each recorded fact with its values and how many samples have them.
+
+    Where several rows belong to one donor, donors are counted. One with two values counts for both.
+    """
     samples, shown = record["samples"], []
+    donors = [s["facts"].get(record["counted"]) for s in samples] if "counted" in record else None
     for name in ["source", *record["facts"]]:
         values = [
             s.get("source", "") if name == "source" else s["facts"].get(name) for s in samples
         ]
+        if donors:
+            values = [v for _, v in dict.fromkeys(zip(donors, values, strict=True))]
         present = [v for v in values if v is not None and v.casefold() not in BLANK]
         if not present:
             continue

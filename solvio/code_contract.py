@@ -649,11 +649,16 @@ def check(result, files, requirements, produced, contents=None, counted=None):
     """
     rows, sums, numbers, direction, parts, outputs = ([] for _ in range(6))
     by_name = {r.file.rsplit("/", 1)[-1]: r for r in result.rows}
+    confirmed = any(f.get("groups") for f in files)
     for f in files:
         row = by_name.get(f["name"])
         if not row and f.get("groups"):
             # Solvio's own list of the confirmed samples. Its groups are counted instead.
             continue
+        if not row and f.get("study") and confirmed:
+            # The other table of the study, which Solvio sent along. The question may not need it.
+            if any(o.get("study") == f["study"] and o["name"] in by_name for o in files):
+                continue
         if not row:
             rows.append(
                 f"rows has no entry for {f['name']}. If the program has no use for it, say so: read "

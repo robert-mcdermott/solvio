@@ -1,6 +1,6 @@
 # Design: Public datasets
 
-[Steps 1 to 3](#order-of-work) are built: [find a study in chat](search.md#find-public-datasets), [save it to Files](data-library.md#save-a-public-study), [ask about it with groups that you confirm](chat-analysis.md#ask-about-a-public-study) and [repeat a finding on it](chat-analysis.md#repeat-a-finding-on-a-public-study). Steps 4 and 5 are proposals. Open the [clickable mockup](datasets-mockup.html) in a browser to try the whole design.
+[Steps 1 to 4](#order-of-work) are built: [find a study in chat](search.md#find-public-datasets), [save it to Files](data-library.md#save-a-public-study), [ask about it with groups that you confirm](chat-analysis.md#ask-about-a-public-study) and [repeat a finding on it](chat-analysis.md#repeat-a-finding-on-a-public-study). The studies come from GEO, cBioPortal and CELLxGENE, and a repeat works with GEO only. Step 5 is a proposal. Open the [clickable mockup](datasets-mockup.html) in a browser to try the whole design.
 
 ## Goal
 
@@ -17,7 +17,7 @@ You ask whether a finding holds in someone else’s data. Solvio finds a public 
 | Repeating a finding | You bring the new files | **Find a public dataset** does it from the [study record](chat-analysis.md#repeat-a-finding-on-new-data) |
 | The same people in two public studies | Noticed only if the rows of the two files match | Also checked by sample number and by the values before anything runs |
 
-The first version covers gene expression studies in GEO, NCBI’s public database. [Step 4](#order-of-work) adds other collections.
+The first version covered gene expression studies in GEO, NCBI’s public database. [Step 4](#order-of-work) added cBioPortal for tumors and CELLxGENE for single cells.
 
 ## What a small trial showed
 
@@ -99,6 +99,7 @@ If a study used two kinds of chip, each gets its own pair of files, because thei
 | What | Goes to |
 | --- | --- |
 | Search words and GEO numbers | NCBI, by the [same rules](chat-analysis.md#look-up-genes-drugs-trials-and-datasets) as today. Your own codes and names stay here |
+| Numbers of tumor studies and single-cell datasets that are opened, and the genes that you save | cBioPortal and CELLxGENE. They don’t receive search words |
 | Sample descriptions of the public study | The model you chose |
 | The dataset | Your Files, and a worker while a program runs |
 | Your own data | Nowhere new. NCBI never receives it |
@@ -138,7 +139,14 @@ Each step is useful alone and gets its own review.
 | **4. More collections** | CELLxGENE for single cells, cBioPortal for tumors with survival | Each passes the checks of steps 1 and 2. One service can be down without stopping the others |
 | **5. Accuracy, guides and release** | Version 0.19.0 | Published results of known findings in public data, whatever they are. Guides, website and screenshots show the feature |
 
-Two things to settle in the first days: read GEO’s terms of use in a browser, because its page didn’t open for our program, and try CELLxGENE again.
+Still to do before the release: a person reads GEO’s terms of use in a browser, because its page didn’t open for our program.
+
+### How step 4 is built
+
+- **cBioPortal.** You name the genes, because the service gives values by gene and not as one table. One table has the patients with their survival and the state of each gene. A sample that wasn’t tested stays blank.
+- **CELLxGENE.** Its list doesn’t say which donor has which disease. That is written inside each data file, so Solvio reads only those parts of the file, a few megabytes. Saving copies the original file. Groups are made of donors.
+- **Finding.** Solvio keeps the list of everything that both services hold and searches it on your server. The words of a question aren’t sent to them.
+- **When one is down.** The others still answer. CELLxGENE’s list often didn’t answer while we built this, so a list that is older than a week stays in use until a new one arrives.
 
 ## Choices to confirm
 

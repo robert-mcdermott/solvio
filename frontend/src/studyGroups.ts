@@ -49,11 +49,15 @@ export type GroupCard = {
 }
 export type GroupAnswer = {
   // same: the study can't repeat the finding, because it has the same samples.
-  kind: 'groups' | 'samples' | 'none' | 'missing' | 'unclear' | 'several' | 'same'
+  // genes: a tumor study was saved without a gene that the question names.
+  kind: 'groups' | 'samples' | 'none' | 'missing' | 'unclear' | 'several' | 'same' | 'genes'
   why: string
   groups: GroupCard | null
   // For a repeat: what the comparison with the first data found.
   same?: string
+  genes?: string[]
+  study?: string
+  place?: { project: string | null; folder: string }
 }
 // What the server keeps with a question.
 export type Grouping = {

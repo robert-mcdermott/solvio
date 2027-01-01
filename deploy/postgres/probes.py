@@ -28,6 +28,7 @@ from solvio import (
     pdf_files,
     pipeline_review,
     recovered,
+    study_lists,
     watches,
     worker,
 )
@@ -65,6 +66,7 @@ from solvio.models import (
     ScreeningResolution,
     ScreeningRound,
     SharedChat,
+    StudyList,
     StudyRecord,
     TrialAssessment,
     Turn,
@@ -466,8 +468,15 @@ def public_datasets(guest):
     assert PublicDataset.objects.update(used=now) == 1
     connect("solvio_worker")
     assert PublicDataset.objects.all().delete()[0] == 1
+    study_lists.store("CELLxGENE", [{"key": "a", "title": "Example"}])
+    assert StudyList.objects.update(claimed=None) == 1
     connect("solvio_web")
     assert not DatasetCopy.objects.exists()
+    assert study_lists.stored("CELLxGENE")[1]["a"]["title"] == "Example"
+    assert StudyList.objects.update(used=now) == 1
+    denied(lambda: StudyList.objects.update(content=[]))
+    denied(lambda: StudyList.objects.create(kind="cBioPortal"))
+    denied(lambda: StudyList.objects.all().delete())
     print("Records of public studies were stored by the worker and only read by the web service")
 
 
@@ -1824,7 +1833,7 @@ def main():
         connect("solvio_worker")
         job = async_to_sync(worker.claim)()
         with (
-            patch("solvio.evidence.plan", return_value=(["example", "review"], False)),
+            patch("solvio.evidence.plan", return_value=(["example", "review"], None, [])),
             patch("solvio.evidence.retrieve") as lookup,
         ):
             async_to_sync(worker.execute)(job)
@@ -2228,7 +2237,7 @@ def main():
         owner, "chat", mode="investigation", adaptive=True, multiStep=True, question="Example"
     )
     connect("solvio_worker")
-    with patch("solvio.evidence.plan", return_value=(["example", "survey"], False)):
+    with patch("solvio.evidence.plan", return_value=(["example", "survey"], None, [])):
         async_to_sync(worker.execute)(claim())
 
     async def followup(*args, **kwargs):
@@ -2320,7 +2329,7 @@ def main():
     funded = request(owner, "chat", mode="research", tools=[reporter], question="Example funding")
     connect("solvio_worker")
     with (
-        patch("solvio.evidence.plan", return_value=(["example"], False)),
+        patch("solvio.evidence.plan", return_value=(["example"], None, [])),
         patch("solvio.evidence.retrieve", return_value=([{"kind": reporter, "count": 1}], [award])),
         patch("solvio.agent.generate", answer),
     ):

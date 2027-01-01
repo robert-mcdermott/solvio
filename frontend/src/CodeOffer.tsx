@@ -12,7 +12,7 @@ import { quoted } from './requestMatch'
 export type CodeRequest = {
   question: string
   language: CodeLanguage
-  // study is the GEO number of a table that was saved from there, or nothing if it isn't one.
+  // study is the number of the public study that a table was saved from, or nothing if it isn't one.
   files: { name: string; size: number; file?: File; version?: string; study?: string }[]
   // Words that no built-in method covers.
   parts: string[]
@@ -56,6 +56,7 @@ export function CodeOffer({
   busy,
   status,
   run,
+  renew,
   cancel,
 }: {
   offer: CodeRequest
@@ -71,6 +72,8 @@ export function CodeOffer({
   busy: boolean
   status: string
   run: (question: string, options: CodeOptions) => void
+  // Uses newer versions of the files.
+  renew: (files: CodeRequest['files']) => void
   cancel: () => void
 }) {
   const [question, edit] = useState(offer.question)
@@ -102,7 +105,7 @@ export function CodeOffer({
   // A change to an earlier answer starts from the groups that it used.
   const before = study?.earlier
   const whole = parent?.answered ? (before?.question ?? parent.question) + '\n\nThe change: ' + asked : asked
-  function chooseSamples() {
+  function chooseSamples(withoutGenes = false) {
     groups.skip(false)
     const same = before?.question === asked
     void groups.send(
@@ -110,6 +113,7 @@ export function CodeOffer({
         question: whole,
         rules: before?.rules,
         comment: !before || same ? undefined : parent?.answered ? asked : 'Choose the samples that this question needs.',
+        withoutGenes,
       },
       asked,
     )
@@ -120,6 +124,23 @@ export function CodeOffer({
     begun.current = true
     chooseSamples()
   }, [])
+  // The study was saved again with more genes.
+  const versions = study?.files.join() ?? ''
+  const read = useRef(versions)
+  useEffect(() => {
+    if (!versions || read.current === versions) return
+    read.current = versions
+    chooseSamples()
+  }, [versions])
+  async function newer(saved: { file: string; name: string }[]) {
+    const { files } = await api<Inventory>('files')
+    renew(
+      offer.files.map((f) => {
+        const file = f.version && files.find((x) => x.name === f.name && saved.some((s) => s.file === x.id))
+        return file ? { ...f, version: file.versions[0].id, size: file.versions[0].size } : f
+      }),
+    )
+  }
   // The question changed since the samples were chosen, or they were never chosen.
   const unchosen =
     !!study && !!asked && !groups.work && !groups.problem && !groups.skipped && groups.asked !== asked
@@ -212,7 +233,7 @@ export function CodeOffer({
       )}
       {unchosen && <p>These files come from a public study. You confirm which of its samples to use before anything runs.</p>}
       {study && !unchosen && (
-        <SampleGroups groups={groups} model={model.model} question={whole} busy={busy} fresh={chooseSamples} />
+        <SampleGroups groups={groups} model={model.model} question={whole} busy={busy} fresh={chooseSamples} renew={parent ? undefined : newer} />
       )}
       {!several && offer.parts.length > 0 && (
         <p>The program must cover {quoted(offer.parts)}.</p>

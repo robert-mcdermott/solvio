@@ -9,7 +9,7 @@ from asgiref.sync import async_to_sync
 from solvio import agent, evidence, ncbi, research_tasks, sources
 from solvio.code_contract import BadReply
 from solvio.models import Turn
-from solvio.sources import CHEMBL, GENE, GEO, TRIALS, UNIPROT
+from solvio.sources import CBIO, CELLS, CHEMBL, GENE, GEO, TRIALS, UNIPROT
 from tests.test_code_chat import desk, native_pool, shared  # noqa: F401
 from tests.test_research_tasks import MAIN, block, lead, look, planned, reported  # noqa: F401
 
@@ -78,6 +78,22 @@ def test_a_lookup_needs_an_allowed_database_and_few_names():
         check([f"IL{n}" for n in range(1, 9)])
     with pytest.raises(BadReply, match="at most 3"):
         check(["metformin", "sepsis", "adults", "mortality"], TRIALS)
+
+
+@pytest.mark.parametrize("database", [CBIO, CELLS])
+def test_a_lookup_of_studies_names_more_than_a_gene(database):
+    both = (CBIO, CELLS, UNIPROT)
+    for names in (["IL6"], ["IL6", "survival"], ["IL6", "CXCL8"]):
+        with pytest.raises(BadReply, match="A gene alone finds nothing"):
+            check(names, database, databases=both)
+    assert check(["breast cancer", "TP53"], database, databases=both).names[1] == "TP53"
+    # The plan can leave the names to a result, and other databases are about genes.
+    assert check([], database, databases=both).names == []
+    assert check(["IL6"], UNIPROT, databases=both).names == ["IL6"]
+
+
+def test_a_lookup_can_ask_for_tumors_of_any_kind():
+    assert check(["cancer", "TP53"], CBIO, databases=(CBIO,)).names == ["cancer", "TP53"]
 
 
 def test_a_pubmed_question_may_name_a_gene_that_is_a_column():

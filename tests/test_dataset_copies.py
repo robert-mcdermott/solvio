@@ -384,14 +384,15 @@ def test_the_interface_knows_what_this_server_can_do(ann, lab, settings, monkeyp
         extra = {"HTTP_X_SOLVIO_LAB": str(person.lab.pk)} if person.lab else {}
         return person.client.get("/api/workspace", **extra).json()["publicDatasets"]
 
-    assert told(ann) == {"save": True}
+    offer = {"collections": ["GEO", "CELLxGENE", "cBioPortal"], "mostGenes": 100}
+    assert told(ann) == {"save": True, **offer}
     settings.DATASET_MAX_COPY = 0
-    assert told(ann) == {"save": False}
+    assert told(ann) == {"save": False, **offer}
     assert ask(ann).status_code == 403
     settings.DATASET_MAX_COPY = 1 << 30
     # A restricted database doesn't let the worker write files.
     monkeypatch.setattr(dataset_copies, "supported", lambda: False)
-    assert told(ann) == {"save": False}
+    assert told(ann) == {"save": False, **offer}
     assert ask(ann).status_code == 403
     settings.SEARCH_SERVICES = load_search({"SOLVIO_SEARCH_SERVICES": "europe_pmc"})
     assert told(ann) is None

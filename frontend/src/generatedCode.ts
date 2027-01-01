@@ -7,7 +7,7 @@ export type CodeInput = {
   // Missing until a worker has read a large file for the first time.
   rows?: number
   columns?: { name: string; type: string; blank: number }[]
-  // The saved version that it came from, and its study if it was saved from GEO.
+  // The saved version that it came from, and its study if it is a public one.
   version?: string
   study?: string
   // Solvio's own list of the samples that the researcher confirmed.

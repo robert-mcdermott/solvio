@@ -7,6 +7,8 @@ const discussion: Route = { mode: 'chat', tools: [] }
 
 const references = [
   ['GEO', /\b(?:GEO|GSE\d+|gene expression omnibus)\b/i],
+  ['cBioPortal', /\bcBio ?Portal\b/i],
+  ['CELLxGENE', /\b(?:CZ )?cell ?x ?gene\b/i],
   ['NCBI Gene', /\bNCBI Gene\b/i],
   ['UniProt', /\bUniProt(?:KB)?\b/i],
   ['Reactome', /\bReactome\b/i],
@@ -117,10 +119,19 @@ export function conversationRoute(
     if (
       !namedDatabase &&
       !publicInfo &&
-      /\b(?:expression|transcriptom\w*|rna[ -]?seq|microarray)\b/i.test(q) &&
       /\b(?:data ?sets?|accessions?|public data|downloadable data)\b/i.test(q)
-    )
-      sources.add('GEO')
+    ) {
+      const expression = /\b(?:expression|transcriptom\w*|rna[ -]?seq|microarray)\b/i.test(q)
+      const cells = /\b(?:single[ -]?(?:cell|nucle\w*)|sc[ -]?rna|sn[ -]?rna)/i.test(q)
+      const tumors =
+        /\b(?:cancers?|tumou?rs?|\w*carcinomas?|\w*sarcomas?|\w*lastomas?|gliomas?|melanomas?|leuka?emias?|lymphomas?|myelomas?|mesotheliomas?)\b/i.test(q) &&
+        /\b(?:mutat\w*|mutant|copy number|amplif\w*|surviv\w*|(?:tumou?r|cancer|patient) (?:stud(?:y|ies)|cohorts?))\b/i.test(q)
+      const cellular = cells && enabled.includes('CELLxGENE')
+      if (cellular) sources.add('CELLxGENE')
+      if (tumors && enabled.includes('cBioPortal')) sources.add('cBioPortal')
+      // Single cells are measured by RNA sequencing too.
+      if (expression && !cellular) sources.add('GEO')
+    }
   }
   const publicLookup =
     publicInfo &&

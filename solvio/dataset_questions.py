@@ -16,7 +16,7 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_POST
 from pydantic import BaseModel, Field, ValidationError
 
-from . import code_data, code_files, research_files
+from . import code_data, code_files, dataset_fit, research_files
 from . import dataset_groups as groups
 from . import library_storage as storage
 from .access import (
@@ -38,7 +38,7 @@ from .meter import collect_calls
 from .models import CodeInput, LibraryVersion, PublicDataset, Turn
 from .providers import ProviderError
 from .search_policy import enabled_services, signature
-from .sources import GEO
+from .sources import CBIO, GEO
 
 SECONDS = 150
 CHANGED = "The samples or their groups changed. Look at them again."
@@ -83,10 +83,12 @@ class Ask(BaseModel):
     rules: groups.Rules | None = None
     comment: str = Field(default="", max_length=1000)
     repeat: Again | None = None
+    # Go on although the study was saved without a gene that the question names.
+    withoutGenes: bool = False
 
 
 def of_study(version):
-    """What is kept about a table that was saved from GEO, or None for any other file."""
+    """What is kept about a table of a public study, or None for any other file."""
     origin = (version and version.origin) or {}
     return origin if origin.get("kind") == "dataset" else None
 
@@ -118,6 +120,23 @@ def tables(request, lab, ids):
             if origin and (origin["accession"], origin.get("platform")) in same:
                 found.setdefault(origin["table"], version)
     return found
+
+
+def lacking(study, question):
+    """The genes that a question names and that weren't saved with a tumor study."""
+    if study["collection"] != CBIO:
+        return []
+    held = {g.casefold() for g in [*study["genes"], *study["unknown"]]}
+    return [g for g in dataset_fit.genes_of(question) if g.casefold() not in held]
+
+
+def without(genes):
+    first = genes[:3] if len(genes) < 4 else [*genes[:3], "others"]
+    named = " and ".join(filter(None, [", ".join(first[:-1]), first[-1]]))
+    return (
+        f"The saved study doesn’t have {named} yet. cBioPortal gives out chosen genes only, so add "
+        f"{'it' if len(genes) == 1 else 'them'} first."
+    )
 
 
 def about(accession):
@@ -269,6 +288,14 @@ async def ask(request):
         about_both = {"same": repeats_text(first["same"])} if first else {}
         if data.rules:
             earlier = await sync_to_async(groups.card)(study, data.rules)
+        if not applying and not data.withoutGenes and (genes := lacking(study, data.question)):
+            place = {
+                "project": research_files.space_of(samples.file),
+                "folder": samples.file.folder,
+            }
+            return answer(
+                "genes", without(genes), genes=genes, study=study["accession"], place=place
+            )
         if applying:
             if first and (why := repeats_few(earlier)):
                 return answer("same", why)

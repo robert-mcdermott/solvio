@@ -1,3 +1,5 @@
+import { collectionOf } from './geoStudies.ts'
+
 export type StudyFile = { name: string; size: number; study?: string }
 export type StudyEntry = {
   id: string
@@ -26,7 +28,7 @@ export type RepeatRequest = {
   asked: string
   files: string[]
   findings: StudyFinding[]
-  // The GEO numbers of the studies that the finding came from.
+  // The numbers of the public studies that the finding came from.
   studies: string[]
   // Look for a public study instead of using data that are here.
   search?: boolean
@@ -35,7 +37,9 @@ export type RepeatRequest = {
   chosen?: number
 }
 // What files are called for a reader. The tables of a public study go by its number.
-export const fileNames = (files: Pick<StudyFile, 'name' | 'study'>[]) => [...new Set(files.map((f) => f.study ?? f.name))]
+export const fileNames = (files: Pick<StudyFile, 'name' | 'study'>[]) => [
+  ...new Set(files.map((f) => (f.study && collectionOf(f.study) !== 'CELLxGENE' ? f.study : f.name))),
+]
 export const repeatRequest = (project: string, e: StudyEntry): RepeatRequest => ({
   project,
   entry: e.id,

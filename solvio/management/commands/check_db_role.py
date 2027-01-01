@@ -257,9 +257,13 @@ class Command(BaseCommand):
                        has_table_privilege('solvio_datasetcopy','SELECT'),
                        has_table_privilege('solvio_datasetcopy','DELETE'),
                        has_table_privilege('solvio_datasetcopy','INSERT'),
-                       has_any_column_privilege('solvio_datasetcopy','UPDATE')
+                       has_any_column_privilege('solvio_datasetcopy','UPDATE'),
+                       has_table_privilege('solvio_studylist','SELECT'),
+                       has_table_privilege('solvio_studylist','INSERT'),
+                       has_column_privilege('solvio_studylist','content','UPDATE')
             """)
-            expected = (True, True, True, not web, not web, True, web, web, False, False)
+            studies = (True, True, True, not web, not web, True)
+            expected = (*studies, web, web, False, False, True, not web, not web)
             if cursor.fetchone() != expected:
                 raise CommandError(
                     "Unexpected public dataset privileges. Check public_datasets.sql."

@@ -356,6 +356,8 @@ def dialogue(turn, history, *, include_findings=True):
         payload["studyList"] = listed
         if finding := turn.plan.get("finding"):
             payload["theFindingCameFrom"] = dataset_questions.source_of(finding)
+        elif studies := turn.plan.get("analysed"):
+            payload["theFindingCameFrom"] = dict(studies=studies)
     if turn.mode == "chat":
         brief = turn.plan.get("brief", {}).get("text") or getattr(turn, "_brief_text", None)
         if brief:

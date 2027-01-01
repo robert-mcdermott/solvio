@@ -23,6 +23,10 @@ ALEX = "OpenAlex"
 SEMANTIC = "Semantic Scholar"
 GENE = "NCBI Gene"
 GEO = "GEO"
+CBIO = "cBioPortal"
+CELLS = "CELLxGENE"
+# Collections of studies whose data can be saved to Files and analysed again.
+STUDIES = (GEO, CBIO, CELLS)
 UNIPROT = "UniProt"
 ENSEMBL = "Ensembl"
 REACTOME = "Reactome"
@@ -77,6 +81,14 @@ TOOLS = {
         Tool("search_open_targets", TARGETS, "Target and disease descriptions", single=True),
         Tool("search_chembl", CHEMBL, "Compound identifiers and classifications", single=True),
         Tool("search_geo", GEO, "Public expression dataset descriptions", 6, version=2),
+        Tool(
+            "search_cbioportal",
+            CBIO,
+            "Tumor studies with mutations, expression and often survival",
+            6,
+            timeout=90,
+        ),
+        Tool("search_cellxgene", CELLS, "Single-cell datasets with their donors", 6, timeout=90),
     ]
 }
 
@@ -455,6 +467,9 @@ def called(name, records):
 
 
 def query_for(kind, terms, *, service=None):
+    if kind in (CBIO, CELLS):
+        # These words stay here. Solvio searches its own copy of the list.
+        return " · ".join(terms)
     if kind == GENE:
         return f"{terms[0]}[Gene Name] AND human[Organism]"
     if kind == GEO and studies_named(terms):

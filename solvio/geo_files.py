@@ -268,13 +268,15 @@ def noted(path):
         return {}
 
 
-async def copy(client, url, path, *, most, progress=None, until=None):
+async def copy(client, url, path, *, most, progress=None, until=None, send=send):
     """Copy a file, or its beginning up to a mark. Continues an earlier copy of the same file."""
     tries = 0
     while True:
         before = path.stat().st_size if path.exists() else 0
         try:
-            return await copy_once(client, url, path, most=most, progress=progress, until=until)
+            return await copy_once(
+                client, url, path, most=most, progress=progress, until=until, send=send
+            )
         except AWAY as exc:
             if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code < 500:
                 raise
@@ -286,7 +288,7 @@ async def copy(client, url, path, *, most, progress=None, until=None):
             await asyncio.sleep(WAIT**tries)
 
 
-async def copy_once(client, url, path, *, most, progress, until):
+async def copy_once(client, url, path, *, most, progress, until, send):
     was = noted(path)
     start = path.stat().st_size if path.exists() and was.get("url") == url else 0
     if start and was.get("done") == start:

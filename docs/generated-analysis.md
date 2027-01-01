@@ -267,7 +267,7 @@ flowchart TB
 
 **[Values from papers](#values-from-papers)** can go into an analysis, such as the smallest gain that patients notice.
 
-**A lookup** reads one public database, such as [ClinicalTrials.gov, GEO or UniProt](chat-analysis.md#look-up-genes-drugs-trials-and-datasets), if you allow it on the approval card. A GEO step also reads the samples of up to 12 studies and says which ones fit, as [in chat](search.md#find-public-datasets). The report lists those in which you could check a result. Solvio checks the names with the same rules and sends them as they are. The report treats a record as background and not as support for a result. Gene, protein and pathway records are human.
+**A lookup** reads one public database, such as [ClinicalTrials.gov, GEO or UniProt](chat-analysis.md#look-up-genes-drugs-trials-and-datasets), if you allow it on the approval card. A step that looks for public studies in GEO, cBioPortal or CELLxGENE also reads the samples of up to 12 of them and says which ones fit, as [in chat](search.md#find-public-datasets). A study that the task itself analysed is never recommended for checking its result. The report lists those in which you could check a result. Solvio checks the names with the same rules and sends them as they are. The report treats a record as background and not as support for a result. Gene, protein and pathway records are human.
 
 **Steps can share a table.** When several steps need files that are joined or cleaned in the same way, one step builds that table for the others, up to 10 MB. Each answer that uses it names the step that made it. Because later answers start from that table, [a second program builds it too](#joined-tables).
 
@@ -283,7 +283,7 @@ flowchart TB
 | Up to two more figures | Drawn by the programs of the steps, picked by the model |
 | Findings and what isn’t settled | The model. Solvio checks the numbers. |
 | How it compares with earlier answers in the project | The model, without numbers |
-| Public studies to check the result in, if a step looked for them | The model judges them from their records in GEO. A program counts the groups. |
+| Public studies to check the result in, if a step looked for them | The model judges them from their public records. A program counts the groups. |
 | Who was analysed, and how | The saved runs: rows used and left out, group sizes, methods, assumptions and package versions |
 | Correction for the number of tests, [the count across the project](#counting-across-a-project), and everything that was run | Solvio |
 

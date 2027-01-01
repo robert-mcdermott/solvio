@@ -1175,8 +1175,8 @@ export type Workspace = {
     // The workspace reviews searches of PubMed Central first.
     review?: boolean
   } | null
-  // Present where GEO is available. Without `save` its studies can only be looked at.
-  publicDatasets?: { save: boolean } | null
+  // Present where a public collection is available. Without `save` its studies can only be looked at.
+  publicDatasets?: { save: boolean; collections: import('./geoStudies').Collection[]; mostGenes: number } | null
   // Present where papers can be compared in a table. Without `change` a table stays as it is.
   comparePapers?: { limit: number; columns: number; change: boolean } | null
   // Present wherever a worker can run generated code. The person can switch it off.

@@ -32,7 +32,7 @@ export type Version = Omit<FilePin, 'format'> & {
   created: string
   // A result saved from a chat: the question that has it, and its name there.
   made?: { turn: string; file: string }
-  // The GEO number of the public study that this table came from.
+  // The number of the public study that this table came from.
   study?: string
 }
 export type Entry = {

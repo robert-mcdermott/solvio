@@ -21,6 +21,7 @@ VERSION = 5
 BLANK = [m for m in MISSING if m != "none"]
 # Values that are looked up, spread over the table, and the largest ones.
 SPREAD, LARGEST = 5000, 500
+CONFIRMED = "groups.csv"
 
 
 class Study(solvio_v4.Study):
@@ -109,6 +110,33 @@ class Study(solvio_v4.Study):
                 if len(times) >= len(table) / 4 and (times > 1).mean() > 0.5:
                     return column
         return ""
+
+    def group(self, label, where, n, each="", least=1, file=""):
+        """Report the size of a group. file is the one with these columns, such as groups.csv."""
+        if not file and not (self.unit and self.unit["fixed"]):
+            if file := self._confirmed(where, int(n), each):
+                label = spelled(where["group"])
+        if not file:
+            return super().group(label, where, n, each, least)
+        entry = dict(label=str(label), file=Path(file).name, n=int(n))
+        entry["where"] = {c: spelled(v) for c, v in where.items()}
+        if each:
+            entry.update(each=str(each), least=int(least))
+        # A method and the program itself can report the same group.
+        if not any(entry["where"] == g["where"] and entry["n"] == g["n"] for g in self.groups):
+            self.groups.append(entry)
+
+    @staticmethod
+    def _confirmed(where, n, each):
+        """The file with the groups that the researcher confirmed, if it has this one with this size."""
+        path = Path("in") / CONFIRMED
+        if set(where) != {"group"} or not path.exists():
+            return ""
+        rows = pd.read_csv(path, dtype=str, keep_default_na=False)
+        if not {"group", each or "group"} <= set(rows):
+            return ""
+        rows = rows[rows["group"].map(spelled) == spelled(where["group"])]
+        return CONFIRMED if n == (rows[each].nunique() if each else len(rows)) else ""
 
     def note(self, text):
         """Record an assumption or a limit."""

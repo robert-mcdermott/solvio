@@ -134,7 +134,7 @@ def test_unusable_xml(raw):
 
 async def test_deep_research_excludes_disabled_services(direct, monkeypatch):
     async def terms(*args):
-        return ["sample"], True
+        return ["sample"], True, []
 
     monkeypatch.setattr(evidence, "plan", terms)
     plan = await evidence.prepare("deep", "example", [], [], None)
@@ -296,7 +296,7 @@ async def test_topic_pool_is_separate_from_answer_and_standard_limits(direct, mo
     calls = []
 
     async def propose(*args):
-        return ["shift work", "sleep duration"], False
+        return ["shift work", "sleep duration"], False, []
 
     monkeypatch.setattr(evidence, "plan", propose)
 

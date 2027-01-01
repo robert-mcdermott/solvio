@@ -1718,6 +1718,9 @@ def pin_files(request, lab, ids, plan, gone):
         file = pinned(item, name)
         if study := dataset_questions.of_study(known.get(file.get("version"))):
             file["study"] = study["accession"]
+            kept = ("chosen", "keys", "columns", "scaled")
+            if about := {k: study[k] for k in kept if study.get(k)}:
+                file["about"] = about
         if file.get("made"):
             # Its step number belongs to a task that has ended or to one that goes on without this.
             file["made"] = dict(file["made"], before=True)

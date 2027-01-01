@@ -186,3 +186,20 @@ test('a finding in one’s own data can be checked in a public study', () => {
   ])
     assert.equal(route(question).mode, 'chat', question)
 })
+
+test('tumors with survival and single cells have collections of their own', () => {
+  const enabled = [...sources, 'GEO', 'cBioPortal', 'CELLxGENE']
+  const ask = (q, on = enabled) => conversationRoute(q, on, suggestTool(q, on)).tools
+  assert.deepEqual(ask('Is there a public dataset of bladder tumors with FGFR3 mutations and survival?'), ['cBioPortal'])
+  assert.deepEqual(ask('Which public breast cancer datasets have gene expression and overall survival?'), ['cBioPortal', 'GEO'])
+  assert.deepEqual(ask('Is there a public single-cell dataset of the kidney?'), ['CELLxGENE'])
+  assert.deepEqual(ask('Find single-nucleus RNA-seq datasets of human heart failure'), ['CELLxGENE'])
+  assert.deepEqual(ask('Which public single-cell datasets and tumor studies are there of acute myeloid leukemia?'), ['CELLxGENE', 'cBioPortal'])
+  assert.deepEqual(ask('Is there a public single-cell dataset of melanoma?'), ['CELLxGENE'])
+  assert.deepEqual(ask('Look in cBioPortal for prostate cancer studies'), ['cBioPortal'])
+  assert.deepEqual(ask('What does CELLxGENE have on the lung?'), ['CELLxGENE'])
+  // Without the collection, expression data are looked for where they can be.
+  assert.deepEqual(ask('Is there a public single-cell expression dataset of the kidney?', [...sources, 'GEO']), ['GEO'])
+  assert.deepEqual(ask('I need public gene expression datasets for human skin. Which include controls?'), ['GEO'])
+  assert.deepEqual(ask('Papers about survival of patients with bladder tumors'), conversationRoute('Papers about survival of patients with bladder tumors', sources).tools)
+})

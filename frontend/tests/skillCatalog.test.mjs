@@ -246,3 +246,21 @@ test('public review questions and explicit comparisons use linked investigations
   ])
     assert.equal(investigationRequest(q, true), undefined)
 })
+
+test('a question that looks for public data does not start a table tool', () => {
+  for (const q of [
+    'Which public datasets in cBioPortal could show whether PTEN loss goes with shorter time to recurrence?',
+    'Is there a public dataset of bladder tumors to compare survival by FGFR3 mutation?',
+    'Find a dataset that can show survival by stage',
+    'Compare survival by TP53 mutation in cBioPortal',
+  ])
+    assert.equal(chatSkill(q), undefined, q)
+  // One’s own table still opens the tool.
+  assert.equal(chatSkill('Compare survival by treatment in my dataset'), 'kaplan_meier')
+  // The samples of a saved public study are confirmed first.
+  const asked = ' Show the Kaplan-Meier curves for both groups'
+  for (const name of ['luad_tcga/luad_tcga_samples.csv', 'Cells/kidney_cells.h5ad'])
+    assert.equal(chatSkill('@me/Public%20data/' + name + asked), undefined, name)
+  assert.equal(chatSkill('@me/trial.csv' + asked), 'kaplan_meier')
+  assert.equal(chatSkill('Plot a Kaplan-Meier curve'), 'kaplan_meier')
+})

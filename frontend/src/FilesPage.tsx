@@ -753,6 +753,7 @@ export function FilesPage({ ws, start, ask, compare, openChat, back }: {
       )}
       {adding && (
         <AddDataset
+          from={ws.publicDatasets?.collections ?? []}
           close={() => setAdding(false)}
           look={(accession) => {
             setAdding(false)

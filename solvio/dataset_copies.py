@@ -4,10 +4,14 @@ The worker does this in the background. It copies the files from NCBI to a worki
 continues there after an interruption, lets a separate program check and convert the values, and
 adds both tables in one step. A study is therefore never half saved. The access of the person who
 asked is checked before each request and again when the tables are added.
+
+A tumor study from cBioPortal has the clinical facts of its samples and the measurements of chosen
+genes. A dataset from CELLxGENE has its original file and a table of its donors.
 """
 
 import asyncio
 import csv
+import gzip
 import hashlib
 import io
 import json
@@ -33,20 +37,21 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
-from . import geo_files, geo_records
+from . import cbioportal, cellxgene, geo_files, geo_records, study_kinds, study_lists
 from . import library_storage as storage
 from . import research_files as files
 from .access import body, error
+from .code_files import MAX_INPUT
 from .code_runs import supported
-from .dataset_records import keep, permitted
+from .dataset_records import collections, keep, permitted, read_study
 from .geo_records import PROBLEMS, Unusable
 from .library_metadata import column_names
-from .models import DatasetCopy, LibraryVersion, PublicDataset
-from .ncbi import NCBI
+from .models import DatasetCopy, LibraryFile, LibraryVersion, PublicDataset
 from .outbound import AccessChanged, run_access
 from .pdf_files import limited
 from .pdf_text import NotReadable
-from .sources import GEO
+from .sources import CBIO, CELLS
+from .study_kinds import kind_of
 
 log = logging.getLogger(__name__)
 
@@ -54,7 +59,7 @@ KIND = "dataset"
 FOLDER = "Public data"
 GiB = 1024**3
 LEASE = timedelta(minutes=3)
-# When NCBI doesn't answer, a copy waits for the end of its lease and goes on by itself.
+# When a service doesn't answer, a copy waits for the end of its lease and goes on by itself.
 TRIES = 6
 MAX_WAITING = 10
 SHOWN = timedelta(days=1)
@@ -88,8 +93,14 @@ class Gone(Exception):
     """The copy was canceled, or another worker has it."""
 
 
-def reason(key):
-    return STATED.get(key) or PROBLEMS.get(key) or STATED["setup"]
+def reason(key, accession):
+    if key in STATED:
+        return STATED[key]
+    return study_kinds.said(accession, key) if key in PROBLEMS or key in OWN else STATED["setup"]
+
+
+# Problems that only one collection has.
+OWN = {key for words in study_kinds.SAID.values() for key in words}
 
 
 # The person who asked
@@ -116,7 +127,7 @@ def still_allowed(row):
             request, space = requester(row)
             lab = files.authorize(request, write=True)
             files.locate(request, lab, space)
-            return permitted(request.user, lab)
+            return permitted(request.user, lab, row.accession)
     except (Http404, PermissionDenied):
         return False
 
@@ -187,11 +198,13 @@ async def held(work, progress):
 
 async def make(row, client):
     """Copy, check and convert a study. Returns the tables to save."""
-    progress = Progress(row)
-    record = await geo_files.read_study(client, row.accession)
+    progress, kind = Progress(row), kind_of(row.accession).name
+    record = await held(read_study(client, row.accession), progress)
     await sync_to_async(keep)(row.accession, record)
     if record["problem"]:
         raise Unusable(record["problem"])
+    if kind == CBIO:
+        return await tumors(row, client, record, progress)
     tables = record["tables"]
     total = sum(t["size"] for t in tables)
     await progress.say(title=record["title"][:500], stage="copying", size=total)
@@ -199,8 +212,10 @@ async def make(row, client):
     place.mkdir(mode=0o700, parents=True, exist_ok=True)
     if any(t["size"] > settings.DATASET_MAX_COPY for t in tables):
         raise Unusable("large")
-    if 3 * total > await asyncio.to_thread(room, place):
+    if (1.2 if kind == CELLS else 3) * total > await asyncio.to_thread(room, place):
         raise Unusable("disk")
+    if kind == CELLS:
+        return await cells(client, record, place, progress)
     made = []
     for n, table in enumerate(tables):
         folder = place / str(n)
@@ -220,6 +235,158 @@ async def make(row, client):
         made += await asyncio.to_thread(described, record, table, folder, about, lists, facts)
     await progress.say(stage="saving")
     return record, made
+
+
+def begun(record, table, **more):
+    """Where the tables of a study came from, for every collection."""
+    accession = record["accession"]
+    return {
+        "kind": KIND,
+        "accession": accession,
+        "collection": kind_of(accession).name,
+        "title": record["title"],
+        "url": study_kinds.page(accession),
+        "pubmed": record["pubmed"],
+        "released": record["released"],
+        "paper": record.get("paper", ""),
+        "doi": record.get("doi", ""),
+        "platform": "",
+        "source": table["source"],
+        "from": table["url"],
+        "changed": None,
+        "read": timezone.now().date().isoformat(),
+        "count": len(record["samples"]),
+        "lacking": 0,
+        **more,
+    }
+
+
+def written(path, rows, *, packed=False):
+    """Write a table. The same rows always give the same bytes, so nothing is saved twice."""
+    text = io.StringIO()
+    csv.writer(text, lineterminator="\n").writerows(rows)
+    data = text.getvalue().encode()
+    path.write_bytes(gzip.compress(data, 6, mtime=0) if packed else data)
+    return sized(path)
+
+
+async def tumors(row, client, record, progress):
+    """The clinical facts of a tumor study with what was measured for the chosen genes."""
+    await progress.say(title=record["title"][:500], stage="genes", done=0, size=0)
+    genes, unknown = await cbioportal.genes_named(client, row.genes[: cbioportal.MAX_GENES])
+
+    async def tell(done, steps):
+        await progress.say(done=done, size=steps)
+
+    found, looked = await cbioportal.values(client, record, genes, tell)
+    await progress.say(stage="checking")
+    full = cbioportal.with_genes(record, genes, found, looked)
+    place = workplace() / str(row.pk)
+    place.mkdir(mode=0o700, parents=True, exist_ok=True)
+    stem, use = study_kinds.stem(record), record["tables"][0]["use"]
+    named = {"chosen": [g["name"] for g in genes], "unknown": unknown}
+    origin = begun(record, record["tables"][0], **named)
+    origin["measured"] = {what: p["name"] for what, p in use.items() if what in found}
+    file = await asyncio.to_thread(
+        written, place / "samples.csv", geo_records.rows(full, full["samples"])
+    )
+    if file["size"] > MAX_INPUT:
+        raise Refused(
+            "With so many genes, this study is too large for a question. Choose fewer genes."
+        )
+    clinical = f"Tumor samples of {record['title']}"
+    made = [
+        {
+            **file,
+            "name": stem + "_samples.csv",
+            "description": (clinical + (f", with {', '.join(named['chosen'])}" if genes else ""))[
+                :400
+            ],
+            "origin": {
+                **origin,
+                "table": "samples",
+                "samples": [s["sample"] for s in full["samples"]],
+            },
+        }
+    ]
+    if rows := cbioportal.expression(full, genes, found):
+        numbers = [float(v) for r in rows[1:] for v in r[2:] if v != ""]
+        about = {
+            "rows": len(rows) - 1,
+            "first": "gene_id",
+            "named": len(rows) - 1,
+            "blank": sum(v == "" for r in rows[1:] for v in r[2:]),
+            "low": min(numbers),
+            "high": max(numbers),
+            "whole": all(n.is_integer() for n in numbers),
+            # Some values are listed as z-scores but aren’t. Real ones lie on both sides of zero.
+            "scaled": bool(use["expression"].get("scaled")) and min(numbers) < 0,
+        }
+        made.append(
+            {
+                **await asyncio.to_thread(written, place / "values.csv.gz", rows, packed=True),
+                "name": stem + "_values.csv.gz",
+                "description": f"Expression of {len(rows) - 1} genes in {len(rows[0]) - 2:,} "
+                f"samples of {record['title']}"[:400],
+                "origin": {**origin, "table": "values", "genes": None, **about},
+            }
+        )
+    record["unknown"] = unknown
+    await progress.say(stage="saving")
+    return record, made
+
+
+async def cells(client, record, place, progress):
+    """The original file of a single-cell dataset, with a table of its donors."""
+    (table,) = record["tables"]
+    copied = await geo_files.copy(
+        client,
+        table["url"],
+        place / "cells.h5ad",
+        most=settings.DATASET_MAX_COPY,
+        progress=progress,
+        send=cellxgene.send,
+    )
+    await progress.say(stage="checking")
+    with (place / "cells.h5ad").open("rb") as source:
+        if source.read(8) != b"\x89HDF\r\n\x1a\n" or copied["done"] != table["size"]:
+            raise Unusable("record")
+    file = await held(asyncio.to_thread(sized, place / "cells.h5ad"), progress)
+    donors = [s["facts"].get(cellxgene.DONOR) for s in record["samples"]]
+    donors = list(dict.fromkeys(d for d in donors if d))
+    stem = study_kinds.stem(record)
+    # “Sample” gets another name in the table, because its first column is called “sample”.
+    called = {name: label for label, _, name in geo_records.columns(record)}
+    origin = begun(
+        record,
+        table,
+        changed=copied.get("changed"),
+        keys=table["keys"],
+        columns=[called.get(k, k) for k in table["keys"]],
+        group=record["group"],
+        cells=record["cells"],
+        donors=len(donors),
+    )
+    rows = await asyncio.to_thread(
+        written, place / "samples.csv", geo_records.rows(record, record["samples"])
+    )
+    await progress.say(stage="saving")
+    return record, [
+        {
+            **rows,
+            "name": stem + "_samples.csv",
+            "description": f"Donors of {record['title']}"[:400],
+            "origin": {**origin, "table": "samples", "samples": donors},
+        },
+        {
+            **file,
+            "name": stem + "_cells.h5ad",
+            "description": f"{record['cells']:,} cells of {len(donors):,} donors. {record['title']}"[
+                :400
+            ],
+            "origin": {**origin, "table": "values", "genes": None, "rows": record["cells"]},
+        },
+    ]
 
 
 def room(place):
@@ -403,6 +570,7 @@ def publish(row, record, made):
                         for item, version, new in found
                     ],
                     "without": len(record.get("without", [])),
+                    "unknown": record.get("unknown", []),
                 },
             ):
                 raise Gone
@@ -424,7 +592,8 @@ async def run(row):
         await sync_to_async(failed)(row, text)
 
     try:
-        with run_access({GEO: NCBI}, frozenset(), guard, no_inference):
+        kind = kind_of(row.accession)
+        with run_access({kind.name: kind.service}, frozenset(), guard, no_inference):
             async with httpx.AsyncClient(timeout=30, trust_env=False) as client:
                 record, made = await make(row, client)
         await sync_to_async(publish)(row, record, made)
@@ -441,10 +610,10 @@ async def run(row):
     except (Unusable, NotReadable) as exc:
         # A new try fetches the files again, in case something went wrong on the way.
         await asyncio.to_thread(shutil.rmtree, workplace() / str(row.pk), True)
-        await fail(reason(str(exc)))
+        await fail(reason(str(exc), row.accession))
     except httpx.HTTPStatusError as exc:
         gone = exc.response.status_code < 500 and exc.response.status_code != 429
-        await fail(PROBLEMS["record"]) if gone else await sync_to_async(later)(row)
+        await fail(reason("record", row.accession)) if gone else await sync_to_async(later)(row)
     except (httpx.HTTPError, TimeoutError):
         await sync_to_async(later)(row)
     except IntegrityError:
@@ -470,7 +639,7 @@ def failed(row, text):
 def later(row):
     """Leave the copy waiting until its lease ends. What has arrived stays."""
     if row.tries >= TRIES:
-        failed(row, PROBLEMS["away"])
+        failed(row, reason("away", row.accession))
     else:
         mine(row).update(stage="away")
 
@@ -520,10 +689,14 @@ async def poll():
 
 
 def offered(user, lab):
-    """What the interface needs to offer public studies, or None where GEO isn't available."""
-    if not permitted(user, lab):
+    """What the interface needs to offer public studies, or None where no collection is available."""
+    if not (kinds := collections(user, lab)):
         return None
-    return {"save": supported() and bool(settings.DATASET_MAX_COPY)}
+    return {
+        "save": supported() and bool(settings.DATASET_MAX_COPY),
+        "collections": kinds,
+        "mostGenes": cbioportal.MAX_GENES,
+    }
 
 
 def state(row):
@@ -539,6 +712,7 @@ def state(row):
         "size": row.size,
         "problem": row.problem,
         "result": row.result,
+        "genes": row.genes,
     }
 
 
@@ -559,6 +733,9 @@ def saved(request, lab):
                 "folder": file.folder,
                 "count": 0,
                 "files": {},
+                # The genes of a tumor study that are in its tables, and those that don't exist.
+                **({"genes": origin["chosen"]} if "chosen" in origin else {}),
+                **({"unknown": origin["unknown"]} if origin.get("unknown") else {}),
             },
         )
         if str(file.pk) not in place["files"]:
@@ -586,6 +763,29 @@ def answer(request, lab, **more):
     )
 
 
+def together(old, new):
+    """Gene names without repeats, whatever their case. The old ones keep their place."""
+    return list({g.strip().casefold(): g.strip() for g in [*old, *new]}.values())
+
+
+def titled(accession):
+    """The title of a dataset from the list of its collection, if that is here."""
+    kind = kind_of(accession).name
+    listed = study_lists.stored(kind)
+    if not (entry := listed and listed[1].get(accession)):
+        return ""
+    return cellxgene.named(entry) if kind == CELLS else entry["title"]
+
+
+def saved_genes(place, folder, accession):
+    """The genes of a tumor study that is already in this folder."""
+    file = LibraryFile.objects.filter(
+        **place, folder=folder, name=accession + "_samples.csv", deleted=None
+    ).first()
+    origin = (file.versions.first().origin or {}) if file else {}
+    return origin.get("chosen", []) if origin.get("accession") == accession else []
+
+
 @require_http_methods(["GET", "POST"])
 @transaction.atomic
 def copies(request):
@@ -594,34 +794,55 @@ def copies(request):
     if request.method == "GET":
         return answer(request, lab)
     if not (offer := offered(request.user, lab)):
-        return error("GEO isn’t available in this workspace.", 403)
+        return error("Public datasets aren’t available in this workspace.", 403)
     if not offer["save"]:
         return error("Public datasets can’t be saved on this server.", 403)
     data = body(request)
-    accession = str(data.get("accession") or "").strip().upper()
-    if not geo_records.STUDY.fullmatch(accession):
-        return error("Use a GEO number such as GSE18732.")
+    if not (accession := study_kinds.tidy(data.get("accession"))):
+        return error("Use the number of a study, such as GSE18732.")
+    kind = kind_of(accession).name
+    if kind not in offer["collections"]:
+        return error(f"{kind} isn’t available in this workspace.", 403)
+    genes = data.get("genes") or []
+    if (
+        not isinstance(genes, list)
+        or not all(isinstance(g, str) and cbioportal.SYMBOL.fullmatch(g.strip()) for g in genes)
+        or (genes and kind != CBIO)
+    ):
+        return error("Use gene symbols such as TP53.")
     place = files.locate(request, lab, data.get("project"))
     if place is None:
         return error("Choose lab files or a shared project.")
-    folder = data.get("folder") or f"{FOLDER}/{accession}"
+    known = PublicDataset.objects.filter(pk=accession).exclude(content=None).first()
+    if not (folder := data.get("folder")):
+        about = known.content if known else {"accession": accession, "title": titled(accession)}
+        folder = f"{FOLDER}/{study_kinds.folder(about)}"
     if not files.valid_folder(folder):
         return error(files.FOLDER_NAME)
+    if kind == CBIO:
+        # Saving a study again adds to its genes.
+        genes = together(saved_genes(place, folder, accession), genes)
+        if len(genes) > cbioportal.MAX_GENES:
+            return error(f"A study can be saved with up to {cbioportal.MAX_GENES} genes.")
     waiting = DatasetCopy.objects.filter(state="waiting", uploader=request.user.pk)
     row = waiting.filter(accession=accession, folder=folder, **place).first()
+    if row and set(genes) - set(row.genes):
+        # It starts again with all of them.
+        DatasetCopy.objects.filter(pk=row.pk).update(genes=together(row.genes, genes), claimed=None)
     if not row:
         if waiting.count() >= MAX_WAITING:
             return error(f"{MAX_WAITING} studies are waiting already. Let one finish first.", 429)
-        known = PublicDataset.objects.filter(pk=accession).exclude(content=None).first()
         # A new try takes the place of a failed one and uses what has arrived.
         row = own(request, lab).filter(state="failed", accession=accession, folder=folder).first()
         if row and all(getattr(row, k) == v for k, v in place.items()):
             row.state, row.problem, row.tries, row.finished, row.stage = "waiting", "", 0, None, ""
+            row.genes = genes
             row.save()
         else:
             row = DatasetCopy.objects.create(
                 accession=accession,
                 folder=folder,
+                genes=genes,
                 uploader=request.user.pk,
                 title=known.content["title"] if known else "",
                 size=sum(t["size"] for t in known.content["tables"]) if known else 0,

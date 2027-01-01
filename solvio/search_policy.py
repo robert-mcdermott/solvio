@@ -10,6 +10,8 @@ from .ncbi import NCBI
 from .search_http import EUROPE, ROUTES, route_for
 from .sources import (
     ALEX,
+    CBIO,
+    CELLS,
     CHEMBL,
     ENSEMBL,
     GENE,
@@ -43,6 +45,8 @@ SERVICES = {
     "reactome": (REACTOME, (REACTOME,)),
     "open_targets": (TARGETS, (TARGETS,)),
     "chembl": (CHEMBL, (CHEMBL,)),
+    "cbioportal": (CBIO, (CBIO,)),
+    "cellxgene": (CELLS, (CELLS,)),
 }
 
 

@@ -107,15 +107,39 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
-.study-about .link + .link {
-  margin-left: 12px;
-}
 .study-facts td:first-child {
   min-width: 110px;
   font-weight: 550;
 }
 .study-facts td {
   vertical-align: top;
+}
+.study-facts .number {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.study-genes {
+  margin-bottom: 14px;
+}
+.study-genes textarea {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 9px 10px;
+  border: 1px solid var(--outline);
+  border-radius: 10px;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  resize: vertical;
+}
+.study-genes textarea[aria-invalid='true'] {
+  border-color: var(--error);
+}
+.study-genes .fine {
+  margin: 6px 0 0;
 }
 .study-samples {
   max-height: 65vh;
@@ -181,9 +205,6 @@
 .study-copy .file-bar {
   order: 3;
   flex-basis: 100%;
-}
-.file-origin dd .link + .link {
-  margin-left: 10px;
 }
 .file-origin dd code {
   font-size: 11.5px;

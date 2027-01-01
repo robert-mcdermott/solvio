@@ -26,6 +26,7 @@ import {
   type GeneratedPlan,
 } from './generatedCode'
 import { PaperValues } from './PaperValues'
+import { studyLabel } from './geoStudies'
 import { groupingLines, peopleText } from './studyGroups'
 import { SaveToFiles } from './SaveToFiles'
 import { turnCallLabel } from './usage'
@@ -353,7 +354,7 @@ export function CodeResult({
           {plan.grouping && (
             <details className="trace" open>
               <summary>
-                <ChevronDown size={15} /> {plan.grouping.groups.length > 1 ? 'Groups' : 'Samples'} you confirmed · {plan.grouping.study}
+                <ChevronDown size={15} /> {plan.grouping.groups.length > 1 ? 'Groups' : 'Samples'} you confirmed · {studyLabel(plan.grouping.study, plan.grouping.title)}
               </summary>
               <ul>
                 {groupingLines(plan.grouping).map((l) => (

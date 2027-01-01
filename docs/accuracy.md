@@ -11,7 +11,8 @@ These are the results of tests in which the right answer was known or worked out
 | [Repeated findings](#repeated-findings) | Whether a finding from one study shows up in another | All 14 verdicts as expected, also for three findings that don’t repeat |
 | [Samples in two studies](#samples-in-two-studies) | Whether Solvio notices that two public studies share people | All known shared samples found. One doubtful match in 29 pairs of unrelated studies |
 | [Questions about papers](#questions-about-papers) | Whether an answer from a whole paper is right | 99 and 100 of 100 right with two models. All 19 questions that the paper doesn’t answer were recognized. |
-| [Groups in public studies](#groups-in-public-studies) | Whether a model picks the right samples for a question | 37 and 39 of 40 right with two models. The other choices were visible before anything ran. |
+| [Groups in public studies](#groups-in-public-studies) | Whether a model picks the right samples for a question | 73 and 76 of 80 right with two models. The other choices were visible before anything ran. |
+| [Copies of public studies](#copies-of-public-studies) | Whether the saved files say the same as the source | No difference in 84 studies |
 | [The checks](#how-well-the-checks-work) | Whether the checks notice a fault | 13 of 15 planted faults caught, 3 of 23 correct answers flagged by mistake |
 
 **Read these as a guide and not as a promise.** All tests ran in December 2026 with Claude Haiku 5.5, Claude Sonnet 5.5 or GPT-6.2 Sol. Solvio’s developers ran them, with an AI assistant, and nobody outside the project has repeated them. Your data can be messier, and other models can do worse. A right number can still come from a method that doesn’t suit your study, so read the method before you use a result.
@@ -205,7 +206,11 @@ The [questions and expected answers](../benchmarks/paper_questions.json) and the
 
 ## Groups in public studies
 
-Before a program compares groups in a [public study](chat-analysis.md#ask-about-a-public-study), a model proposes which samples belong to each group, and you confirm them. This test has 40 questions about 31 studies in GEO, on subjects such as smoking, diabetes, prostate cancer, kidney transplants and exercise. The right samples were chosen from the records and written down before the first run. For six questions, the study doesn’t record what is needed.
+Before a program compares groups in a [public study](chat-analysis.md#ask-about-a-public-study), a model proposes which samples belong to each group, and you confirm them. This test has 80 questions. The right samples were chosen from the records and written down before the first run.
+
+### Gene expression in GEO
+
+40 questions about 31 studies, on subjects such as smoking, diabetes, prostate cancer, kidney transplants and exercise. For six questions, the study doesn’t record what is needed.
 
 | Result | Claude Haiku 5.5 | Claude Sonnet 5.5 |
 | --- | --- | --- |
@@ -219,7 +224,34 @@ Before a program compares groups in a [public study](chat-analysis.md#ask-about-
 - **Direction.** For acute and chronic rejection of a kidney, the question didn’t say which one to compare with the other. **Compared with** changes this.
 - **Questions without an answer.** Both models recognized all six and said what isn’t recorded.
 
-**What this can’t show.** The developers wrote the questions and the answers, with an AI assistant. They improved this step on 26 other questions first, but also saw results of these 40 while they worked on it. Nobody tested whether a researcher in a hurry notices a wrong group.
+### Tumors and single cells
+
+29 questions about 16 studies of tumors in cBioPortal, such as “Do patients with a KRAS mutation have a shorter disease-free survival?”, and 11 about 10 single-cell datasets in CELLxGENE, such as “In basal cells, compare current with former smokers.” For three questions, the study doesn’t record what is needed.
+
+| Result | Claude Haiku 5.5 | Claude Sonnet 5.5 |
+| --- | --- | --- |
+| The same samples, compared in the same direction | 36 | 37 |
+| Other samples, visible on the card | 4 | 3 |
+| Typical time | 12 seconds | 7 seconds |
+
+- **Amplified or lost genes.** Three of the seven differences were of this kind. For “Is ERBB2 amplification related to overall survival?”, Claude Haiku 5.5 compared amplified tumors only with those that had no change at all. The card listed the tumors with a small gain or loss under **Left out**. That can be a sensible choice, but it is another one.
+- **Questions without an answer.** Both models recognized all three.
+
+**What this can’t show.** The developers wrote the questions and the answers, with an AI assistant. They improved this step on 26 other questions first, but also saw results of these 80 while they worked on it. For one question about tumors, the expected answer was widened after the first run, because the study records two kinds of stage and the question doesn’t say which. Nobody tested whether a researcher in a hurry notices a wrong group.
+
+## Copies of public studies
+
+A saved study has to say what the source says. A separate program, which doesn’t use Solvio’s code, asked the source again and compared.
+
+| Collection | Compared | Differences |
+| --- | --- | --- |
+| GEO | 40 studies with 6,547 samples, and about 40,000 random values | None |
+| cBioPortal | 25 studies with 52,262 samples: every recorded fact, which genes were tested in which sample, every mutation and copy number of six genes, and up to 1,000 random expression values in each | None |
+| CELLxGENE | 19 datasets with 102,418 cells: every fact about every donor, and 1,000 random values in each | None |
+
+For the 19 single-cell datasets, every cell was also assigned to its group in the way that Solvio tells programs to do it. All of them arrived in the right one. Where a source says “not applicable”, Solvio leaves the field blank.
+
+**What this can’t show.** The single-cell datasets were small, with up to 17,799 cells, because a large one takes long to copy. If a source itself has a mistake, the copy has it too.
 
 ## How well the checks work
 

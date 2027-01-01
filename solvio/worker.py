@@ -38,6 +38,7 @@ from . import (
     research_files,
     research_tasks,
     runner_events,
+    study_lists,
     study_releases,
     watches,
 )
@@ -1107,6 +1108,7 @@ async def serve():
         Repeated(lambda: pdf_files.poll(), 1.5, "Reading a PDF failed"),
         Repeated(lambda: dataset_records.poll(), 1, "Reading a public study failed"),
         Repeated(lambda: dataset_copies.poll(), 1.5, "Saving a public study failed"),
+        Repeated(lambda: study_lists.poll(), 60, "Renewing the list of a collection failed"),
         Repeated(lambda: study_releases.poll(), 3, "Study watch failed"),
         Repeated(lambda: watches.poll(), 15, "PubMed watch failed"),
     ]

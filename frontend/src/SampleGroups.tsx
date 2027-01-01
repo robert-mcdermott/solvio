@@ -14,6 +14,8 @@ import {
   type Kind,
   type Rules,
 } from './studyGroups'
+import { studyLabel } from './geoStudies'
+import { change, CopyState, useStudies } from './PublicDatasets'
 import './sample-groups.css'
 
 // The saved tables of a study that a question reads, and the groups that an earlier answer used.
@@ -26,7 +28,7 @@ export type StudyRequest = {
   repeat?: { project: string; entry: string; step: number; estimate: string }
 }
 export type AskingModel = { route: string; reasoning: string; modelVersion?: string }
-type Wish = { question: string; rules?: Rules; comment?: string }
+type Wish = { question: string; rules?: Rules; comment?: string; withoutGenes?: boolean }
 
 // Asks for the groups, applies changes and knows which question they were made for.
 export function useGroups(study: StudyRequest | undefined, model: AskingModel) {
@@ -47,7 +49,7 @@ export function useGroups(study: StudyRequest | undefined, model: AskingModel) {
       const found = await api<GroupAnswer>('public-datasets/groups', 'POST', {
         files: study!.files, question: wish.question, ...model,
         ...(wish.rules && { rules: wish.rules }), ...(wish.comment && { comment: wish.comment }),
-        ...(study!.repeat && { repeat: study!.repeat }),
+        ...(study!.repeat && { repeat: study!.repeat }), ...(wish.withoutGenes && { withoutGenes: true }),
       })
       if (n !== latest.current) return
       // A change of the rules asks no model, so what it said about the first groups stays.
@@ -73,13 +75,15 @@ export function useGroups(study: StudyRequest | undefined, model: AskingModel) {
 }
 export type GroupWork = ReturnType<typeof useGroups>
 
-export function SampleGroups({ groups, model, question, busy, fresh }: {
+export function SampleGroups({ groups, model, question, busy, fresh, renew }: {
   groups: GroupWork
   model: string
   question: string
   busy: boolean
-  // Ask again from the question alone.
-  fresh: () => void
+  // Ask again from the question alone. Without genes, the study stays as it was saved.
+  fresh: (withoutGenes?: boolean) => void
+  // Takes the new tables of a study to which genes were added.
+  renew?: (files: { file: string; name: string }[]) => Promise<void>
 }) {
   const { answer, card, problem, work, skipped } = groups
   const [wish, setWish] = useState('')
@@ -107,7 +111,7 @@ export function SampleGroups({ groups, model, question, busy, fresh }: {
     )
   if (!answer)
     return problem ? (
-      <Without problem={problem} still={still} again={fresh} skip={groups.must ? undefined : () => groups.skip(true)} />
+      <Without problem={problem} still={still} again={() => fresh()} skip={groups.must ? undefined : () => groups.skip(true)} />
     ) : null
   if (answer.kind === 'same')
     return (
@@ -119,6 +123,8 @@ export function SampleGroups({ groups, model, question, busy, fresh }: {
       </section>
     )
   if (answer.kind === 'none') return null
+  if (answer.kind === 'genes')
+    return <MissingGenes answer={answer} still={still} problem={problem} without={() => fresh(true)} renew={renew} />
   async function change() {
     const text = wish.trim()
     if (!text || still) return
@@ -158,7 +164,7 @@ export function SampleGroups({ groups, model, question, busy, fresh }: {
       <Without
         problem={problem || answer.why}
         still={still}
-        again={fresh}
+        again={() => fresh()}
         skip={groups.must ? undefined : () => groups.skip(true)}
       >
         {answer.kind !== 'several' && correct}
@@ -170,8 +176,8 @@ export function SampleGroups({ groups, model, question, busy, fresh }: {
         <strong>{card.groups.length > 1 ? 'Check the groups' : 'Check the samples'}</strong>
         <p>
           {model} wrote these rules, and a program applied them to all {card.total.toLocaleString('en-US')} samples of{' '}
-          {card.accession}. A wrong group is the one mistake that no later check can find.{' '}
-          <button className="link" type="button" disabled={still} onClick={fresh}>
+          {studyLabel(card.accession, card.title)}. A wrong group is the one mistake that no later check can find.{' '}
+          <button className="link" type="button" disabled={still} onClick={() => fresh()}>
             Propose again
           </button>
         </p>
@@ -187,6 +193,64 @@ export function SampleGroups({ groups, model, question, busy, fresh }: {
       {card.note && <p role="status">{card.note}</p>}
       {correct}
       {waiting}
+    </section>
+  )
+}
+
+// A tumor study holds chosen genes only. The missing ones can be added from here.
+function MissingGenes({ answer, still, problem, without, renew }: {
+  answer: GroupAnswer
+  still: boolean
+  problem: string
+  without: () => void
+  renew?: (files: { file: string; name: string }[]) => Promise<void>
+}) {
+  const { copies } = useStudies()
+  const [asked, setAsked] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [trouble, setTrouble] = useState('')
+  const copy = asked ? copies.find((c) => c.id === asked) : undefined
+  const genes = answer.genes ?? []
+  const named = genes.length > 3 ? genes.length + ' genes' : genes.join(' and ')
+  const told = (e: unknown) => setTrouble(e instanceof Error ? e.message : 'Something went wrong. Try again.')
+  const taken = useRef('')
+  useEffect(() => {
+    if (copy?.state !== 'ready' || taken.current === copy.id || !renew) return
+    taken.current = copy.id
+    renew(copy.result?.files ?? []).catch(told)
+  }, [copy?.state])
+  async function add() {
+    setBusy(true)
+    setTrouble('')
+    try {
+      const next = await change('public-datasets/copies', 'POST', { accession: answer.study, ...answer.place, genes })
+      setAsked(next.copy ?? '')
+    } catch (e) {
+      told(e)
+    }
+    setBusy(false)
+  }
+  return (
+    <section className="sample-groups" aria-label="Genes to add">
+      <div>
+        <strong>The saved study lacks {genes.length > 1 ? 'genes' : 'a gene'}</strong>
+        <p>{answer.why}</p>
+        {(trouble || problem || copy?.state === 'failed') && <p role="alert">{trouble || problem || copy?.problem}</p>}
+      </div>
+      {copy?.state === 'waiting' ? (
+        <CopyState copy={copy} />
+      ) : (
+        <div className="task-actions">
+          {answer.place && renew && (
+            <button className="subtle" type="button" disabled={still || busy} onClick={() => void add()}>
+              Add {named} to the study
+            </button>
+          )}
+          <button className="link" type="button" disabled={still || busy} onClick={without}>
+            Go on without {genes.length > 1 ? 'them' : 'it'}
+          </button>
+        </div>
+      )}
     </section>
   )
 }
