@@ -139,7 +139,7 @@ Each step is useful alone and gets its own review.
 | **4. More collections** | CELLxGENE for single cells, cBioPortal for tumors with survival | Each passes the checks of steps 1 and 2. One service can be down without stopping the others |
 | **5. Accuracy, guides and release** | Version 0.19.0 | Published results of known findings in public data, whatever they are. Guides, website and screenshots show the feature |
 
-Still to do before the release: a person reads GEO’s terms of use in a browser, because its page didn’t open for our program.
+GEO’s terms of use didn’t open for our program, so a person read them in a browser and agreed to them.
 
 ### How step 4 is built
 

@@ -67,7 +67,8 @@ class Study(solvio_v4.Study):
             bare = cells.mask(cells.str.strip().str.lower().isin(MISSING))
             if (pd.to_numeric(bare, errors="coerce").isna() & bare.notna()).any():
                 words[column] = str
-        how |= dict(low_memory=False, float_precision="round_trip")
+        # Numbers are read as pandas does by default, which is also how a plain file is read.
+        how |= dict(low_memory=False)
         blank = {f(m) for m in BLANK for f in (str, str.upper, str.title)} | {"NaN"}
         table = pd.read_csv(path, dtype=words, na_values=sorted(blank), **how)
         made = {}
