@@ -164,7 +164,7 @@ A model writes the rules, and a program applies them to every sample. The model 
 - **Without confirming.** Choose **Go on without confirming the samples**. The program then chooses them itself, and the answer starts with a warning.
 - **Tumors.** A sample that wasn’t tested for a gene belongs to no group, and the card lists it under **Left out**. If the study doesn’t record survival or another outcome that you ask about, the card says so.
 - **Single cells.** The groups are made of donors, not of cells. The kinds of cells come from the file itself, with the names that the authors gave them.
-- **Several samples from one person.** The program compares each person with themselves, or counts them once. If the study doesn’t record it, every sample counts as a person, and the answer says so.
+- **Several samples from one person.** The program compares each person with themselves, or counts them once. If only a few people are in more than one group, their samples count as separate people. They also do if the study doesn’t record whose they are. The answer says so in both cases.
 - **Several probes for one gene.** All are kept, with the name of the gene and the probe, such as “CD44 (209835_x_at)”. If a program needs one value for each gene, it takes the probe with the highest average and says so.
 - **Several steps.** You confirm the groups once, and every step of the task uses them. The report lists them too.
 - **Changes.** **Change this analysis** starts from the groups of the earlier answer and shows them again.

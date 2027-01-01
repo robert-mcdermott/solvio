@@ -73,8 +73,8 @@ async def send(client, url, *, method="GET", headers=None, seconds=30):
 
 
 async def answer(client, path):
-    """A part of the list. The service takes half a minute for it."""
-    response = await send(client, LIST + path, headers={"Accept-Encoding": "gzip"}, seconds=60)
+    """A part of the list. The service can take over a minute. The caller limits the time."""
+    response = await send(client, LIST + path, headers={"Accept-Encoding": "gzip"}, seconds=180)
     try:
         response.raise_for_status()
         raw = bytearray()

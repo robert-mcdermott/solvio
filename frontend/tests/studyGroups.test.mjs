@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  alsoApart, confirmedOf, groupWarnings, groupingLines, kindText, moveKind, peopleText, sizeOf, titlesText,
+  alsoApart, confirmedOf, geneValues, groupWarnings, groupingLines, kindText, moveKind, peopleText, sizeOf, titlesText,
 } from '../src/studyGroups.ts'
 
 const kind = (more = {}) => ({
@@ -31,6 +31,11 @@ test('a kind can be moved and goes back without a trace', () => {
   assert.deepEqual(moveKind(there, kind({ moved: true, was: -1 }), 1, -1).moves, {})
   assert.deepEqual(moveKind(there, kind({ moved: true, was: -1 }), 1, 0).moves, { ['a'.repeat(12)]: 0 })
   assert.deepEqual(moveKind(rules(), kind(), 0, 0).moves, {})
+})
+
+test('the range of the values reads as a sentence', () => {
+  assert.equal(geneValues('from 1 to 16, so they look log-transformed already'), 'The study’s gene values go from 1 to 16, so they look log-transformed already.')
+  assert.match(geneValues('whole numbers from 0 to 90, such as read counts'), /^The study’s gene values are whole numbers/)
 })
 
 test('people with several samples are said', () => {

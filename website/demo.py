@@ -958,6 +958,14 @@ def file_spaces(root, lead, workers):
         )
 
     client, colleague, versions = signed_in(owner), signed_in(lead), {}
+    # A saved public study. Only its record is kept here, and not the table of patients.
+    for saved in json.loads((root / "files/kidney_study.json").read_text()):
+        kept = {k: saved.pop(k) for k in ("name", "description", "folder")}
+        file = LibraryFile.objects.create(owner=owner, **kept)
+        version = LibraryVersion.objects.create(
+            file=file, number=1, uploader=owner.pk, store=library_storage.store_id(), **saved
+        )
+        versions[file.name] = str(version.pk)
     for name, (folder, note) in answers.FILES.items():
         data = (root / "files" / name).read_bytes()
         versions[name] = put(client, name, data, folder, note)

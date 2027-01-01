@@ -158,7 +158,7 @@ def test_groups_are_proposed_from_the_saved_tables(table):
     assert (answer["kind"], [g["samples"] for g in card["groups"]]) == ("groups", [3, 2])
     assert (card["samples"], card["add"]) == (d.samples, [])
     assert "log-transformed already" in card["scale"]
-    assert [c["stage"] for c in answer["usage"]] == ["datasetGroups", "datasetGroupsCheck"]
+    assert [c["stage"] for c in answer["usage"]] == ["datasetGroups", "groupsCheck"]
     # The model gets what was recorded and none of the values.
     assert "9.1" not in d.asked[0][0] and "CYP1A1" not in d.asked[0][0]
 

@@ -1,6 +1,6 @@
 # Design: Public datasets
 
-[Steps 1 to 4](#order-of-work) are built: [find a study in chat](search.md#find-public-datasets), [save it to Files](data-library.md#save-a-public-study), [ask about it with groups that you confirm](chat-analysis.md#ask-about-a-public-study) and [repeat a finding on it](chat-analysis.md#repeat-a-finding-on-a-public-study). The studies come from GEO, cBioPortal and CELLxGENE, and a repeat works with GEO only. Step 5 is a proposal. Open the [clickable mockup](datasets-mockup.html) in a browser to try the whole design.
+All [steps](#order-of-work) are built: [find a study in chat](search.md#find-public-datasets), [save it to Files](data-library.md#save-a-public-study), [ask about it with groups that you confirm](chat-analysis.md#ask-about-a-public-study) and [repeat a finding on it](chat-analysis.md#repeat-a-finding-on-a-public-study). The studies come from GEO, cBioPortal and CELLxGENE, and a repeat works with GEO only. [Twelve published findings](accuracy.md#known-findings-in-public-data) were then repeated to see how accurate it is. Open the [clickable mockup](datasets-mockup.html) in a browser to try the whole design.
 
 ## Goal
 
@@ -34,7 +34,7 @@ Measured on December 31, 2026, on breast, prostate and ovarian cancer, bowel pol
 | Do studies share people? | Yes. All 189 samples of one breast cancer study are also in another | Refuse to “repeat” a finding on the same samples |
 | Can we rely on one service? | No. GEO’s web pages asked our program for a browser check, while its search service and file server worked. CELLxGENE didn’t answer in four tries | Use only the routes meant for programs, and say when one is down |
 
-The developers chose the questions and wrote the answers. [Step 5](#order-of-work) repeats this with more studies.
+The developers chose the questions and wrote the answers. [Later tests](accuracy.md#groups-in-public-studies) used more studies.
 
 ## How it works
 
@@ -137,7 +137,7 @@ Each step is useful alone and gets its own review.
 | **2. Groups and analysis** | Proposed groups that you confirm, then any question about the data | For 40 questions with answers written beforehand, no group is wrong without a sign on the screen |
 | **3. Repeat a finding** | **Find a public dataset** in the study record, links from papers, suggestions in research tasks | Real pairs of studies give the verdict that a separate calculation gives. At least one is a finding that didn’t repeat, and one pair with shared samples is refused |
 | **4. More collections** | CELLxGENE for single cells, cBioPortal for tumors with survival | Each passes the checks of steps 1 and 2. One service can be down without stopping the others |
-| **5. Accuracy, guides and release** | Version 0.19.0 | Published results of known findings in public data, whatever they are. Guides, website and screenshots show the feature |
+| **5. Accuracy, guides and release** (built) | Version 0.19.0 | Published results of known findings in public data, whatever they are. Guides, website and screenshots show the feature |
 
 GEO’s terms of use didn’t open for our program, so a person read them in a browser and agreed to them.
 

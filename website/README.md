@@ -21,9 +21,9 @@ Open [the local site](http://127.0.0.1:8431/solvio/). Use an HTTP server so the 
 
 ## Refresh screenshots
 
-Each named scene uses one desktop capture at 1340 × 990. The [overview](http://127.0.0.1:8431/solvio/) opens with a dose–response answer, then shows generated analyses, how they were checked, papers, files, accuracy scores, a guided example and expandable screenshot collections. Each capture appears once on the overview. The `asked` and `checked` lists in `overview.html` place the generated analyses. For other sections, order the entries in `FEATURES` to choose which examples come first. Keep the overview text in `overview.html`. Its accuracy table repeats the scores in the [guide](../docs/accuracy.md#question-set), so update them together. The version comes from `pyproject.toml`. The browser check verifies full coverage, expansion and zoom navigation.
+Each named scene uses one desktop capture at 1340 × 990. The [overview](http://127.0.0.1:8431/solvio/) opens with a dose–response answer, then shows generated analyses, how they were checked, papers, public data, files, accuracy scores, a guided example and expandable screenshot collections. Each capture appears once on the overview. The `asked` and `checked` lists in `overview.html` place the generated analyses. For other sections, order the entries in `FEATURES` to choose which examples come first. Keep the overview text in `overview.html`. Its accuracy table repeats the scores in the [guide](../docs/accuracy.md#question-set), so update them together. The version comes from `pyproject.toml`. The browser check verifies full coverage, expansion and zoom navigation.
 
-The [gallery](http://127.0.0.1:8431/solvio/gallery.html), homepage and guides reuse those images at every width. Filter by Generated analyses, Papers, Files, Plots, Evidence, Data Chat or Workspace. Open a screenshot to browse the visible set with the arrow keys. Choose Actual size to inspect labels and values.
+The [gallery](http://127.0.0.1:8431/solvio/gallery.html), homepage and guides reuse those images at every width. Filter by Generated analyses, Papers, Public data, Files, Plots, Evidence, Data Chat or Workspace. Open a screenshot to browse the visible set with the arrow keys. Choose Actual size to inspect labels and values.
 
 ```sh
 uv run --locked --group website website/capture.py evidence
@@ -68,7 +68,15 @@ The PDF `evening-messages.pdf` in the chat `messages` describes a made-up trial.
 
 The Files scenes show a made-up researcher whose files are in `website/files/`. The tables and the picture are complete. For the single-cell file, `airway_cells.json` holds only its size, its checksum and what Solvio read in it, because the file of 294 MiB is too large for the repository. The demonstration therefore can’t open it. The large upload is an empty file whose last parts are held back.
 
-The chats `messages`, `fatigue`, `pain`, `smoking`, `suggested` and `picture` belong to that researcher. When you export one of them again, keep the filenames of `FILES` in `answers.py`.
+The chats `messages`, `fatigue`, `pain`, `smoking`, `suggested`, `picture` and `kidney` belong to that researcher. When you export one of them again, keep the filenames of `FILES` in `answers.py`.
+
+### Example study
+
+The chat `kidney` asks about a real public study of kidney tumors, `kirc_tcga_pub` in [cBioPortal](https://www.cbioportal.org/study/summary?id=kirc_tcga_pub). The results come from TCGA.
+
+> The Cancer Genome Atlas Research Network. Comprehensive molecular characterization of clear cell renal cell carcinoma. *Nature* 2013. [doi:10.1038/nature12222](https://doi.org/10.1038/nature12222).
+
+The repository doesn’t hold the table of patients. `kidney_study.json` has only the names, columns, sizes, checksums and origin of the two saved files, so the demonstration can’t open them. `kidney_groups.json` is the card with the groups that the model proposed. The `samples` scene shows it, because the demonstration calls no model.
 
 ## Social previews
 

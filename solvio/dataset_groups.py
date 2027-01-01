@@ -27,7 +27,7 @@ from .sources import CBIO, CELLS, GEO
 from .study_kinds import by_use, kind_of, label
 
 NAME = "groups.csv"
-STAGES = ("datasetGroups", "datasetGroupsCheck", "datasetGroupsAgain")
+STAGES = ("datasetGroups", "groupsCheck", "groupsAgain")
 MOST_GROUPS = 4
 # Kinds of samples and recorded facts that are listed one by one.
 KINDS = 40
@@ -500,6 +500,11 @@ SCALES = {
 }
 
 
+def in_words(found):
+    """The sentence for a reader. An answer about survival has to show that genes are meant."""
+    return f"The study’s gene values {'are' if found.startswith('whole') else 'go'} {found}."
+
+
 def scale(origin):
     """Whether the values of a saved study look like counts or logs, from their range."""
     low, high = origin.get("low"), origin.get("high")
@@ -838,7 +843,23 @@ def understood(record, raw, question, moves=None, shared=()):
             kinds, people = apply(record, rules)
         else:
             raise
-    return kind, why, described(record, rules, kinds, people)
+    card = described(record, rules, kinds, people)
+    if by_chance(rules, card):
+        rules.person = None
+        card = described(record, rules, *apply(record, rules))
+    return kind, why, card
+
+
+def by_chance(rules, card):
+    """Whether a number in the samples' names is hardly the number of a person.
+
+    Samples such as 102T and 103N are often numbered throughout. Few numbers then occur in two groups.
+    Tissue pairs of the same people share most of them. Words such as "patient" make it clear.
+    """
+    person, sizes = rules.person, [g["people"] for g in card["groups"]]
+    if not person or person.take != "number" or person.after.strip() or len(sizes) < 2:
+        return False
+    return 0 < card["person"]["several"] < min(n or 0 for n in sizes) / 2
 
 
 REPEAT = """This study is meant to show whether a finding from other data holds in other people.
@@ -974,6 +995,11 @@ For a comparison of separate people, give "shuffle": ["group"].
 """
 
 
+DIVIDED = """There is one confirmed group. If the question divides it, such as by a mutation, list each
+part in "groups" with the table that has the column, such as "file": "{table}" and "where":
+{{"TP53 mutated": "yes"}}, because {name} doesn't have it. """
+
+
 PART = """If the question of this step asks for only some of these samples, such as women only, take
 those of the file that fit and name both conditions in the labels. """
 
@@ -984,7 +1010,8 @@ gene with the {column} behind it, such as "{such}", and by the {column} alone if
 TURNED = """For the tested methods, this makes one row per sample, with these names:
 v, g = s.read("{name}"), s.read("{groups}")
 v["name"] = np.where(v["gene"].isna(), v["{column}"].astype(str), v["gene"].astype(str) + " (" + v["{column}"].astype(str) + ")")
-d, x = s.join(s.turn(v[["name", *g["sample"]]], "name"), g, on="sample"), list(v["name"])
+d = s.join(s.turn(v[["name", *g["sample"]]], "name"), g, on="sample")
+x = list(v["name"])
 Take a logarithm of d[x] only if the values aren't logged yet, and never of raw counts.
 """
 KINDS = {
@@ -1135,6 +1162,9 @@ def guide(plan):
         if rest
         else ""
     )
+    table = sources(plan)[1]
+    if table and not rest:
+        compare = DIVIDED.format(table=table, name=made["file"])
     text = USE.format(
         name=made["file"],
         part=PART if "background" in plan else "",
@@ -1194,7 +1224,15 @@ def repeated(made):
         )
     several = [g for g in made["groups"] if g["people"] and g["people"] < g["samples"]]
     text = ""
-    if person["several"]:
+    if 0 < person["several"] < person["count"] / 4:
+        # A mixed model of so few repeats often ends at a boundary, with an interval that is far too narrow.
+        text += (
+            f"{person['several']} of {person['count']} people have samples in more than one group. That is "
+            "too few for a paired analysis or a model with the person as a random effect. Count their "
+            "samples as separate, never put the person into adjust, and say so in the assumptions. Then "
+            "check that the result holds without these people. "
+        )
+    elif person["several"]:
         text += (
             f"{person['several']} people have samples in more than one group. Use a paired analysis "
             "or a model with the person as a random effect or block. The tested methods take "
@@ -1254,7 +1292,8 @@ def sources(plan):
     """The names of the file with the confirmed samples and of the table that they come from."""
     if not (made := plan.get("grouping")):
         return None
-    table = (f["name"] for f in plan["files"] if f.get("version") == made.get("samples"))
+    made_from = made.get("samples") or ()
+    table = (f["name"] for f in plan.get("files", []) if f.get("version") == made_from)
     return made["file"], next(table, "")
 
 
@@ -1323,9 +1362,10 @@ def written(made, who="you"):
             "as a separate person."
         )
     elif person["several"]:
-        lines.append(f"- {person['several']:,} people have samples in more than one group.")
+        who = "One person has" if person["several"] == 1 else f"{person['several']:,} people have"
+        lines.append(f"- {who} samples in more than one group.")
     if made.get("scale"):
-        lines.append(f"- The values go {made['scale']}.")
+        lines.append(f"- {in_words(made['scale'])}")
     return lines
 
 

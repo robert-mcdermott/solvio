@@ -74,6 +74,8 @@ from .code_contract import (
     png_size,
     profile,
     read_result,
+    shortened,
+    slip,
     stray_numbers,
     without_strays,
 )
@@ -836,12 +838,17 @@ async def advance(turn, call, call_second):
             kind, value = parse_reply(raw, plan["language"])
             if kind == "program":
                 if left:
+                    if not last and (fault := slip(*value)):
+                        raise BadReply(fault)
                     return Outcome(jobs=[Job(*value)])
                 raise BadReply("No runs are left. Reply with answer or cannot_answer.")
             if kind == "cannot_answer":
                 return Outcome(fields=decline(turn, value, runs))
             if not seen or not seen.result or seen.declined:
-                raise BadReply("There is no result to report yet. Send a program.")
+                raise BadReply(
+                    "No program has given a result yet, so there is nothing to report. Output that you "
+                    "wrote yourself doesn't count. Send a program, and Solvio runs it."
+                )
             strays = stray_numbers(value, seen.result, context)
             if not strays:
                 value, wrong = await reread(turn, call, messages, raw, value, seen.result, context)
@@ -996,12 +1003,14 @@ async def second(turn, prior, runs, call, final):
             {"role": "assistant", "content": fence(runs[-1].language, runs[-1].program)},
             {"role": "user", "content": feedback(seen, runs, left)},
         ]
-    for _ in range(2):
+    for tries in range(2):
         name = f"codeCheck{len(turn.usage) + 1}"
         try:
             raw = await call(messages, "Checking the answer · writing a second program", name)
             kind, value = parse_reply(raw, plan["language"])
             if kind == "program":
+                if not tries and (fault := slip(*value)):
+                    raise BadReply(fault)
                 return Job(*value, "second")
             if sound:
                 return None
@@ -1219,7 +1228,7 @@ def answered(turn, seen, runs, prose, removed):
         checks.append(seen.people)
     turn.plan["generated"].update(
         passed=not any(c["problems"] for c in checks),
-        prose=prose,
+        prose=shortened(prose),
         removed=removed,
         checks=checks,
         result=described_result(result),

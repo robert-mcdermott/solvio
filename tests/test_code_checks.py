@@ -149,6 +149,47 @@ def test_shuffling_keeps_linked_columns_and_the_file_format():
     assert half.startswith("é,x\n".encode("latin-1")) and half.count(b"\n") == 3
 
 
+def listed_groups(people, paired):
+    """A list of samples. The first people have one in both groups, the others only one."""
+    rows = [(p, g) for p in range(people) for g in ("drug", "none")[: 2 if p < paired else 1]]
+    lines = [f"S{i},{g},P{p}" for i, (p, g) in enumerate(rows)]
+    return {code_checks.GROUPS: ("sample,group,person\n" + "\n".join(lines) + "\n").encode()}
+
+
+@pytest.mark.parametrize(
+    ("people", "paired", "how"),
+    [(4, 4, ""), (5, 5, "within"), (30, 30, "within"), (9, 1, "all"), (8, 6, ""), (30, 22, "all")],
+)
+def test_people_keep_their_own_samples_when_groups_are_shuffled(people, paired, how):
+    files = listed_groups(people, paired)
+    assert code_checks.swaps(files) == how
+    result = Result.model_validate(
+        dict(status="answered", estimates=[dict(name="Drug minus none", value=2, null=0, p=0.001,
+                                                shuffle=["group"])])
+    )  # fmt: skip
+    run = SimpleNamespace(program="print()", language="python")
+    plan = dict(files=[dict(name=code_checks.GROUPS)])
+    _, extra = code_checks.repeat_job(run, 1.0, plan, result, files)
+    spec = json.loads(extra["solvio_checks.json"])
+    assert spec["runs"]["shuffle"] == (40 if how else 0)
+    assert spec["files"][0].get("within") == ("person" if how == "within" else None)
+    (*_, check) = code_checks.read_repeats(b'{"runs": []}', result, files)
+    assert (f"Only {paired} people were measured in more" in check["note"]) == (not how)
+
+
+def test_a_shuffle_within_people_leaves_everyone_with_the_same_samples():
+    data = listed_groups(6, 6)[code_checks.GROUPS]
+    seen = set()
+    for seed in range(40):
+        new = code_stress.changed(data, ",", "shuffle", seed, [["group"]], within="person")
+        rows = list(csv.DictReader(io.StringIO(new.decode())))
+        assert [r["sample"] for r in rows] == [f"S{i}" for i in range(12)]
+        pairs = [(rows[i]["group"], rows[i + 1]["group"]) for i in range(0, 12, 2)]
+        assert all(set(p) == {"drug", "none"} for p in pairs)
+        seen.add(tuple(pairs))
+    assert len(seen) > 20
+
+
 def split(text):
     header, *rows = [line.split(",") for line in text.split()]
     return header, rows
@@ -166,6 +207,50 @@ def halved(tables, seed=0):
             data = code_stress.changed(data, ",", "half", seed, [], f.get("key"), without)
         left[f["name"]] = [r.split(",")[0] for r in data.decode().split()[1:]]
     return how, left
+
+
+def test_people_are_left_out_if_the_gene_values_were_not_used():
+    ids = [f"P{i}" for i in range(12)]
+    tables = {
+        "people.csv": "sample,died\n" + "\n".join(f"{p},{n % 2}" for n, p in enumerate(ids)),
+        "groups.csv": "sample,group\n" + "\n".join(f"{p},g{n // 6}" for n, p in enumerate(ids)),
+        "values.csv": "gene," + ",".join(ids) + "\nEGFR" + ",7" * 12 + "\nKRAS" + ",8" * 12,
+    }
+    split_up = {n: split(t) for n, t in tables.items()}
+
+    def reported(*names):
+        rows = [dict(file=f"in/{n}", read=12, used=12) for n in names]
+        return Result.model_validate(dict(status="answered", estimates=[], rows=rows))
+
+    used, both = reported("people.csv"), reported("people.csv", "values.csv")
+    unused = code_checks.idle(used, ["people.csv", "values.csv"])
+    assert unused == {"values.csv"} and not code_checks.idle(both, ["people.csv", "values.csv"])
+    # Nothing can be said of a program that reports no rows.
+    assert not code_checks.idle(reported(), tables)
+    how = code_checks.linked(split_up, unused)
+    assert how["values.csv"] == {"whole": True}
+    assert how["people.csv"] == how["groups.csv"] == {"key": "sample"}
+    # A question about the genes still keeps the sheet of their samples whole.
+    how = code_checks.linked(split_up)
+    assert how["people.csv"] == how["groups.csv"] == {"whole": True} and not how["values.csv"]
+
+
+@pytest.mark.parametrize(("used", "skipped"), [(["people.csv"], False), ([], True)])
+def test_a_check_that_left_nobody_out_has_not_passed(used, skipped):
+    ids = [f"P{i}" for i in range(12)]
+    files = {
+        "people.csv": "sample,died\n" + "\n".join(f"{p},{n % 2}" for n, p in enumerate(ids)),
+        "values.csv": "gene," + ",".join(ids) + "\nBAP1" + ",7" * 12 + "\nTP53" + ",8" * 12,
+    }
+    ratios = [dict(name=n, value=2.0, low=1.3, high=3.1) for n in ("BAP1-only tumors", "BAP1")]
+    rows = [dict(file=n, read=12, used=12) for n in used]
+    result = Result.model_validate(dict(status="answered", estimates=ratios, rows=rows))
+    runs = [dict(kind="half", state="ok", estimates=[{**r, "p": None} for r in ratios])] * 3
+    raw, files = json.dumps(dict(runs=runs)).encode(), {n: t.encode() for n, t in files.items()}
+    check = code_checks.read_repeats(raw, result, files)[1]
+    assert bool(check.get("skipped")) == skipped
+    # Left out half of the people, and a number stayed the same: it may be typed in.
+    assert bool(check["problems"]) != skipped
 
 
 def test_files_that_belong_together_still_match_when_halved(tmp_path, monkeypatch):

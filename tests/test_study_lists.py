@@ -3,7 +3,7 @@
 import asyncio
 import json
 from datetime import timedelta
-from time import monotonic
+from time import monotonic, sleep
 
 import httpx
 import pytest
@@ -49,8 +49,8 @@ def web(monkeypatch):
         httpx, "AsyncClient", lambda **options: real(transport=httpx.MockTransport(server))
     )
     monkeypatch.setattr(geo_files, "WAIT", 0)
-    sleep = asyncio.sleep
-    monkeypatch.setattr(cbioportal.asyncio, "sleep", lambda seconds: sleep(0))
+    pause = asyncio.sleep
+    monkeypatch.setattr(cbioportal.asyncio, "sleep", lambda seconds: pause(0))
     study_lists._held.clear()
     study_lists._away.clear()
     yield server
@@ -204,6 +204,38 @@ def test_an_old_list_is_renewed_in_the_background(web):
     renew()
     assert len(find(CBIO, "bladder cancer")[1]) == 2
     assert asked(web) == 2
+
+
+@pytest.mark.parametrize("kind", [CBIO, CELLS])
+def test_a_list_that_did_not_come_in_time_is_fetched_in_the_background(web, kind):
+    service = web.portal if kind == CBIO else web.cells
+    words = "bladder cancer" if kind == CBIO else "kidney"
+    renew()
+    assert not web.requests  # Nobody asked for a list yet.
+    service.away = True
+    assert find(kind, words)[0][0]["failure"] == "unavailable"
+    renew()  # The service is still down. The worker asks again only after an hour.
+    service.away, before = False, len(service.requests)
+    renew()
+    assert len(service.requests) == before and not StudyList.objects.get(pk=kind).content
+    old = timezone.now() - timedelta(hours=2)
+    StudyList.objects.update(tried=old, claimed=old)
+    renew()
+    found = len(service.requests)
+    assert found > before and find(kind, words)[1] and len(service.requests) == found
+
+
+def test_the_background_waits_longer_for_a_slow_service(web, monkeypatch):
+    async def slow(kind, client):
+        await asyncio.to_thread(sleep, 0.2)
+        return await fetch(kind, client)
+
+    fetch = study_lists.fetch
+    monkeypatch.setattr(study_lists, "fetch", slow)
+    monkeypatch.setattr(study_lists, "SECONDS", 0.05)
+    assert find(CBIO, "bladder cancer")[0][0]["failure"] == "timeout"
+    renew()
+    assert StudyList.objects.get(pk=CBIO).content and not study_lists._away
 
 
 def test_an_unused_list_is_not_renewed(web):

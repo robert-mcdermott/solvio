@@ -1,0 +1,121 @@
+[
+ {
+  "id": "a2dbe151-3557-4e43-bec3-a1b159a1323e",
+  "name": "kirc_tcga_pub_samples.csv",
+  "description": "Tumor samples of Kidney Renal Clear Cell Carcinoma (TCGA, Nature 2013), with BAP1, PBRM1, SETD2",
+  "folder": "Public data/kirc_tcga_pub",
+  "size": 103479,
+  "sha256": "bca91c11cb563a6b77da1b47d5e5051131d39ed5cab189f439fe005526c1f8d4",
+  "suffix": ".csv",
+  "columns": [
+   "sample",
+   "Patient",
+   "Overall Survival (Months)",
+   "Overall Survival Status",
+   "Number of Samples Per Patient",
+   "Cancer Type",
+   "Cancer Type Detailed",
+   "Fraction Genome Altered",
+   "Mutation Count",
+   "Oncotree Code",
+   "Sample Type",
+   "Somatic Status",
+   "TMB (nonsynonymous)",
+   "Sequenced for mutations",
+   "Tested for copy number",
+   "Expression measured",
+   "BAP1 mutated",
+   "BAP1 mutations",
+   "BAP1 copy number",
+   "PBRM1 mutated",
+   "PBRM1 mutations",
+   "PBRM1 copy number",
+   "SETD2 mutated",
+   "SETD2 mutations",
+   "SETD2 copy number"
+  ],
+  "origin": {
+   "kind": "dataset",
+   "accession": "kirc_tcga_pub",
+   "collection": "cBioPortal",
+   "title": "Kidney Renal Clear Cell Carcinoma (TCGA, Nature 2013)",
+   "url": "https://www.cbioportal.org/study/summary?id=kirc_tcga_pub",
+   "pubmed": [
+    "23792563"
+   ],
+   "released": "",
+   "paper": "TCGA, Nature 2013",
+   "doi": "",
+   "platform": "",
+   "source": "portal",
+   "from": "https://www.cbioportal.org/study/summary?id=kirc_tcga_pub",
+   "changed": null,
+   "read": "2027-01-01",
+   "count": 446,
+   "lacking": 0,
+   "chosen": [
+    "BAP1",
+    "PBRM1",
+    "SETD2"
+   ],
+   "unknown": [],
+   "measured": {
+    "copies": "Putative copy-number alterations from GISTIC",
+    "mutations": "Mutations",
+    "expression": "mRNA expression (RNA Seq V2 RSEM)"
+   },
+   "table": "samples"
+  }
+ },
+ {
+  "id": "d8b2eca1-8939-4580-b452-0da795bc498e",
+  "name": "kirc_tcga_pub_values.csv.gz",
+  "description": "Expression of 3 genes in 417 samples of Kidney Renal Clear Cell Carcinoma (TCGA, Nature 2013)",
+  "folder": "Public data/kirc_tcga_pub",
+  "size": 7056,
+  "sha256": "7b7660ad25801d1a231a16dc1de11ebd052189a087761f2b481520dde324f83f",
+  "suffix": ".gz",
+  "columns": [],
+  "origin": {
+   "kind": "dataset",
+   "accession": "kirc_tcga_pub",
+   "collection": "cBioPortal",
+   "title": "Kidney Renal Clear Cell Carcinoma (TCGA, Nature 2013)",
+   "url": "https://www.cbioportal.org/study/summary?id=kirc_tcga_pub",
+   "pubmed": [
+    "23792563"
+   ],
+   "released": "",
+   "paper": "TCGA, Nature 2013",
+   "doi": "",
+   "platform": "",
+   "source": "portal",
+   "from": "https://www.cbioportal.org/study/summary?id=kirc_tcga_pub",
+   "changed": null,
+   "read": "2027-01-01",
+   "count": 446,
+   "lacking": 0,
+   "chosen": [
+    "BAP1",
+    "PBRM1",
+    "SETD2"
+   ],
+   "unknown": [],
+   "measured": {
+    "copies": "Putative copy-number alterations from GISTIC",
+    "mutations": "Mutations",
+    "expression": "mRNA expression (RNA Seq V2 RSEM)"
+   },
+   "table": "values",
+   "genes": null,
+   "rows": 3,
+   "first": "gene_id",
+   "named": 3,
+   "blank": 0,
+   "low": 178.3029,
+   "high": 2400.4224,
+   "whole": false,
+   "scaled": false
+  }
+ }
+]

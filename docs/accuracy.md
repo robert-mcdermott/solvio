@@ -10,12 +10,13 @@ These are the results of tests in which the right answer was known or worked out
 | [Open questions](#open-questions) | Research tasks with a hidden problem in the data | 34 of 36 conclusions right, 2 partly right |
 | [Repeated findings](#repeated-findings) | Whether a finding from one study shows up in another | All 14 verdicts as expected, also for three findings that don’t repeat |
 | [Samples in two studies](#samples-in-two-studies) | Whether Solvio notices that two public studies share people | All known shared samples found. One doubtful match in 29 pairs of unrelated studies |
+| [Known findings in public data](#known-findings-in-public-data) | Whether a question about a public study gets the right answer | 12 of 12 answers right with each of three models. On the first try, 33 of 36. |
 | [Questions about papers](#questions-about-papers) | Whether an answer from a whole paper is right | 99 and 100 of 100 right with two models. All 19 questions that the paper doesn’t answer were recognized. |
 | [Groups in public studies](#groups-in-public-studies) | Whether a model picks the right samples for a question | 73 and 76 of 80 right with two models. The other choices were visible before anything ran. |
 | [Copies of public studies](#copies-of-public-studies) | Whether the saved files say the same as the source | No difference in 84 studies |
 | [The checks](#how-well-the-checks-work) | Whether the checks notice a fault | 13 of 15 planted faults caught, 3 of 23 correct answers flagged by mistake |
 
-**Read these as a guide and not as a promise.** All tests ran in December 2026 with Claude Haiku 5.5, Claude Sonnet 5.5 or GPT-6.2 Sol. Solvio’s developers ran them, with an AI assistant, and nobody outside the project has repeated them. Your data can be messier, and other models can do worse. A right number can still come from a method that doesn’t suit your study, so read the method before you use a result.
+**Read these as a guide and not as a promise.** All tests ran in December 2026 with Claude Haiku 5.5, Claude Sonnet 5.5, GPT-6.2 Sol or Ergo. Solvio’s developers ran them, with an AI assistant, and nobody outside the project has repeated them. Your data can be messier, and other models can do worse. A right number can still come from a method that doesn’t suit your study, so read the method before you use a result.
 
 ## Published studies
 
@@ -155,6 +156,60 @@ Claude Haiku 5.5 planned and ran the repeats, and Claude Sonnet 5.5 the one for 
 A finding that doesn’t repeat isn’t a mistake in the first study. These genes were picked from thousands because the separate calculation showed a clear result in one study and not in the other. Some such cases are always expected. The second study of airways also took its cells from smaller airways.
 
 **What this can’t show.** The developers chose the studies and the genes, and improved this feature with them. NQO1 is a well-known marker of smoking. Six repeats are few, and all of them compare two groups on gene chips.
+
+## Known findings in public data
+
+These 12 questions ask for something that a paper has already reported. Solvio had to choose the samples of a [public study](chat-analysis.md#ask-about-a-public-study), write a program and give the answer. The expected answers were calculated in R and written down with the [marking rules](../benchmarks/known_findings.json) before Solvio was asked. Three models answered each question once: Claude Haiku 5.5, Claude Sonnet 5.5 and Ergo, which Solvio uses if you don’t choose a model.
+
+**In the last run, all 36 answers were right.** The tables show what each model found. Where one range or number stands alone, all three models gave it. Haiku, Sonnet and Ergo are named where they differ.
+
+### Tumors in cBioPortal
+
+| Question | In the paper | Separate calculation | Solvio |
+| --- | --- | --- | --- |
+| Do patients with clear cell kidney cancer die sooner with a [BAP1 mutation](https://doi.org/10.1158/1078-0432.CCR-12-3886)? | Hazard ratio 2.21 (1.35 to 3.63) | 2.01 (1.30 to 3.12) | Haiku 2.01 (1.30 to 3.12). Sonnet and Ergo 1.84 (1.11 to 3.04), against patients with neither mutation |
+| And with a PBRM1 mutation? | No difference | 0.94 (0.66 to 1.33), not clear | 0.94 or 0.96, not clear |
+| Do women with ovarian cancer live longer with a [BRCA2 mutation](https://doi.org/10.1001/jama.2011.1456)? | Hazard ratio 0.33 (0.16 to 0.69), adjusted | 0.43 (0.25 to 0.74) | Haiku and Sonnet 0.43 (0.25 to 0.74). Ergo 0.46 (0.27 to 0.80) |
+| And with a BRCA1 mutation? | Not associated | 0.57 (0.35 to 0.93) | Haiku and Sonnet 0.58 (0.36 to 0.94). Ergo 0.64 (0.40 to 1.03), not clear |
+| Are EGFR mutations more common in [lung tumors](https://doi.org/10.1038/nature13385) of people who never smoked? | More common in tumors without the marks of smoking | 31% and 12%, P = 0.011 | 31% and 12%, P = 0.011 |
+| Are people with a BRAF mutation in their [melanoma](https://doi.org/10.1016/j.cell.2015.05.044) younger? | Younger | 8.1 years younger (4.5 to 11.7) | 8.1 years younger (4.5 to 11.7) |
+
+### Gene expression in GEO
+
+The differences are on a log2 scale.
+
+| Question | In the paper | Separate calculation | Solvio |
+| --- | --- | --- | --- |
+| Is NEK2 different in the [lung tumors](https://doi.org/10.1371/journal.pone.0001651) of smokers and of people who never smoked? | Higher in smokers, more than 1.5-fold | 1.35 (0.81 to 1.89), or 2.5-fold | 1.35 (0.81 to 1.89) |
+| How does NPTX2 differ between [clear cell kidney cancer](https://doi.org/10.1158/0008-5472.CAN-14-0210) and normal kidney? | Higher in the tumors | 6.38 (5.74 to 7.01), or 83-fold | 6.38 (5.74 to 7.01), or 83-fold |
+| Does dexamethasone change CRISPLD2 in [airway muscle cells](https://doi.org/10.1371/journal.pone.0099625)? | Higher, 8.1-fold in a second measurement | 2.63, or 6.2-fold | Sonnet and Ergo 2.63 (2.15 to 3.11). Haiku 2.77 (1.89 to 3.65) with a simpler test |
+| Is AMACR higher in [prostate tumors](https://doi.org/10.1001/jama.287.13.1662) than in benign glands? | Higher | 2.63 to 4.31, depending on the probe | 2.63 to 3.04 for three probes |
+
+### Single cells in CELLxGENE
+
+Each person counts once, or each polyp in the last question.
+
+| Question | In the paper | Separate calculation | Solvio |
+| --- | --- | --- | --- |
+| Do people with Parkinson disease or Lewy body dementia have a smaller share of [SOX6_AGTR1 neurons](https://doi.org/10.1038/s41593-022-01061-1)? | Lost the most of all kinds | −13.9 points (−31.5 to 3.6), not clear | −13.9 points (−31.5 to 3.6), not clear |
+| Is PTCH1 different between [basal cell carcinoma](https://doi.org/10.1073/pnas.2313326120) and normal skin? | Known to be higher | 5.20 (3.87 to 6.53) on a log2 scale | Sonnet 4.55 (3.50 to 5.60). Haiku and Ergo 0.61 (0.21 to 1.02) on another scale |
+| Is the share of beta cells smaller in [type 1 diabetes](https://doi.org/10.1038/s42255-022-00531-x)? | Loss of beta cells defines the disease | −10.5 points (−16.5 to −4.5) | −10.5 points (−16.5 to −4.5) |
+| Is MUC5AC higher in [serrated polyps](https://doi.org/10.1016/j.cell.2021.11.031) than in adenomas? | Higher | 2.52 (0.21 to 4.83) on a log2 scale | Higher on average, not clear: Haiku and Sonnet 2.23 (−0.39 to 4.85). Ergo 0.08 (−0.05 to 0.21) on another scale |
+
+### How to read the differences
+
+- **BRCA1.** Against women without a BRCA1 mutation the difference isn’t clear, and against women with neither mutation it is. Both comparisons were in the expected answer. Each model said which one it used.
+- **PTCH1.** Haiku and Ergo averaged values that were already scaled for each cell. Such a difference is much smaller than one between summed counts, and can’t be compared with it. A separate calculation on their scale gives the same 0.61 (0.21 to 1.02).
+- **MUC5AC.** The expected answer counted polyps, and some people have two. All models counted each person once, which is stricter, and found no clear difference. A separate calculation by person agrees: 2.23 (−0.39 to 4.85), P = 0.087. We marked this as right because the method is valid and the answers name it. By the expected answer alone, each model would have 11 right and one partly right.
+- **SOX6_AGTR1.** The paper used a more detailed model. With one value for each of 18 people, the data don’t settle the question, and the models said so. Counting each neuron as a case would have made it look certain.
+
+We calculated the comparisons of BAP1 or PBRM1 alone, and those by person or on another scale, after we had seen the first answers.
+
+**Labels.** Of the 36 right answers, 31 carry **checks passed**. Two of Ergo’s are **partly checked**, because its second program didn’t work. Three were flagged by mistake. We have corrected the cause of two. In the third, the second program used another method and differed on genes that weren’t asked about.
+
+**What to expect on new data.** Solvio was improved with the help of these questions. On the first try, 33 of the 36 answers were right and one was partly right. Ergo gave no answer to two. That is the better guide. Each time we corrected something, we asked all 12 questions again: Haiku and Sonnet got them twice and Ergo three times. In its second run, Ergo again gave no answer to two.
+
+**What this can’t show.** The developers chose the studies and marked the answers. The findings are well known, so a model may have known what to expect. The programs ran on a developer’s computer with the same package versions as on a worker. The [questions and expected answers](../benchmarks/known_findings.json) and the [marks](../benchmarks/known_findings_scores.json) are in the repository.
 
 ## Samples in two studies
 

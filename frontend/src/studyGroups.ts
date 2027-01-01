@@ -118,6 +118,10 @@ export function sizeOf(group: Pick<Group, 'samples' | 'people'>) {
     : size
 }
 
+/** The range of the measured values. An answer about survival has to show that genes are meant. */
+export const geneValues = (scale: string) =>
+  'The study’s gene values ' + (scale.startsWith('whole') ? 'are ' : 'go ') + scale + '.'
+
 export function peopleText(person: People, groups: Pick<Group, 'samples' | 'people'>[]) {
   if (!person.known)
     return 'The study doesn’t record whether one person gave several samples. Each sample counts as a separate person.'

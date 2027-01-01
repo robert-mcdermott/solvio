@@ -8,6 +8,7 @@ import io
 import json
 import re
 import struct
+import tokenize
 from collections import Counter
 from itertools import pairwise
 from typing import Annotated, Literal
@@ -513,6 +514,18 @@ def on_worker(groups, counted):
     return found
 
 
+def too_few_cells(name, contents, counts, group):
+    """How many donors a group can have, if it is about those with enough cells in a large file.
+
+    A list of donors has one row for each, so "at least 10" can't mean the rows of that list.
+    """
+    if name not in contents or not counts or not group.each or group.least < 2:
+        return 0
+    if count_units(name, contents[name], group.model_copy(update={"least": 2})) != 0:
+        return 0
+    return count_units(name, contents[name], group.model_copy(update={"least": 1}))
+
+
 def check_groups(result, contents, counts=None):
     """Recount each group in the file. This catches a table read the wrong way around.
 
@@ -537,12 +550,20 @@ def check_groups(result, contents, counts=None):
         elif not (sizes_of := on_worker(groups, counts[name] or [])):
             continue
         for g, (n, sizes, unknown) in zip(groups, sizes_of, strict=True):
+            if most := too_few_cells(name, contents, counts, g):
+                if g.n <= most:
+                    continue
+                n = most
             rule = " and ".join(f"{c} is {v}" for c, v in g.where.items()) or "any value"
             if n is None:
                 problems.append(f"groups: “{g.label}” uses a column that {name} does not have.")
             elif not n:
                 problems.append(f"groups: no row of {name} has {rule}. Use the file’s own values.")
             elif n - out <= g.n <= n:
+                continue
+            elif g.each and not g.where and g.n < n and any(o.where for o in groups):
+                # An extra part of the groups, such as “without the person in both”. No condition on a
+                # column can say that, so there is nothing to count.
                 continue
             elif g.each:
                 at_least = f" with at least {g.least} rows" if g.least > 1 else ""
@@ -554,7 +575,7 @@ def check_groups(result, contents, counts=None):
             elif unknown:
                 problems.append(
                     f"groups: “{g.label}” has “{unknown[0]}” in without_blanks_in, which {name} does "
-                    "not have. Name the file’s own columns."
+                    "not have. Name the file’s own columns." + elsewhere(unknown[0], name, contents)
                 )
             elif g.without_blanks_in and sizes:
                 if sizes[0] - out <= g.n <= sizes[0]:
@@ -571,8 +592,25 @@ def check_groups(result, contents, counts=None):
                     "missing conditions to where. If rows were left out only because of blanks, list "
                     "the columns in without_blanks_in. If n counts something other than rows of this "
                     "file, such as patients with several rows each, leave where empty."
+                    + (PART if name == GROUPS and len(contents) > 1 else "")
                 )
     return problems
+
+
+# The file with the samples that a researcher confirmed for a public study.
+GROUPS = "groups.csv"
+PART = (
+    " If this is only a part of a confirmed group, such as the people with a mutation, give in file the "
+    "table with the column that divides it, and in where that column."
+)
+
+
+def elsewhere(column, name, contents):
+    """Where a column is that a group needs, if another file has it."""
+    for other, data in contents.items():
+        if other != name and column in table(other, data)[0]:
+            return f" {other} has it. Give that file if its columns define the group."
+    return ""
 
 
 def not_in_files(result, files, contents=None):
@@ -838,6 +876,14 @@ def sentences_of(text):
     return re.split(r"(?<=[.!?])\s+(?=[A-Z“\"])", text.strip())
 
 
+LONG_DECIMAL = re.compile(r"(?<![\w./])\d+\.\d{7,}(?:[eE][-+]?\d+)?(?![\w/])")
+
+
+def shortened(answer):
+    """The prose with numbers such as 0.17952541633609737 rounded as in the table below it."""
+    return LONG_DECIMAL.sub(lambda m: number(float(m[0])), answer)
+
+
 def without_strays(answer, result, context="", strays=stray_numbers):
     """Drop each sentence that quotes a number the program did not report."""
     sentences = sentences_of(answer)
@@ -857,7 +903,61 @@ FENCE = re.compile(r"^```[ \t]*([\w+-]*)[^\n]*\n(.*?)^```[ \t]*$", re.S | re.M)
 INLINE = re.compile(r"^```[ \t]*json[ \t]*(\{.*?\})\s*```[ \t]*$", re.S | re.M | re.I)
 # Some models leave the end of a tool call behind their program, which is a syntax error.
 STRAY = re.compile(r"(\s*^[ \t]*</(?:\w+:)?(?:parameter|invoke|function_calls)>[ \t]*)+\s*\Z", re.M)
+# Some models end a program as if it were inside a JSON string, with \" for a quote and \n for a line.
+JSON_END = re.compile(r"^```[ \t]*([\w+-]+)[^\n]*\n(.*)\\n```\s*\Z", re.S | re.M)
+ESCAPE = re.compile(r'\\(["\\nt/])')
+# Some models open the program right behind a sentence, without a new line.
+GLUED = re.compile(r"(?<=[^\s`])[ \t]*(```[ \t]*(?:python3?|py|r)[ \t]*\n)", re.I)
 LANGUAGES = {"python": "python", "py": "python", "python3": "python", "r": "r"}
+
+
+BRACKETS = {")": "(", "]": "[", "}": "{"}
+
+
+def unreadable(code):
+    """The first line that Python can't split into words, or whose bracket closes another kind, or 0.
+
+    It says nothing else about the grammar.
+    """
+    opened = []
+    try:
+        for token in tokenize.generate_tokens(io.StringIO(code).readline):
+            if token.type != tokenize.OP:
+                continue
+            if token.string in BRACKETS.values():
+                opened.append(token.string)
+            elif opener := BRACKETS.get(token.string):
+                if not opened or opened.pop() != opener:
+                    return token.start[0]
+    except tokenize.TokenError as exc:
+        return exc.args[1][0]
+    except SyntaxError as exc:
+        return exc.lineno or 1
+    return 0
+
+
+def slip(language, code):
+    """What to tell a model whose program can't be read, so that no run is spent on it."""
+    if language != "python" or not (bad := unreadable(code)):
+        return ""
+    line = (code.split("\n")[bad - 1 : bad] or [""])[0].strip()[:200]
+    return (
+        f"Python can't read line {bad} of your program: {line}\nA bracket or a quote is wrong there or "
+        "before it. Nothing ran. Reply with the whole corrected program."
+    )
+
+
+def unescaped(code):
+    """A Python program whose end was written like a JSON string, as it was meant.
+
+    Nothing changes unless the program can't be read as it is and can be read afterwards.
+    """
+    if not ESCAPE.search(code) or not (bad := unreadable(code)):
+        return code
+    lines, plain = code.split("\n"), {"n": "\n", "t": "\t"}
+    end = ESCAPE.sub(lambda m: plain.get(m[1], m[1]), "\n".join(lines[bad - 1 :]))
+    fixed = "\n".join([*lines[: bad - 1], end])
+    return code if unreadable(fixed) else fixed
 
 
 def json_blocks(text):
@@ -870,10 +970,17 @@ def parse_reply(raw, language="auto"):
     """Read one model reply as a program, an answer or a refusal."""
     text = raw.strip()
     blocks = [(tag.casefold(), code) for tag, code in FENCE.findall(text)]
+    if not any(tag in LANGUAGES for tag, _ in blocks) and GLUED.search(text):
+        text = GLUED.sub(r"\n\1", text)
+        blocks = [(tag.casefold(), code) for tag, code in FENCE.findall(text)]
+    if not blocks and (end := JSON_END.search(text)):
+        blocks = [(end[1].casefold(), end[2])]
     programs = [(LANGUAGES[tag], code) for tag, code in blocks if tag in LANGUAGES]
     if programs:
         chosen, code = max(programs, key=lambda item: len(item[1]))
         code = STRAY.sub("\n", code)
+        if chosen == "python":
+            code = unescaped(code)
         if language != "auto" and chosen != language:
             raise BadReply(f"Write the program in {'R' if language == 'r' else 'Python'}.")
         if len(code) > 200_000:

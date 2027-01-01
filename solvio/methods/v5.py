@@ -1,9 +1,10 @@
 """Solvio's tested methods for generated programs, version 5.
 
 This reads compressed tables, such as the values of a public study. It says when each person is
-compared with themselves. It also names the scale of logged values correctly in a large table. There,
-so many numbers occur that values also match the wrong logarithm by chance. Everything else comes from versions 1 to 4, which Solvio sends along. A released
-version never changes, so saved programs keep giving the same result.
+compared with themselves, and it accepts a few donors who are in both groups. It also names the scale
+of logged values correctly in a large table. There, so many numbers occur that values also match the
+wrong logarithm by chance. Everything else comes from versions 1 to 4, which Solvio sends along. A
+released version never changes, so saved programs keep giving the same result.
 """
 
 import csv
@@ -15,6 +16,7 @@ import pandas as pd
 import solvio_v4
 from solvio_v1 import MISSING, Problem, spelled
 from solvio_v2 import LOGS
+from solvio_v4 import several
 
 VERSION = 5
 # "none" is a blank among numbers and can name a group among words.
@@ -22,6 +24,7 @@ BLANK = [m for m in MISSING if m != "none"]
 # Values that are looked up, spread over the table, and the largest ones.
 SPREAD, LARGEST = 5000, 500
 CONFIRMED = "groups.csv"
+PERSON = "person"
 
 
 class Study(solvio_v4.Study):
@@ -88,6 +91,7 @@ class Study(solvio_v4.Study):
 
     def differential(self, table, features, group, high, low, adjust=(), fdr=0.05, scale=""):
         """Compare many features on a log or similar scale between two groups."""
+        self._enough_pairs(table, group, high, low, adjust)
         self.within = self._person(table, adjust)
         try:
             return super().differential(table, features, group, high, low, adjust, fdr, scale)
@@ -96,11 +100,52 @@ class Study(solvio_v4.Study):
 
     def counts(self, table, features, group, high, low, adjust=(), fdr=0.05, method="edger"):
         """Compare raw sequencing counts between two groups."""
+        self._enough_pairs(table, group, high, low, adjust)
         self.within = self._person(table, adjust)
         try:
             return super().counts(table, features, group, high, low, adjust, fdr, method)
         finally:
             self.within = ""
+
+    def _by_donor(self, method, table, features, group, high, low, adjust, *rest):
+        """Compare donors. A few of them in both groups are no reason to refuse.
+
+        A model of each donor would then drop all the others. Taken as separate, the few make the
+        interval slightly too wide and never too narrow. That isn't so for two rows in one group.
+        """
+        unit = self._one_each(table)
+        if unit is None or group not in table:
+            return super()._by_donor(method, table, features, group, high, low, adjust, *rest)
+        who = unit["patient"]
+        used = table[table[group].map(spelled).isin([spelled(high), spelled(low)])]
+        rows = used[who].map(spelled).value_counts()
+        few = int((rows > 1).sum())
+        if not few or few >= len(rows) / 4 or used[[who, group]].astype(str).duplicated().any():
+            return super()._by_donor(method, table, features, group, high, low, adjust, *rest)
+        self.note(
+            f"{few} of {len(rows)} {who} {'is' if few == 1 else 'are'} in both groups. That is too few "
+            "to compare them with themselves, so their rows count as separate."
+        )
+        adjust = [c for c in several(adjust) if c not in (who, PERSON)]
+        self.made[unit["key"]]["used"] |= {int(i.rsplit(" ", 1)[1]) - 1 for i in used.index}
+        unit["fixed"].pop(group, None)
+        self.unit = unit
+        try:
+            return method(table, features, group, high, low, adjust, *rest)
+        finally:
+            self.unit = None
+
+    def _enough_pairs(self, table, group, high, low, adjust):
+        """Refuse a model of each person if most have one row. It would compare only the others."""
+        if PERSON not in adjust or not {PERSON, group} <= set(table) or self._one_each(table):
+            return
+        used = table[table[group].map(spelled).isin([spelled(high), spelled(low)])]
+        times = used[PERSON].map(spelled, na_action="ignore").value_counts()
+        if (times == 1).sum() > len(used) / 4:
+            raise Problem(
+                f"Only {(times > 1).sum()} of {len(times)} people have several rows, so the others "
+                f"would drop out. Leave {PERSON!r} out of adjust, and say so in a note."
+            )
 
     @staticmethod
     def _person(table, adjust):
@@ -112,10 +157,18 @@ class Study(solvio_v4.Study):
                     return column
         return ""
 
+    def estimate(self, name, *values, **more):
+        """Report a number and return its entry, so that a program can add to it."""
+        super().estimate(name, *values, **more)
+        return self.estimates[-1]
+
     def group(self, label, where, n, each="", least=1, file=""):
         """Report the size of a group. file is the one with these columns, such as groups.csv."""
-        if not file and not (self.unit and self.unit["fixed"]):
-            if file := self._confirmed(where, int(n), each):
+        unit = self.unit
+        if not file and not (unit and unit["fixed"]):
+            if unit:
+                each, least = unit["patient"], unit["least"]
+            if file := self._confirmed(where, int(n), each, least):
                 label = spelled(where["group"])
         if not file:
             return super().group(label, where, n, each, least)
@@ -128,8 +181,11 @@ class Study(solvio_v4.Study):
             self.groups.append(entry)
 
     @staticmethod
-    def _confirmed(where, n, each):
-        """The file with the groups that the researcher confirmed, if it has this one with this size."""
+    def _confirmed(where, n, each, least=1):
+        """The file with the groups that the researcher confirmed, if it has this one with this size.
+
+        Donors with too few cells are left out, so there can be fewer of them than in the file.
+        """
         path = Path("in") / CONFIRMED
         if set(where) != {"group"} or not path.exists():
             return ""
@@ -137,7 +193,8 @@ class Study(solvio_v4.Study):
         if not {"group", each or "group"} <= set(rows):
             return ""
         rows = rows[rows["group"].map(spelled) == spelled(where["group"])]
-        return CONFIRMED if n == (rows[each].nunique() if each else len(rows)) else ""
+        size = rows[each].nunique() if each else len(rows)
+        return CONFIRMED if n == size or (least > 1 and 0 < n < size) else ""
 
     def note(self, text):
         """Record an assumption or a limit."""

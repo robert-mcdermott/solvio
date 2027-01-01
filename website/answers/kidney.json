@@ -1,0 +1,1572 @@
+{
+ "title": "I want to check whether BAP1 mutations go with shorter survival in cle",
+ "turns": [
+  {
+   "id": "cb051e72-cefb-41ed-a6e9-829813f1b8c0",
+   "question": "I want to check whether BAP1 mutations go with shorter survival in clear cell kidney cancer. Which public datasets could I use?",
+   "mode": "research",
+   "provider": "bedrock",
+   "model": "us.anthropic.claude-sonnet-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "terms": [
+     "clear cell renal cell carcinoma",
+     "survival"
+    ],
+    "sources": [
+     "cBioPortal"
+    ],
+    "policy": "a2ae311004494cba4aa9d4d519abdc42aa98c39e584f6d0a5b54ce4fb6c610ca",
+    "readDatasets": 12,
+    "finished": [
+     "cBioPortal"
+    ],
+    "datasets": {
+     "step": 14,
+     "studies": [
+      {
+       "source": 6,
+       "accession": "ccrcc_sjuh_2023",
+       "title": "Renal Cell Carcinoma (St. James, Clin Cancer Res 2023)",
+       "state": "ready",
+       "samples": 943,
+       "method": "Mutations",
+       "year": "2023",
+       "size": 0,
+       "paper": "Vasudev, Neeraj S. et al. Clinical Cancer Research, 2023",
+       "fit": "yes",
+       "groups": [],
+       "why": "Large independent cohort; BAP1 mutation known for 943 samples",
+       "note": "Survival is RCC-specific, with a time and status. Overall survival has a status but no time. Targeted sequencing only.",
+       "uses": [
+        "RCC Specific Survival (Months)",
+        "RCC Specific Survival",
+        "Overall Patient Survival Status",
+        "Overall TNM Stage"
+       ],
+       "genes": [
+        [
+         "BAP1",
+         119,
+         943
+        ]
+       ]
+      },
+      {
+       "source": 1,
+       "accession": "kirc_tcga",
+       "title": "Kidney Renal Clear Cell Carcinoma (TCGA, Firehose Legacy)",
+       "state": "ready",
+       "samples": 538,
+       "method": "Mutations, copy number, expression",
+       "year": "",
+       "size": 0,
+       "fit": "yes",
+       "groups": [],
+       "why": "Overall survival; BAP1 mutation known for 451 samples",
+       "note": "Only primary clear cell tumors. Disease-free survival is also recorded.",
+       "uses": [
+        "Overall Survival (Months)",
+        "Overall Survival Status",
+        "Diagnosis Age",
+        "Neoplasm Disease Stage American Joint Committee on Cancer Code"
+       ],
+       "genes": [
+        [
+         "BAP1",
+         40,
+         451
+        ]
+       ],
+       "shares": [
+        {
+         "with": "kirc_tcga_pub",
+         "samples": 446,
+         "saved": true
+        }
+       ]
+      },
+      {
+       "source": 2,
+       "accession": "ccrcc_tcga_gdc",
+       "title": "Renal Clear Cell Carcinoma (TCGA GDC, 2025)",
+       "state": "ready",
+       "samples": 537,
+       "method": "Mutations, copy number",
+       "year": "2025",
+       "size": 0,
+       "fit": "yes",
+       "groups": [],
+       "why": "Overall survival; BAP1 mutation known for 375 samples",
+       "note": "This is the same TCGA cohort as kirc_tcga, reprocessed. Using both would count the same patients twice.",
+       "uses": [
+        "Overall Survival (Months)",
+        "Overall Survival Status",
+        "Diagnosis Age",
+        "AJCC Pathologic Stage"
+       ],
+       "genes": [
+        [
+         "BAP1",
+         40,
+         375
+        ]
+       ],
+       "shares": [
+        {
+         "with": "kirc_tcga",
+         "samples": 537
+        },
+        {
+         "with": "kirc_tcga_pub",
+         "samples": 446,
+         "saved": true
+        }
+       ]
+      },
+      {
+       "source": 3,
+       "accession": "kirc_tcga_pan_can_atlas_2018",
+       "title": "Kidney Renal Clear Cell Carcinoma (TCGA, PanCancer Atlas)",
+       "state": "ready",
+       "samples": 512,
+       "method": "Mutations, copy number, expression",
+       "year": "2018",
+       "size": 0,
+       "paper": "TCGA, Cell 2018",
+       "fit": "yes",
+       "groups": [],
+       "why": "Overall survival; BAP1 mutation known for 402 samples",
+       "note": "This is the same TCGA cohort as the other TCGA studies, so the patients overlap.",
+       "uses": [
+        "Overall Survival (Months)",
+        "Overall Survival Status",
+        "Diagnosis Age",
+        "Neoplasm Disease Stage American Joint Committee on Cancer Code"
+       ],
+       "genes": [
+        [
+         "BAP1",
+         38,
+         402
+        ]
+       ],
+       "shares": [
+        {
+         "with": "kirc_tcga",
+         "samples": 512
+        },
+        {
+         "with": "ccrcc_tcga_gdc",
+         "samples": 512
+        },
+        {
+         "with": "kirc_tcga_pub",
+         "samples": 429,
+         "saved": true
+        }
+       ]
+      },
+      {
+       "source": 4,
+       "accession": "kirc_tcga_pub",
+       "title": "Kidney Renal Clear Cell Carcinoma (TCGA, Nature 2013)",
+       "state": "ready",
+       "samples": 446,
+       "method": "Mutations, copy number, expression",
+       "year": "2013",
+       "size": 0,
+       "paper": "TCGA, Nature 2013",
+       "fit": "yes",
+       "groups": [],
+       "why": "Overall Survival (Months): 0.07 to 110.95 (443 samples); Overall Survival Status: 0:LIVING (298), 1:DECEASED (148)",
+       "note": "This is the same TCGA cohort, an earlier and smaller release. Follow-up is shorter and few clinical facts are recorded.",
+       "uses": [
+        "Overall Survival (Months)",
+        "Overall Survival Status",
+        "Mutation Count"
+       ],
+       "genes": [
+        [
+         "BAP1",
+         42,
+         426
+        ]
+       ],
+       "shares": [
+        {
+         "with": "kirc_tcga",
+         "samples": 446
+        },
+        {
+         "with": "ccrcc_tcga_gdc",
+         "samples": 446
+        },
+        {
+         "with": "kirc_tcga_pan_can_atlas_2018",
+         "samples": 429
+        }
+       ]
+      },
+      {
+       "source": 5,
+       "accession": "ccrcc_iatlas_choueiri_2016",
+       "title": "Metastatic Renal Clear Cell Carcinoma (Phase 1 Biomarker Trial, Clin Cancer Res. 2016) - iAtlas Harmonized",
+       "state": "ready",
+       "samples": 16,
+       "method": "Mutations, expression",
+       "year": "2016",
+       "size": 0,
+       "paper": "Choueiri et al. Clin Cancer Res. 2016",
+       "fit": "partly",
+       "groups": [],
+       "why": "Survival in metastatic disease; BAP1 mutation known for 16 samples",
+       "note": "Only 16 metastatic tumors treated with nivolumab, and 2 carry a BAP1 mutation. Too small for a reliable comparison.",
+       "uses": [
+        "Overall Survival (Months)",
+        "Overall Survival Status",
+        "Clinical Stage",
+        "Sex"
+       ],
+       "genes": [
+        [
+         "BAP1",
+         2,
+         16
+        ]
+       ]
+      },
+      {
+       "source": 8,
+       "accession": "ccrcc_utokyo_2013",
+       "title": "Renal Clear Cell Carcinoma (UTokyo, Nat Genet 2013)",
+       "state": "ready",
+       "samples": 106,
+       "method": "Mutations",
+       "year": "2013",
+       "size": 0,
+       "paper": "Sato et al. Nat Genet 2013",
+       "fit": "partly",
+       "groups": [],
+       "why": "Follow-up time and vital status; BAP1 mutation known for 106 samples",
+       "note": "Small cohort, with only 9 BAP1-mutated samples. All tumors are clear cell with sarcomatoid features. Only vital status and follow-up time are recorded.",
+       "uses": [
+        "Follow up time months",
+        "Patient's Vital Status",
+        "Stage At Diagnosis",
+        "Diagnosis Age"
+       ],
+       "genes": [
+        [
+         "BAP1",
+         9,
+         106
+        ]
+       ]
+      },
+      {
+       "source": 11,
+       "accession": "ccrcc_dfci_2019",
+       "title": "Clear Cell Renal Cell Carcinoma (DFCI, Science 2019)",
+       "state": "ready",
+       "samples": 35,
+       "method": "Mutations",
+       "year": "2019",
+       "size": 0,
+       "paper": "Miao et al. Science 2019",
+       "fit": "partly",
+       "groups": [],
+       "why": "Survival in metastatic disease; BAP1 mutation known for 35 samples",
+       "note": "Very small cohort of metastatic tumors treated with nivolumab. Only 5 samples carry a BAP1 mutation.",
+       "uses": [
+        "Overall Survival (Months)",
+        "Overall Survival Censor",
+        "Drug",
+        "Age"
+       ],
+       "genes": [
+        [
+         "BAP1",
+         5,
+         35
+        ]
+       ]
+      },
+      {
+       "source": 7,
+       "accession": "nccrcc_genentech_2014",
+       "title": "Renal Non-Clear Cell Carcinoma (Genentech, Nat Genet 2014)",
+       "state": "ready",
+       "samples": 146,
+       "method": "Mutations",
+       "year": "2014",
+       "size": 0,
+       "paper": "Durinck et al. Nat Genet 2014",
+       "fit": "no",
+       "groups": [],
+       "why": "Non-clear cell kidney cancer; no survival data",
+       "note": "",
+       "uses": []
+      },
+      {
+       "source": 9,
+       "accession": "kirc_bgi",
+       "title": "Kidney Renal Clear Cell Carcinoma (BGI, Nat Genet 2012)",
+       "state": "ready",
+       "samples": 98,
+       "method": "Mutations",
+       "year": "2012",
+       "size": 0,
+       "paper": "Guo et al. Nat Genet 2012",
+       "fit": "no",
+       "groups": [],
+       "why": "Chromophobe subtype, not clear cell; no survival data",
+       "note": "",
+       "uses": [],
+       "genes": [
+        [
+         "BAP1",
+         7,
+         98
+        ]
+       ]
+      },
+      {
+       "source": 10,
+       "accession": "ccrcc_irc_2014",
+       "title": "Kidney Renal Clear Cell Carcinoma (IRC, Nat Genet 2014)",
+       "state": "ready",
+       "samples": 79,
+       "method": "Mutations",
+       "year": "2014",
+       "size": 0,
+       "paper": "Gerlinger et al. Nat Genet 2014",
+       "fit": "no",
+       "groups": [],
+       "why": "Only 10 patients with multi-region samples; no survival data",
+       "note": "",
+       "uses": [],
+       "genes": [
+        [
+         "BAP1",
+         19,
+         78
+        ]
+       ]
+      },
+      {
+       "source": 12,
+       "accession": "rcc_cptac_gdc",
+       "title": "Renal Cell Carcinoma (CPTAC GDC, 2025)",
+       "state": "failed",
+       "problem": "away",
+       "said": "cBioPortal didn’t answer. Try again later."
+      }
+     ],
+     "need": "BAP1 mutated vs not mutated, survival, clear cell kidney cancer, human tumors",
+     "genes": [
+      "BAP1"
+     ]
+    },
+    "window": {
+     "window": null,
+     "estimate": 12526,
+     "reserve": 4096,
+     "kept": 0,
+     "dropped": 0
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "planning",
+     "input": 1064,
+     "output": 153,
+     "usd": null
+    },
+    {
+     "stage": "datasets",
+     "input": 21522,
+     "output": 2146,
+     "usd": null
+    },
+    {
+     "stage": "answer",
+     "input": 17189,
+     "output": 640,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Reviewing sources",
+   "answer": "**Start with the St. James cohort [6].** It has 943 clear cell samples, BAP1 mutation status for all of them (119 mutated), and RCC-specific survival with both time and status. Stage, Fuhrman grade and Leibovich risk group are also recorded, so you can compare groups on those factors. Overall survival has a status but no time, and sequencing was targeted only.\n\n**Use TCGA as a second dataset, and use only one release.** Record [1] has overall survival time and status, with BAP1 known for 451 samples (40 mutated). Records [2], [3] and [4] overlap with it, so they are not independent checks.\n\n**Main limitation:** the BAP1-mutated and unmutated groups probably differ in stage, grade and treatment, not only in BAP1 status. Cohorts [5], [8] and [11] have few BAP1-mutated samples.\n\n**Record [12] couldn't be saved** because cBioPortal didn't respond. Try again later.",
+   "sources": [
+    {
+     "kind": "cBioPortal",
+     "key": "kirc_tcga",
+     "url": "https://www.cbioportal.org/study/summary?id=kirc_tcga",
+     "title": "Kidney Renal Clear Cell Carcinoma (TCGA, Firehose Legacy)",
+     "excerpt": "538 samples. Mutations (451 samples); Copy number (528 samples); Expression by sequencing (534 samples); Expression by gene chip (72 samples). Recorded for the samples: Patient: different for most samples. Overall Survival (Months): 0 to 149.05 (538 samples). Overall Survival Status: 0:LIVING (361), 1:DECEASED (177). Mutation Count: 1 to 1394 (451 samples). Diagnosis Age: 26 to 90 (538 samples). Neoplasm American Joint Committee on Cancer Clinical Distant Metastasis M Stage: M0 (23), MX (8), M1 (3). American Joint Committee on Cancer Metastasis Stage Code: M0 (426), M1 (79), MX (31). Neoplasm Disease Lymph Node Stage American Joint Committee on Cancer Code: NX (281), N0 (240), N1 (17). Neoplasm Disease Stage American Joint Committee on Cancer Code: Stage I (270), Stage III (125), Stage IV (83), Stage II (57). American Joint Committee on Cancer Tumor Stage Code: T1a (142), T3a (122), T1b (112), T2 (55), T3b (53), T1 (22), T4 (11), T2a (10) and 3 more. Disease Free (Months): -11.79 to 133.84 (439 samples). Disease Free Status: 0:DiseaseFree (311), 1:Recurred/Progressed (128). Ethnicity Category: NOT HISPANIC OR LATINO (360), HISPANIC OR LATINO (26). Neoplasm Histologic Grade: G2 (230), G3 (208), G4 (78), G1 (14), GX (5). Neoplasm Histologic Type Name: Kidney Clear Cell Renal Carcinoma (538). Neoadjuvant Therapy Type Administered Prior To Resection Text: No (520), Yes (18). International Classification of Diseases for Oncology, Third Edition ICD-O-3 Histology Code: 8310/3 (524), 8312/3 (14). New Neoplasm Event Post Initial Therapy Indicator: NO (32), YES (3). Race Category: WHITE (466), BLACK OR AFRICAN AMERICAN (57), ASIAN (8). Sex: Male (346), Female (191), MALE (1). Person Cigarette Smoking History Pack Year Value: 7 to 65 (22 samples). Started Smoking Year: 1946 to 2001 (13 samples). Stopped Smoking Year: 1970 to 2012 (13 samples). Adjuvant Postoperative Targeted Therapy Administered Indicator: NO (29), YES (3). Patient Smoking History Category: 1: lifelong non-smoker (47), 2: current smoker (18), 3: former smoker, stopped more than 15 years ago (10), 4: former smoker, stopped up to 15 years ago (10), 5: former smoker, time since stopping not recorded (3). Primary Therapy Outcome Success Type: Complete Remission/Response (27), Progressive Disease (2), Stable Disease (2). Cancer Type: Renal Cell Carcinoma (538). Cancer Type Detailed: Renal Clear Cell Carcinoma (538). Sample Type: Primary (538). Sample type id: 1 (537), 5 (1). The clinical facts and the measurements of chosen genes can be saved. Most often mutated: VHL (225 of 451 tested), PBRM1 (133 of 451 tested), MUC4 (77 of 451 tested), TTN (71 of 451 tested), MUC16 (58 of 451 tested), SETD2 (51 of 451 tested), BAP1 (40 of 451 tested), MTOR (32 of 451 tested), FBN2 (30 of 451 tested), XIRP2 (28 of 451 tested), DNAH3 (27 of 451 tested), KDM5C (27 of 451 tested). Summary: TCGA Kidney Renal Clear Cell Carcinoma. Source data from GDAC Firehose. Previously known as TCGA Provisional.",
+     "detail": "Renal Clear Cell Carcinoma",
+     "authors": "",
+     "doi": "",
+     "type": "Tumor study",
+     "service": "cBioPortal"
+    },
+    {
+     "kind": "cBioPortal",
+     "key": "ccrcc_tcga_gdc",
+     "url": "https://www.cbioportal.org/study/summary?id=ccrcc_tcga_gdc",
+     "title": "Renal Clear Cell Carcinoma (TCGA GDC, 2025)",
+     "excerpt": "537 samples. Mutations (375 samples); Copy number (518 samples). Recorded for the samples: Patient: different for most samples. Overall Survival (Months): 0 to 149.047 (537 samples). Overall Survival Status: 0:LIVING (360), 1:DECEASED (177). Mutation Count: 6 to 557 (375 samples). Diagnosis Age: 26 to 89 (536 samples). AJCC Clinical M-Stage: M0 (23), MX (8), M1 (3). Disease Free (Months): 0 to 133.938 (126 samples). Disease Free Status: 0:DiseaseFree (109), 1:Recurred/Progressed (17). Ethnicity Category: NOT HISPANIC OR LATINO (359), HISPANIC OR LATINO (26). AJCC Pathologic M-Stage: M0 (425), M1 (79), MX (31). AJCC Pathologic N-Stage: NX (280), N0 (240), N1 (17). AJCC Pathologic Stage: Stage I (269), Stage III (125), Stage IV (83), Stage II (57). AJCC Pathologic T-Stage: T1a (141), T3a (122), T1b (112), T2 (55), T3b (53), T1 (22), T4 (11), T2a (10) and 3 more. Prior Treatment: False (519), True (18). Race Category: WHITE (465), BLACK OR AFRICAN AMERICAN (57), ASIAN (8). Sex: Male (347), Female (190). Years Smoked: 65 (1), 20 (1), 15 (1), 46 (1), 40 (1). Person Cigarette Smoking History Pack Year Value: 7 to 65 (22 samples). Cancer Type: Renal Clear Cell Carcinoma (537). Cancer Type Detailed: Renal Clear Cell Carcinoma (537). Sample Type: Primary Tumor (536), Additional - New Primary (1). Sample type id: 1 (536), 5 (1). American Joint Committee on Cancer Publication Version Type: 7th (92), 6th (74), 5th (5). Biopsy Site: Kidney (537). Last Communication Contact from Initial Pathologic Diagnosis Date: -2 to 3377 (381 samples). Birth from Initial Pathologic Diagnosis Date: -32873 to -9714 (536 samples). Death from Initial Pathologic Diagnosis Date: 0 to 3615 (177 samples). Disease Type: Kidney Clear Cell Renal Carcinoma (537). ICD-10 Classification: C64.9 (537). Morphology: 8310/3 (523), 8312/3 (14). The clinical facts and the measurements of chosen genes can be saved. Most often mutated: VHL (172 of 375 tested), PBRM1 (147 of 375 tested), TTN (63 of 375 tested), SETD2 (46 of 375 tested), BAP1 (40 of 375 tested), MUC16 (29 of 375 tested), MTOR (27 of 375 tested), KDM5C (20 of 375 tested), DNAH9 (19 of 375 tested), DST (19 of 375 tested), ATM (17 of 375 tested), CSMD3 (17 of 375 tested). Summary: TCGA Renal Clear Cell Carcinoma. Source data from NCI GDC and generated in Aug 2025 using Cancer Data Aggregator.",
+     "detail": "Renal Clear Cell Carcinoma",
+     "authors": "",
+     "doi": "",
+     "type": "Tumor study",
+     "service": "cBioPortal"
+    },
+    {
+     "kind": "cBioPortal",
+     "key": "kirc_tcga_pan_can_atlas_2018",
+     "url": "https://www.cbioportal.org/study/summary?id=kirc_tcga_pan_can_atlas_2018",
+     "title": "Kidney Renal Clear Cell Carcinoma (TCGA, PanCancer Atlas)",
+     "excerpt": "512 samples. Mutations (402 samples); Copy number (509 samples); Expression by sequencing (510 samples). Paper: TCGA, Cell 2018. Recorded for the samples: Patient: different for most samples. Months of disease-specific survival: 0 to 149.16 (512 samples). Disease-specific Survival status: 0:ALIVE OR DEAD TUMOR FREE (393), 1:DEAD WITH TUMOR (108). Overall Survival (Months): 0 to 149.16 (512 samples). Overall Survival Status: 0:LIVING (342), 1:DECEASED (170). Progress Free Survival (Months): 0 to 133.938 (510 samples). Mutation Count: 0 to 591 (402 samples). Diagnosis Age: 29 to 90 (512 samples). Neoplasm Disease Stage American Joint Committee on Cancer Code: STAGE I (249), STAGE III (126), STAGE IV (83), STAGE II (54). TCGA PanCanAtlas Cancer Type Acronym: KIRC (512). Disease Free (Months): 0 to 133.938 (111 samples). Disease Free Status: 0:DiseaseFree (96), 1:Recurred/Progressed (15). Ethnicity Category: Not Hispanic Or Latino (342), Hispanic Or Latino (25). Neoadjuvant Therapy Type Administered Prior To Resection Text: No (503), Yes (9). International Classification of Diseases for Oncology, Third Edition ICD-O-3 Histology Code: 8310/3 (499), 8312/3 (13). New Neoplasm Event Post Initial Therapy Indicator: No (113), Yes (23). American Joint Committee on Cancer Metastasis Stage Code: M0 (403), M1 (78), MX (29). Neoplasm Disease Lymph Node Stage American Joint Committee on Cancer Code: NX (267), N0 (228), N1 (17). American Joint Committee on Cancer Tumor Stage Code: T1A (129), T3A (121), T1B (106), T3B (53), T2 (52), T1 (19), T4 (11), T2A (10) and 3 more. Progression Free Status: 0:CENSORED (353), 1:PROGRESSION (159). Race Category: White (442), Black or African American (55), Asian (8). Radiation Therapy: No (135), Yes (2). Sex: Male (326), Female (186). Subtype: KIRC (352). Cancer Type: Renal Clear Cell Carcinoma (512). Cancer Type Detailed: Renal Clear Cell Carcinoma (512). Neoplasm Histologic Grade: G2 (214), G3 (201), G4 (76), G1 (13), GX (5). Sample Type: Primary (512). American Joint Committee on Cancer Publication Version Type: 7TH (90), 6TH (72), 5TH (5). Buffa Hypoxia Score: -33 to 43 (510 samples). The clinical facts and the measurements of chosen genes can be saved. Most often mutated: VHL (166 of 402 tested), PBRM1 (145 of 402 tested), TTN (69 of 402 tested), SETD2 (49 of 402 tested), BAP1 (38 of 402 tested), MTOR (31 of 402 tested), MUC16 (30 of 402 tested), KDM5C (20 of 402 tested), DNAH9 (18 of 402 tested), CSMD3 (17 of 402 tested), HMCN1 (17 of 402 tested), FBN2 (16 of 402 tested). Summary: Kidney Renal Clear Cell Carcinoma TCGA PanCancer data. The original data is here. The publications are here.",
+     "detail": "Renal Clear Cell Carcinoma · TCGA, Cell 2018",
+     "authors": "",
+     "doi": "",
+     "type": "Tumor study",
+     "service": "cBioPortal"
+    },
+    {
+     "kind": "cBioPortal",
+     "key": "kirc_tcga_pub",
+     "url": "https://www.cbioportal.org/study/summary?id=kirc_tcga_pub",
+     "title": "Kidney Renal Clear Cell Carcinoma (TCGA, Nature 2013)",
+     "excerpt": "446 samples. Mutations (426 samples); Copy number (436 samples); Expression by sequencing (417 samples); Expression by gene chip (56 samples). Paper: TCGA, Nature 2013. Recorded for the samples: Patient: different for most samples. Overall Survival (Months): 0.07 to 110.95 (443 samples). Overall Survival Status: 0:LIVING (298), 1:DECEASED (148). Number of Samples Per Patient: 1 (446). Cancer Type: Renal Cell Carcinoma (446). Cancer Type Detailed: Renal Clear Cell Carcinoma (446). Fraction Genome Altered: 0 to 0.7102 (440 samples). Mutation Count: 9 to 126 (424 samples). Oncotree Code: CCRCC (446). Sample Type: Primary (446). Somatic Status: Matched (446). TMB (nonsynonymous): 0 to 4.26667 (426 samples). The clinical facts and the measurements of chosen genes can be saved. Most often mutated: VHL (218 of 426 tested), PBRM1 (145 of 426 tested), MUC4 (90 of 426 tested), TTN (63 of 426 tested), SETD2 (55 of 426 tested), BAP1 (42 of 426 tested), MUC16 (34 of 426 tested), KDM5C (29 of 426 tested), MTOR (23 of 426 tested), PABPC1 (19 of 426 tested), HMCN1 (18 of 426 tested), AHNAK2 (17 of 426 tested). Summary: Whole-exome sequencing in 417 of 446 clear cell renal cell carcinoma tumor/normal pairs.",
+     "detail": "Renal Clear Cell Carcinoma · TCGA, Nature 2013",
+     "authors": "",
+     "doi": "",
+     "type": "Tumor study",
+     "service": "cBioPortal"
+    },
+    {
+     "kind": "cBioPortal",
+     "key": "ccrcc_iatlas_choueiri_2016",
+     "url": "https://www.cbioportal.org/study/summary?id=ccrcc_iatlas_choueiri_2016",
+     "title": "Metastatic Renal Clear Cell Carcinoma (Phase 1 Biomarker Trial, Clin Cancer Res. 2016) - iAtlas Harmonized",
+     "excerpt": "16 samples. Mutations (16 samples); Expression by sequencing (16 samples). Paper: Choueiri et al. Clin Cancer Res. 2016. Recorded for the samples: Patient: different for most samples. Overall Survival (Months): 1.35 to 33.67 (16 samples). Overall Survival Status: 0:LIVING (11), 1:DECEASED (5). Mutation Count: 78 to 183 (16 samples). Age at Diagnosis: 50 to 77 (16 samples). Clinical Stage: IV (16). Progression-Free (Months): 1.15 to 26.97 (16 samples). Progression-Free Status: 1:Deceased (13), 0:Living (3). Sex: Male (13), Female (3). Cancer Type: Renal Cell Carcinoma (16). Cancer Type Detailed: Renal Clear Cell Carcinoma (16). Immune Subtype: C4 (16). Sample Treatment: Pre (16). Clinical Benefit: True (8), False (8). ICI Pathway: PD1 (16). ICI Drug: Nivolumab (16). ICI Drug Target: PD1 (16). Progression: False (8), True (8). Responder: False (13), True (3). Number of Samples Per Patient: 1 (16). Cancer Tissue: Kidney (16). CTA/Self-Antigen Count: 4 (5), 2 (4), 5 (2), 6 (2), 3 (2), 1 (1). ERV Neoantigen Count: 0 to 8 (16 samples). Fusion Neoantigen Count: 1 (5), 0 (4), 2 (4), 3 (1), 4 (1), 6 (1). InDel Neoantigen Count: 2 to 8 (16 samples). Metastasized: True (16). Response: Progressive Disease (8), Stable Disease (5), Partial Response (3). SNV Neoantigen Count: 3 to 52 (16 samples). Somatic Status: Matched (16). Splice Neoantigen Count: 2 to 27 (16 samples). The clinical facts and the measurements of chosen genes can be saved. Most often mutated: SETD2 (10 of 16 tested), VHL (8 of 16 tested), PBRM1 (6 of 16 tested), BTG4 (4 of 16 tested), FBXL13 (4 of 16 tested), ZFC3H1 (4 of 16 tested), HUWE1 (3 of 16 tested), SYNE1 (3 of 16 tested), LRP2 (3 of 16 tested), SCUBE2 (3 of 16 tested), ARHGAP39 (3 of 16 tested), CENPB (3 of 16 tested). Summary: Whole-exome sequencing and neoantigen landscape analysis of 16 metastatic renal cell carcinomas and their matched normals from an open-label, parallel, four-group, phase 1b study of nivolumab. The reprocessing of raw sequencing data is coordinated by CRI iAtlas.",
+     "detail": "Renal Clear Cell Carcinoma · Choueiri et al. Clin Cancer Res. 2016",
+     "authors": "",
+     "doi": "",
+     "type": "Tumor study",
+     "service": "cBioPortal"
+    },
+    {
+     "kind": "cBioPortal",
+     "key": "ccrcc_sjuh_2023",
+     "url": "https://www.cbioportal.org/study/summary?id=ccrcc_sjuh_2023",
+     "title": "Renal Cell Carcinoma (St. James, Clin Cancer Res 2023)",
+     "excerpt": "943 samples. Mutations (943 samples). Paper: Vasudev, Neeraj S. et al. Clinical Cancer Research, 2023. Recorded for the samples: Patient: different for most samples. Overall Patient Survival Status: 0:LIVING (612), 1:DECEASED (328). RCC Specific Survival (Months): 0 to 239.7 (943 samples). RCC Specific Survival: 0:LIVING (738), 1:DECEASED (192). Mutation Count: 1 (290), 2 (285), 3 (139), 4 (42), 5 (5). VHL Mutation Status: Mutated (720), Not Mutated (220). Age at Surgery: 23 to 86 (943 samples). Disease Free Status (Months): 0 to 243 (942 samples). Disease Free Status: 0:DiseaseFree (611), 1:Recurred/Progressed (328). Sex: Male (582), Female (361). Overall TNM Stage: I (490), III (225), IV (132), II (95). Smoking Status: Never Smoker (469), Ex-Smoker (260), Current Smoker (207). Cancer Type: Renal Cell Carcinoma (943). Cancer Type Detailed: Renal Clear Cell Carcinoma (943). FFPE Fuhrman Grade: 2 (407), 3 (279), 1 (124), 4 (91). Metastasis (TNM) Stage: NA/Unknown (826), MI (83), M0 (1). Nodal (TNM) Stage: NA/Unknown (870), NI (37). Pathological Tumor (TNM) Stage: TIII (288), TIa (279), TIb (216), TII (107), TIV (10), TI (1). Pathological Tumor Stage Category: TI (496), TIII (288), TII (107), TIV (10). BMI: 14.9 to 49.6 (853 samples). BMI Category: 25-29.9 (346), <24.9 (222), 30-34.9 (201), >35 (84). Cohort: Validation Cohort (474), Discovery Cohort (469). Cohort Category: C3 (474), C2 (376), C1 (93). Study Center Country: Czech Republic (346), United Kingdom (291), Russia (197), Romania (75), Serbia (34). Laterality: Right Kidney (437), Left Kidney (437), Bilateral (2). Leibovich Risk Group: Low (350), Intermediate (267), High (104). Leibovich Score: 0 to 11 (596 samples). Nephrectomy Type: Radical (815), Partial (116). RCC Related Death: Yes (192), No (126). Relapse: No (626), Yes (160). The clinical facts and the measurements of chosen genes can be saved. Most often mutated: VHL (642 of 943 tested), PBRM1 (325 of 943 tested), SETD2 (151 of 943 tested), BAP1 (119 of 943 tested), KDM5C (67 of 943 tested), ATM (31 of 943 tested), DMD (29 of 943 tested), TP53 (29 of 943 tested), COL11A1 (21 of 943 tested), TRRAP (12 of 943 tested), PTK7 (6 of 943 tested), ATP9B (5 of 943 tested). Summary: Targeted sequencing of 943 renal clear cell carcinoma samples and their matched normals.",
+     "detail": "Renal Clear Cell Carcinoma · Vasudev, Neeraj S. et al. Clinical Cancer Research, 2023",
+     "authors": "",
+     "doi": "",
+     "type": "Tumor study",
+     "service": "cBioPortal"
+    },
+    {
+     "kind": "cBioPortal",
+     "key": "nccrcc_genentech_2014",
+     "url": "https://www.cbioportal.org/study/summary?id=nccrcc_genentech_2014",
+     "title": "Renal Non-Clear Cell Carcinoma (Genentech, Nat Genet 2014)",
+     "excerpt": "146 samples. Mutations (146 samples). Paper: Durinck et al. Nat Genet 2014. Recorded for the samples: Patient: 1 to 1.94249e+07 (146 samples). Diagnosis Age: 25 to 88 (121 samples). Cohort: discovery (106), validation (30). Neoplasm Histologic Type Name: papillary (55), chromophobe, classic (30), oncocytoma (23), chromophobe, eosinophilic (10), unclassified (8), Rel oncocytic neoplasm, favor oncocytoma (4), translocation (3), sarcomatoid (2) and 1 more. Number of Samples Per Patient: 1 (144), 2 (2). Sex: Male (78), Female (42). Subtype: papillary (55), chromophobe (41), oncocytoma (27), unclassified (8), translocation (3), sarcomatoid (2). Cancer Type: Renal Cell Carcinoma (146). Cancer Type Detailed: Renal Non-Clear Cell Carcinoma (146). Mutation Count: 1 to 197 (139 samples). Oncotree Code: NCCRCC (146). Platform: Exome (139), RNA-seq (7). Somatic Status: Matched (144), Unmatched (2). TMB (nonsynonymous): 0 to 6.6 (146 samples). tumor content: 65 to 95 (136 samples). Tumor Disease Anatomic Site: Kidney (135), Kidney (Lung met) (1). The clinical facts and the measurements of chosen genes can be saved. Most often mutated: TTN (17 of 146 tested), TP53 (11 of 146 tested), MET (10 of 146 tested), MUC4 (9 of 146 tested), MACF1 (7 of 146 tested), PCLO (7 of 146 tested), ARID1A (6 of 146 tested), LRP2 (6 of 146 tested), SPEN (6 of 146 tested), KMT2C (5 of 146 tested), SETD2 (5 of 146 tested), FREM2 (5 of 146 tested). Summary: Whole exome sequencing of 139 samples with matched normals and RNA-sequencing of 7 samples (5 samples with matched normals) from 145 Renal Non-Clear Cell Carcinoma (nccRCC) patients.",
+     "detail": "Renal Non-Clear Cell Carcinoma · Durinck et al. Nat Genet 2014",
+     "authors": "",
+     "doi": "",
+     "type": "Tumor study",
+     "service": "cBioPortal"
+    },
+    {
+     "kind": "cBioPortal",
+     "key": "ccrcc_utokyo_2013",
+     "url": "https://www.cbioportal.org/study/summary?id=ccrcc_utokyo_2013",
+     "title": "Renal Clear Cell Carcinoma (UTokyo, Nat Genet 2013)",
+     "excerpt": "106 samples. Mutations (106 samples). Paper: Sato et al. Nat Genet 2013. Recorded for the samples: Patient: different for most samples. Diagnosis Age: 21 to 91 (106 samples). Cohort: DISCOVERY (106). Follow up time months: 1 to 145 (106 samples). Number of Samples Per Patient: 1 (106). Sex: Male (78), Female (28). Patient's Vital Status: LIVING (83), DECEASED (23). Cancer Type: Renal Cell Carcinoma (106). Cancer Type Detailed: Renal Clear Cell Carcinoma with Sarcomatoid Features (106). Gene Expression Cluster: ccA (63), ccB (38). Gene Panel: WXS (94), WXS, WGS (12). Neoplasm Histologic Grade: 2 (62), 3 (22), 1 (15), 4 (5), Undetermined (2). Metastatic Site: Lung (12), Bone (7), Pancreas (2), Lung, Bone, Pleura (2), Lung, Lymph Node, Bone (1), Ovary, Lung (1), Lung, Bone (1), Contralateral Kidney (1) and 7 more. Mutation Count: 6 to 152 (106 samples). Oncotree Code: SCCRCC (106). Sarcomatoid Component: present (4). Somatic Status: Matched (106). Stage At Diagnosis: pT1aN0M0 (38), pT1bN0M0 (31), pT2N0M0 (10), pT3bN0M0 (6), pT3bN0M1 (4), pT3aN0M0 (3), pT3cN0M0 (2), pT3aN2M0 (2) and 9 more. TMB (nonsynonymous): 0.2 to 5.06667 (106 samples). VHL Mutation (AA): different for most samples. VHL Mutation (Codon): different for most samples. The clinical facts and the measurements of chosen genes can be saved. Most often mutated: VHL (43 of 106 tested), PBRM1 (31 of 106 tested), TTN (21 of 106 tested), MUC16 (15 of 106 tested), SETD2 (12 of 106 tested), BAP1 (9 of 106 tested), CSMD3 (8 of 106 tested), AHNAK2 (7 of 106 tested), HMCN1 (6 of 106 tested), TET2 (6 of 106 tested), MTOR (6 of 106 tested), FRYL (6 of 106 tested). Summary: Whole exome and/or whole genome sequencing of 106 clear cell renal cell carcinoma tumor/normal pairs.",
+     "detail": "Renal Clear Cell Carcinoma · Sato et al. Nat Genet 2013",
+     "authors": "",
+     "doi": "",
+     "type": "Tumor study",
+     "service": "cBioPortal"
+    },
+    {
+     "kind": "cBioPortal",
+     "key": "kirc_bgi",
+     "url": "https://www.cbioportal.org/study/summary?id=kirc_bgi",
+     "title": "Kidney Renal Clear Cell Carcinoma (BGI, Nat Genet 2012)",
+     "excerpt": "98 samples. Mutations (98 samples). Paper: Guo et al. Nat Genet 2012. Recorded for the samples: Patient: different for most samples. Diagnosis Age: 28 to 80 (98 samples). Cohort: Prevalence (88), Discovery (10). Number of Samples Per Patient: 1 (98). Sex: Male (74), Female (24). Cancer Type: Renal Cell Carcinoma (98). Cancer Type Detailed: Chromophobe Renal Cell Carcinoma (98). Mutation Count: 1 to 58 (81 samples). Oncotree Code: CHRCC (98). Somatic Status: Matched (98). TMB (nonsynonymous): 0 to 1.96667 (98 samples). TNM Stage: T1N0M0 (51), T2N0M0 (24), T1aN0M0 (8), T1bN0M0 (6), T4N0M0 (2), T2bN0M0 (1), T2NxMx (1), T3bNxMx (1) and 4 more. The clinical facts and the measurements of chosen genes can be saved. Most often mutated: VHL (25 of 98 tested), KDM5C (9 of 98 tested), BAP1 (7 of 98 tested), LRP1B (7 of 98 tested), SYNE2 (7 of 98 tested), TP53 (6 of 98 tested), AHNAK (5 of 98 tested), CSMD3 (5 of 98 tested), AKAP13 (5 of 98 tested), RYR1 (5 of 98 tested), SPTBN4 (5 of 98 tested), CARD11 (4 of 98 tested). Summary: Whole-exome sequencing of 10 ccRCC tumor/normal pairs and targeted sequencing of 88 clear cell carcinoma tumor/normal pairs. Generated by BGI-Shenzhen.",
+     "detail": "Renal Clear Cell Carcinoma · Guo et al. Nat Genet 2012",
+     "authors": "",
+     "doi": "",
+     "type": "Tumor study",
+     "service": "cBioPortal"
+    },
+    {
+     "kind": "cBioPortal",
+     "key": "ccrcc_irc_2014",
+     "url": "https://www.cbioportal.org/study/summary?id=ccrcc_irc_2014",
+     "title": "Kidney Renal Clear Cell Carcinoma (IRC, Nat Genet 2014)",
+     "excerpt": "79 samples. Mutations (78 samples). Paper: Gerlinger et al. Nat Genet 2014. Recorded for the samples: Patient: RK26 (11), EV001 (10), EV006 (10), EV003 (8), EV007 (8), RMH008 (8), EV002 (7), EV005 (7) and 2 more. Diagnosis Age: 47 to 79 (79 samples). Neoplasm Histologic Type Name: Clear cell renal cell carcinoma (79). Number of Samples Per Patient: 8 (24), 10 (20), 7 (14), 11 (11), 6 (6), 4 (4). Sex: Male (56), Female (23). Stage: IV (60), II (19). Cancer Type: Renal Cell Carcinoma (79). Cancer Type Detailed (cancer): Renal Clear Cell Carcinoma (79). Cancer Type Detailed (caner): Renal Clear Cell Carcinoma (79). Fuhrman Grade: 1-3 (25), 1-4 (22), 2-3 (18), 1 (7), 1-2 (6). Mutation Count: 9 to 73 (78 samples). Oncotree Code: CCRCC (79). Somatic Status: Matched (76), Unmatched (3). TMB (nonsynonymous): 0.3 to 2.43333 (78 samples). TNM Stage: T3N0M1 (5), T3N2M1 (1), T2N0M1 (1), T2N0M0 (1), T4N0M1 (1), T3N0M0 (1). Tumor Disease Anatomic Site: Chest Wall Metastasis (2), Lymph Node Metastasis (2), Perinephric Metastasis (1), Metastasis (1), Renal Vein (1). The clinical facts and the measurements of chosen genes can be saved. Most often mutated: VHL (62 of 78 tested), PBRM1 (29 of 78 tested), SETD2 (21 of 78 tested), BAP1 (19 of 78 tested), DOP1A (17 of 78 tested), UGT2A1 (15 of 78 tested), DAPK1 (13 of 78 tested), ANO5 (12 of 78 tested), CENPF (12 of 78 tested), MYH8 (12 of 78 tested), MUC16 (11 of 78 tested), DUSP19 (11 of 78 tested). Summary: Multi region exome sequencing of 10 clear cell renal cell carcinomas (ccRCCs)",
+     "detail": "Renal Clear Cell Carcinoma · Gerlinger et al. Nat Genet 2014",
+     "authors": "",
+     "doi": "",
+     "type": "Tumor study",
+     "service": "cBioPortal"
+    },
+    {
+     "kind": "cBioPortal",
+     "key": "ccrcc_dfci_2019",
+     "url": "https://www.cbioportal.org/study/summary?id=ccrcc_dfci_2019",
+     "title": "Clear Cell Renal Cell Carcinoma (DFCI, Science 2019)",
+     "excerpt": "35 samples. Mutations (35 samples). Paper: Miao et al. Science 2019. Recorded for the samples: Patient: different for most samples. Cell Membrane PDL1 0%: 20 to 100 (33 samples). Cell Membrane PDL1 1%+: 0 to 35 (33 samples). Cell Membrane PDL1 2%+: 0 (28), 2 (2), 3 (1), 25 (1), 20 (1). Cell Membrane PDL1 3%+: 0 (29), 1 (2), 30 (1), 20 (1). Overall Survival Censor: 1 (23), 0 (12). Overall Survival (Months): 1.36667 to 35.5 (35 samples). Progress Free Survival (Months): 1.16667 to 34.0667 (35 samples). All Mutations: 70 to 255 (35 samples). All Synonymous Mutations: 20 to 98 (35 samples). Mutation Count: 43 to 161 (35 samples). Mutations Clonal: 36 to 122 (35 samples). Mutations Subclonal: 0 to 107 (35 samples). Mutations Uneval: 1 to 65 (35 samples). Nonsynonymous Mutation Count: 45 to 157 (35 samples). Age: 36 to 77 (35 samples). First Line Therapy: 0 (25), 1 (10). Progression Free Censor: 0 (27), 1 (8). Sex: Male (22), Female (13). Treatment Group: 10 mg/kg-N (10), 2 mg/kg (10), 0.3 mg/kg (8), 10 mg/kg (7). Cancer Type: Renal Cell Carcinoma (35). Cancer Type Detailed: Renal Clear Cell Carcinoma (35). Cohort: DISCOVERY (35). Drug: Nivolumab (35). Response to Immunotherapy: No Clinical Benefit (13), Intermediate Benefit (11), Clinical Benefit (11). Max Tumor Change: -100 to 65 (34 samples). PDL1 Positive 1%: 0 (25), 1 (8). PDL1 Positive 5%: 0 (29), 1 (4). RECIST: SD (15), PD (13), PR (6), CR (1). Number of Samples Per Patient: 1 (35). The clinical facts and the measurements of chosen genes can be saved. Most often mutated: VHL (25 of 35 tested), PBRM1 (19 of 35 tested), SETD2 (15 of 35 tested), MACF1 (7 of 35 tested), KDM5C (7 of 35 tested), CACNA1I (6 of 35 tested), TTN (6 of 35 tested), BAP1 (5 of 35 tested), AK9 (4 of 35 tested), ATXN7L1 (4 of 35 tested), DACH2 (4 of 35 tested), DYNC1I1 (4 of 35 tested). Summary: Whole-exome sequencing of metastatic clear cell renal carcinoma (ccRCC) from 35 tumor/normal pairs.",
+     "detail": "Renal Clear Cell Carcinoma · Miao et al. Science 2019",
+     "authors": "",
+     "doi": "",
+     "type": "Tumor study",
+     "service": "cBioPortal"
+    },
+    {
+     "kind": "cBioPortal",
+     "key": "rcc_cptac_gdc",
+     "url": "https://www.cbioportal.org/study/summary?id=rcc_cptac_gdc",
+     "title": "Renal Cell Carcinoma (CPTAC GDC, 2025)",
+     "excerpt": "354 samples. Mutations (352 samples). Copy number (353 samples). Follow-up: overall survival. CPTAC Renal Cell Carcinoma. Source data from NCI GDC and generated in Aug 2025 using Cancer Data Aggregator.",
+     "detail": "Renal Cell Carcinoma",
+     "authors": "",
+     "doi": "",
+     "type": "Tumor study",
+     "service": "cBioPortal"
+    }
+   ],
+   "searches": [
+    {
+     "kind": "cBioPortal",
+     "query": "clear cell renal cell carcinoma · survival",
+     "service": "cBioPortal",
+     "time": "2027-01-01T01:20:00.663480+00:00",
+     "count": 22,
+     "kept": 12,
+     "limit": 12,
+     "toolId": "search_cbioportal",
+     "toolVersion": 1,
+     "requests": 0,
+     "sort": "words in the title, then size",
+     "local": true,
+     "elapsedMs": 7553,
+     "citations": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "duplicates": 0
+    }
+   ],
+   "notice": "",
+   "runs": []
+  },
+  {
+   "id": "a6cc37ca-a9e3-47b4-b7ec-7fc27971aa4b",
+   "question": "Do patients with a BAP1 mutation die sooner? Draw survival curves and give the hazard ratio.",
+   "mode": "chat",
+   "provider": "bedrock",
+   "model": "us.anthropic.claude-sonnet-5-5",
+   "reasoning": "default",
+   "tools": [],
+   "plan": {
+    "generated": {
+     "version": 1,
+     "language": "python",
+     "attempts": [
+      "1c10c150-256d-4d32-8e78-7f3b70ef4e2f",
+      "89428645-04b2-4be9-9a90-90505f7a0554",
+      "b328060c-51de-48a1-a0c6-799fa0390aab"
+     ],
+     "check": true,
+     "files": [
+      {
+       "input": "de1aca23-2734-40bd-b70f-44ff393754e4",
+       "name": "kirc_tcga_pub_samples.csv",
+       "original": "kirc_tcga_pub_samples.csv",
+       "size": 103479,
+       "sha256": "bca91c11cb563a6b77da1b47d5e5051131d39ed5cab189f439fe005526c1f8d4",
+       "version": "{{kirc_tcga_pub_samples.csv}}",
+       "rows": 446,
+       "columns": [
+        {
+         "name": "sample",
+         "type": "text",
+         "blank": 0,
+         "distinct": 446
+        },
+        {
+         "name": "Patient",
+         "type": "text",
+         "blank": 0,
+         "distinct": 446
+        },
+        {
+         "name": "Overall Survival (Months)",
+         "type": "number",
+         "blank": 3,
+         "distinct": 411
+        },
+        {
+         "name": "Overall Survival Status",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "Number of Samples Per Patient",
+         "type": "number",
+         "blank": 0,
+         "distinct": 1
+        },
+        {
+         "name": "Cancer Type",
+         "type": "text",
+         "blank": 0,
+         "distinct": 1
+        },
+        {
+         "name": "Cancer Type Detailed",
+         "type": "text",
+         "blank": 0,
+         "distinct": 1
+        },
+        {
+         "name": "Fraction Genome Altered",
+         "type": "number",
+         "blank": 6,
+         "distinct": 404
+        },
+        {
+         "name": "Mutation Count",
+         "type": "number",
+         "blank": 22,
+         "distinct": 93
+        },
+        {
+         "name": "Oncotree Code",
+         "type": "text",
+         "blank": 0,
+         "distinct": 1
+        },
+        {
+         "name": "Sample Type",
+         "type": "text",
+         "blank": 0,
+         "distinct": 1
+        },
+        {
+         "name": "Somatic Status",
+         "type": "text",
+         "blank": 0,
+         "distinct": 1
+        },
+        {
+         "name": "TMB (nonsynonymous)",
+         "type": "number",
+         "blank": 20,
+         "distinct": 93
+        },
+        {
+         "name": "Sequenced for mutations",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "Tested for copy number",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "Expression measured",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "BAP1 mutated",
+         "type": "text",
+         "blank": 20,
+         "distinct": 2
+        },
+        {
+         "name": "BAP1 mutations",
+         "type": "text",
+         "blank": 404,
+         "distinct": 35
+        },
+        {
+         "name": "BAP1 copy number",
+         "type": "text",
+         "blank": 10,
+         "distinct": 4
+        },
+        {
+         "name": "PBRM1 mutated",
+         "type": "text",
+         "blank": 20,
+         "distinct": 2
+        },
+        {
+         "name": "PBRM1 mutations",
+         "type": "text",
+         "blank": 301,
+         "distinct": 139
+        },
+        {
+         "name": "PBRM1 copy number",
+         "type": "text",
+         "blank": 10,
+         "distinct": 4
+        },
+        {
+         "name": "SETD2 mutated",
+         "type": "text",
+         "blank": 20,
+         "distinct": 2
+        },
+        {
+         "name": "SETD2 mutations",
+         "type": "text",
+         "blank": 391,
+         "distinct": 54
+        },
+        {
+         "name": "SETD2 copy number",
+         "type": "text",
+         "blank": 10,
+         "distinct": 4
+        }
+       ],
+       "study": "kirc_tcga_pub",
+       "about": {
+        "chosen": [
+         "BAP1",
+         "PBRM1",
+         "SETD2"
+        ]
+       }
+      },
+      {
+       "input": "370738dd-1230-488a-a75b-fb719f6a5cc2",
+       "name": "kirc_tcga_pub_values.csv",
+       "original": "kirc_tcga_pub_values.csv.gz",
+       "size": 18542,
+       "sha256": "fd46b1dc3920a8faff7e216f72129f9fc97af286363880bdd23d1f9748358e17",
+       "version": "{{kirc_tcga_pub_values.csv.gz}}",
+       "rows": 3,
+       "columns": [
+        {
+         "name": "gene_id",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "gene",
+         "type": "text",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3307-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3308-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3311-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3316-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3317-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3319-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3320-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3322-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3323-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3324-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3325-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3329-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3331-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3343-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3347-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3349-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3351-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3352-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3357-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3358-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3359-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3362-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3363-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3365-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3367-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3370-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3372-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        },
+        {
+         "name": "TCGA-A3-3373-01",
+         "type": "number",
+         "blank": 0,
+         "distinct": 3
+        }
+       ],
+       "wide": {
+        "columns": 419,
+        "unlisted": 389,
+        "numeric": 389,
+        "blank": 0,
+        "first": [
+         "TCGA-A3-3378-01",
+         "TCGA-A3-3380-01",
+         "TCGA-A3-3382-01",
+         "TCGA-A3-3385-01",
+         "TCGA-A3-3387-01",
+         "TCGA-AK-3425-01"
+        ],
+        "last": [
+         "TCGA-DV-5574-01",
+         "TCGA-DV-5575-01",
+         "TCGA-DV-5576-01"
+        ]
+       },
+       "notes": [
+        "kirc_tcga_pub_values.csv.gz was unpacked."
+       ],
+       "converted": {
+        "sha256": "7b7660ad25801d1a231a16dc1de11ebd052189a087761f2b481520dde324f83f",
+        "size": 7056
+       },
+       "study": "kirc_tcga_pub",
+       "about": {
+        "chosen": [
+         "BAP1",
+         "PBRM1",
+         "SETD2"
+        ]
+       }
+      },
+      {
+       "input": "2adb185f-dc49-4621-93d5-a974b41ccce3",
+       "name": "groups.csv",
+       "original": "groups.csv",
+       "size": 19448,
+       "sha256": "f7a93402e0dc04af1840d5a0617b5e4f3d566980ce14ff6002df65a1b359fe28",
+       "rows": 426,
+       "columns": [
+        {
+         "name": "sample",
+         "type": "text",
+         "blank": 0,
+         "distinct": 426
+        },
+        {
+         "name": "group",
+         "type": "text",
+         "blank": 0,
+         "distinct": 2
+        },
+        {
+         "name": "person",
+         "type": "text",
+         "blank": 0,
+         "distinct": 426
+        }
+       ],
+       "groups": true
+      }
+     ],
+     "grouping": {
+      "study": "kirc_tcga_pub",
+      "title": "Kidney Renal Clear Cell Carcinoma (TCGA, Nature 2013)",
+      "groups": [
+       {
+        "name": "BAP1 mutated",
+        "rule": "BAP1 mutated is “yes”",
+        "samples": 42,
+        "people": 42
+       },
+       {
+        "name": "BAP1 not mutated",
+        "rule": "BAP1 mutated is “no”",
+        "samples": 384,
+        "people": 384
+       }
+      ],
+      "compare": 1,
+      "every": "",
+      "left_out": [
+       {
+        "what": "BAP1 mutated: blank",
+        "samples": 20
+       }
+      ],
+      "left": 20,
+      "shared": 0,
+      "total": 446,
+      "person": {
+       "known": true,
+       "blank": 0,
+       "count": 426,
+       "several": 0,
+       "how": "Patient"
+      },
+      "scale": "from 178.3 to 2,400, so they don’t look log-transformed",
+      "rules": {
+       "groups": [
+        {
+         "name": "BAP1 mutated",
+         "all": [
+          {
+           "fact": "BAP1 mutated",
+           "test": "is",
+           "values": [
+            "yes"
+           ]
+          }
+         ]
+        },
+        {
+         "name": "BAP1 not mutated",
+         "all": [
+          {
+           "fact": "BAP1 mutated",
+           "test": "is",
+           "values": [
+            "no"
+           ]
+          }
+         ]
+        }
+       ],
+       "every": [],
+       "compare": 1,
+       "person": {
+        "fact": "Patient",
+        "after": "",
+        "take": "all"
+       },
+       "beside": [
+        "Mutation Count",
+        "Fraction Genome Altered"
+       ],
+       "moves": {},
+       "shared": []
+      },
+      "file": "groups.csv",
+      "samples": "{{kirc_tcga_pub_samples.csv}}"
+     },
+     "requirements": [],
+     "steps": [
+      {
+       "text": "Looked at the data",
+       "seconds": 0.709,
+       "problems": []
+      },
+      {
+       "text": "Checks passed",
+       "seconds": 5.426,
+       "problems": []
+      },
+      {
+       "text": "Checks passed",
+       "seconds": 3.957,
+       "problems": []
+      }
+     ],
+     "passed": true,
+     "prose": "Patients with a BAP1 mutation died sooner in this cohort. The hazard of death was about twice as high as in patients without a mutation (hazard ratio 2.01, 95% CI 1.30 to 3.12, Wald p = 0.0018; log-rank p = 0.0015). This is an association from observational data and is not adjusted for other factors. Median overall survival was about 31 months with a BAP1 mutation (24 deaths among 41 patients) and about 78 months without one (119 deaths among 382 patients). Survival curves are drawn with censored patients marked, using one sample per patient, and 3 patients with no survival time or status were left out. The proportional-hazards assumption looks doubtful: the hazard ratio was about 2.9 in the first 36 months and about 0.64 afterwards, so the single hazard ratio is best read as an average over follow-up. I did not test this formally, and the late period has few patients.",
+     "removed": 0,
+     "checks": [
+      {
+       "name": "Rows read match the file",
+       "problems": []
+      },
+      {
+       "name": "Rows used and excluded add up",
+       "problems": []
+      },
+      {
+       "name": "Group sizes match the file",
+       "problems": []
+      },
+      {
+       "name": "Intervals contain their estimates and p-values are valid",
+       "problems": []
+      },
+      {
+       "name": "Estimates, statistics and intervals agree in direction",
+       "problems": []
+      },
+      {
+       "name": "Each part of the question is accounted for",
+       "problems": []
+      },
+      {
+       "name": "Reported numbers and files exist",
+       "problems": []
+      },
+      {
+       "name": "The program used the samples you confirmed",
+       "problems": []
+      },
+      {
+       "name": "Every number in the answer comes from the result",
+       "problems": []
+      },
+      {
+       "name": "The model looked at its figures",
+       "problems": [],
+       "note": "1 figure, before it answered."
+      },
+      {
+       "name": "Gives the same numbers when run again",
+       "problems": [],
+       "note": "Solvio ran the program again twice."
+      },
+      {
+       "name": "Numbers come from the data",
+       "problems": [],
+       "note": "They changed when Solvio removed half of the rows at random."
+      },
+      {
+       "name": "Finds no effect when the outcome is shuffled",
+       "problems": [],
+       "note": "1 of 40 shuffled copies showed an effect at most, across 2 estimates. Chance gives about 2."
+      },
+      {
+       "name": "Agrees with a second program",
+       "problems": [],
+       "note": "8 of 8 estimates compared."
+      }
+     ],
+     "result": {
+      "method": "Kaplan-Meier curves by BAP1 mutation group, log-rank test, and Cox proportional hazards regression (Efron ties) with BAP1 mutated vs not mutated as the only covariate; Wald 95% CI. One sample per patient in the confirmed groups (no patient had several samples in them). Patients without survival time were left out.",
+      "rows": [
+       {
+        "file": "kirc_tcga_pub_samples.csv",
+        "read": 446,
+        "used": 423,
+        "excluded": [
+         {
+          "reason": "sample not in confirmed groups (BAP1 mutation status blank)",
+          "n": 20
+         },
+         {
+          "reason": "missing survival time",
+          "n": 3
+         }
+        ]
+       },
+       {
+        "file": "groups.csv",
+        "read": 426,
+        "used": 423,
+        "excluded": [
+         {
+          "reason": "missing survival time",
+          "n": 3
+         }
+        ]
+       },
+       {
+        "file": "kirc_tcga_pub_values.csv",
+        "read": 3,
+        "used": 0,
+        "excluded": [
+         {
+          "reason": "expression not needed for the survival question",
+          "n": 3
+         }
+        ]
+       }
+      ],
+      "groups": [
+       {
+        "label": "BAP1 mutated",
+        "file": "groups.csv",
+        "where": {
+         "group": "BAP1 mutated"
+        },
+        "each": "",
+        "least": 1,
+        "without_blanks_in": [
+         "Overall Survival (Months)",
+         "Overall Survival Status"
+        ],
+        "n": 41
+       },
+       {
+        "label": "BAP1 not mutated",
+        "file": "groups.csv",
+        "where": {
+         "group": "BAP1 not mutated"
+        },
+        "each": "",
+        "least": 1,
+        "without_blanks_in": [
+         "Overall Survival (Months)",
+         "Overall Survival Status"
+        ],
+        "n": 382
+       }
+      ],
+      "estimates": [
+       {
+        "name": "Hazard ratio of death, BAP1 mutated vs not mutated",
+        "value": 2.011628692822802,
+        "low": 1.296648159097685,
+        "high": 3.1208543114764216,
+        "level": 95.0,
+        "p": 0.0018120665761464658,
+        "null": 1.0,
+        "statistic": {
+         "name": "Wald z",
+         "value": 3.1194213056410143
+        },
+        "shuffle": [
+         "Overall Survival (Months)",
+         "Overall Survival Status"
+        ],
+        "how": ""
+       },
+       {
+        "name": "Log-rank test, BAP1 mutated vs not mutated",
+        "value": 10.137440790355734,
+        "p": 0.0014528773488455826,
+        "statistic": {
+         "name": "chi-square",
+         "value": 10.137440790355734
+        },
+        "shuffle": [
+         "Overall Survival (Months)",
+         "Overall Survival Status"
+        ],
+        "how": "Chi-square of the log-rank test on 1 df"
+       },
+       {
+        "name": "Deaths, BAP1 mutated",
+        "value": 24.0,
+        "shuffle": [],
+        "how": "Number of patients with overall survival status 1 (deceased) in the group"
+       },
+       {
+        "name": "Median overall survival (Kaplan-Meier), BAP1 mutated",
+        "value": 31.05,
+        "shuffle": [],
+        "how": "Kaplan-Meier median of overall survival time in months"
+       },
+       {
+        "name": "Deaths, BAP1 not mutated",
+        "value": 119.0,
+        "shuffle": [],
+        "how": "Number of patients with overall survival status 1 (deceased) in the group"
+       },
+       {
+        "name": "Median overall survival (Kaplan-Meier), BAP1 not mutated",
+        "value": 78.36,
+        "shuffle": [],
+        "how": "Kaplan-Meier median of overall survival time in months"
+       },
+       {
+        "name": "Hazard ratio of death, BAP1 mutated vs not mutated, follow-up 0-36 months (proportionality check, added)",
+        "value": 2.8798250483067545,
+        "null": 1.0,
+        "shuffle": [],
+        "how": ""
+       },
+       {
+        "name": "Hazard ratio of death, BAP1 mutated vs not mutated, follow-up 36+ months (proportionality check, added)",
+        "value": 0.6403801909663058,
+        "null": 1.0,
+        "shuffle": [],
+        "how": ""
+       }
+      ],
+      "requirements": [
+       {
+        "asked": "Do patients with a BAP1 mutation die sooner?",
+        "done": true,
+        "how": "Cox HR and log-rank test, BAP1 mutated vs not mutated"
+       },
+       {
+        "asked": "Draw survival curves",
+        "done": true,
+        "how": "Kaplan-Meier curves by group saved as km.png"
+       },
+       {
+        "asked": "give the hazard ratio",
+        "done": true,
+        "how": "Cox model HR with 95% CI"
+       }
+      ],
+      "assumptions": [
+       "proportional hazards (checked by comparing HR in the first 36 months vs later)",
+       "independent patients, non-informative censoring"
+      ]
+     },
+     "outputs": [
+      {
+       "name": "km.png",
+       "size": 43194,
+       "caption": "Kaplan-Meier overall survival by BAP1 mutation status; ticks mark censored patients",
+       "kind": "figure",
+       "width": 900,
+       "height": 675
+      }
+     ],
+     "run": "b328060c-51de-48a1-a0c6-799fa0390aab",
+     "tested": [],
+     "image": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "runs": 3,
+     "seconds": 10.1,
+     "label": "Generated code · checks passed",
+     "second": {
+      "model": "us.anthropic.claude-sonnet-5-5",
+      "run": "4784a370-dd1a-4f43-b5be-a517c614387c",
+      "rows": [
+       {
+        "name": "Hazard ratio of death, BAP1 mutated vs not mutated",
+        "first": "2.012 (1.297 to 3.121)",
+        "second": "2.012 (1.297 to 3.121)",
+        "differs": ""
+       },
+       {
+        "name": "Log-rank test, BAP1 mutated vs not mutated",
+        "first": "10.14 (p = 0.00145)",
+        "second": "10.14 (p = 0.00145)",
+        "differs": ""
+       },
+       {
+        "name": "Deaths, BAP1 mutated",
+        "first": "24",
+        "second": "24",
+        "differs": ""
+       },
+       {
+        "name": "Median overall survival (Kaplan-Meier), BAP1 mutated",
+        "first": "31.05",
+        "second": "31.05",
+        "differs": ""
+       },
+       {
+        "name": "Deaths, BAP1 not mutated",
+        "first": "119",
+        "second": "119",
+        "differs": ""
+       },
+       {
+        "name": "Median overall survival (Kaplan-Meier), BAP1 not mutated",
+        "first": "78.36",
+        "second": "78.36",
+        "differs": ""
+       },
+       {
+        "name": "Hazard ratio of death, BAP1 mutated vs not mutated, follow-up 0-36 months (proportionality check, added)",
+        "first": "2.88",
+        "second": "2.88 (1.773 to 4.677)",
+        "differs": ""
+       },
+       {
+        "name": "Hazard ratio of death, BAP1 mutated vs not mutated, follow-up 36+ months (proportionality check, added)",
+        "first": "0.6404",
+        "second": "0.6404 (0.1987 to 2.064)",
+        "differs": ""
+       }
+      ]
+     }
+    }
+   },
+   "review": [],
+   "usage": [
+    {
+     "stage": "code1",
+     "input": 8852,
+     "output": 208,
+     "usd": null
+    },
+    {
+     "stage": "code2",
+     "input": 9480,
+     "output": 2604,
+     "usd": null
+    },
+    {
+     "stage": "code3",
+     "input": 13792,
+     "output": 651,
+     "usd": null
+    },
+    {
+     "stage": "code4",
+     "input": 14190,
+     "output": 359,
+     "usd": null
+    },
+    {
+     "stage": "code5",
+     "input": 14604,
+     "output": 2428,
+     "usd": null
+    },
+    {
+     "stage": "code6",
+     "input": 14165,
+     "output": 619,
+     "usd": null
+    },
+    {
+     "stage": "code7",
+     "input": 14527,
+     "output": 316,
+     "usd": null
+    },
+    {
+     "stage": "codeCheck8",
+     "input": 7795,
+     "output": 2846,
+     "usd": null
+    }
+   ],
+   "status": "complete",
+   "stage": "Answered with generated code",
+   "answer": "**Generated code · checks passed.** us.anthropic.claude-sonnet-5-5 wrote this program for the question. No person has reviewed it.\n\nPatients with a BAP1 mutation died sooner in this cohort. The hazard of death was about twice as high as in patients without a mutation (hazard ratio 2.01, 95% CI 1.30 to 3.12, Wald p = 0.0018; log-rank p = 0.0015). This is an association from observational data and is not adjusted for other factors. Median overall survival was about 31 months with a BAP1 mutation (24 deaths among 41 patients) and about 78 months without one (119 deaths among 382 patients). Survival curves are drawn with censored patients marked, using one sample per patient, and 3 patients with no survival time or status were left out. The proportional-hazards assumption looks doubtful: the hazard ratio was about 2.9 in the first 36 months and about 0.64 afterwards, so the single hazard ratio is best read as an average over follow-up. I did not test this formally, and the late period has few patients.\n\n| Estimate | Value | Interval | p |\n| --- | --- | --- | --- |\n| Hazard ratio of death, BAP1 mutated vs not mutated | 2.012 | 1.297 to 3.121 | 0.00181 |\n| Log-rank test, BAP1 mutated vs not mutated | 10.14 |  | 0.00145 |\n| Deaths, BAP1 mutated | 24 |  |  |\n| Median overall survival (Kaplan-Meier), BAP1 mutated | 31.05 |  |  |\n| Deaths, BAP1 not mutated | 119 |  |  |\n| Median overall survival (Kaplan-Meier), BAP1 not mutated | 78.36 |  |  |\n| Hazard ratio of death, BAP1 mutated vs not mutated, follow-up 0-36 months (proportionality check, added) | 2.88 |  |  |\n| Hazard ratio of death, BAP1 mutated vs not mutated, follow-up 36+ months (proportionality check, added) | 0.6404 |  |  |\n\n**Figures, shown in the original chat** · Kaplan-Meier overall survival by BAP1 mutation status; ticks mark censored patients\n\n**Method** · Kaplan-Meier curves by BAP1 mutation group, log-rank test, and Cox proportional hazards regression (Efron ties) with BAP1 mutated vs not mutated as the only covariate; Wald 95% CI. One sample per patient in the confirmed groups (no patient had several samples in them). Patients without survival time were left out.\n\n**What the estimates mean** · Log-rank test, BAP1 mutated vs not mutated: Chi-square of the log-rank test on 1 df Deaths, BAP1 mutated: Number of patients with overall survival status 1 (deceased) in the group Median overall survival (Kaplan-Meier), BAP1 mutated: Kaplan-Meier median of overall survival time in months Deaths, BAP1 not mutated: Number of patients with overall survival status 1 (deceased) in the group Median overall survival (Kaplan-Meier), BAP1 not mutated: Kaplan-Meier median of overall survival time in months\n\n**Groups you confirmed** · kirc_tcga_pub\n\n- BAP1 mutated: 42 samples. Rule: BAP1 mutated is “yes”.\n- BAP1 not mutated: 384 samples, which the others are compared with. Rule: BAP1 mutated is “no”.\n- Left out: 20 of 446 samples.\n- The study’s gene values go from 178.3 to 2,400, so they don’t look log-transformed.\n\n**Group sizes** · BAP1 mutated 41, BAP1 not mutated 382.\n\n**Rows** · kirc_tcga_pub_samples.csv: used 423 of 446. Excluded 20 (sample not in confirmed groups (BAP1 mutation status blank)), 3 (missing survival time).\n\n**Rows** · groups.csv: used 423 of 426. Excluded 3 (missing survival time).\n\n**Rows** · kirc_tcga_pub_values.csv: used 0 of 3. Excluded 3 (expression not needed for the survival question).\n\n**How the file was read** · kirc_tcga_pub_values.csv: kirc_tcga_pub_values.csv.gz was unpacked.\n\n**Also checked** · The model looked at its figures. Gives the same numbers when run again. Numbers come from the data. Finds no effect when the outcome is shuffled. Agrees with a second program.",
+   "sources": [],
+   "searches": [],
+   "notice": "",
+   "runs": [
+    {
+     "id": "1c10c150-256d-4d32-8e78-7f3b70ef4e2f",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import sys; sys.path.insert(0,\"in\")\nimport pandas as pd, numpy as np\ns=pd.read_csv(\"in/kirc_tcga_pub_samples.csv\"); g=pd.read_csv(\"in/groups.csv\")\nprint(g.group.value_counts()); print(g.head(3))\nprint(s[\"Overall Survival Status\"].value_counts())\nm=g.merge(s,on=\"sample\",how=\"left\")\nprint(len(m), m[\"Patient\"].nunique(), m[\"Overall Survival (Months)\"].isna().sum())\nprint(m[\"Overall Survival (Months)\"].describe())\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 0.709,
+      "stdout": "group\nBAP1 not mutated    384\nBAP1 mutated         42\nName: count, dtype: int64\n            sample             group        person\n0  TCGA-A3-3308-01  BAP1 not mutated  tcga-a3-3308\n1  TCGA-A3-3311-01  BAP1 not mutated  tcga-a3-3311\n2  TCGA-A3-3316-01  BAP1 not mutated  tcga-a3-3316\nOverall Survival Status\n0:LIVING      298\n1:DECEASED    148\nName: count, dtype: int64\n426 426 3\ncount    423.000000\nmean      37.320449\nstd       26.018676\nmin        0.070000\n25%       14.080000\n50%       35.520000\n75%       57.100000\nmax      110.950000\nName: Overall Survival (Months), dtype: float64\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "89428645-04b2-4be9-9a90-90505f7a0554",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd, numpy as np, json, os\nimport matplotlib; matplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\nfrom statsmodels.duration.hazard_regression import PHReg\nfrom statsmodels.duration.survfunc import SurvfuncRight, survdiff\nfrom scipy import stats\nos.makedirs(\"out\",exist_ok=True)\ns=pd.read_csv(\"in/kirc_tcga_pub_samples.csv\"); g=pd.read_csv(\"in/groups.csv\")\nnv=len(pd.read_csv(\"in/kirc_tcga_pub_values.csv\"))\nm=g.merge(s,on=\"sample\",how=\"left\")\nT=\"Overall Survival (Months)\"; S=\"Overall Survival Status\"\nbad=m[T].isna()|m[S].isna()\nd=m[~bad].copy()\nprint(\"dup patients\",d[\"Patient\"].duplicated().sum())\nd[\"t\"]=d[T]; d[\"e\"]=d[S].str.startswith(\"1\").astype(int)\nd[\"x\"]=(d[\"group\"]==\"BAP1 mutated\").astype(int)\nprint(d.groupby(\"group\").agg(n=(\"t\",\"size\"),ev=(\"e\",\"sum\"),med=(\"t\",\"median\")))\nr=PHReg(d[\"t\"].values,d[[\"x\"]].values.astype(float),status=d[\"e\"].values).fit()\nb=r.params[0]; se=r.bse[0]; hr=np.exp(b); lo,hi=np.exp(b-1.96*se),np.exp(b+1.96*se)\np=r.pvalues[0]; z=b/se\nchi,lp=survdiff(d[\"t\"],d[\"e\"],d[\"x\"])\nprint(hr,lo,hi,p,chi,lp)\n# PH check: HR in first vs later 36 months\nchk={}\nfor nm,(a,bb) in {\"0-36\":(0,36),\"36+\":(36,1e9)}.items():\n    dd=d.copy(); dd[\"t2\"]=np.minimum(dd[\"t\"],bb)-a; dd[\"e2\"]=np.where(dd[\"t\"]>bb,0,dd[\"e\"]); dd=dd[dd[\"t\"]>a]\n    rr=PHReg(dd[\"t2\"].values,dd[[\"x\"]].values.astype(float),status=dd[\"e2\"].values).fit()\n    chk[nm]=float(np.exp(rr.params[0])); \nprint(\"HR by period\",chk)\nfig,ax=plt.subplots(figsize=(6,4.5),dpi=150)\ncols={\"BAP1 mutated\":\"#D55E00\",\"BAP1 not mutated\":\"#0072B2\"}\nfor k,c in cols.items():\n    q=d[d.group==k]; sf=SurvfuncRight(q[\"t\"],q[\"e\"])\n    ax.step(sf.surv_times,sf.surv_prob,where=\"post\",color=c,label=f\"{k} (n={len(q)})\")\n    cen=q[q.e==0][\"t\"].values\n    ax.plot(cen,np.interp(cen,sf.surv_times,sf.surv_prob),\"|\",color=c,ms=6)\nax.set_xlabel(\"Overall survival (months)\"); ax.set_ylabel(\"Survival probability\"); ax.set_ylim(0,1.02)\nax.legend(); ax.set_title(f\"HR {hr:.2f} ({lo:.2f}-{hi:.2f}), log-rank p={lp:.3g}\")\nfig.tight_layout(); fig.savefig(\"out/km.png\")\nng=(g.group==\"BAP1 mutated\").sum()\ngroups=[]\nfor k in cols:\n    groups.append({\"label\":k,\"file\":\"groups.csv\",\"where\":{\"group\":k},\"n\":int((d.group==k).sum()),\"without_blanks_in\":[T,S]})\nres={\"status\":\"answered\",\n\"method\":\"Kaplan-Meier curves by BAP1 mutation group, log-rank test, and Cox proportional hazards regression (Efron ties) with BAP1 mutated vs not mutated as the only covariate; Wald 95% CI. One sample per patient in the confirmed groups (no patient had several samples in them). Patients without survival time were left out.\",\n\"rows\":[{\"file\":\"kirc_tcga_pub_samples.csv\",\"read\":len(s),\"used\":len(d),\"excluded\":[{\"reason\":\"sample not in confirmed groups (BAP1 mutation status blank)\",\"n\":int(len(s)-len(g))},{\"reason\":\"missing survival time\",\"n\":int(bad.sum())}]},\n{\"file\":\"groups.csv\",\"read\":len(g),\"used\":len(d),\"excluded\":[{\"reason\":\"missing survival time\",\"n\":int(bad.sum())}]},\n{\"file\":\"kirc_tcga_pub_values.csv\",\"read\":nv,\"used\":0,\"excluded\":[{\"reason\":\"expression not needed for the survival question\",\"n\":nv}]}],\n\"groups\":groups,\n\"estimates\":[{\"name\":\"Hazard ratio of death, BAP1 mutated vs not mutated\",\"value\":float(hr),\"low\":float(lo),\"high\":float(hi),\"level\":95,\"p\":float(p),\"null\":1,\"statistic\":{\"name\":\"Wald z\",\"value\":float(z)},\"shuffle\":[T,S]},\n{\"name\":\"Log-rank test, BAP1 mutated vs not mutated\",\"value\":float(chi),\"p\":float(lp),\"statistic\":{\"name\":\"chi-square\",\"value\":float(chi)},\"how\":\"Chi-square of the log-rank test on 1 df\",\"shuffle\":[T,S]}]\n+[{\"name\":f\"Hazard ratio of death, BAP1 mutated vs not mutated, follow-up {k} months (proportionality check, added)\",\"value\":v,\"null\":1} for k,v in chk.items()],\n\"requirements\":[{\"asked\":\"Do patients with a BAP1 mutation die sooner?\",\"done\":True,\"how\":\"Cox HR and log-rank test, mutated minus not mutated direction (mutated vs not mutated)\"},\n{\"asked\":\"Draw survival curves\",\"done\":True,\"how\":\"Kaplan-Meier curves by group saved as km.png\"},\n{\"asked\":\"give the hazard ratio\",\"done\":True,\"how\":\"Cox model HR with 95% CI\"}],\n\"assumptions\":[\"proportional hazards (checked by comparing HR in the first 36 months vs later)\",\"independent patients, non-informative censoring\"],\n\"files\":[{\"path\":\"km.png\",\"caption\":\"Kaplan-Meier overall survival by BAP1 mutation status; ticks mark censored patients\"}]}\njson.dump(res,open(\"out/result.json\",\"w\"),indent=1)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 5.426,
+      "stdout": "dup patients 0\n                    n   ev     med\ngroup                             \nBAP1 mutated       41   24  29.040\nBAP1 not mutated  382  119  36.335\n2.011628692822802 1.296648159097685 3.1208543114764216 0.0018120665761464658 10.137440790355734 0.0014528773488455826\nHR by period {'0-36': 2.8798250483067545, '36+': 0.6403801909663058}\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "b328060c-51de-48a1-a0c6-799fa0390aab",
+     "purpose": "",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd, numpy as np, json, os\nimport matplotlib; matplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\nfrom statsmodels.duration.hazard_regression import PHReg\nfrom statsmodels.duration.survfunc import SurvfuncRight, survdiff\nos.makedirs(\"out\",exist_ok=True)\ns=pd.read_csv(\"in/kirc_tcga_pub_samples.csv\"); g=pd.read_csv(\"in/groups.csv\")\nnv=len(pd.read_csv(\"in/kirc_tcga_pub_values.csv\"))\nm=g.merge(s,on=\"sample\",how=\"left\")\nT=\"Overall Survival (Months)\"; S=\"Overall Survival Status\"\nbad=m[T].isna()|m[S].isna()\nd=m[~bad].copy()\nd[\"t\"]=d[T]; d[\"e\"]=d[S].str.startswith(\"1\").astype(int)\nd[\"x\"]=(d[\"group\"]==\"BAP1 mutated\").astype(int)\nr=PHReg(d[\"t\"].values,d[[\"x\"]].values.astype(float),status=d[\"e\"].values).fit()\nb=r.params[0]; se=r.bse[0]; hr=np.exp(b); lo,hi=np.exp(b-1.96*se),np.exp(b+1.96*se)\np=r.pvalues[0]; z=b/se\nchi,lp=survdiff(d[\"t\"],d[\"e\"],d[\"x\"])\nchk={}\nfor nm,(a,bb) in {\"0-36\":(0,36),\"36+\":(36,1e9)}.items():\n    dd=d.copy(); dd[\"t2\"]=np.minimum(dd[\"t\"],bb)-a; dd[\"e2\"]=np.where(dd[\"t\"]>bb,0,dd[\"e\"]); dd=dd[dd[\"t\"]>a]\n    rr=PHReg(dd[\"t2\"].values,dd[[\"x\"]].values.astype(float),status=dd[\"e2\"].values).fit()\n    chk[nm]=float(np.exp(rr.params[0]))\nfig,ax=plt.subplots(figsize=(6,4.5),dpi=150)\ncols={\"BAP1 mutated\":\"#D55E00\",\"BAP1 not mutated\":\"#0072B2\"}\nextra=[]; groups=[]\nfor k,c in cols.items():\n    q=d[d.group==k]; sf=SurvfuncRight(q[\"t\"],q[\"e\"])\n    ax.step(sf.surv_times,sf.surv_prob,where=\"post\",color=c,label=f\"{k} (n={len(q)})\")\n    cen=q[q.e==0][\"t\"].values\n    ax.plot(cen,np.interp(cen,sf.surv_times,sf.surv_prob),\"|\",color=c,ms=6)\n    extra.append({\"name\":f\"Deaths, {k}\",\"value\":int(q.e.sum()),\"how\":\"Number of patients with overall survival status 1 (deceased) in the group\"})\n    extra.append({\"name\":f\"Median overall survival (Kaplan-Meier), {k}\",\"value\":float(sf.quantile(0.5)),\"how\":\"Kaplan-Meier median of overall survival time in months\"})\n    groups.append({\"label\":k,\"file\":\"groups.csv\",\"where\":{\"group\":k},\"n\":int(len(q)),\"without_blanks_in\":[T,S]})\nax.set_xlabel(\"Overall survival (months)\"); ax.set_ylabel(\"Survival probability\"); ax.set_ylim(0,1.02)\nax.legend(); ax.set_title(f\"HR {hr:.2f} ({lo:.2f}-{hi:.2f}), log-rank p={lp:.3g}\")\nfig.tight_layout(); fig.savefig(\"out/km.png\")\nprint(extra)\nres={\"status\":\"answered\",\n\"method\":\"Kaplan-Meier curves by BAP1 mutation group, log-rank test, and Cox proportional hazards regression (Efron ties) with BAP1 mutated vs not mutated as the only covariate; Wald 95% CI. One sample per patient in the confirmed groups (no patient had several samples in them). Patients without survival time were left out.\",\n\"rows\":[{\"file\":\"kirc_tcga_pub_samples.csv\",\"read\":len(s),\"used\":len(d),\"excluded\":[{\"reason\":\"sample not in confirmed groups (BAP1 mutation status blank)\",\"n\":int(len(s)-len(g))},{\"reason\":\"missing survival time\",\"n\":int(bad.sum())}]},\n{\"file\":\"groups.csv\",\"read\":len(g),\"used\":len(d),\"excluded\":[{\"reason\":\"missing survival time\",\"n\":int(bad.sum())}]},\n{\"file\":\"kirc_tcga_pub_values.csv\",\"read\":nv,\"used\":0,\"excluded\":[{\"reason\":\"expression not needed for the survival question\",\"n\":nv}]}],\n\"groups\":groups,\n\"estimates\":[{\"name\":\"Hazard ratio of death, BAP1 mutated vs not mutated\",\"value\":float(hr),\"low\":float(lo),\"high\":float(hi),\"level\":95,\"p\":float(p),\"null\":1,\"statistic\":{\"name\":\"Wald z\",\"value\":float(z)},\"shuffle\":[T,S]},\n{\"name\":\"Log-rank test, BAP1 mutated vs not mutated\",\"value\":float(chi),\"p\":float(lp),\"statistic\":{\"name\":\"chi-square\",\"value\":float(chi)},\"how\":\"Chi-square of the log-rank test on 1 df\",\"shuffle\":[T,S]}]\n+extra\n+[{\"name\":f\"Hazard ratio of death, BAP1 mutated vs not mutated, follow-up {k} months (proportionality check, added)\",\"value\":v,\"null\":1} for k,v in chk.items()],\n\"requirements\":[{\"asked\":\"Do patients with a BAP1 mutation die sooner?\",\"done\":True,\"how\":\"Cox HR and log-rank test, BAP1 mutated vs not mutated\"},\n{\"asked\":\"Draw survival curves\",\"done\":True,\"how\":\"Kaplan-Meier curves by group saved as km.png\"},\n{\"asked\":\"give the hazard ratio\",\"done\":True,\"how\":\"Cox model HR with 95% CI\"}],\n\"assumptions\":[\"proportional hazards (checked by comparing HR in the first 36 months vs later)\",\"independent patients, non-informative censoring\"],\n\"files\":[{\"path\":\"km.png\",\"caption\":\"Kaplan-Meier overall survival by BAP1 mutation status; ticks mark censored patients\"}]}\njson.dump(res,open(\"out/result.json\",\"w\"),indent=1)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 3.957,
+      "stdout": "[{'name': 'Deaths, BAP1 mutated', 'value': 24, 'how': 'Number of patients with overall survival status 1 (deceased) in the group'}, {'name': 'Median overall survival (Kaplan-Meier), BAP1 mutated', 'value': 31.05, 'how': 'Kaplan-Meier median of overall survival time in months'}, {'name': 'Deaths, BAP1 not mutated', 'value': 119, 'how': 'Number of patients with overall survival status 1 (deceased) in the group'}, {'name': 'Median overall survival (Kaplan-Meier), BAP1 not mutated', 'value': 78.36, 'how': 'Kaplan-Meier median of overall survival time in months'}]\n",
+      "stderr": ""
+     },
+     "figures": [
+      "km.png"
+     ]
+    },
+    {
+     "id": "c5c7feb3-9a66-421f-ab13-b39f1808cec4",
+     "purpose": "repeat",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "\"\"\"Run one generated program again on the same, halved and shuffled data. Standard library only.\n\nSolvio sends this file to a worker as an ordinary program, in the same kind of container.\nIt starts the generated program in fresh folders and keeps only the numbers each run reports.\nThe generated program shares the container, so the server treats this report as untrusted.\n\"\"\"\n\nimport csv\nimport io\nimport json\nimport os\nimport random\nimport shutil\nimport signal\nimport subprocess\nimport time\nfrom concurrent.futures import ThreadPoolExecutor\nfrom pathlib import Path\n\nCOMMANDS = {\"python\": (\"program.py\", [\"python\"]), \"r\": (\"program.R\", [\"Rscript\", \"--vanilla\"])}\nKEPT = (\"name\", \"value\", \"low\", \"high\", \"p\")\nBLANK = {\"\", \"na\", \"n/a\", \"nan\", \"null\", \"none\"}\n\n\ndef opened(data, mark):\n    \"\"\"The rows above the data, the column names, the data and how the file is encoded.\"\"\"\n    encoding = \"utf-8-sig\" if data.startswith(b\"\\xef\\xbb\\xbf\") else \"utf-8\"\n    try:\n        text = data.decode(encoding)\n    except UnicodeDecodeError:\n        encoding = \"latin-1\"\n        text = data.decode(encoding)\n    rows = list(csv.reader(io.StringIO(text, newline=\"\"), delimiter=mark))\n    start = next(i for i, row in enumerate(rows) if any(c.strip() for c in row)) + 1\n    header = [\" \".join(label.split())[:120] for label in rows[start - 1]]\n    body = [r for r in rows[start:] if r and (len(r) > 1 or r[0].strip())]\n    return rows[:start], header, body, encoding\n\n\ndef keys(rows, at):\n    return [row[at].strip() if at < len(row) else \"\" for row in rows]\n\n\ndef left_out(files, seed):\n    \"\"\"Half of the IDs that link files, so that the same ones leave every file.\"\"\"\n    found = set()\n    for f in files:\n        if f.get(\"key\"):\n            _, header, body, _ = opened((Path(\"in\") / f[\"name\"]).read_bytes(), f[\"mark\"])\n            found.update(keys(body, header.index(f[\"key\"])))\n    return set(random.Random(seed).sample(sorted(found), len(found) // 2))\n\n\ndef changed(\n    data, mark, kind, seed, together, key=None, without=(), samples=(), visits=(), within=None\n):\n    \"\"\"Return a table with half of its rows, or with each set of columns shuffled as one.\n\n    samples are the places of columns that swap their contents as a whole. The names stay in place,\n    so this also works for a program that finds its columns by position. visits are sets of columns\n    with one measurement at several times, which also change places within each row. within is the\n    column of the person, if everyone is compared with themselves. Their own rows then swap.\n    \"\"\"\n    head, header, body, encoding = opened(data, mark)\n    pick = random.Random(seed)\n    if kind == \"half\" and key:\n        known = keys(body, header.index(key))\n        body = [row for row, k in zip(body, known, strict=True) if k not in without]\n    elif kind == \"half\":\n        body = [body[i] for i in sorted(pick.sample(range(len(body)), (len(body) + 1) // 2))]\n    else:\n        body = [r + [\"\"] * (len(header) - len(r)) for r in body]\n        people = keys(body, header.index(within)) if within else [\"\"] * len(body)\n        apart = {}\n        for row, person in zip(body, people, strict=True):\n            apart.setdefault(person, []).append(row)\n        for columns in together:\n            places = [header.index(c) for c in columns]\n            for rows in apart.values():\n                moved = [[row[p] for p in places] for row in pick.sample(rows, len(rows))]\n                for row, cells in zip(rows, moved, strict=True):\n                    for p, cell in zip(places, cells, strict=True):\n                        row[p] = cell\n        for columns in visits:\n            places = [header.index(c) for c in columns]\n            for row in body:\n                # A blank keeps its place. Someone who left early has no later values.\n                kept = [p for p in places if row[p].strip().casefold() not in BLANK]\n                cells = pick.sample([row[p] for p in kept], len(kept))\n                for p, cell in zip(kept, cells, strict=True):\n                    row[p] = cell\n        if samples:\n            order = pick.sample(samples, len(samples))\n            for row in body:\n                cells = [row[p] for p in order]\n                for p, cell in zip(samples, cells, strict=True):\n                    row[p] = cell\n    out = io.StringIO(newline=\"\")\n    csv.writer(out, delimiter=mark, lineterminator=\"\\n\").writerows(head + body)\n    return out.getvalue().encode(encoding)\n\n\ndef numbers(path):\n    \"\"\"Read the estimates from one result.json, or nothing.\"\"\"\n    try:\n        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), \"rb\") as f:\n            data = json.loads(f.read(400_000), parse_constant=lambda _: None)\n        if data[\"status\"] != \"answered\":\n            return None\n        return [{k: e.get(k) for k in KEPT} for e in data[\"estimates\"][:80]]\n    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):\n        return None\n\n\ndef attempt(spec, kind, seed, end):\n    left = end - time.monotonic()\n    if left < 1:\n        return dict(kind=kind, seed=seed, state=\"skipped\", estimates=[])\n    name, command = COMMANDS[spec[\"language\"]]\n    folder = Path(f\"{kind}{seed}\")\n    (folder / \"in\").mkdir(parents=True)\n    (folder / \"out\").mkdir()\n    without = left_out(spec[\"files\"], seed) if kind == \"half\" else ()\n    for f in spec[\"files\"]:\n        if f.get(\"linked\"):\n            # Too large for a copy. The program can only read it.\n            os.symlink(os.path.realpath(Path(\"in\") / f[\"name\"]), folder / \"in\" / f[\"name\"])\n            continue\n        data = (Path(\"in\") / f[\"name\"]).read_bytes()\n        samples = f.get(\"samples\", [])\n        if (kind == \"half\" and not f.get(\"whole\")) or (\n            kind == \"shuffle\" and (f[\"shuffle\"] or samples)\n        ):\n            sets = f[\"shuffle\"], f.get(\"key\"), without, samples, f.get(\"visits\", [])\n            data = changed(data, f[\"mark\"], kind, seed, *sets, within=f.get(\"within\"))\n        (folder / \"in\" / f[\"name\"]).write_bytes(data)\n    for name_kept in spec.get(\"beside\", []):\n        shutil.copy(Path(\"in\") / name_kept, folder / \"in\" / name_kept)\n    (folder / name).write_text(spec[\"program\"])\n    child = subprocess.Popen(\n        [*command, name],\n        cwd=folder,\n        env=os.environ\n        if spec.get(\"threads\")\n        else {**os.environ, **{k: \"1\" for k in os.environ if k.endswith(\"_NUM_THREADS\")}},\n        stdin=subprocess.DEVNULL,\n        stdout=subprocess.DEVNULL,\n        stderr=subprocess.DEVNULL,\n        start_new_session=True,\n    )\n    try:\n        state = \"ok\" if child.wait(min(left, spec[\"each\"])) == 0 else \"error\"\n    except subprocess.TimeoutExpired:\n        state = \"timeout\"\n    child.kill()\n    try:\n        # Stop anything the program left running.\n        os.killpg(child.pid, signal.SIGKILL)\n    except (ProcessLookupError, PermissionError):\n        # Nothing is left. macOS reports a group of finished processes as not permitted.\n        pass\n    child.wait()\n    estimates = numbers(folder / \"out\" / \"result.json\") if state == \"ok\" else None\n    shutil.rmtree(folder, ignore_errors=True)\n    if state == \"ok\" and estimates is None:\n        state = \"error\"\n    return dict(kind=kind, seed=seed, state=state, estimates=estimates or [])\n\n\ndef main():\n    spec = json.loads((Path(\"in\") / \"solvio_checks.json\").read_text())\n    end = time.monotonic() + spec[\"seconds\"]\n    slots = max(1, min(4, int(os.environ.get(\"OMP_NUM_THREADS\", \"1\")), spec.get(\"slots\", 4)))\n    if spec.get(\"alone\"):\n        slots = 1\n    plan = [(kind, seed) for kind, count in spec[\"runs\"].items() for seed in range(count)]\n    with ThreadPoolExecutor(slots) as pool:\n        runs = list(pool.map(lambda item: attempt(spec, *item, end), plan))\n    Path(\"out/checks.json\").write_text(json.dumps(dict(runs=runs)))\n    print({k: sum(r[\"state\"] == k for r in runs) for k in (\"ok\", \"error\", \"timeout\", \"skipped\")})\n\n\nif __name__ == \"__main__\":\n    main()\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 51.656,
+      "stdout": "{'ok': 45, 'error': 0, 'timeout': 0, 'skipped': 0}\n",
+      "stderr": ""
+     },
+     "figures": []
+    },
+    {
+     "id": "4784a370-dd1a-4f43-b5be-a517c614387c",
+     "purpose": "second",
+     "state": "complete",
+     "note": "Finished.",
+     "language": "python",
+     "program": "import pandas as pd, numpy as np, json\nfrom scipy import stats\nimport statsmodels.api as sm\nfrom statsmodels.duration.hazard_regression import PHReg\n\ns = pd.read_csv(\"in/kirc_tcga_pub_samples.csv\")\ng = pd.read_csv(\"in/groups.csv\")\nv = pd.read_csv(\"in/kirc_tcga_pub_values.csv\", usecols=[0,1])\nprint(g.group.value_counts().to_dict(), s[\"Patient\"].duplicated().sum())\nm = g.merge(s, on=\"sample\", how=\"left\")\nprint(len(m), m[\"Overall Survival Status\"].value_counts().to_dict())\nT, S = \"Overall Survival (Months)\", \"Overall Survival Status\"\nm[\"event\"] = m[S].astype(str).str[0]\nok = m[T].notna() & m[\"event\"].isin([\"0\",\"1\"])\nprint(\"dropped\", (~ok).sum())\nd = m[ok].copy()\nd[\"event\"] = d[\"event\"].astype(int)\nd[\"x\"] = (d.group == \"BAP1 mutated\").astype(int)\nprint(d.groupby(\"group\").size().to_dict(), d[T].describe().to_dict())\n\ndef cox(df, entry=None):\n    r = PHReg(df[T].values, df[[\"x\"]].values, status=df.event.values, entry=entry).fit()\n    b, se = r.params[0], r.bse[0]\n    return np.exp(b), np.exp(b-1.96*se), np.exp(b+1.96*se), r.pvalues[0]\n\ndef km_median(t, e):\n    o = np.argsort(t); t, e = t[o], e[o]\n    surv = 1.0\n    for u in np.unique(t):\n        n = (t >= u).sum(); dd = ((t == u) & (e == 1)).sum()\n        surv *= 1 - dd/n\n        if surv <= 0.5: return float(u)\n    return None\n\ndef logrank(df):\n    obs = exp = var = 0\n    for u in np.unique(df.loc[df.event == 1, T]):\n        at = df[T] >= u\n        n = at.sum(); n1 = (at & (df.x == 1)).sum()\n        dd = ((df[T] == u) & (df.event == 1)).sum()\n        d1 = ((df[T] == u) & (df.event == 1) & (df.x == 1)).sum()\n        obs += d1; exp += dd*n1/n\n        if n > 1: var += dd*(n1/n)*(1-n1/n)*(n-dd)/(n-1)\n    c = (obs-exp)**2/var\n    return c, stats.chi2.sf(c, 1)\n\nhr = cox(d)\nchi, pl = logrank(d)\nearly = d.copy(); early[\"event\"] = np.where(early[T] > 36, 0, early.event); early[T] = early[T].clip(upper=36)\nhr1 = cox(early)\nlate = d[d[T] > 36]\nhr2 = cox(late, entry=np.full(len(late), 36.0))\nprint(hr, chi, pl, hr1, hr2, len(late), late.x.sum())\n\nest = []\nsh = [T, S]\nest.append({\"name\": \"Hazard ratio of death, BAP1 mutated vs not mutated\", \"value\": hr[0], \"low\": hr[1], \"high\": hr[2], \"level\": 95, \"p\": hr[3], \"null\": 1, \"shuffle\": sh})\nest.append({\"name\": \"Log-rank test, BAP1 mutated vs not mutated\", \"value\": chi, \"p\": pl, \"null\": 0, \"statistic\": {\"name\": \"chi-square (1 df)\", \"value\": chi}, \"shuffle\": sh})\nfor lab, gname in [(\"BAP1 mutated\", \"BAP1 mutated\"), (\"BAP1 not mutated\", \"BAP1 not mutated\")]:\n    sub = d[d.group == gname]\n    est.append({\"name\": f\"Deaths, {lab}\", \"value\": int(sub.event.sum()), \"unit\": \"patients\"})\n    est.append({\"name\": f\"Median overall survival (Kaplan-Meier), {lab}\", \"value\": km_median(sub[T].values, sub.event.values), \"unit\": \"months\"})\nest.append({\"name\": \"Hazard ratio of death, BAP1 mutated vs not mutated, follow-up 0-36 months (proportionality check, added)\", \"value\": hr1[0], \"low\": hr1[1], \"high\": hr1[2], \"level\": 95, \"p\": hr1[3], \"null\": 1, \"shuffle\": sh})\nest.append({\"name\": \"Hazard ratio of death, BAP1 mutated vs not mutated, follow-up 36+ months (proportionality check, added)\", \"value\": hr2[0], \"low\": hr2[1], \"high\": hr2[2], \"level\": 95, \"p\": hr2[3], \"null\": 1, \"shuffle\": sh})\n\nnmiss = int((~ok).sum())\nres = {\"status\": \"answered\",\n \"method\": \"One row per patient (each sample is a distinct patient). Cox proportional hazards (Efron ties, Wald 95% CI) for BAP1 mutated vs not mutated; log-rank chi-square on 1 df; Kaplan-Meier medians. Proportionality check: separate Cox models for 0-36 months (follow-up censored at 36) and after 36 months (delayed entry at 36, patients still at risk).\",\n \"rows\": [\n  {\"file\": \"kirc_tcga_pub_samples.csv\", \"read\": len(s), \"used\": int(ok.sum()), \"excluded\": [{\"reason\": \"not in confirmed groups (BAP1 mutation status blank)\", \"n\": int(len(s)-len(g))}, {\"reason\": \"missing survival time or status\", \"n\": nmiss}]},\n  {\"file\": \"kirc_tcga_pub_values.csv\", \"read\": len(v), \"used\": 0, \"excluded\": [{\"reason\": \"gene expression not needed for survival question\", \"n\": len(v)}]},\n  {\"file\": \"groups.csv\", \"read\": len(g), \"used\": int(ok.sum()), \"excluded\": [{\"reason\": \"missing survival time or status\", \"n\": nmiss}]}],\n \"groups\": [{\"label\": lab, \"file\": \"groups.csv\", \"where\": {\"group\": lab}, \"n\": int((d.group == lab).sum())} for lab in [\"BAP1 mutated\", \"BAP1 not mutated\"]],\n \"estimates\": est,\n \"requirements\": [\n  {\"asked\": \"Do patients with a BAP1 mutation die sooner?\", \"done\": True, \"how\": \"Cox hazard ratio and log-rank test, mutated vs not mutated\"},\n  {\"asked\": \"Draw survival curves\", \"done\": False, \"how\": \"Not drawn because this check was told to draw no figures; Kaplan-Meier medians are given instead\"},\n  {\"asked\": \"give the hazard ratio\", \"done\": True, \"how\": \"Cox model with one binary predictor\"}],\n \"assumptions\": [\"Proportional hazards (checked by splitting at 36 months)\", \"Independent patients, non-informative censoring\", \"Patients with blank BAP1 status are excluded, not counted as not mutated\"],\n \"files\": []}\njson.dump(res, open(\"out/result.json\", \"w\"), indent=1, default=float)\n",
+     "reply": {
+      "exit": 0,
+      "reason": "ok",
+      "seconds": 4.856,
+      "stdout": "{'BAP1 not mutated': 384, 'BAP1 mutated': 42} 0\n426 {'0:LIVING': 282, '1:DECEASED': 144}\ndropped 3\n{'BAP1 mutated': 41, 'BAP1 not mutated': 382} {'count': 423.0, 'mean': 37.320449172576836, 'std': 26.01867620401046, 'min': 0.07, '25%': 14.08, '50%': 35.52, '75%': 57.099999999999994, 'max': 110.95}\n(np.float64(2.011628692822802), np.float64(1.296648159097685), np.float64(3.1208543114764216), np.float64(0.0018120665761464658)) 10.137440790355718 0.0014528773488456173 (np.float64(2.8798250483067545), np.float64(1.7733965617074903), np.float64(4.676558243052994), np.float64(1.9027323989531864e-05)) (np.float64(0.6403801909663058), np.float64(0.19872785374433174), np.float64(2.0635596935980045), np.float64(0.45533453286622505)) 211 17\n",
+      "stderr": ""
+     },
+     "figures": []
+    }
+   ]
+  }
+ ]
+}

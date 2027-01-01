@@ -317,6 +317,15 @@ def test_the_program_gets_a_table_and_the_rules_for_it():
     assert "doesn't record whether one person" in text and "person where" not in text
 
 
+def test_a_question_can_divide_the_only_confirmed_group():
+    files = [{"name": "GSE1_samples.csv", "version": "v1", "columns": []}]
+    text = groups.guide({"grouping": confirmed(rules(CURRENT)) | {"samples": "v1"}, "files": files})
+    assert "There is one confirmed group." in text and "Subtract" not in text
+    assert '"file": "GSE1_samples.csv" and "where":\n{"TP53 mutated": "yes"}' in text
+    two = confirmed(rules(CURRENT, NEVER)) | {"samples": "v1"}
+    assert "one confirmed group" not in groups.guide({"grouping": two, "files": files})
+
+
 class Used:
     def __init__(self, label, file=groups.NAME, **where):
         self.label, self.file, self.where = label, "in/" + file, where
@@ -410,6 +419,50 @@ def test_a_wrong_person_rule_does_not_cost_the_groups(monkeypatch):
     replies(monkeypatch, chosen, chosen)
     _, _, card = propose()
     assert sizes(card) == [3, 2] and not card["person"]["known"]
+
+
+@pytest.mark.parametrize(
+    ("names", "after", "known"),
+    [
+        # Numbered throughout: 102T, 103N and so on. Two numbers occur twice by chance.
+        (["1T", "2N", "3T", "4N", "5T", "6N", "7T", "8N", "9T", "10N", "5N", "10T"], "", False),
+        # A tumor and the normal tissue of the same people.
+        (["1T", "1N", "2T", "2N", "3T", "3N", "4T", "5T"], "", True),
+        # Everyone is in one group, or the name says that it is a patient.
+        (["1T", "2N", "3T", "4N", "5T", "6N"], "", True),
+        ([f"patient {n}" for n in ("1T", "2N", "3T", "4N", "5T", "6N", "1N")], "patient", True),
+    ],
+)
+def test_samples_that_are_numbered_throughout_are_not_people(monkeypatch, names, after, known):
+    record = study(
+        [(n, "tumor" if n.endswith("T") else "normal") for n in names], facts=("tissue",)
+    )
+    chosen = rules(
+        ("tumor", ("tissue", "is", "tumor")),
+        ("normal", ("tissue", "is", "normal")),
+        person={"fact": "title", "after": after, "take": "number"},
+    )
+    replies(monkeypatch, said(chosen), said(chosen))
+    _, _, card = asyncio.run(groups.propose(None, record, "Compare tumors with normal tissue."))
+    assert card["person"]["known"] == known and sum(sizes(card)) == len(names)
+
+
+@pytest.mark.parametrize(
+    ("several", "said", "text"),
+    [(1, "1 of 20 people", "One person has"), (9, 'adjust=["person"]', "9 people have")],
+)
+def test_a_few_people_in_both_groups_are_no_pairs(several, said, text):
+    made = confirmed()
+    made["person"] |= dict(known=True, blank=0, count=20, several=several)
+    assert said in groups.repeated(made)
+    assert f"- {text} samples in more than one group." in groups.written(made)
+
+
+def test_the_range_of_the_values_says_what_was_measured():
+    assert groups.in_words("from 3.7 to 15, so they look log-transformed already") == (
+        "The study’s gene values go from 3.7 to 15, so they look log-transformed already."
+    )
+    assert groups.in_words("whole numbers from 0 to 9").startswith("The study’s gene values are ")
 
 
 def test_a_wish_goes_along_with_the_earlier_groups(monkeypatch):

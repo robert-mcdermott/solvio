@@ -47,6 +47,21 @@ SCENES = {
         "A page of a PDF beside an answer about it, with the passage behind a citation outlined on the page.",
         "Claude Sonnet 5.5 answered from the whole PDF. A citation opens the page and outlines the passage. The paper is made up.",
     ),
+    "datasets": (
+        "search",
+        "A question about BAP1 mutations in kidney cancer, with a list of public studies, their groups and how well each one fits.",
+        "Solvio counted the groups in each study’s own records. Open a study to read more, and save it to your Files to ask about it.",
+    ),
+    "samples": (
+        "chat-analysis",
+        "A card proposes two groups of kidney tumors, 42 with a BAP1 mutation and 384 without one, and lists what was left out.",
+        "Claude Sonnet 5.5 proposed the rules, and a program applied them to every sample. Nothing runs until you confirm the groups.",
+    ),
+    "publicstudy": (
+        "chat-analysis",
+        "Survival curves of patients with and without a BAP1 mutation in their kidney tumor, with the hazard ratio.",
+        "Claude Sonnet 5.5 wrote the program. The data are public and come from TCGA (Nature 2013) through cBioPortal.",
+    ),
     "papervalue": (
         "generated-analysis",
         "A research task takes 20 meters as the smallest change that matters from a published paper and uses it in its analysis.",
@@ -642,6 +657,7 @@ WORKERS = ("fleet", "addworker", "workercommand")
 STORED = (
     *("filespage", "bigupload", "cellfile", "donors", "picture", "origin", "suggested"),
     *("wholepaper", "papertable", "ownpaper"),
+    *("datasets", "samples", "publicstudy"),
 )
 # Parts of 16 MiB that arrive before the upload in the picture is held.
 ARRIVED = 30
@@ -682,6 +698,9 @@ def stored(page, name, folder):
 
     if name in {"wholepaper", "papertable", "ownpaper"}:
         paper_scene(page, name)
+        return
+    if name in {"datasets", "samples", "publicstudy"}:
+        study_scene(page, name)
         return
 
     def entry(label):
@@ -759,6 +778,47 @@ def paper_scene(page, name):
         reader.locator(".pdf-page canvas").first.wait_for()
         reader.locator(".pdf-mark").first.wait_for()
     link.evaluate("el => el.scrollIntoView({block: 'center'})")
+
+
+def study_scene(page, name):
+    """One question about public data, from the search for a study to the answer."""
+    saved = json.loads((HERE / "answers/kidney.json").read_text())
+    search, analysis = saved["turns"]
+    if name == "samples":
+        # The groups come from a model, so the card shows the ones it really proposed.
+        card = (HERE / "files/kidney_groups.json").read_text()
+        page.route(
+            "**/api/public-datasets/groups",
+            lambda route: route.fulfill(body=card, content_type="application/json"),
+        )
+        page.get_by_role("button", name="New chat").first.click()
+        page.get_by_title("Model and reasoning").click()
+        page.get_by_role("button", name=analysis["model"]).first.click()
+        page.get_by_role("button", name="Use model", exact=True).click()
+        question = page.get_by_label("Ask Solvio")
+        question.press_sequentially("@kirc")
+        files = page.get_by_role("group", name="Chat shortcuts")
+        files.get_by_role("button", name="kirc_tcga_pub_samples.csv").click()
+        question.press_sequentially(" " + analysis["question"])
+        question.press("Enter")
+        groups = page.get_by_role("region", name="Samples to confirm")
+        groups.get_by_text("Check the groups").wait_for()
+        groups.evaluate("el => el.scrollIntoView({block: 'center'})")
+        return
+    page.get_by_role("button", name=saved["title"], exact=True).click()
+    page.get_by_title("Model and reasoning").filter(has_text=analysis["model"]).wait_for()
+    if name == "datasets":
+        found = page.get_by_role("region", name="Public datasets")
+        found.get_by_text("In Files", exact=True).first.wait_for()
+        page.locator(".question").filter(has_text=search["question"]).evaluate(
+            "el => el.scrollIntoView({block: 'start'})"
+        )
+        return
+    answer = page.get_by_role("region", name="Result from generated code")
+    answer.locator(".code-figure img").evaluate_all(
+        "all => Promise.all(all.map(img => { img.loading = 'eager'; return img.decode() }))"
+    )
+    answer.evaluate("el => el.scrollIntoView({block: 'start'})")
 
 
 def around(dialog):

@@ -1,0 +1,271 @@
+{
+ "kind": "groups",
+ "why": "",
+ "groups": {
+  "accession": "kirc_tcga_pub",
+  "title": "Kidney Renal Clear Cell Carcinoma (TCGA, Nature 2013)",
+  "total": 446,
+  "rules": {
+   "groups": [
+    {
+     "name": "BAP1 mutated",
+     "all": [
+      {
+       "fact": "BAP1 mutated",
+       "test": "is",
+       "values": [
+        "yes"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "BAP1 not mutated",
+     "all": [
+      {
+       "fact": "BAP1 mutated",
+       "test": "is",
+       "values": [
+        "no"
+       ]
+      }
+     ]
+    }
+   ],
+   "every": [],
+   "compare": 1,
+   "person": {
+    "fact": "Patient",
+    "after": "",
+    "take": "all"
+   },
+   "beside": [
+    "Mutation Count",
+    "Fraction Genome Altered"
+   ],
+   "moves": {},
+   "shared": []
+  },
+  "groups": [
+   {
+    "name": "BAP1 mutated",
+    "rule": "BAP1 mutated is “yes”",
+    "samples": 42,
+    "people": 42,
+    "kinds": [
+     {
+      "id": "5e7448cab23b",
+      "has": [
+       {
+        "fact": "BAP1 mutated",
+        "value": "yes"
+       }
+      ],
+      "samples": 42,
+      "titles": [
+       "TCGA-A3-3317-01",
+       "TCGA-AK-3451-01",
+       "TCGA-B0-4691-01",
+       "TCGA-B0-4703-01"
+      ]
+     }
+    ]
+   },
+   {
+    "name": "BAP1 not mutated",
+    "rule": "BAP1 mutated is “no”",
+    "samples": 384,
+    "people": 384,
+    "kinds": [
+     {
+      "id": "8e2efc71f580",
+      "has": [
+       {
+        "fact": "BAP1 mutated",
+        "value": "no"
+       }
+      ],
+      "samples": 384,
+      "titles": [
+       "TCGA-A3-3308-01",
+       "TCGA-A3-3311-01",
+       "TCGA-A3-3316-01",
+       "TCGA-A3-3319-01"
+      ]
+     }
+    ]
+   }
+  ],
+  "every": "",
+  "left": [
+   {
+    "id": "211558867a46",
+    "has": [
+     {
+      "fact": "BAP1 mutated",
+      "value": null
+     }
+    ],
+    "samples": 20,
+    "titles": [
+     "TCGA-A3-3307-01",
+     "TCGA-A3-3329-01",
+     "TCGA-A3-3331-01",
+     "TCGA-A3-3343-01"
+    ]
+   }
+  ],
+  "person": {
+   "known": true,
+   "blank": 0,
+   "count": 426,
+   "several": 0,
+   "how": "Patient"
+  },
+  "beside": [
+   {
+    "fact": "Mutation Count",
+    "groups": [
+     "median 53 (15 to 86)",
+     "median 49 (9 to 126), 2 not recorded"
+    ],
+    "chosen": true,
+    "apart": false,
+    "warn": false
+   },
+   {
+    "fact": "Fraction Genome Altered",
+    "groups": [
+     "median 0.1322 (0.0111 to 0.6511)",
+     "median 0.1165 (0 to 0.7102), 3 not recorded"
+    ],
+    "chosen": true,
+    "apart": false,
+    "warn": false
+   },
+   {
+    "fact": "Overall Survival (Months)",
+    "groups": [
+     "median 29.04 (0.07 to 93.28), 1 not recorded",
+     "median 36.335 (0.1 to 110.95), 2 not recorded"
+    ],
+    "chosen": false,
+    "apart": false,
+    "warn": false
+   },
+   {
+    "fact": "Overall Survival Status",
+    "groups": [
+     "1:DECEASED (24), 0:LIVING (18)",
+     "0:LIVING (264), 1:DECEASED (120)"
+    ],
+    "chosen": false,
+    "apart": false,
+    "warn": false
+   },
+   {
+    "fact": "TMB (nonsynonymous)",
+    "groups": [
+     "median 1.8 (0.5 to 2.9)",
+     "median 1.66667 (0 to 4.26667)"
+    ],
+    "chosen": false,
+    "apart": false,
+    "warn": false
+   },
+   {
+    "fact": "Tested for copy number",
+    "groups": [
+     "yes (41), no (1)",
+     "yes (378), no (6)"
+    ],
+    "chosen": false,
+    "apart": false,
+    "warn": false
+   },
+   {
+    "fact": "Expression measured",
+    "groups": [
+     "yes (41), no (1)",
+     "yes (358), no (26)"
+    ],
+    "chosen": false,
+    "apart": false,
+    "warn": false
+   },
+   {
+    "fact": "BAP1 copy number",
+    "groups": [
+     "-1: shallow deletion (41), 1 not recorded",
+     "-1: shallow deletion (329), 0: no change (34), -2: deep deletion (14), 1: gain (1), 6 not recorded"
+    ],
+    "chosen": false,
+    "apart": false,
+    "warn": false
+   },
+   {
+    "fact": "PBRM1 mutated",
+    "groups": [
+     "no (34), yes (8)",
+     "no (247), yes (137)"
+    ],
+    "chosen": false,
+    "apart": false,
+    "warn": false
+   },
+   {
+    "fact": "PBRM1 copy number",
+    "groups": [
+     "-1: shallow deletion (41), 1 not recorded",
+     "-1: shallow deletion (329), 0: no change (33), -2: deep deletion (15), 1: gain (1), 6 not recorded"
+    ],
+    "chosen": false,
+    "apart": false,
+    "warn": false
+   },
+   {
+    "fact": "SETD2 mutated",
+    "groups": [
+     "no (37), yes (5)",
+     "no (334), yes (50)"
+    ],
+    "chosen": false,
+    "apart": false,
+    "warn": false
+   },
+   {
+    "fact": "SETD2 copy number",
+    "groups": [
+     "-1: shallow deletion (40), 0: no change (1), 1 not recorded",
+     "-1: shallow deletion (330), 0: no change (31), -2: deep deletion (16), 1: gain (1), 6 not recorded"
+    ],
+    "chosen": false,
+    "apart": false,
+    "warn": false
+   }
+  ],
+  "samples": "a2dbe151-3557-4e43-bec3-a1b159a1323e",
+  "scale": "from 178.3 to 2,400, so they don’t look log-transformed",
+  "add": [
+   {
+    "name": "kirc_tcga_pub_values.csv.gz",
+    "size": 7056,
+    "version": "d8b2eca1-8939-4580-b452-0da795bc498e"
+   }
+  ]
+ },
+ "usage": [
+  {
+   "stage": "datasetGroups",
+   "input": 3798,
+   "output": 173,
+   "usd": null
+  },
+  {
+   "stage": "groupsCheck",
+   "input": 5491,
+   "output": 361,
+   "usd": null
+  }
+ ]
+}

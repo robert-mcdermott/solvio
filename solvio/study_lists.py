@@ -35,6 +35,8 @@ USED = timedelta(days=30)
 AGAIN = timedelta(hours=1)
 LEASE = timedelta(minutes=5)
 SECONDS = 75
+# Nobody waits for the background, so it has more patience with a slow service.
+PATIENCE = 240
 # After a list couldn't be fetched, nobody waits for that service again for this many seconds.
 PAUSE = 60
 LISTED = (CBIO, CELLS)
@@ -93,6 +95,15 @@ def store(kind, entries):
     return _held[kind]
 
 
+def wanted(kind):
+    """Somebody asked for a list that didn't come in time. The worker fetches it next."""
+    now = timezone.now()
+    try:
+        StudyList.objects.update_or_create(pk=kind, defaults=dict(used=now, tried=now - 2 * AGAIN))
+    except DatabaseError as exc:
+        log.warning("The list of a collection was not asked for (%s)", type(exc).__name__)
+
+
 async def entries(kind, client):
     """The studies of a collection by their number, from the last week or fetched now."""
     if found := await sync_to_async(stored)(kind):
@@ -112,10 +123,12 @@ async def entries(kind, client):
                 listed = await fetch(kind, client)
         except TimeoutError:
             _away[kind] = (monotonic() + PAUSE, TimeoutError)
+            await sync_to_async(wanted)(kind)
             raise
         except httpx.HTTPError as exc:
             late = isinstance(exc, httpx.TimeoutException)
             _away[kind] = (monotonic() + PAUSE, TimeoutError if late else httpx.TransportError)
+            await sync_to_async(wanted)(kind)
             raise
         if not listed:
             raise Unusable("record")
@@ -133,12 +146,12 @@ async def entry(kind, client, accession):
 
 
 def claim():
-    """A list that is older than a week and still in use."""
+    """A list that is missing or older than a week, and still in use."""
     close_old_connections()
     now = timezone.now()
     due = StudyList.objects.filter(
         Q(claimed=None) | Q(claimed__lt=now - LEASE),
-        fetched__lt=now - FRESH,
+        Q(fetched=None) | Q(fetched__lt=now - FRESH),
         used__gt=now - USED,
         tried__lt=now - AGAIN,
     )
@@ -150,7 +163,7 @@ def claim():
 
 
 async def poll():
-    """Fetch one list again. The old one stays in use until the new one is here."""
+    """Fetch one list. An old one stays in use until the new one is here."""
     kind = await sync_to_async(claim)()
     if not kind or services().get(kind) != kind:
         return
@@ -164,7 +177,7 @@ async def poll():
     try:
         with run_access({kind: kind}, frozenset(), fine, nothing):
             async with httpx.AsyncClient(timeout=30, trust_env=False) as client:
-                async with asyncio.timeout(SECONDS):
+                async with asyncio.timeout(PATIENCE):
                     listed = await fetch(kind, client)
         before = await sync_to_async(stored)(kind)
         # A list that lost most of its studies is a fault of the service and no news.

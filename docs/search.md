@@ -124,7 +124,7 @@ There are three other ways to a study:
 | Another kind of study | It didn’t measure gene expression |
 | Too many samples | The limit is 30,000 samples in a tumor study |
 
-**When a service doesn’t answer.** Solvio says so and goes on with the other collections. A study that is already in your Files stays usable.
+**When a service doesn’t answer.** Solvio says so and goes on with the other collections. If a list doesn’t arrive in time, the Solvio worker fetches it in the background, so try the search again a few minutes later. A study that is already in your Files stays usable.
 
 **What is sent.** NCBI receives search words and the numbers of studies in GEO. cBioPortal and CELLxGENE don’t receive your words. Solvio fetches the list of everything they hold about once a week and searches it on your server. They only learn which studies are opened or saved, and cBioPortal also which genes you save. The model receives your question and the public descriptions, in one or two more calls for each search. Your files are never sent. Solvio only uses open data. It doesn’t sign in anywhere, so studies that need an application, such as those in dbGaP, aren’t included.
 

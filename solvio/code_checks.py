@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from . import methods
 from .code_contract import (
+    GROUPS,
     MOMENT,
     Loose,
     Number,
@@ -42,6 +43,8 @@ LONG = 540
 UNCHANGED = "This needs altered copies, and Solvio doesn’t make them of single-cell files or very large ones."
 # Fewer shuffled runs than this can't tell chance from a fault.
 ENOUGH = 10
+# With fewer pairs than this, shuffling too often gives the real groups back, or their opposite.
+PAIRS = 5
 REPEAT = "Gives the same numbers when run again"
 DEPENDS = "Numbers come from the data"
 SHUFFLE = "Finds no effect when the outcome is shuffled"
@@ -228,6 +231,34 @@ def series(names):
         yield list(found.values())
 
 
+def in_both(contents):
+    """Who was measured in more than one of the confirmed groups, and everyone in the list."""
+    if not contents or GROUPS not in contents:
+        return 0, 0
+    header, rows = table(GROUPS, contents[GROUPS])
+    if not {"group", "person"} <= set(header):
+        return 0, 0
+    of, who, found = header.index("group"), header.index("person"), {}
+    for row in rows:
+        if max(of, who) < len(row) and row[who].strip():
+            found.setdefault(row[who].strip(), set()).add(row[of].strip())
+    return sum(len(g) > 1 for g in found.values()), len(found)
+
+
+def swaps(contents):
+    """How the confirmed groups can be shuffled: "all", "within" each person, or "" for not at all.
+
+    If people are compared with themselves, samples that change places between people leave few
+    complete pairs. Those often point the same way by chance, and a sound test then finds an effect.
+    """
+    both, everyone = in_both(contents)
+    if both < everyone / 2 or not both:
+        return "all"
+    if both == everyone:
+        return "within" if both >= PAIRS else ""
+    return "all" if both >= 4 * PAIRS else ""
+
+
 def swapped(result, contents):
     """Results that depend on which sample is in which group, and the places of the sample columns.
 
@@ -298,16 +329,24 @@ def by_feature(contents):
     return {other for _, other in sheets(tables, values_of(tables))}
 
 
-def linked(tables):
+def idle(result, names):
+    """Files that no result rests on, such as the gene values of a study asked about its patients."""
+    used = {Path(r.file).name for r in result.rows if r.used}
+    return set(names) - used if used & set(names) else set()
+
+
+def linked(tables, unused=()):
     """How to halve files that belong together, so that they still match.
 
     A sheet that describes the columns of another file, such as the samples of a count table,
     stays whole. Files that share an ID lose the same ones. Other files lose any half of their rows.
+    A file that wasn't used stays whole, and a sheet that describes only such a file is the data.
     """
     found = values_of(tables)
-    how = {name: {} for name in tables}
-    for name, _ in sheets(tables, found):
-        how[name]["whole"] = True
+    how = {name: {"whole": True} if name in unused else {} for name in tables}
+    for name, other in sheets(tables, found):
+        if other not in unused:
+            how[name]["whole"] = True
     if all(how.values()):
         return {name: {} for name in tables}
     names = [name for name in tables if not how[name]]
@@ -338,9 +377,12 @@ def repeat_job(run, seconds, plan, result, contents):
         rows = list(rows if len(plan["files"]) > 1 else islice(rows, 500))
         dates[name] = dated(result, header, rows[:500], run.program)
         tables[name] = header, rows if len(plan["files"]) > 1 else []
-    halves = linked(tables)
+    halves = linked(tables, idle(result, tables))
     _, samples = swapped(result, {name: contents[name] for name in tables})
     sets = {name: together(result, header, dates[name]) for name, (header, _) in tables.items()}
+    how = swaps(contents)
+    if not how:
+        sets = dict.fromkeys(tables, [])
     files = [
         dict(
             name=name,
@@ -348,6 +390,7 @@ def repeat_job(run, seconds, plan, result, contents):
             shuffle=sets[name],
             visits=visits(sets[name]),
             **(dict(samples=samples) if samples else {}),
+            **(dict(within="person") if name == GROUPS and how == "within" else {}),
             **halves[name],
         )
         for name, (header, _) in tables.items()
@@ -478,8 +521,9 @@ def read_repeats(raw, result, contents=None, large=False):
         return [repeated(found["same"], result), *others]
     # A column that the program made was never shuffled, so its estimate can't have faded.
     made = not_in_files(result, [], contents) if contents else []
-    halves = linked(opened(contents)) if contents and len(contents) > 1 else {}
-    whole = [name for name, how in halves.items() if how.get("whole")]
+    unused = idle(result, contents or {})
+    halves = linked(opened(contents), unused) if contents and len(contents) > 1 else {}
+    whole = [name for name, how in halves.items() if how.get("whole") and name not in unused]
     return [
         repeated(found["same"], result),
         depends(
@@ -493,6 +537,7 @@ def read_repeats(raw, result, contents=None, large=False):
             spans(result, contents),
             made,
             swapped(result, contents)[0],
+            0 if swaps(contents) else in_both(contents)[0],
         ),
     ]
 
@@ -555,16 +600,21 @@ def at_limit(e):
     return e.value in (0, 1, 100) and bool(FITTED.search(e.name))
 
 
+def named_once(tables):
+    """Words for a single row, from columns where nearly every row has its own, such as gene names."""
+    known = set()
+    for header, rows in tables.values():
+        for i in range(min(len(header), 30)):
+            cells = Counter(row[i].strip().casefold() for row in rows if i < len(row))
+            del cells[""]
+            if len(cells) >= 0.9 * cells.total():
+                known.update(value for value, n in cells.items() if n == 1)
+    return {value for value in known if len(value) > 1 and re.search(r"[^\W\d]", value)}
+
+
 def about_one_row(result, tables):
     """Results that name one row of a file, such as a gene. Other rows needn't change them."""
-    known = {
-        value.casefold()
-        for columns in values_of(tables).values()
-        for values, once in columns.values()
-        if once
-        for value in values
-        if len(value) > 1 and re.search(r"[^\W\d]", value)
-    }
+    known = named_once(tables)
     return {
         i
         for i, e in enumerate(result.estimates)
@@ -603,7 +653,12 @@ def depends(runs, result, whole=(), alone=set):
             DEPENDS,
             "Each result is about one row of the file, so it stays the same when others are removed.",
         )
-    if whole and still and len(still) < len(rich):
+    if whole and still and rows and len(stuck) == len(rich):
+        return untested(
+            DEPENDS,
+            f"The results seem to rest on {listed(list(whole))} alone. That file kept all its rows.",
+        )
+    if whole and still and len(stuck) < len(rich):
         # A comparison of treatment with batch, for example, uses nothing but the sample sheet.
         names = listed([e.name for e in still])
         return passed(
@@ -645,8 +700,11 @@ def listed(items, most=3):
     return " and ".join(filter(None, [", ".join(items[:-1]), items[-1]]))
 
 
-def no_effect(runs, halves, planned, result, ranges, made=(), samples=()):
-    """samples lists the results that were tested by swapping samples between the groups."""
+def no_effect(runs, halves, planned, result, ranges, made=(), samples=(), few=0):
+    """samples lists the results that were tested by swapping samples between the groups.
+
+    few is the number of people who were compared with themselves, if it is too small to shuffle.
+    """
     if samples:
         chosen, made = [(i, result.estimates[i]) for i in samples], ()
     else:
@@ -663,6 +721,12 @@ def no_effect(runs, halves, planned, result, ranges, made=(), samples=()):
             SHUFFLE,
             f"“{made[0][1]}” is not a column of the file, so there was no outcome to shuffle. The "
             "program made that column, or wrote its name another way.",
+        )
+    if few and chosen:
+        return untested(
+            SHUFFLE,
+            f"Only {few} {'person was' if few == 1 else 'people were'} measured in more than one "
+            "group. Shuffling too often gives them their real groups back.",
         )
     if not chosen or not planned:
         return untested(

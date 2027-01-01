@@ -3,6 +3,7 @@ import { ArrowLeftRight, TriangleAlert, Users } from 'lucide-react'
 import { api } from './api'
 import {
   alsoApart,
+  geneValues,
   groupWarnings,
   kindText,
   moveKind,
@@ -394,7 +395,7 @@ function Groups({ card, still, apply }: { card: GroupCard; still: boolean; apply
         <Users size={16} aria-hidden="true" />{' '}
         <span>
           {peopleText(card.person, card.groups)}
-          {card.scale && ' The values go ' + card.scale + '.'} {alsoApart(card)}
+          {card.scale && ' ' + geneValues(card.scale)} {alsoApart(card)}
         </span>
       </p>
       {!!main.length && table(main)}

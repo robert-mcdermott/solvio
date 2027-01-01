@@ -1,6 +1,6 @@
 """Solvio's tested methods against planted answers and published reference values.
 
-uv run --locked --with "numpy,pandas<3,scipy,scikit-learn,seaborn,umap-learn" \
+uv run --locked --with "numpy,pandas<3,scipy,scikit-learn,seaborn,statsmodels,umap-learn" \
   python -m pytest -q deploy/code/test_methods.py
 
 Use the pandas version of the image, because pandas 3 reads some numbers in another way.

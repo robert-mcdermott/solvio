@@ -27,7 +27,7 @@ import {
 } from './generatedCode'
 import { PaperValues } from './PaperValues'
 import { studyLabel } from './geoStudies'
-import { groupingLines, peopleText } from './studyGroups'
+import { geneValues, groupingLines, peopleText } from './studyGroups'
 import { SaveToFiles } from './SaveToFiles'
 import { turnCallLabel } from './usage'
 
@@ -365,7 +365,7 @@ export function CodeResult({
               </ul>
               <p>
                 {peopleText(plan.grouping.person, plan.grouping.groups)}
-                {plan.grouping.scale && ' The values go ' + plan.grouping.scale + '.'}
+                {plan.grouping.scale && ' ' + geneValues(plan.grouping.scale)}
               </p>
             </details>
           )}
