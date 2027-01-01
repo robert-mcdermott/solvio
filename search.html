@@ -79,7 +79,7 @@
 <tbody>
 <tr>
 <td>“Find public gene expression datasets for human skin with healthy controls. Include accession numbers.”</td>
-<td>Check the GEO series descriptions for tissue, organism, number of samples and comparison groups. Solvio reads dataset metadata for up to six series. The expression matrix requires a separate analysis.</td>
+<td>Solvio reads what was recorded for the samples of up to 12 studies and says which ones fit. Open one to see its samples and <a href="#find-public-datasets">save its data</a>.</td>
 </tr>
 <tr>
 <td>“Where in the human genome is HBB? Include the assembly and stable ID.”</td>
@@ -167,6 +167,95 @@ Claude Sonnet 5.5 chose the columns and filled in the table. Select a value to s
 <p><strong>What is sent.</strong> NCBI, or Europe PMC if that fails, receives the PubMed Central ID of each open paper. The model you chose receives your question and the paper’s text, also that of a PDF in your Files, in one call per paper, with up to two more if a call fails or, in a table, if a value can’t be matched. The calls count toward <a href="models.html#usage-and-cost-estimates">model usage</a> and any <a href="models.html#daily-model-budgets">lab budget</a>. With <strong>Review searches</strong>, the plan names the services before anything is sent.</p>
 <p><strong>What is kept.</strong> Solvio stores the text of an open paper once for the whole installation, with its license, and removes it after 30 days without use. The text of your PDF is kept as long as the file, including its time under <strong>Recently deleted</strong>. The passages that an answer cites stay with the chat. <strong>Copy with references</strong> and <strong>Export chat</strong> include them.</p>
 <p><strong>Turn it off.</strong> Choose <strong>Search options → Read whole papers</strong>. Your choice applies to all your new questions. An administrator can <a href="#papers-per-question">change the number of papers</a>. <a href="generated-analysis.html#values-from-papers">Research tasks</a> read whole papers too, and follow the same choice. Investigations and watches use abstracts.</p>
+<h2 id="find-public-datasets">Find public datasets</h2>
+<p>Ask whether someone else has measured what you are interested in. Solvio searches three public collections and reads what was recorded for the samples of up to 12 studies.</p><figure id="shot-datasets" >
+<a class="expand" aria-label="Enlarge screenshot. A question about BAP1 mutations in kidney cancer, with a list of public studies, their groups and how well each one fits." href="assets/datasets-desktop.png">
+<img loading="lazy" alt="A question about BAP1 mutations in kidney cancer, with a list of public studies, their groups and how well each one fits." width="1340" height="990" src="assets/datasets-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Solvio counted the groups in each study’s own records. Open a study to read more, and save it to your Files to ask about it.
+</figcaption>
+</figure>
+<table>
+<thead>
+<tr>
+<th>Collection</th>
+<th>What it holds</th>
+<th>Ask, for example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://www.ncbi.nlm.nih.gov/geo/">GEO</a></td>
+<td>Gene expression in tissue and cells, for all kinds of questions</td>
+<td>NQO1 is higher in the airway cells of our smokers than in people who never smoked. Is there a public dataset where I can check that?</td>
+</tr>
+<tr>
+<td><a href="https://www.cbioportal.org">cBioPortal</a></td>
+<td>Tumors with mutations, copy number and often survival</td>
+<td>Which public studies of bladder cancer have FGFR3 mutations and survival?</td>
+</tr>
+<tr>
+<td><a href="https://cellxgene.cziscience.com">CELLxGENE</a></td>
+<td>Single cells, with the kinds of cells named by the authors</td>
+<td>Is there a public single-cell dataset of the airways with smokers and people who never smoked?</td>
+</tr>
+</tbody>
+</table>
+<p>Solvio picks the collection from your question, or more than one if several could answer it. To choose yourself, name it in the question or select it under <strong>Tools</strong>.</p>
+<ol>
+<li><strong>See which studies fit.</strong> The list above the answer names the groups in each study, such as <strong>Current smokers (37), never smokers (40)</strong>, and says what is missing. For tumors, it also says in how many a gene is mutated. A study that doesn’t fit stays in the list with the reason.</li>
+<li><strong>Open a study.</strong> It opens beside the chat. <strong>Overview</strong> shows what was recorded and in how many samples, with the paper and the authors’ summary. <strong>Samples</strong> lists the samples, one per row. For single cells, this tab is called <strong>Donors</strong>.</li>
+<li><strong>Choose Save to Files.</strong> Pick a space. For a tumor study, also <a href="data-library.html#tumor-studies">choose the genes</a>. Solvio copies the study in the background and saves <a href="data-library.html#save-a-public-study">two files</a>: the samples and the values. You can leave the page meanwhile.</li>
+<li><strong>Ask about it.</strong> This puts both files into your next question. Solvio proposes the groups, and you <a href="chat-analysis.html#ask-about-a-public-study">confirm them</a> before anything runs. A question about the values needs a <a href="workers.html">worker</a> that can run programs. Without one, you can ask about the samples.</li>
+</ol>
+<p>You can also ask a follow-up question, such as “Which of these studies recorded the age of every person?”</p>
+<p>There are three other ways to a study:</p>
+<ul>
+<li><strong>From a finding.</strong> In the study record of a project, <a href="chat-analysis.html#repeat-a-finding-on-a-public-study"><strong>Find a public dataset</strong></a> looks in GEO for studies in which an earlier result could be repeated.</li>
+<li><strong>From a paper.</strong> If a <a href="#read-whole-papers">paper that Solvio read</a> names a GEO number, such as GSE994, select it in the text to open the study. For a PDF, use the list above its pages or switch to <strong>Text</strong>. <strong>Back to the paper</strong> returns to the place where you were.</li>
+<li><strong>From a research task.</strong> The report <a href="chat-analysis.html#look-up-genes-drugs-trials-and-datasets">lists studies</a> that a step found.</li>
+</ul>
+<h3 id="what-to-know-about-public-datasets">What to know about public datasets</h3>
+<p><strong>How the fit is judged.</strong> The model you chose reads your question and the recorded facts, and names the groups. A program then counts the samples in each group. If a count can’t be confirmed in the record, the group isn’t shown. The number of tumors with a mutation comes from cBioPortal. Still, look at the samples before you rely on a study. The authors’ words can be short or unclear, and a study that Solvio didn’t find can be better.</p>
+<p><strong>The same people twice.</strong> Researchers often use samples again in a later study. If two studies in the list share sample numbers, Solvio says how many. Such studies don’t confirm each other. The large cancer projects are the best example: the patients of TCGA are in several studies of cBioPortal. When you repeat a finding, Solvio also <a href="chat-analysis.html#repeat-a-finding-on-a-public-study">compares the values</a>, because the same sample can have two numbers.</p>
+<p><strong>When a study can’t be used.</strong> Solvio says why. The common reasons are:</p>
+<table>
+<thead>
+<tr>
+<th>Reason</th>
+<th>What it means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Only raw files</td>
+<td>The values have to be computed from sequencing reads or scans first</td>
+</tr>
+<tr>
+<td>The authors’ files don’t match the samples</td>
+<td>It isn’t certain which value belongs to which sample</td>
+</tr>
+<tr>
+<td>Single cells in GEO</td>
+<td>These studies come in many layouts. Look for the study in CELLxGENE, or <a href="chat-analysis.html#ask-about-single-cell-data">upload it</a> if you have it as an <code>.h5ad</code> file</td>
+</tr>
+<tr>
+<td>Another kind of study</td>
+<td>It didn’t measure gene expression</td>
+</tr>
+<tr>
+<td>Too many samples</td>
+<td>The limit is 30,000 samples in a tumor study</td>
+</tr>
+</tbody>
+</table>
+<p><strong>When a service doesn’t answer.</strong> Solvio says so and goes on with the other collections. If a list doesn’t arrive in time, the Solvio worker fetches it in the background, so try the search again a few minutes later. A study that is already in your Files stays usable.</p>
+<p><strong>What is sent.</strong> NCBI receives search words and the numbers of studies in GEO. cBioPortal and CELLxGENE don’t receive your words. Solvio fetches the list of everything they hold about once a week and searches it on your server. They only learn which studies are opened or saved, and cBioPortal also which genes you save. Opening or saving a study sends its number at once, also in a lab that reviews searches. The model receives your question and the public descriptions, in one or two more calls for each search. Your files are never sent. Solvio only uses open data. It doesn’t sign in anywhere, so studies that need an application, such as those in dbGaP, aren’t included.</p>
+<p><strong>What is kept.</strong> The record of a study is stored once for the whole installation, without a note of who asked for it. It is removed after 30 days without use.</p>
+<p>An administrator can <a href="#studies-per-question">change the number of studies</a> or turn saving off.</p>
 <h2 id="explore-ranked-pubmed-abstracts">Explore ranked PubMed abstracts</h2>
 <p>Ask “What evidence links shift work to sleep duration?” Open <strong>Explore ranked abstracts</strong> under the answer. The database match count covers the full query. Solvio inspects up to 48 candidates per eligible PubMed topic query and keeps up to six for the answer. The list shows the usable candidates once per PMID, with links to PubMed. Numbers identify papers retained for the answer. Filter by title, year, publication type or PMID.</p>
 <p>For ranked PubMed topic searches, Solvio keeps each original concept and adds a small set of <a href="https://github.com/robert-mcdermott/solvio/blob/main/solvio/terminology.py">alternate terms</a> when the entire concept matches. For example, “RNA sequencing” also matches “RNA-seq” and “RNAseq”. Other concepts and publication date limits still apply. The search preview shows these alternatives, and <strong>Matched via</strong> identifies alternate terms in a candidate. Exact named studies, affiliation lookups and publication inventories use their existing queries.</p>
@@ -591,7 +680,7 @@ The fictional summary gives fatigue the value for pain. The next sentence in the
 <p>For these comparisons, when a plan allows direct PubMed correction checks, Solvio can reserve one of the six records for a review with a correction alert that matches the topic and mentions both counts. The record stays out of abstract screening and requires manual review. A notice link alone cannot establish what changed. Read the notice and corrected article before relying on an estimate.</p>
 <p>When the approved plan looks for conflicting evidence, the planner can finish after finding only one pattern of results. If a search remains, Solvio can check once for other papers using a study design from a new direct match. For example, a new paper mentioning a prospective cohort can prompt a PubMed search for both original concepts plus “prospective cohort”. This narrows the search and can still miss contrary evidence. The check uses the existing budget and respects review of each query. It skips named studies, plans tied to a saved finding and searches with only unclear signals.</p>
 <p>Planning, two decisions, passage selection, synthesis, citation review and a second reading use up to seven model calls. Each eligible PubMed search can add up to six screening calls and one recovery call. Solvio uses that pass only for missing or malformed assessments, up to eight abstracts across batches. It checks each passage against the same paper and keeps valid earlier decisions. The pass adds no searches or new papers. Solvio skips interrupted worker slots and provider failures, and reports any remaining gaps. Auto literature plans allow one focused retry for missed primary papers and one shared retry if synthesis or citation review is interrupted. Checking for gaps before stopping and after drafting can add up to two more model calls. An investigation with a selected reviewer can include one whole-answer check even on its first question. The three-search maximum with <strong>Follow evidence</strong> is 36 calls with this check and a <a href="#verify-a-revised-conclusion">verified revision</a>. Counts refer to retained samples. Use the dedicated inventory searches for comprehensive counts. Approval does not authorize general web searches, file access, code execution or workflow launches.</p>
-<p>Depending on workspace permissions, Auto can use PubMed abstracts, PubMed Central excerpts, ClinicalTrials.gov registrations, NIH RePORTER topics and GEO dataset descriptions. Registry entries describe plans and dataset descriptions do not contain the underlying observations. To review a follow-up that can switch between PubMed, PubMed Central and ClinicalTrials.gov, use <a href="#adaptive-investigation">Adaptive investigation</a>.</p>
+<p>Depending on workspace permissions, Auto can use PubMed abstracts, PubMed Central excerpts, ClinicalTrials.gov registrations, NIH RePORTER topics and dataset descriptions from GEO, cBioPortal and CELLxGENE. Registry entries describe plans and dataset descriptions do not contain the underlying observations. To review a follow-up that can switch between PubMed, PubMed Central and ClinicalTrials.gov, use <a href="#adaptive-investigation">Adaptive investigation</a>.</p>
 <p>API clients send <code>&quot;mode&quot;: &quot;investigation&quot;</code>, <code>&quot;orchestrated&quot;: true</code>, a question and the current <code>searchPolicy</code> to <code>POST /api/chat</code>. Send the returned <code>plan.reviewId</code> when <a href="#review-a-search-plan">approving the plan</a>. The approved list stays in <code>plan.queries</code>. The one-based <code>plan.searchOrder</code> includes the current selection, while <code>plan.finished</code> lists completed attempts. Restricted PostgreSQL deployments require the <a href="postgres.html#what-each-script-allows">multi-step script</a>.</p>
 <h3 id="recover-an-interrupted-response">Recover an interrupted response</h3>
 <p>If the plan offers a retry and the model stops early, Solvio discards the interrupted draft and starts over with the approved evidence. Writing and citation review share one retry. The retry uses the original route for that step, checks access and budget again and appears separately in model usage. Searches, tools and workflow jobs do not run again. A refusal, content filter or rate limit does not trigger this retry. An approved plan can need fresh approval after your administrator updates Solvio.</p>
@@ -1167,6 +1256,18 @@ Use PubMed for study findings and web search for recent announcements. Verify da
 <td>One query per source and up to one summary request per source, with up to three Gene IDs or six GEO record IDs</td>
 </tr>
 <tr>
+<td><a href="#find-public-datasets">Public datasets</a> in GEO</td>
+<td>Up to three queries and one summary request, then a few requests to NCBI’s file server for each of up to 12 studies. A stored record needs no request. Saving copies one table per kind of chip and a list of gene names</td>
+</tr>
+<tr>
+<td>cBioPortal</td>
+<td>The list of all studies about once a week, without your words. Then a few requests for the samples of each study. Saving asks for the chosen genes</td>
+</tr>
+<tr>
+<td>CELLxGENE</td>
+<td>The list of all datasets about once a week, without your words. Then the parts of each data file that describe the donors. Saving copies the whole file</td>
+</tr>
+<tr>
 <td>Web search</td>
 <td>One query to the selected provider, up to five retained snippets, no automatic visits to results</td>
 </tr>
@@ -1215,6 +1316,9 @@ SOLVIO_NCBI_EMAIL=research-it@example.org
 <h3 id="papers-per-question">Papers per question</h3>
 <p>Solvio reads up to six <a href="#read-whole-papers">whole papers</a> for a question. Set <code>SOLVIO_PAPERS_PER_QUESTION</code> to a number from 0 to 12 in both web and worker environments to change this. With <code>0</code>, answers use abstracts only. Each paper is one more model call, usually of about 20,000 tokens and up to 70,000 for a long paper. Up to three run at a time. A model with a small context window reads a paper in part, or uses the abstract. The number also applies to each literature step of a <a href="generated-analysis.html#values-from-papers">research task</a>.</p>
 <p>A <a href="#compare-papers">comparison</a> reads up to 20 papers. Set <code>SOLVIO_PAPERS_PER_COMPARISON</code> to a number from 2 to 30 to change this, or to <code>0</code> to turn comparisons off. A comparison counts as one question in the queue, and hands its slot to others after each four minutes at most.</p>
+<h3 id="studies-per-question">Studies per question</h3>
+<p>Solvio reads the sample descriptions of up to 12 <a href="#find-public-datasets">public studies</a> for a question, from all collections together. Set <code>SOLVIO_DATASETS_PER_QUESTION</code> to a number from 0 to 20 in both web and worker environments to change this. With <code>0</code>, answers list studies by title only.</p>
+<p>A file that is copied to Files can have up to 2 GiB. Many single-cell datasets are larger, so raise this if your researchers use them. Set <code>SOLVIO_DATASET_MAX_GIB</code> to a number from 0 to 100 to change this. With <code>0</code>, nobody can save a public study. The worker needs about three times the size of a study as free disk space while it copies, and a little more than its size for a single-cell dataset. Checking a table needs little memory and is stopped at 3 GB. Studies are copied one at a time, and each person can have 10 waiting.</p>
 <h3 id="allowed-services">Allowed services</h3>
 <p>Omitting <code>SOLVIO_SEARCH_SERVICES</code> enables the supported databases and the selected web provider. An empty value disables all public searches. Use a comma-separated list to enable specific services. Unknown entries prevent startup. Only the selected PubMed provider can supply abstracts. If it is excluded, Literature and automatic research are unavailable. Researchers can still explicitly choose enabled tools in Auto and Deep research. With no tools enabled, use No search or project context.</p>
 <table>
@@ -1227,7 +1331,15 @@ SOLVIO_NCBI_EMAIL=research-it@example.org
 <tbody>
 <tr>
 <td><code>ncbi</code></td>
-<td>NCBI Gene and GEO, PubMed when selected, and whole open papers with it</td>
+<td>NCBI Gene and GEO with its <a href="#find-public-datasets">public datasets</a>, PubMed when selected, and whole open papers with it</td>
+</tr>
+<tr>
+<td><code>cbioportal</code></td>
+<td>Studies of tumors in cBioPortal</td>
+</tr>
+<tr>
+<td><code>cellxgene</code></td>
+<td>Single-cell datasets in CELLxGENE</td>
 </tr>
 <tr>
 <td><code>europe_pmc</code></td>
@@ -1334,13 +1446,13 @@ SOLVIO_NCBI_EMAIL=research-it@example.org
 <div class="source"><a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/search.md">View Markdown on GitHub ↗</a></div>
 </article>
 <aside class="toc"><nav aria-label="On this page"><h2>On this page</h2>
-<a href="#understanding-search-counts">Understanding search counts</a><a href="#suggested-database-searches">Suggested database searches</a><a href="#read-whole-papers">Read whole papers</a><a href="#explore-ranked-pubmed-abstracts">Explore ranked PubMed abstracts</a><a href="#when-a-pubmed-search-is-too-narrow">When a PubMed search is too narrow</a><a href="#revise-or-retry-a-topic-search">Revise or retry a topic search</a><a href="#pubmed-inventories">PubMed inventories</a><a href="#clinical-trial-inventories">Clinical trial inventories</a><a href="#research-funding">Research funding</a><a href="#general-web-search">General web search</a><a href="#monitor-pubmed">Monitor PubMed</a><a href="#check-quantitative-claims">Check quantitative claims</a><a href="#check-for-overclaims">Check for overclaims</a><a href="#publication-alerts">Publication alerts</a><a href="#research-activity">Research activity</a><a href="#notifications">Notifications</a><a href="#investigation">Investigation</a><a href="#publication-timeline">Publication timeline</a><a href="#review-a-search-plan">Review a search plan</a><a href="#public-request-limits">Public request limits</a><a href="#tool-registry">Tool registry</a><a href="#recover-an-interrupted-search">Recover an interrupted search</a><a href="#configure-retrieval">Configure retrieval</a><a href="#lab-limits">Lab limits</a><a href="#interpret-a-search">Interpret a search</a>
+<a href="#understanding-search-counts">Understanding search counts</a><a href="#suggested-database-searches">Suggested database searches</a><a href="#read-whole-papers">Read whole papers</a><a href="#find-public-datasets">Find public datasets</a><a href="#explore-ranked-pubmed-abstracts">Explore ranked PubMed abstracts</a><a href="#when-a-pubmed-search-is-too-narrow">When a PubMed search is too narrow</a><a href="#revise-or-retry-a-topic-search">Revise or retry a topic search</a><a href="#pubmed-inventories">PubMed inventories</a><a href="#clinical-trial-inventories">Clinical trial inventories</a><a href="#research-funding">Research funding</a><a href="#general-web-search">General web search</a><a href="#monitor-pubmed">Monitor PubMed</a><a href="#check-quantitative-claims">Check quantitative claims</a><a href="#check-for-overclaims">Check for overclaims</a><a href="#publication-alerts">Publication alerts</a><a href="#research-activity">Research activity</a><a href="#notifications">Notifications</a><a href="#investigation">Investigation</a><a href="#publication-timeline">Publication timeline</a><a href="#review-a-search-plan">Review a search plan</a><a href="#public-request-limits">Public request limits</a><a href="#tool-registry">Tool registry</a><a href="#recover-an-interrupted-search">Recover an interrupted search</a><a href="#configure-retrieval">Configure retrieval</a><a href="#lab-limits">Lab limits</a><a href="#interpret-a-search">Interpret a search</a>
 
 </nav></aside>
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.18.0">Release notes for v0.18.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.19.0">Release notes for v0.19.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

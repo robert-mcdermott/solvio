@@ -115,7 +115,7 @@
   study_review screening branding templates watches watch_digests reviewer screening_rounds \
   project_collaboration screening_batches cohort_assessments screening_conflicts multi_step \
   trial_assessments execution_policy runner_events library study_releases generated_code \
-  study_records file_spaces open_papers library_papers
+  study_records file_spaces open_papers library_papers public_datasets
 do
   PGSERVICE=solvio_migrations psql -X -v ON_ERROR_STOP=1 -f &quot;deploy/postgres/$name.sql&quot; || break
 done
@@ -131,7 +131,7 @@ uv run manage.py check_db_role worker &amp;&amp; uv run manage.py worker
 </code></pre>
 <p>The checks inspect the login, selected privileges, policy names, target role, active forced row security, queue permissions and lifecycle triggers. They do not verify SQL expression equivalence. Review the policy definitions and test the deployment with separate accounts. Follow the <a href="architecture.html">HTTPS deployment guidance</a>.</p>
 <h2 id="upgrade-an-older-profile">Upgrade an older profile</h2>
-<p>Keep the application code, the worker and the database profile on the same release. A profile installed with v0.8.0 to v0.14.0 needs <code>study_records</code>, <code>file_spaces</code>, <code>open_papers</code> and <code>library_papers</code>, in this order. One from v0.15.0 or v0.16.0 needs the last three, and one from v0.17.0 needs <code>open_papers</code> and <code>library_papers</code>. Follow the <a href="system.html#back-up-and-upgrade">general upgrade steps</a>, run the Django migrations as the migration owner and repeat both role checks.</p>
+<p>Keep the application code, the worker and the database profile on the same release. A profile installed with v0.8.0 to v0.14.0 needs <code>study_records</code>, <code>file_spaces</code>, <code>open_papers</code>, <code>library_papers</code> and <code>public_datasets</code>, in this order. One from v0.15.0 or v0.16.0 needs the last four, one from v0.17.0 needs the last three, and one from v0.18.0 needs <code>public_datasets</code>. Follow the <a href="system.html#back-up-and-upgrade">general upgrade steps</a>, run the Django migrations as the migration owner and repeat both role checks.</p>
 <p>For an older profile, do the following.</p>
 <ol>
 <li>Pause submissions and scheduled tasks, drain the queue, stop both services and back up the database and stored files.</li>
@@ -255,6 +255,10 @@ uv run manage.py check_db_role worker &amp;&amp; uv run manage.py worker
 <td>Keeps the text of PDFs out of the database. The worker can’t open files with this profile, so questions about PDFs are unavailable. Django looks at this table when it deletes a file, a project or an account</td>
 </tr>
 <tr>
+<td><a href="https://github.com/robert-mcdermott/solvio/blob/main/deploy/postgres/public_datasets.sql">public_datasets</a></td>
+<td>Lets the worker store and remove the records of public studies. The web service can show them and ask for a study by its number. The worker can’t write to Files with this profile, so saving a study is unavailable</td>
+</tr>
+<tr>
 <td><a href="https://github.com/robert-mcdermott/solvio/blob/main/deploy/postgres/study_releases.sql">study_releases</a></td>
 <td>Lets chat deletion clean up study watches</td>
 </tr>
@@ -313,7 +317,7 @@ uv run manage.py check_db_role worker &amp;&amp; uv run manage.py worker
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.18.0">Release notes for v0.18.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.19.0">Release notes for v0.19.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

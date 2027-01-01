@@ -247,6 +247,93 @@ Months later, you can still see what a saved figure answers, which data it used 
 <li><strong>Others can read it.</strong> Everyone who can open the file sees the question, the program and the names of its inputs. In a lab or a shared project, check that these can be shared. The rest of the chat stays private.</li>
 <li><strong>Each version has its own.</strong> Choose <strong>Where it came from</strong> beside an older version.</li>
 </ul>
+<h3 id="save-a-public-study">Save a public study</h3>
+<p>Choose <strong>Add public dataset</strong> and enter the number of a study, or the address of its page:</p>
+<ul>
+<li><strong>GEO</strong>, for gene expression: <code>GSE994</code></li>
+<li><strong>cBioPortal</strong>, for tumors with mutations and survival: <code>brca_metabric</code></li>
+<li><strong>CELLxGENE</strong>, for single cells: the address of the dataset’s page</li>
+</ul>
+<p>The study opens beside your files with its samples and what was recorded for them. If you don’t know a study yet, <a href="search.html#find-public-datasets">ask in chat</a>.</p>
+<p>Choose <strong>Save to Files</strong> and pick a space. Solvio copies the study in the background and shows the progress on this page. It goes into a folder of its own, such as <code>Public data/GSE994</code>.</p>
+<ul>
+<li><strong>Interrupted copies continue.</strong> If the connection or the server stops, Solvio goes on from the last part. A study is saved whole or not at all.</li>
+<li><strong>New versions.</strong> Open one of the files and choose <strong>Check for a new version</strong>. If the study has changed, the file gets a new version and keeps the old one.</li>
+<li><strong>Cite it.</strong> The details of each file show the paper to cite, the link, the date and a checksum.</li>
+</ul>
+<p>If Solvio can’t use a study, it <a href="search.html#what-to-know-about-public-datasets">says why</a>. The size counts toward the space, like any upload. In a lab, people who can add files can save a study.</p>
+<h4 id="gene-expression-from-geo">Gene expression from GEO</h4>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What it holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GSE994_samples.csv</code></td>
+<td>One row per sample, with each recorded fact in its own column, in the authors’ words</td>
+</tr>
+<tr>
+<td><code>GSE994_values.csv.gz</code></td>
+<td>One row per gene or probe and one column per sample. The digits stay exactly as they are in GEO. A <code>gene</code> column is added from NCBI’s or the chip maker’s list if there is one</td>
+</tr>
+</tbody>
+</table>
+<p>The samples have the same order in both tables. If a study used two kinds of chip, each gets its own pair, because their values can’t be compared directly.</p>
+<ul>
+<li><strong>Where the values come from.</strong> Solvio takes the table in the GEO record. For sequencing studies without one, it takes the counts that NCBI made from the reads, or a table of the authors if its columns clearly match the samples. <strong>Where it came from</strong> says which.</li>
+<li><strong>Values are not changed.</strong> They can be counts, intensities or already on a log scale. When you <a href="chat-analysis.html#ask-about-a-public-study">ask about the study</a>, Solvio says which they seem to be.</li>
+<li><strong>Missing samples.</strong> If the table lacks some samples, they stay in the samples table and are marked <strong>no</strong> under <code>has_values</code>.</li>
+</ul>
+<h4 id="tumor-studies">Tumor studies</h4>
+<p>When you save a study from cBioPortal, type the genes that you need, or choose <strong>Add 50 common cancer genes</strong>. Older names work too, such as HER2 for ERBB2. A study can have up to 100 genes, and you can choose <strong>Add genes</strong> later.</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What it holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>brca_metabric_samples.csv</code></td>
+<td>One row per tumor sample, with everything recorded about the sample and the patient, such as age, stage, treatment and survival. For each gene, three columns say whether it is mutated, how, and its copy number</td>
+</tr>
+<tr>
+<td><code>brca_metabric_values.csv.gz</code></td>
+<td>The expression of the same genes, if the study measured it. One row per gene and one column per sample</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Genes without values.</strong> If the study has no values for a gene that you chose, its details say so.</li>
+<li><strong>Blank means not tested.</strong> Many studies read only some of the genes, and not the same ones in every sample. Such a sample is blank under <code>TP53 mutated</code>, and never <strong>no</strong>. Three columns say which samples were tested at all.</li>
+<li><strong>Several samples of one patient.</strong> The <code>Patient</code> column tells them apart. When you ask a question, Solvio counts each patient once or says so.</li>
+<li><strong>Clinical facts keep the authors’ words.</strong> Solvio adds something in two cases. It writes the meaning beside the numbers for copy number and for smoking in TCGA, such as <code>2: current smoker</code>. And where two facts have the same name, such as the clinical and the pathologic stage, it says which is which.</li>
+<li><strong>Not included.</strong> Gene fusions, and the expression of all genes at once. To look for genes that differ, use a study from GEO.</li>
+</ul>
+<h4 id="single-cells-from-cellxgene">Single cells from CELLxGENE</h4>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What it holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>…_cells.h5ad</code></td>
+<td>The original file, with every cell, the names of the cell types and the counts of all genes</td>
+</tr>
+<tr>
+<td><code>…_samples.csv</code></td>
+<td>One row per donor and sample, with what was recorded about the donor and the number of cells</td>
+</tr>
+</tbody>
+</table>
+<p>These files can have several gigabytes. A server accepts <a href="search.html#studies-per-question">up to 2 GiB</a> unless an administrator has raised the limit. You can use the saved file like <a href="chat-analysis.html#ask-about-single-cell-data">one of your own</a>.</p>
 <h3 id="upload-a-large-file">Upload a large file</h3>
 <p>A file over 16 MiB goes up in parts, in the background. You can use the rest of Solvio meanwhile. The sidebar shows how much has arrived, and the <strong>Files</strong> page shows each upload with the time left.</p><figure id="shot-bigupload" >
 <a class="expand" aria-label="Enlarge screenshot. A file of 1.1 GiB is partly uploaded, with a button to pause it." href="assets/bigupload-desktop.png">
@@ -1654,7 +1741,7 @@ unset SOLVIO_TEST_VERSITYGW
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.18.0">Release notes for v0.18.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.19.0">Release notes for v0.19.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

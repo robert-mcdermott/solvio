@@ -262,9 +262,63 @@ The program compared 24 donors and not their 32,142 cells. The file is synthetic
 <li><strong>What the model sees.</strong> Column names and types, the labels of cells and donors, such as cell types and diagnoses, with their numbers, and whatever the program prints or draws. It doesn’t get the table of cells.</li>
 </ul>
 <p>For an open question, choose <strong>Several steps</strong>. Solvio can then compare cell types and genes, adjust for age or sex, and write one report. <a href="generated-analysis.html#single-cell-data">How the methods work</a>.</p>
+<h3 id="ask-about-a-public-study">Ask about a public study</h3>
+<p>Save a study <a href="search.html#find-public-datasets">from chat</a> or <a href="data-library.html#save-a-public-study">by its number</a>. Then type <code>@</code> in the message box and pick one of its files, or choose <strong>Ask about it</strong> in the study.</p><figure id="shot-samples" >
+<a class="expand" aria-label="Enlarge screenshot. A card proposes two groups of kidney tumors, 42 with a BAP1 mutation and 384 without one, and lists what was left out." href="assets/samples-desktop.png">
+<img loading="lazy" alt="A card proposes two groups of kidney tumors, 42 with a BAP1 mutation and 384 without one, and lists what was left out." width="1340" height="990" src="assets/samples-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Claude Sonnet 5.5 proposed the rules, and a program applied them to every sample. Nothing runs until you confirm the groups.
+</figcaption>
+</figure><figure id="shot-publicstudy" >
+<a class="expand" aria-label="Enlarge screenshot. Survival curves of patients with and without a BAP1 mutation in their kidney tumor, with the hazard ratio." href="assets/publicstudy-desktop.png">
+<img loading="lazy" alt="Survival curves of patients with and without a BAP1 mutation in their kidney tumor, with the hazard ratio." width="1340" height="990" src="assets/publicstudy-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+
+Claude Sonnet 5.5 wrote the program. The data are public and come from TCGA (Nature 2013) through cBioPortal.
+</figcaption>
+</figure>
+<blockquote>
+<p>Which genes differ most between current smokers and people who never smoked?</p>
+</blockquote>
+<blockquote>
+<p>Which genes differ between adenomas and normal mucosa? Show the ten strongest.</p>
+</blockquote>
+<blockquote>
+<p>How is NQO1 related to age in people who never smoked?</p>
+</blockquote>
+<blockquote>
+<p>Do patients with a TP53 mutation in their breast tumor live shorter, with age and stage taken into account?</p>
+</blockquote>
+<blockquote>
+<p>What share of each donor’s cells are ciliated cells, and does it differ between current smokers and people who never smoked?</p>
+</blockquote>
+<p>Before a program runs, you confirm which samples it uses:</p>
+<ol>
+<li><strong>Check the groups.</strong> The card shows up to four groups with their number of samples and people, and the rule behind each, such as “smoking status is <em>current</em>”. Below them is everything that was left out, sorted by kind.</li>
+<li><strong>Correct them.</strong> Use the menu beside a kind to move it to another group or leave it out. <strong>Compared with</strong> sets the group that the others are compared with. For anything else, write what is wrong, such as “women only”, and choose <strong>Change the rules</strong>.</li>
+<li><strong>Read the notes.</strong> They say whether a person gave several samples, whether the values look log-transformed, and whether something else separates the groups. If all samples of one group come from one hospital and those of the other from another, no analysis can tell the two apart.</li>
+<li><strong>Choose Use these samples and run code.</strong> The answer lists the groups and rules under <strong>Groups you confirmed</strong>.</li>
+</ol>
+<p>A model writes the rules, and a program applies them to every sample. The model never sorts samples one by one, so the same rules always give the same groups. It can still misread the authors’ words, and later checks can’t notice that. <a href="accuracy.html#groups-in-public-studies">In a test with 80 questions</a>, every wrong choice could be seen on the card.</p>
+<ul>
+<li><strong>If the study can’t answer.</strong> The card says what isn’t recorded. If you know where to look, such as in the titles, write it and choose <strong>Ask again</strong>.</li>
+<li><strong>Without confirming.</strong> Choose <strong>Go on without confirming the samples</strong>. The program then chooses them itself, and the answer starts with a warning.</li>
+<li><strong>Tumors.</strong> A sample that wasn’t tested for a gene belongs to no group, and the card lists it under <strong>Left out</strong>. If the study doesn’t record survival or another outcome that you ask about, the card says so.</li>
+<li><strong>Single cells.</strong> The groups are made of donors, not of cells. The kinds of cells come from the file itself, with the names that the authors gave them.</li>
+<li><strong>Several samples from one person.</strong> The program compares each person with themselves, or counts them once. If only a few people are in more than one group, their samples count as separate people. They also do if the study doesn’t record whose they are. The answer says so in both cases.</li>
+<li><strong>Several probes for one gene.</strong> All are kept, with the name of the gene and the probe, such as “CD44 (209835_x_at)”. If a program needs one value for each gene, it takes the probe with the highest average and says so.</li>
+<li><strong>Several steps.</strong> You confirm the groups once, and every step of the task uses them. The report lists them too.</li>
+<li><strong>Changes.</strong> <strong>Change this analysis</strong> starts from the groups of the earlier answer and shows them again.</li>
+<li><strong>What the model sees.</strong> Your question, what the authors recorded about each sample, and the titles of the samples. This takes one or two more calls.</li>
+</ul>
 <h3 id="reproduce-a-result">Reproduce a result</h3>
 <p>Select <strong>Reproduce</strong> below an answer to run its program again on the same files. No model is used. Solvio compares the estimates, rows, group sizes and saved tables, and says what is the same and what isn’t. Uploads are removed after a day. If yours is gone, Solvio asks you to attach it again and accepts it only if the contents are the same.</p>
-<p>To repeat or extend the analysis outside Solvio, select <strong>Download code and results</strong>, open <code>analysis.ipynb</code> in Jupyter and put your files in a folder named <code>in</code>. The notebook already shows the saved output and figures. The README in the ZIP has the package versions and, for Python, a command that installs them. <a href="generated-analysis.html#reproducing-a-result">What counts as reproduced</a>.</p>
+<p>To repeat or extend the analysis outside Solvio, select <strong>Download code and results</strong>, open <code>analysis.ipynb</code> in Jupyter and put your files in a folder named <code>in</code>. For a public study, that folder already holds <code>groups.csv</code>, with the samples that you confirmed. The notebook already shows the saved output and figures. The README in the ZIP has the package versions and, for Python, a command that installs them. <a href="generated-analysis.html#reproducing-a-result">What counts as reproduced</a>.</p>
 <h3 id="see-which-workers-are-connected">See which workers are connected</h3>
 <p>Open <strong>Tools</strong>. Under <strong>Write and run code</strong>, Solvio lists each worker and whether it is ready, running a job, paused or not connected. Administrators can <a href="workers.html">add and manage workers</a> there. The card you approve shows the same list. It updates every ten seconds while it is open, and a worker that drops out shows as not connected after about a minute. A question waits for up to 30 minutes if every worker is busy or none is connected. Solvio picks the worker, and the checks on one answer can run on several.</p><figure id="shot-workers" >
 <a class="expand" aria-label="Enlarge screenshot. The Tools menu lists two workers. One is ready and the other is not connected." href="assets/workers-desktop.png">
@@ -398,7 +452,7 @@ Claude Sonnet 5.5 chose these from the names, descriptions and column names. Not
 <li>Select <strong>Word</strong> or <strong>PDF</strong> for a file to share, or <strong>Report, notebooks and results</strong> for a ZIP with everything. <strong>Save to Files</strong> <a href="data-library.html#save-results-and-see-where-they-came-from">keeps the report or a figure</a> in your library. In the ZIP, each analysis has its own folder with a Jupyter notebook, the program and its results.</li>
 <li>Select a question under <strong>Ask next</strong> to continue.</li>
 </ol>
-<p><strong>Other files that could help.</strong> If a question needs something that your files don’t have, such as age and sex, the model can suggest a file from <a href="data-library.html#keep-files-in-one-place">Files</a>. It chooses from the names, descriptions and column names of up to 40 CSV, TSV, Parquet or <code>.h5ad</code> files in your own or your lab’s space and in the project of the chat. The task then waits and shows each file with the reason. <strong>Add and continue</strong> lets programs read it like the files you attached. <strong>Go on without it</strong> plans with what is there, and the report says what it can’t show. A good <a href="data-library.html#keep-files-in-one-place">description</a> helps the model find a file. To keep the names to yourself, clear <strong>Suggest other files when they help</strong> on the card.</p>
+<p><strong>Other files that could help.</strong> If a question needs something that your files don’t have, such as age and sex, the model can suggest a file from <a href="data-library.html#keep-files-in-one-place">Files</a>. It chooses from the names, descriptions and column names of up to 40 CSV, TSV, Parquet or <code>.h5ad</code> files in your own or your lab’s space and in the project of the chat. The task then waits and shows each file with the reason. <strong>Add and continue</strong> lets programs read it like the files you attached. <strong>Go on without it</strong> plans with what is there, and the report says what it can’t show. A good <a href="data-library.html#keep-files-in-one-place">description</a> helps the model find a file. It doesn’t suggest <a href="#ask-about-a-public-study">public studies</a>, because you confirm their samples before a task starts. Add those yourself with <code>@</code>. To keep the names to yourself, clear <strong>Suggest other files when they help</strong> on the card.</p>
 <p>You can leave the page while it works. <strong>Pause task</strong> stops every running step and keeps finished ones. <strong>Continue</strong> resumes with the steps that were interrupted. If a step can’t go on, for example because the model isn’t available, the others finish before the task pauses. A task runs up to eight steps and usually takes 3 to 10 minutes.</p>
 <p><strong>Early findings.</strong> They come from single steps, before the report compares them. A later step can put one in another light, so wait for the report before you use them. Steps that run together don’t know each other’s results. Compare their row counts if two of them should describe the same people.</p>
 <p><strong>What to check.</strong> Each analysis has its own <a href="#what-the-checks-tell-you">label and checks</a>. Solvio removes statements from the report if their numbers don’t appear in the steps they cite. The model also reads the report once more for results that are stated the wrong way round, and Solvio compares what the report says an interval still allows with the interval itself. What it can’t settle is listed under <strong>Check the direction</strong>. Solvio can’t check whether the plan was the right one or whether a sentence reads too much into a number. Treat steps that were added or changed after a result as exploratory.</p>
@@ -449,7 +503,7 @@ The record gathers what you asked in a project, how certain each answer is and h
 </table>
 <p>The record comes from your own chats in the project that ran a program. In a lab project, other members don’t see it. If you delete a chat or move it out of the project, its answers and tests leave the record too.</p>
 <p><strong>What is sent.</strong> The model you choose receives the project’s instructions and up to 10 earlier questions with their answers, even if another model wrote them. Clear <strong>Build on this project</strong> on the approval card to leave them out. The tests are counted either way.</p>
-<p><strong>What to check.</strong> A finding that came up in your data can’t be confirmed with the same data. <a href="#repeat-a-finding-on-new-data">Repeat it on other data</a> instead. <a href="generated-analysis.html#counting-across-a-project">How tests are counted</a>.</p>
+<p><strong>What to check.</strong> A finding that came up in your data can’t be confirmed with the same data. <a href="#repeat-a-finding-on-new-data">Repeat it on other data</a> instead, such as a <a href="#repeat-a-finding-on-a-public-study">public study</a>. <a href="generated-analysis.html#counting-across-a-project">How tests are counted</a>.</p>
 <h3 id="repeat-a-finding-on-new-data">Repeat a finding on new data</h3>
 <p>A finding is more convincing if it shows up again in other people, samples or experiments. Solvio can test that with a plan that is fixed before the new result is known.</p><figure id="shot-repeated" >
 <a class="expand" aria-label="Enlarge screenshot. A report says that behavioural support also helped people quit smoking in a second synthetic study, with both results side by side." href="assets/repeated-desktop.png">
@@ -463,7 +517,7 @@ The plan was fixed before the new result was known. A rule gives the verdict, no
 </figure>
 <ol>
 <li>Open the project, select <strong>Study record</strong> and find the answer. Select <strong>Repeat on new data</strong>. The button appears if the answer has a clear result with a 95% interval.</li>
-<li>Choose the finding and attach the new files. The columns can have other names.</li>
+<li>Choose the finding and the new data: files that you attach, or a <a href="#repeat-a-finding-on-a-public-study">public study</a>. The columns can have other names.</li>
 <li>Select <strong>Plan the repeat</strong>. The model you choose adapts the first analysis to the new files. It learns the direction of the first result, but not its size.</li>
 <li>Check the plan. It shows which columns and labels stand for which, how units are converted, what can’t be the same as before, and what will count as repeated. You can still edit the analysis.</li>
 <li>Select <strong>Fix the plan and run it</strong>. From then on, neither you nor the model can change it.</li>
@@ -502,6 +556,23 @@ The plan was fixed before the new result was known. A rule gives the verdict, no
 <p>Solvio reaches the verdict <a href="generated-analysis.html#repeating-a-finding">by a fixed rule</a>, not a model. The study record shows it below the first answer.</p>
 <p><strong>What is sent.</strong> The files go to the server and the worker. The model receives the first question, method and program, the column names and types of both sets of files, the labels in columns that hold up to eight different ones, the typical values and range of numeric columns, and whatever the program prints or reports.</p>
 <p><strong>What to check.</strong> Read the matched columns, labels and units before you fix the plan, because swapped groups turn the result around. If a file doesn’t state a unit, the model infers it from the values and says so. Check too that the plan keeps the same kind of people as the first study. Make sure that the new data really are other people or samples. Solvio refuses a file that is mostly the same, but it can’t compare tables whose columns have other names.</p>
+<h4 id="repeat-a-finding-on-a-public-study">Repeat a finding on a public study</h4>
+<p>You don’t need data of your own for the repeat. Someone else may have measured the same thing already. This works with gene expression studies in GEO. Studies from cBioPortal and CELLxGENE can’t be used for a repeat yet, but you can <a href="#ask-about-a-public-study">ask about them</a>.</p>
+<ol>
+<li>In the study record, select <strong>Find a public dataset</strong> below the answer. Solvio writes the question from the finding. You can edit it before you select <strong>Search GEO</strong>.</li>
+<li>The answer lists <a href="search.html#find-public-datasets">the studies that fit</a>, with their groups. The study that the finding came from is marked <strong>The first data</strong>.</li>
+<li>Open a study, choose <strong>Save to Files</strong> and then <strong>Repeat the finding on it</strong>.</li>
+<li>Check the groups. They are proposed to match those of the first analysis, and the card says how they differ, such as “smokers” instead of “current smokers”. Then select <strong>Use these groups and plan the repeat</strong> and go on as above.</li>
+</ol>
+<p><strong>People in both studies.</strong> Labs often add people to an earlier study and deposit everything again, sometimes under new numbers. If the finding came from a public study too, Solvio compares the samples before you confirm the groups, first by their number in GEO and then by their values.</p>
+<ul>
+<li><strong>Samples in both are left out.</strong> The card and the report say how many, and how they were found.</li>
+<li><strong>Too few remain.</strong> If a group has fewer than five people without them, Solvio refuses the repeat. Choose another study. If a change of yours made the group too small, the card says so and you can undo it.</li>
+<li><strong>Your own data.</strong> Solvio can’t tell if your samples are also in a public study, and says so. If you deposited them, choose another one.</li>
+<li><strong>Not every overlap can be found.</strong> Read in both papers who took part. If only a few samples look alike, it can be chance, and the card says that too.</li>
+</ul>
+<p>If the study doesn’t record what the finding needs, the card says what is missing.</p>
+<p><strong>What is sent.</strong> To search, the model receives the question that you see, and the title of the first study if it is public. NCBI receives only the search words, which the answer shows. For the groups, the model also receives <a href="#ask-about-a-public-study">what the authors recorded about the samples</a> of the new study. The samples are compared on the server, without a model.</p>
 <h3 id="look-up-genes-drugs-trials-and-datasets">Look up genes, drugs, trials and datasets</h3>
 <p>A goal can ask for more than your file holds. Solvio then adds a step that reads a public database.</p><figure id="shot-lookup" >
 <a class="expand" aria-label="Enlarge screenshot. A research task on synthetic skin proteins, with the six names that its last step looked up in UniProt." href="assets/lookup-desktop.png">
@@ -536,7 +607,15 @@ After the comparison, a step reads what the six proteins normally do. UniProt re
 </tr>
 <tr>
 <td>GEO</td>
-<td>Public expression datasets on a condition and a tissue or treatment</td>
+<td>Public expression studies on a condition and a tissue or treatment. Solvio reads their samples, and the report lists the studies in which you could check the result</td>
+</tr>
+<tr>
+<td>cBioPortal</td>
+<td>Public studies of one kind of cancer, with mutations and often survival. Listed in the report in the same way</td>
+</tr>
+<tr>
+<td>CELLxGENE</td>
+<td>Public single-cell datasets of a tissue, a disease or a kind of cell. Listed in the report in the same way</td>
 </tr>
 <tr>
 <td>UniProt, NCBI Gene</td>
@@ -564,6 +643,7 @@ After the comparison, a step reads what the six proteins normally do. UniProt re
 <li><strong>What is sent.</strong> Up to six names for each lookup, or up to three that a trial or dataset must all match. The names can come from your results, such as the genes that changed most. The checklist shows them, and the step’s search history shows the exact queries. Your file is never sent.</li>
 <li><strong>Your own codes stay here.</strong> Solvio refuses a file name, a column name with an underscore or a digit, and a label that looks like a code, unless you typed it yourself. Standard gene symbols are allowed, even if a column has the same name.</li>
 <li><strong>How to read it.</strong> A record is background. It doesn’t test your data, and a registered trial is a plan and not a result. Gene, protein and pathway records are for humans, so take care with data from other species.</li>
+<li><strong>Public studies to check this in.</strong> The report lists up to four studies that a step found, with their groups. Open one to look at its samples and save it to Files. Nothing is saved or analysed without you. You can then <a href="#repeat-a-finding-on-a-public-study">repeat the finding on it</a>.</li>
 <li><strong>Turn it off.</strong> Clear <strong>Search public databases when it helps</strong> on the card. An administrator can also <a href="search.html#configure-retrieval">limit the services</a> for a lab.</li>
 </ul>
 <h2 id="save-a-method-and-use-it-again">Save a method and use it again</h2>
@@ -1839,7 +1919,7 @@ The browser resamples 14 observed week 8 scores 2,000 times. Download the notebo
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.18.0">Release notes for v0.18.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.19.0">Release notes for v0.19.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

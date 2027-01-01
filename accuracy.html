@@ -87,12 +87,32 @@
 <tr>
 <td><a href="#repeated-findings">Repeated findings</a></td>
 <td>Whether a finding from one study shows up in another</td>
-<td>All 8 verdicts as expected, with two models on four findings</td>
+<td>All 14 verdicts as expected, also for three findings that don’t repeat</td>
+</tr>
+<tr>
+<td><a href="#samples-in-two-studies">Samples in two studies</a></td>
+<td>Whether Solvio notices that two public studies share people</td>
+<td>All known shared samples found. One doubtful match in 29 pairs of unrelated studies</td>
+</tr>
+<tr>
+<td><a href="#known-findings-in-public-data">Known findings in public data</a></td>
+<td>Whether a question about a public study gets the right answer</td>
+<td>12 of 12 answers right with each of three models. On the first try, 33 of 36.</td>
 </tr>
 <tr>
 <td><a href="#questions-about-papers">Questions about papers</a></td>
 <td>Whether an answer from a whole paper is right</td>
 <td>99 and 100 of 100 right with two models. All 19 questions that the paper doesn’t answer were recognized.</td>
+</tr>
+<tr>
+<td><a href="#groups-in-public-studies">Groups in public studies</a></td>
+<td>Whether a model picks the right samples for a question</td>
+<td>73 and 76 of 80 right with two models. The other choices were visible before anything ran.</td>
+</tr>
+<tr>
+<td><a href="#copies-of-public-studies">Copies of public studies</a></td>
+<td>Whether the saved files say the same as the source</td>
+<td>No difference in 84 studies</td>
 </tr>
 <tr>
 <td><a href="#how-well-the-checks-work">The checks</a></td>
@@ -101,7 +121,7 @@
 </tr>
 </tbody>
 </table>
-<p><strong>Read these as a guide and not as a promise.</strong> All tests ran in December 2026 with Claude Haiku 5.5, Claude Sonnet 5.5 or GPT-6.2 Sol. Solvio’s developers ran them, with an AI assistant, and nobody outside the project has repeated them. Your data can be messier, and other models can do worse. A right number can still come from a method that doesn’t suit your study, so read the method before you use a result.</p>
+<p><strong>Read these as a guide and not as a promise.</strong> All tests ran in December 2026 with Claude Haiku 5.5, Claude Sonnet 5.5, GPT-6.2 Sol or Ergo. Solvio’s developers ran them, with an AI assistant, and nobody outside the project has repeated them. Your data can be messier, and other models can do worse. A right number can still come from a method that doesn’t suit your study, so read the method before you use a result.</p>
 <h2 id="published-studies">Published studies</h2>
 <p>Public data from published research are a harder test than made-up data. The files are untidy, important facts are missing, and the expected answer can be compared with a paper. Each research task got a question and the files, and nothing about the paper.</p>
 <p><strong>All 18 reports of the latest round were right.</strong> The table counts the first run of each. The reports took 8 to 25 minutes, with several running at once.</p>
@@ -358,7 +378,8 @@
 </table>
 <p><strong>What this can’t show.</strong> The goals, the data and the verdicts all come from Solvio’s own development. Real studies have several problems at once, and nobody knows the truth. Don’t expect these rates on your own data.</p>
 <h2 id="repeated-findings">Repeated findings</h2>
-<p>Solvio can <a href="chat-analysis.html#repeat-a-finding-on-new-data">repeat a finding on new data</a>. This test used public data from pairs of studies that measured the same things in different people. In each case the model first analysed one study and then planned the repeat for the other, whose columns, codes or units could differ. The expected verdict was worked out separately and written down before Solvio saw either file.</p>
+<p>Solvio can <a href="chat-analysis.html#repeat-a-finding-on-new-data">repeat a finding on new data</a>. These tests used public data from pairs of studies that measured the same things in different people. In each case the model first analysed one study and then planned the repeat for the other, whose columns, codes or units could differ. The expected verdict was worked out separately and written down before Solvio repeated the finding.</p>
+<h3 id="studies-of-patients-and-families">Studies of patients and families</h3>
 <table>
 <thead>
 <tr>
@@ -407,8 +428,245 @@
 </table>
 <p>Each pair had a trap. The birth weights had another unit, former smokers had codes of their own, and the tumour bank held patients whom the trial had left out. The plans dealt with all of them, and named the entries that could belong to either group.</p>
 <p>On made-up data, where the effect was missing from the second study or much smaller, no run reported it as repeated.</p>
-<p><strong>What this can’t show.</strong> The developers chose these well-known datasets, and a model may have seen them. Solvio was improved with their help, so expect less on your own data. The table shows the latest run of each case, and models can plan the same repeat differently. In one run, Claude Haiku 5.5 counted women who had just stopped smoking as smokers, which gave −202 g. Read the plan before you fix it. No real finding in this test was expected to fail.</p>
+<p><strong>What this can’t show.</strong> The developers chose these well-known datasets, and a model may have seen them. Solvio was improved with their help, so expect less on your own data. The table shows the latest run of each case, and models can plan the same repeat differently. In one run, Claude Haiku 5.5 counted women who had just stopped smoking as smokers, which gave −202 g. Read the plan before you fix it.</p>
 <p>The data come from the Baystate and Child Health and Development studies, the German Breast Cancer Study Group trial, the Rotterdam tumour bank and the US survey NHANES.</p>
+<h3 id="gene-expression-in-public-studies">Gene expression in public studies</h3>
+<p>Here Solvio <a href="chat-analysis.html#repeat-a-finding-on-a-public-study">saved both studies from GEO</a>, proposed the groups and compared the samples. The numbers are differences between the groups on a log2 scale, with 95% intervals.</p>
+<table>
+<thead>
+<tr>
+<th>Finding</th>
+<th>First study</th>
+<th>New study</th>
+<th>Separate calculation</th>
+<th>Solvio</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NQO1 is higher in the airway cells of smokers than of people who never smoked</td>
+<td>GSE994, 2.00 (1.66 to 2.33)</td>
+<td>GSE4498, 22 people</td>
+<td>1.94 (1.57 to 2.32), Repeated</td>
+<td>The same</td>
+</tr>
+<tr>
+<td>NQO1, as above</td>
+<td>GSE994</td>
+<td>GSE7895, without 41 samples that are also in the first study</td>
+<td>2.12 (1.67 to 2.58), Repeated</td>
+<td>The same</td>
+</tr>
+<tr>
+<td>CDH3 is higher in colon adenomas than in normal mucosa</td>
+<td>GSE8671, 6.37 (5.89 to 6.85)</td>
+<td>GSE37364, 67 samples</td>
+<td>6.30 (5.46 to 7.14), Repeated</td>
+<td>The same</td>
+</tr>
+<tr>
+<td>CYP2W1 is lower in the airway cells of smokers</td>
+<td>GSE994, −1.45 (−1.98 to −0.93)</td>
+<td>GSE4498, 22 people</td>
+<td>0.13 (−0.21 to 0.47), Not repeated</td>
+<td>The same</td>
+</tr>
+<tr>
+<td>CYP27A1 is lower in the airway cells of smokers</td>
+<td>GSE994, −1.51 (−2.16 to −0.86)</td>
+<td>GSE4498, 22 people</td>
+<td>0.13 (−0.30 to 0.55), Not repeated</td>
+<td>The same</td>
+</tr>
+<tr>
+<td>PLLP is lower in colon adenomas than in normal mucosa</td>
+<td>GSE8671, −0.90 (−1.34 to −0.46)</td>
+<td>GSE37364, 67 samples</td>
+<td>0.19 (−0.30 to 0.68), Not repeated</td>
+<td>The same</td>
+</tr>
+</tbody>
+</table>
+<p>Claude Haiku 5.5 planned and ran the repeats, and Claude Sonnet 5.5 the one for CYP27A1. Solvio also stopped two repeats before anything ran, and both times that was right:</p>
+<ul>
+<li><strong>Too many shared samples.</strong> For NQO1, nine of the 30 samples that GSE19027 offers are also in the first study. Without them, only three people who never smoked remain.</li>
+<li><strong>Not recorded.</strong> A finding compared people who had stopped smoking for less or more than 10 years. The new study doesn’t say when anyone stopped.</li>
+</ul>
+<p>A finding that doesn’t repeat isn’t a mistake in the first study. These genes were picked from thousands because the separate calculation showed a clear result in one study and not in the other. Some such cases are always expected. The second study of airways also took its cells from smaller airways.</p>
+<p><strong>What this can’t show.</strong> The developers chose the studies and the genes, and improved this feature with them. NQO1 is a well-known marker of smoking. Six repeats are few, and all of them compare two groups on gene chips.</p>
+<h2 id="known-findings-in-public-data">Known findings in public data</h2>
+<p>These 12 questions ask for something that a paper has already reported. Solvio had to choose the samples of a <a href="chat-analysis.html#ask-about-a-public-study">public study</a>, write a program and give the answer. The expected answers were calculated in R and written down with the <a href="https://github.com/robert-mcdermott/solvio/blob/main/benchmarks/known_findings.json">marking rules</a> before Solvio was asked. Three models answered each question once: Claude Haiku 5.5, Claude Sonnet 5.5 and Ergo, which Solvio uses if you don’t choose a model.</p>
+<p><strong>In the last run, all 36 answers were right.</strong> The tables show what each model found. Where one range or number stands alone, all three models gave it. Haiku, Sonnet and Ergo are named where they differ.</p>
+<h3 id="tumors-in-cbioportal">Tumors in cBioPortal</h3>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>In the paper</th>
+<th>Separate calculation</th>
+<th>Solvio</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Do patients with clear cell kidney cancer die sooner with a <a href="https://doi.org/10.1158/1078-0432.CCR-12-3886">BAP1 mutation</a>?</td>
+<td>Hazard ratio 2.21 (1.35 to 3.63)</td>
+<td>2.01 (1.30 to 3.12)</td>
+<td>Haiku 2.01 (1.30 to 3.12). Sonnet and Ergo 1.84 (1.11 to 3.04), against patients with neither mutation</td>
+</tr>
+<tr>
+<td>And with a PBRM1 mutation?</td>
+<td>No difference</td>
+<td>0.94 (0.66 to 1.33), not clear</td>
+<td>0.94 or 0.96, not clear</td>
+</tr>
+<tr>
+<td>Do women with ovarian cancer live longer with a <a href="https://doi.org/10.1001/jama.2011.1456">BRCA2 mutation</a>?</td>
+<td>Hazard ratio 0.33 (0.16 to 0.69), adjusted</td>
+<td>0.43 (0.25 to 0.74)</td>
+<td>Haiku and Sonnet 0.43 (0.25 to 0.74). Ergo 0.46 (0.27 to 0.80)</td>
+</tr>
+<tr>
+<td>And with a BRCA1 mutation?</td>
+<td>Not associated</td>
+<td>0.57 (0.35 to 0.93)</td>
+<td>Haiku and Sonnet 0.58 (0.36 to 0.94). Ergo 0.64 (0.40 to 1.03), not clear</td>
+</tr>
+<tr>
+<td>Are EGFR mutations more common in <a href="https://doi.org/10.1038/nature13385">lung tumors</a> of people who never smoked?</td>
+<td>More common in tumors without the marks of smoking</td>
+<td>31% and 12%, P = 0.011</td>
+<td>31% and 12%, P = 0.011</td>
+</tr>
+<tr>
+<td>Are people with a BRAF mutation in their <a href="https://doi.org/10.1016/j.cell.2015.05.044">melanoma</a> younger?</td>
+<td>Younger</td>
+<td>8.1 years younger (4.5 to 11.7)</td>
+<td>8.1 years younger (4.5 to 11.7)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="gene-expression-in-geo">Gene expression in GEO</h3>
+<p>The differences are on a log2 scale.</p>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>In the paper</th>
+<th>Separate calculation</th>
+<th>Solvio</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Is NEK2 different in the <a href="https://doi.org/10.1371/journal.pone.0001651">lung tumors</a> of smokers and of people who never smoked?</td>
+<td>Higher in smokers, more than 1.5-fold</td>
+<td>1.35 (0.81 to 1.89), or 2.5-fold</td>
+<td>1.35 (0.81 to 1.89)</td>
+</tr>
+<tr>
+<td>How does NPTX2 differ between <a href="https://doi.org/10.1158/0008-5472.CAN-14-0210">clear cell kidney cancer</a> and normal kidney?</td>
+<td>Higher in the tumors</td>
+<td>6.38 (5.74 to 7.01), or 83-fold</td>
+<td>6.38 (5.74 to 7.01), or 83-fold</td>
+</tr>
+<tr>
+<td>Does dexamethasone change CRISPLD2 in <a href="https://doi.org/10.1371/journal.pone.0099625">airway muscle cells</a>?</td>
+<td>Higher, 8.1-fold in a second measurement</td>
+<td>2.63, or 6.2-fold</td>
+<td>Sonnet and Ergo 2.63 (2.15 to 3.11). Haiku 2.77 (1.89 to 3.65) with a simpler test</td>
+</tr>
+<tr>
+<td>Is AMACR higher in <a href="https://doi.org/10.1001/jama.287.13.1662">prostate tumors</a> than in benign glands?</td>
+<td>Higher</td>
+<td>2.63 to 4.31, depending on the probe</td>
+<td>2.63 to 3.04 for three probes</td>
+</tr>
+</tbody>
+</table>
+<h3 id="single-cells-in-cellxgene">Single cells in CELLxGENE</h3>
+<p>Each person counts once, or each polyp in the last question.</p>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>In the paper</th>
+<th>Separate calculation</th>
+<th>Solvio</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Do people with Parkinson disease or Lewy body dementia have a smaller share of <a href="https://doi.org/10.1038/s41593-022-01061-1">SOX6_AGTR1 neurons</a>?</td>
+<td>Lost the most of all kinds</td>
+<td>−13.9 points (−31.5 to 3.6), not clear</td>
+<td>−13.9 points (−31.5 to 3.6), not clear</td>
+</tr>
+<tr>
+<td>Is PTCH1 different between <a href="https://doi.org/10.1073/pnas.2313326120">basal cell carcinoma</a> and normal skin?</td>
+<td>Known to be higher</td>
+<td>5.20 (3.87 to 6.53) on a log2 scale</td>
+<td>Sonnet 4.55 (3.50 to 5.60). Haiku and Ergo 0.61 (0.21 to 1.02) on another scale</td>
+</tr>
+<tr>
+<td>Is the share of beta cells smaller in <a href="https://doi.org/10.1038/s42255-022-00531-x">type 1 diabetes</a>?</td>
+<td>Loss of beta cells defines the disease</td>
+<td>−10.5 points (−16.5 to −4.5)</td>
+<td>−10.5 points (−16.5 to −4.5)</td>
+</tr>
+<tr>
+<td>Is MUC5AC higher in <a href="https://doi.org/10.1016/j.cell.2021.11.031">serrated polyps</a> than in adenomas?</td>
+<td>Higher</td>
+<td>2.52 (0.21 to 4.83) on a log2 scale</td>
+<td>Higher on average, not clear: Haiku and Sonnet 2.23 (−0.39 to 4.85). Ergo 0.08 (−0.05 to 0.21) on another scale</td>
+</tr>
+</tbody>
+</table>
+<h3 id="how-to-read-the-differences">How to read the differences</h3>
+<ul>
+<li><strong>BRCA1.</strong> Against women without a BRCA1 mutation the difference isn’t clear, and against women with neither mutation it is. Both comparisons were in the expected answer. Each model said which one it used.</li>
+<li><strong>PTCH1.</strong> Haiku and Ergo averaged values that were already scaled for each cell. Such a difference is much smaller than one between summed counts, and can’t be compared with it. A separate calculation on their scale gives the same 0.61 (0.21 to 1.02).</li>
+<li><strong>MUC5AC.</strong> The expected answer counted polyps, and some people have two. All models counted each person once, which is stricter, and found no clear difference. A separate calculation by person agrees: 2.23 (−0.39 to 4.85), P = 0.087. We marked this as right because the method is valid and the answers name it. By the expected answer alone, each model would have 11 right and one partly right.</li>
+<li><strong>SOX6_AGTR1.</strong> The paper used a more detailed model. With one value for each of 18 people, the data don’t settle the question, and the models said so. Counting each neuron as a case would have made it look certain.</li>
+</ul>
+<p>We calculated the comparisons of BAP1 or PBRM1 alone, and those by person or on another scale, after we had seen the first answers.</p>
+<p><strong>Labels.</strong> Of the 36 right answers, 31 carry <strong>checks passed</strong>. Two of Ergo’s are <strong>partly checked</strong>, because its second program didn’t work. Three were flagged by mistake. We have corrected the cause of two. In the third, the second program used another method and differed on genes that weren’t asked about.</p>
+<p><strong>What to expect on new data.</strong> Solvio was improved with the help of these questions. On the first try, 33 of the 36 answers were right and one was partly right. Ergo gave no answer to two. That is the better guide. Each time we corrected something, we asked all 12 questions again: Haiku and Sonnet got them twice and Ergo three times. In its second run, Ergo again gave no answer to two.</p>
+<p><strong>What this can’t show.</strong> The developers chose the studies and marked the answers. The findings are well known, so a model may have known what to expect. The programs ran on a developer’s computer with the same package versions as on a worker. The <a href="https://github.com/robert-mcdermott/solvio/blob/main/benchmarks/known_findings.json">questions and expected answers</a> and the <a href="https://github.com/robert-mcdermott/solvio/blob/main/benchmarks/known_findings_scores.json">marks</a> are in the repository.</p>
+<h2 id="samples-in-two-studies">Samples in two studies</h2>
+<p>A finding that is “repeated” in the same people only repeats itself. Before a repeat, Solvio therefore <a href="chat-analysis.html#repeat-a-finding-on-a-public-study">looks for samples</a> that both public studies hold. This was checked on nine studies of airways and colon, which make 36 pairs.</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Nine samples have the same GEO number in two of the studies. Do their values alone show it?</td>
+<td>Yes, for all 9</td>
+</tr>
+<tr>
+<td>Four studies of smokers’ airways come from one lab. Does it find shared samples there?</td>
+<td>213 matches in 6 pairs of studies, all but 9 under different numbers</td>
+</tr>
+<tr>
+<td>Are these matches the same people? Both studies give an age for 137 of them</td>
+<td>Same age for all 137</td>
+</tr>
+<tr>
+<td>Both studies give the smoking status for 72 of them</td>
+<td>The same for 71</td>
+</tr>
+<tr>
+<td>How often do samples of different labs look alike?</td>
+<td>One match in 29 pairs of studies. Solvio leaves such a sample out and says that it can be chance</td>
+</tr>
+</tbody>
+</table>
+<p>The check takes two to five seconds for each pair. It is normal that a lab uses samples again. It only matters if one study is meant to confirm the other.</p>
+<p><strong>What this can’t show.</strong> Nobody knows how many shared samples were missed. The values can be compared only if both studies used the same kind of rows, such as probes of the same chip family, and if no table is larger than 150 MB. Otherwise Solvio compares the numbers only, and says so. A person who gave a different sample to each study isn’t found.</p>
 <h2 id="questions-about-papers">Questions about papers</h2>
 <p>This test asks whether Solvio finds the right answer in a <a href="search.html#read-whole-papers">whole paper</a>. It has 100 questions about 20 open-access papers, two on each of ten topics, such as insomnia after cancer, mammography reminders, exercise in older people, diets, coffee and cell lines. The answers were written from the papers before any run.</p>
 <ul>
@@ -473,6 +731,110 @@
 <p><strong>What to expect on new papers.</strong> Solvio was improved with the help of these questions, such as in how it matches a quote that leaves out a bracket. Before that, each model had 98 of 100 right. A second question about the same paper, or another wording, can turn out differently.</p>
 <p><strong>What this can’t show.</strong> Solvio’s developers and their AI assistant wrote the questions and the expected answers, and nobody else has checked them. One expected answer was wrong and was corrected after the first run, because both models had found a number that the author had missed. A program compared the numbers, Claude Sonnet 5.5 marked the answers, and the assistant read those that were flagged and all answers to questions with a contradiction or without an answer. One mark was changed. Each question names its paper, so the test doesn’t show whether a search finds the right papers. The papers are public, and a model may have seen them. Figures and supplementary files are not read.</p>
 <p>The <a href="https://github.com/robert-mcdermott/solvio/blob/main/benchmarks/paper_questions.json">questions and expected answers</a> and the <a href="https://github.com/robert-mcdermott/solvio/blob/main/benchmarks/paper_scores.json">marks</a> are in the repository.</p>
+<h2 id="groups-in-public-studies">Groups in public studies</h2>
+<p>Before a program compares groups in a <a href="chat-analysis.html#ask-about-a-public-study">public study</a>, a model proposes which samples belong to each group, and you confirm them. This test has 80 questions. The right samples were chosen from the records and written down before the first run.</p>
+<h3 id="gene-expression-in-geo-1">Gene expression in GEO</h3>
+<p>40 questions about 31 studies, on subjects such as smoking, diabetes, prostate cancer, kidney transplants and exercise. For six questions, the study doesn’t record what is needed.</p>
+<table>
+<thead>
+<tr>
+<th>Result</th>
+<th>Claude Haiku 5.5</th>
+<th>Claude Sonnet 5.5</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The same samples, compared in the same direction</td>
+<td>37</td>
+<td>39</td>
+</tr>
+<tr>
+<td>Other samples, visible on the card</td>
+<td>2</td>
+<td>1</td>
+</tr>
+<tr>
+<td>The same samples, compared in the other direction</td>
+<td>1</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Typical time</td>
+<td>9 seconds</td>
+<td>4 seconds</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>People with a doubtful diagnosis.</strong> The titles of three samples say normal, but another field says that these people have diabetes. Both models left them out, and the card listed them under <strong>Left out</strong>.</li>
+<li><strong>Two concentrations.</strong> One question asked about smoke from e-cigarettes. Claude Haiku 5.5 took only the samples marked 18 mg and listed those marked 0 mg under <strong>Left out</strong>.</li>
+<li><strong>Direction.</strong> For acute and chronic rejection of a kidney, the question didn’t say which one to compare with the other. <strong>Compared with</strong> changes this.</li>
+<li><strong>Questions without an answer.</strong> Both models recognized all six and said what isn’t recorded.</li>
+</ul>
+<h3 id="tumors-and-single-cells">Tumors and single cells</h3>
+<p>29 questions about 16 studies of tumors in cBioPortal, such as “Do patients with a KRAS mutation have a shorter disease-free survival?”, and 11 about 10 single-cell datasets in CELLxGENE, such as “In basal cells, compare current with former smokers.” For three questions, the study doesn’t record what is needed.</p>
+<table>
+<thead>
+<tr>
+<th>Result</th>
+<th>Claude Haiku 5.5</th>
+<th>Claude Sonnet 5.5</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The same samples, compared in the same direction</td>
+<td>36</td>
+<td>37</td>
+</tr>
+<tr>
+<td>Other samples, visible on the card</td>
+<td>4</td>
+<td>3</td>
+</tr>
+<tr>
+<td>Typical time</td>
+<td>12 seconds</td>
+<td>7 seconds</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Amplified or lost genes.</strong> Three of the seven differences were of this kind. For “Is ERBB2 amplification related to overall survival?”, Claude Haiku 5.5 compared amplified tumors only with those that had no change at all. The card listed the tumors with a small gain or loss under <strong>Left out</strong>. That can be a sensible choice, but it is another one.</li>
+<li><strong>Questions without an answer.</strong> Both models recognized all three.</li>
+</ul>
+<p><strong>What this can’t show.</strong> The developers wrote the questions and the answers, with an AI assistant. They improved this step on 26 other questions first, but also saw results of these 80 while they worked on it. For one question about tumors, the expected answer was widened after the first run, because the study records two kinds of stage and the question doesn’t say which. Nobody tested whether a researcher in a hurry notices a wrong group.</p>
+<h2 id="copies-of-public-studies">Copies of public studies</h2>
+<p>A saved study has to say what the source says. A separate program, which doesn’t use Solvio’s code, asked the source again and compared.</p>
+<table>
+<thead>
+<tr>
+<th>Collection</th>
+<th>Compared</th>
+<th>Differences</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GEO</td>
+<td>40 studies with 6,547 samples, and about 40,000 random values</td>
+<td>None</td>
+</tr>
+<tr>
+<td>cBioPortal</td>
+<td>25 studies with 52,262 samples: every recorded fact, which genes were tested in which sample, every mutation and copy number of six genes, and up to 1,000 random expression values in each</td>
+<td>None</td>
+</tr>
+<tr>
+<td>CELLxGENE</td>
+<td>19 datasets with 102,418 cells: every fact about every donor, and 1,000 random values in each</td>
+<td>None</td>
+</tr>
+</tbody>
+</table>
+<p>For the 19 single-cell datasets, every cell was also assigned to its group in the way that Solvio tells programs to do it. All of them arrived in the right one. Where a source says “not applicable”, Solvio leaves the field blank.</p>
+<p><strong>What this can’t show.</strong> The single-cell datasets were small, with up to 17,799 cells, because a large one takes long to copy. If a source itself has a mistake, the copy has it too.</p>
 <h2 id="how-well-the-checks-work">How well the checks work</h2>
 <p>Measured on small synthetic files with known answers. Treat the rates as a first estimate, because real files are messier.</p><figure id="shot-cells" >
 <a class="expand" aria-label="Enlarge screenshot. A warning above an answer about blood cells says that one program found seven groups and a second found four." href="assets/cells-desktop.png">
@@ -777,13 +1139,13 @@ uv run benchmarks/research_tasks.py score output/tasks output/tasks-haiku
 <div class="source"><a href="https://github.com/robert-mcdermott/solvio/blob/main/docs/accuracy.md">View Markdown on GitHub ↗</a></div>
 </article>
 <aside class="toc"><nav aria-label="On this page"><h2>On this page</h2>
-<a href="#published-studies">Published studies</a><a href="#question-set">Question set</a><a href="#open-questions">Open questions</a><a href="#repeated-findings">Repeated findings</a><a href="#questions-about-papers">Questions about papers</a><a href="#how-well-the-checks-work">How well the checks work</a><a href="#tested-methods">Tested methods</a><a href="#run-the-tests-yourself">Run the tests yourself</a>
+<a href="#published-studies">Published studies</a><a href="#question-set">Question set</a><a href="#open-questions">Open questions</a><a href="#repeated-findings">Repeated findings</a><a href="#known-findings-in-public-data">Known findings in public data</a><a href="#samples-in-two-studies">Samples in two studies</a><a href="#questions-about-papers">Questions about papers</a><a href="#groups-in-public-studies">Groups in public studies</a><a href="#copies-of-public-studies">Copies of public studies</a><a href="#how-well-the-checks-work">How well the checks work</a><a href="#tested-methods">Tested methods</a><a href="#run-the-tests-yourself">Run the tests yourself</a>
 
 </nav></aside>
 </div>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.18.0">Release notes for v0.18.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.19.0">Release notes for v0.19.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>

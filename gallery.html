@@ -45,15 +45,17 @@
 <section class="wrap showcase">
 <div class="eyebrow">Inside Solvio</div>
 <h1>Screenshot gallery</h1>
-<p class="lead">Explore 89 desktop views from a demonstration workspace. Select a screenshot to enlarge it, or follow its title to the method and instructions. The examples use synthetic data and fictional records.</p>
+<p class="lead">Explore 92 desktop views from a demonstration workspace. Select a screenshot to enlarge it, or follow its title to the method and instructions. The examples use synthetic data and fictional records.</p>
 <div class="filters" role="group" aria-label="Filter screenshots" hidden>
-<button data-filter="" aria-pressed="true">All 89</button>
+<button data-filter="" aria-pressed="true">All 92</button>
 
 <button data-filter="Generated analyses" aria-pressed="false">Generated analyses</button>
 
 <button data-filter="Workspace" aria-pressed="false">Workspace</button>
 
 <button data-filter="Papers" aria-pressed="false">Papers</button>
+
+<button data-filter="Public data" aria-pressed="false">Public data</button>
 
 <button data-filter="Files" aria-pressed="false">Files</button>
 
@@ -327,6 +329,39 @@ Claude Sonnet 5.5 answered from the whole PDF. A citation opens the page and out
 <figcaption>
 <a href="generated-analysis.html#values-from-papers">Use a value from a paper <span aria-hidden="true">→</span></a>
 Claude Haiku 5.5 looked up the value in open papers, and its program used it on a made-up file. The link opens the sentence in the paper.
+</figcaption>
+</figure>
+
+<figure id="shot-datasets" data-category="Public data">
+<a class="expand" aria-label="Enlarge screenshot. A question about BAP1 mutations in kidney cancer, with a list of public studies, their groups and how well each one fits." href="assets/datasets-desktop.png">
+<img loading="lazy" alt="A question about BAP1 mutations in kidney cancer, with a list of public studies, their groups and how well each one fits." width="1340" height="990" src="assets/datasets-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="search.html#find-public-datasets">Find public datasets <span aria-hidden="true">→</span></a>
+Solvio counted the groups in each study’s own records. Open a study to read more, and save it to your Files to ask about it.
+</figcaption>
+</figure>
+
+<figure id="shot-samples" data-category="Public data">
+<a class="expand" aria-label="Enlarge screenshot. A card proposes two groups of kidney tumors, 42 with a BAP1 mutation and 384 without one, and lists what was left out." href="assets/samples-desktop.png">
+<img loading="lazy" alt="A card proposes two groups of kidney tumors, 42 with a BAP1 mutation and 384 without one, and lists what was left out." width="1340" height="990" src="assets/samples-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#ask-about-a-public-study">Confirm the groups <span aria-hidden="true">→</span></a>
+Claude Sonnet 5.5 proposed the rules, and a program applied them to every sample. Nothing runs until you confirm the groups.
+</figcaption>
+</figure>
+
+<figure id="shot-publicstudy" data-category="Public data">
+<a class="expand" aria-label="Enlarge screenshot. Survival curves of patients with and without a BAP1 mutation in their kidney tumor, with the hazard ratio." href="assets/publicstudy-desktop.png">
+<img loading="lazy" alt="Survival curves of patients with and without a BAP1 mutation in their kidney tumor, with the hazard ratio." width="1340" height="990" src="assets/publicstudy-desktop.png">
+<span aria-hidden="true">⤢</span>
+</a>
+<figcaption>
+<a href="chat-analysis.html#ask-about-a-public-study">Answer from a published study <span aria-hidden="true">→</span></a>
+Claude Sonnet 5.5 wrote the program. The data are public and come from TCGA (Nature 2013) through cBioPortal.
 </figcaption>
 </figure>
 
@@ -1049,7 +1084,7 @@ The reviewer receives cited claims and source excerpts. Check the destination be
 </section>
 
 </main>
-<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.18.0">Release notes for v0.18.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
+<footer><div class="wrap"><div><strong>Solvio</strong> · Research preview · <a href="https://github.com/robert-mcdermott/solvio/releases/tag/v0.19.0">Release notes for v0.19.0 ↗</a><p>For research only, not for patient care. Verify findings independently. Questions and excerpts leave your server when you use external models or search services. Solvio has no clinical validation.</p></div><a href="https://github.com/robert-mcdermott/solvio/blob/main/LICENSE">Apache 2.0 ↗</a><a href="https://github.com/robert-mcdermott/solvio">GitHub ↗</a></div></footer>
 <dialog id="find" aria-label="Search guides"><form method="dialog"><input type="search" aria-label="Search across guides" placeholder="Search across guides…" autofocus><button>Close</button></form><div role="status"></div><div class="matches"></div></dialog>
 <dialog id="zoom" aria-label="Enlarged screenshot"><form method="dialog"><button id="prev" type="button" aria-label="Previous screenshot">←</button><strong id="image-title"></strong><span id="position" aria-live="polite"></span><button id="next" type="button" aria-label="Next screenshot">→</button><button id="actual" type="button">Actual size</button><button>Close</button></form><div class="viewer" tabindex="0" aria-label="Screenshot viewport"></div></dialog>
 </body>
