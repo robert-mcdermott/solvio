@@ -158,6 +158,24 @@ def test_a_fact_that_is_blank_for_some_cells_still_holds_for_the_donor():
     assert rows[0]["smoker"] == "yes" and "smoker" not in rows[1]
 
 
+def test_a_column_of_another_form_is_left_out():
+    class Nullable:
+        parts = {"values": Codes([1], [1] * 30), "mask": Codes([1], [1] * 30)}
+
+        def __getitem__(self, name):
+            return self.parts[name]
+
+        def __contains__(self, name):
+            return name in self.parts
+
+    class Obs:
+        parts = {"donor_id": Column(WHO * 3), "sample_id": Nullable(), "batch": Nullable()}
+
+    keys, facts, rows, _ = cellxgene.people(Obs)
+    assert (keys, len(rows)) == (["donor_id"], 2)
+    assert not {"sample_id", "batch"} & set(facts)
+
+
 def test_kinds_of_cells_are_counted_with_their_donors():
     kinds = donors(donor_id=WHO, cell_type=["T cell"] * 5 + ["B cell"] + ["T cell"] * 4)[3]
     assert kinds == [["T cell", 9, 2], ["B cell", 1, 1]]

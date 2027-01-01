@@ -13,6 +13,17 @@
 .sample-groups > div > strong + p {
   margin-top: 4px;
 }
+.sample-body {
+  display: contents;
+}
+/* Only for screen readers. Others see where the samples went. */
+.sample-said {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
 .sample-wait {
   display: flex;
   align-items: center;

@@ -242,7 +242,7 @@ def record(entry, found):
     """What a task keeps of the first finding, so that it stays if that chat is deleted."""
     made, e = found["turn"].plan["generated"], found["estimate"]
     result = made["result"]
-    groups = compared(found["turn"])["groups"]
+    groups, grouping = compared(found["turn"])["groups"], made.get("grouping")
     keys = ("name", "value", "low", "high", "level", "null", "unit", "how")
     return dict(
         entry=entry["id"],
@@ -255,7 +255,7 @@ def record(entry, found):
         assumptions=result.get("assumptions", [])[:6],
         **used_of(result, made),
         sizes=sizes_of(groups),
-        paired=bool((made.get("grouping") or {}).get("person", {}).get("several")),
+        paired=bool(grouping) and dataset_groups.paired(grouping["person"]),
         outcome=e.get("shuffle", []),
         files=[f["name"] for f in entry["files"]],
         data=names_of(entry["files"]),
@@ -383,19 +383,20 @@ def newness(user, entry, entries, files, same=None):
 LEAST = 5
 
 
-def same_samples(first, now):
+def same_samples(first, now, named=()):
     """The samples of a new study that are also in the first data.
 
     first has the saved tables of public studies behind the finding, and now the new ones, as in
-    dataset_questions.tables. Without any the finding comes from the researcher's own data, and whether
-    their samples are in the study can't be told.
+    dataset_questions.tables. named are the numbers of the first studies, whose tables may be gone.
+    Without any the finding comes from the researcher's own data, and whether their samples are in the
+    study can't be told.
     """
     from . import same_samples as compare
 
     total = len(compare.listed(now["samples"]))
-    if not first:
+    if not first and not named:
         return dict(total=total)
-    return dict(compare.between(list(first.values()), now), total=total)
+    return dict(compare.between(list(first.values()), now, named), total=total)
 
 
 def left_out(same):
@@ -430,7 +431,17 @@ def same_text(same):
             "Solvio can’t tell whether samples of your own data are also in this public study. Make sure "
             "that they aren’t."
         )
+    gone = ""
+    if missing := same.get("missing"):
+        what = "its tables are" if len(missing) == 1 else "their tables are"
+        gone = (
+            f"The first data were from {' and '.join(missing)}, and {what} no longer in Files. So Solvio "
+            "can’t tell whether samples of this study were in them too. Check in the papers that the "
+            "studies didn’t include the same people."
+        )
     if not numbers + values:
+        if gone:
+            return gone
         if same["compared"]:
             return "No sample of this study was found in the first data, by its number in GEO or by its values."
         return (
@@ -442,8 +453,8 @@ def same_text(same):
         return (
             f"{samples(values).capitalize()} of this study {'looks' if one else 'look'} like "
             f"{'one' if one else 'some'} in the first data by {'its' if one else 'their'} values. "
-            f"{'It was' if one else 'They were'} left out, although this can happen by chance."
-        )
+            f"{'It was' if one else 'They were'} left out, although this can happen by chance. {gone}"
+        ).strip()
     how = [
         f"{numbers:,} by {'its' if numbers == 1 else 'their'} number in GEO" if numbers else "",
         f"{values:,} by {'its' if values == 1 else 'their'} values, under another number"
@@ -456,7 +467,10 @@ def same_text(same):
         f"data: {' and '.join(filter(None, how))}. {'It was' if found == 1 else 'They were'} left out."
     )
     # A match by values can be missed, and a person can have given two samples.
-    return text + " The two studies share people, so a few more may be in both without being found."
+    text += (
+        " The two studies share people, so a few more may be in both without being found. " + gone
+    )
+    return text.strip()
 
 
 # The plan
@@ -738,7 +752,7 @@ def chance_of(first, plan):
     if not first["rows"] or not rows:
         return ""
     worth = rows
-    both = bool(settled["person"]["several"])
+    both = dataset_groups.paired(settled["person"])
     if sizes and now and not first.get("paired") and not both:
         # A small group limits the precision, however large the other one is.
         worth = first["rows"] * sum(1 / n for n in sizes) / sum(1 / n for n in now)

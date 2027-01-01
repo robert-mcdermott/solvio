@@ -26,7 +26,16 @@ export type Kind = {
   // These are also in the first data of a repeat.
   shared?: boolean
 }
-export type Group = { name: string; rule: string; samples: number; people: number | null; kinds: Kind[] }
+export type Group = {
+  name: string
+  rule: string
+  samples: number
+  // Unknown if the study doesn't say it for every sample.
+  people: number | null
+  // Samples of people who have another one in the group.
+  repeated?: number
+  kinds: Kind[]
+}
 export type People = { known: boolean; blank: number; count: number; several: number; how: string }
 // The groups have no value in common if a fact sets them apart.
 export type Beside = { fact: string; groups: string[]; chosen: boolean; apart: boolean; warn: boolean }
@@ -53,17 +62,22 @@ export type GroupAnswer = {
   kind: 'groups' | 'samples' | 'none' | 'missing' | 'unclear' | 'several' | 'same' | 'genes'
   why: string
   groups: GroupCard | null
-  // For a repeat: what the comparison with the first data found.
+  // For a repeat: what the comparison with the first data found, and why these groups are too small for it.
   same?: string
+  few?: string
   genes?: string[]
   study?: string
   place?: { project: string | null; folder: string }
 }
+/** The wish that goes to the model with a change. The question holds all of a long one. */
+export const wishOf = (change: string) =>
+  change.length > 1000 ? 'Choose the samples that the changed question needs.' : change
+
 // What the server keeps with a question.
 export type Grouping = {
   study: string
   title: string
-  groups: { name: string; rule: string; samples: number; people: number | null; added?: string[]; removed?: string[] }[]
+  groups: { name: string; rule: string; samples: number; people: number | null; repeated?: number; added?: string[]; removed?: string[] }[]
   compare: number
   every: string
   left: number
@@ -122,16 +136,19 @@ export function sizeOf(group: Pick<Group, 'samples' | 'people'>) {
 export const geneValues = (scale: string) =>
   'The study’s gene values ' + (scale.startsWith('whole') ? 'are ' : 'go ') + scale + '.'
 
-export function peopleText(person: People, groups: Pick<Group, 'samples' | 'people'>[]) {
+export function peopleText(person: People, groups: Pick<Group, 'samples' | 'people' | 'repeated'>[]) {
   if (!person.known)
     return 'The study doesn’t record whether one person gave several samples. Each sample counts as a separate person.'
   const said = []
   if (person.several)
     said.push(
       (person.several === 1 ? 'One person has' : person.several.toLocaleString('en-US') + ' people have') +
-        ' samples in more than one group. The analysis has to compare each person with themselves.',
+        ' samples in more than one group. ' +
+        (person.several < person.count / 4
+          ? 'That is too few to compare each person with themselves, so their samples count as separate.'
+          : 'The analysis has to compare each person with themselves.'),
     )
-  if (groups.some((g) => g.people && g.people < g.samples))
+  if (groups.some((g) => g.repeated || (g.people && g.people < g.samples)))
     said.push('Some people gave several samples to one group. Each person counts once.')
   if (person.blank)
     said.push('For ' + amount(person.blank, 'sample') + ', the study doesn’t say whose ' + (person.blank === 1 ? 'it is.' : 'they are.'))

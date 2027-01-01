@@ -290,6 +290,8 @@ class Node:
         n = self.shape[0] if self.shape else 1
         if len(self.shape) > 1 or n > MAX_CELLS:
             raise Unknown("Not a column")
+        if n * size > 8 * MAX_CELLS:
+            raise Unknown("Too large")
         body = self.message(8)
         if not body or body[0] != 3:
             raise Unknown("Newer layout")

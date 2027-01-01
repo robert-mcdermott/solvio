@@ -517,11 +517,15 @@ def on_worker(groups, counted):
 def too_few_cells(name, contents, counts, group):
     """How many donors a group can have, if it is about those with enough cells in a large file.
 
-    A list of donors has one row for each, so "at least 10" can't mean the rows of that list.
+    A list of donors has one row for each, so "at least 10" can't mean the rows of that list. The
+    confirmed samples have one for each sample of a donor, and never one for a cell.
     """
     if name not in contents or not counts or not group.each or group.least < 2:
         return 0
-    if count_units(name, contents[name], group.model_copy(update={"least": 2})) != 0:
+    if (
+        name != GROUPS
+        and count_units(name, contents[name], group.model_copy(update={"least": 2})) != 0
+    ):
         return 0
     return count_units(name, contents[name], group.model_copy(update={"least": 1}))
 
@@ -559,7 +563,9 @@ def check_groups(result, contents, counts=None):
                 problems.append(f"groups: “{g.label}” uses a column that {name} does not have.")
             elif not n:
                 problems.append(f"groups: no row of {name} has {rule}. Use the file’s own values.")
-            elif n - out <= g.n <= n:
+            elif n - out <= g.n <= n or (
+                name == GROUPS and name in contents and g.n == people_in(contents[name], g)
+            ):
                 continue
             elif g.each and not g.where and g.n < n and any(o.where for o in groups):
                 # An extra part of the groups, such as “without the person in both”. No condition on a
@@ -590,8 +596,8 @@ def check_groups(result, contents, counts=None):
                     f"groups: “{g.label}” has {g.n} rows. {name} has {n} where {rule}, and {out} "
                     "rows were excluded. Correct the count and anything computed from it, or add the "
                     "missing conditions to where. If rows were left out only because of blanks, list "
-                    "the columns in without_blanks_in. If n counts something other than rows of this "
-                    "file, such as patients with several rows each, leave where empty."
+                    "the columns in without_blanks_in. "
+                    + (PEOPLE if name == GROUPS else OTHER)
                     + (PART if name == GROUPS and len(contents) > 1 else "")
                 )
     return problems
@@ -599,10 +605,22 @@ def check_groups(result, contents, counts=None):
 
 # The file with the samples that a researcher confirmed for a public study.
 GROUPS = "groups.csv"
+PEOPLE = 'If n counts people and some gave several samples, keep where and add each="person".'
+OTHER = (
+    "If n counts something other than rows of this file, such as patients with several rows each, "
+    "leave where empty."
+)
 PART = (
     " If this is only a part of a confirmed group, such as the people with a mutation, give in file the "
     "table with the column that divides it, and in where that column."
 )
+
+
+def people_in(data, group):
+    """How many people a confirmed group has, if it doesn't say that it counts them."""
+    if group.each:
+        return None
+    return count_units(GROUPS, data, group.model_copy(update={"each": "person", "least": 1}))
 
 
 def elsewhere(column, name, contents):
@@ -876,12 +894,14 @@ def sentences_of(text):
     return re.split(r"(?<=[.!?])\s+(?=[A-Z“\"])", text.strip())
 
 
-LONG_DECIMAL = re.compile(r"(?<![\w./])\d+\.\d{7,}(?:[eE][-+]?\d+)?(?![\w/])")
+LONG_DECIMAL = re.compile(
+    r"(?<![\w./])(?<!\d,)(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{7,}(?:[eE][-+]?\d+)?(?![\w/])"
+)
 
 
 def shortened(answer):
     """The prose with numbers such as 0.17952541633609737 rounded as in the table below it."""
-    return LONG_DECIMAL.sub(lambda m: number(float(m[0])), answer)
+    return LONG_DECIMAL.sub(lambda m: number(float(m[0].replace(",", ""))), answer)
 
 
 def without_strays(answer, result, context="", strays=stray_numbers):

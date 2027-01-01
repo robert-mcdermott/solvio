@@ -119,7 +119,11 @@ def test_the_chance_to_see_the_effect_grows_with_the_rows():
 def test_the_chance_on_a_public_study_uses_the_sizes_of_its_groups():
     def plan(*sizes, several=0):
         groups = [dict(samples=n, people=None) for n in sizes]
-        return dict(grouping=dict(groups=groups, person=dict(known=False, several=several)))
+        return dict(
+            grouping=dict(
+                groups=groups, person=dict(known=False, several=several, count=sum(sizes))
+            )
+        )
 
     first = dict(FIRST, rows=100, read=100, sizes=[50, 50])
     even, uneven = repeats.chance_of(first, plan(50, 50)), repeats.chance_of(first, plan(95, 5))

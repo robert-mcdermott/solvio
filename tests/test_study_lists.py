@@ -259,6 +259,25 @@ def test_the_old_list_stays_if_the_new_one_is_missing_or_far_too_short(web):
     assert len(StudyList.objects.get(pk=CBIO).content) == 8
 
 
+def test_an_empty_list_is_never_kept(web):
+    studies, web.portal.studies = web.portal.studies, []
+    ((trace,), _) = find(CBIO, "bladder cancer")
+    assert trace["failure"] == "invalid_response"
+    study_lists.wanted(CBIO)
+    renew()
+    study_lists._held.clear()
+    assert not StudyList.objects.exclude(fetched=None).exists()
+    web.portal.studies = studies
+    assert find(CBIO, "bladder cancer")[1]
+
+
+def test_a_study_with_an_unusual_name_does_not_stop_a_search(web):
+    web.portal.studies.append({**web.portal.study, "studyId": "Foo-msk"})
+    ((trace,), found) = find(CBIO, "bladder cancer")
+    assert found and "Foo-msk" not in [r["key"] for r in found]
+    assert "failure" not in trace
+
+
 def test_a_blocked_service_is_not_renewed(web, settings):
     find(CBIO, "bladder cancer")
     age(CBIO)

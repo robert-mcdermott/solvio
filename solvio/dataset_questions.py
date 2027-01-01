@@ -10,6 +10,7 @@ import hashlib
 from uuid import UUID
 
 from asgiref.sync import sync_to_async
+from django.contrib.auth.models import User
 from django.db import IntegrityError, transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
@@ -26,16 +27,19 @@ from .access import (
     is_guest,
     limited,
     projects,
+    role_for,
     scope,
     workspace_transaction,
 )
 from .accounting import record_calls
 from .audit import record
-from .budget import settle
+from .budget import BudgetDenied, admit, settle
 from .catalog import routes
+from .db_scope import bind_workspace
 from .labs import permits, reserve_request
 from .meter import collect_calls
-from .models import CodeInput, LibraryVersion, PublicDataset, Turn
+from .models import CodeInput, Lab, LibraryVersion, PublicDataset, Turn
+from .outbound import AccessChanged, run_access
 from .providers import ProviderError
 from .search_policy import enabled_services, signature
 from .sources import CBIO, GEO
@@ -74,7 +78,8 @@ class Again(BaseModel):
 
 class Ask(BaseModel):
     model_config = {"extra": "forbid"}
-    question: str = Field(min_length=1, max_length=6000)
+    # An earlier question with a change to it, each up to 6,000 characters.
+    question: str = Field(min_length=1, max_length=12_100)
     files: list[UUID] = Field(min_length=1, max_length=5)
     route: str = ""
     modelVersion: str = Field(default="", pattern=r"^([a-f0-9]{64})?$")
@@ -130,11 +135,26 @@ def lacking(study, question):
     return [g for g in dataset_fit.genes_of(question) if g.casefold() not in held]
 
 
-def without(genes):
+NO_VALUES = (
+    "This study has no values for {}. Its samples were not tested for it, so saving the study again "
+    "doesn’t help. Another study may have them."
+)
+
+
+def unmeasured(study, question):
+    """The genes that a question names and for which a tumor study has nothing at all."""
+    held = {g.casefold() for g in study.get("unmeasured", ())}
+    return [g for g in dataset_fit.genes_of(question) if g.casefold() in held]
+
+
+def named(genes):
     first = genes[:3] if len(genes) < 4 else [*genes[:3], "others"]
-    named = " and ".join(filter(None, [", ".join(first[:-1]), first[-1]]))
+    return " and ".join(filter(None, [", ".join(first[:-1]), first[-1]]))
+
+
+def without(genes):
     return (
-        f"The saved study doesn’t have {named} yet. cBioPortal gives out chosen genes only, so add "
+        f"The saved study doesn’t have {named(genes)} yet. cBioPortal gives out chosen genes only, so add "
         f"{'it' if len(genes) == 1 else 'them'} first."
     )
 
@@ -165,40 +185,80 @@ def shown(samples, values, card, asked):
 @sync_to_async
 @transaction.atomic
 @workspace_transaction
-def opened(request, data, route, holds):
-    """Check access, and the budget if a model is asked. Returns the tables or a refusal."""
-    lab = scope(request, lock=bool(route))
+def opened(request, data, route):
+    """Check access. Returns the tables or a refusal."""
+    lab = scope(request)
     if not allowed(request.user) or is_guest(request.user):
-        return None, None, error("Sign in to choose the samples of a study.", 401)
+        return None, error("Sign in to choose the samples of a study.", 401)
     if route and not permits(lab, route, data.reasoning):
-        return None, None, error("This model or reasoning level is disabled for the lab.", 403)
-    found = tables(request, lab, data.files)
-    if found and route:
-        origin = of_study(next(iter(found.values())))
-        if denied := reserve_request(lab, route, holds=holds, stage=groups.STAGES[0]):
-            return None, None, denied
+        return None, error("This model or reasoning level is disabled for the lab.", 403)
+    return tables(request, lab, data.files), None
+
+
+class Paid:
+    """The model calls of one request. Each has its own place in the budget of the lab."""
+
+    def __init__(self, request, route, level):
+        self.user, self.route, self.level = request.user, route, level
+        self.request, self.lab, self.calls, self.holds = request, None, [], {}
+
+    @sync_to_async
+    @transaction.atomic
+    def begin(self, accession):
+        """Count the request and say what the study is about, or refuse it."""
+        lab = scope(self.request, lock=True)
+        bind_workspace(self.user.pk, lab.pk if lab else None)
+        if not permits(lab, self.route, self.level):
+            return None, error("This model or reasoning level is disabled for the lab.", 403)
+        if denied := reserve_request(lab, self.route):
+            return None, denied
+        self.lab = lab.pk if lab else None
         record(
             lab,
-            request.user,
+            self.user,
             "Groups of a study requested",
-            route=route.id,
-            reasoning=data.reasoning,
-            study=origin["accession"],
+            route=self.route.id,
+            reasoning=self.level,
+            study=accession,
         )
-        return found, about(origin["accession"]), None
-    return found, {}, None
+        return about(accession), None
 
+    def permitted(self, lab):
+        """Whether this person may still use the model, such as after a change in the lab."""
+        if not User.objects.filter(pk=self.user.pk, is_active=True).exists():
+            return False
+        return not self.lab or bool(
+            lab and role_for(lab, self.user.pk) and permits(lab, self.route, self.level)
+        )
 
-@sync_to_async
-@transaction.atomic
-@workspace_transaction
-def closed(request, route, calls, holds, level):
-    """Record what the model calls used. Says whether this model may still be used."""
-    lab = scope(request, lock=True)
-    if lab and calls:
-        record_calls(lab.pk, route, calls)
-        settle(lab.pk, calls, holds)
-    return permits(lab, route, level)
+    @sync_to_async
+    @transaction.atomic
+    def check(self):
+        bind_workspace(self.user.pk, self.lab)
+        return self.permitted(Lab.objects.filter(pk=self.lab).first() if self.lab else None)
+
+    @sync_to_async
+    @transaction.atomic
+    def reserve(self, stage):
+        bind_workspace(self.user.pk, self.lab)
+        self.holds[stage] = admit(self.lab, self.route, reserve=True)
+
+    @sync_to_async
+    @transaction.atomic
+    def end(self):
+        """Record what the calls used, also for somebody who was removed from the lab meanwhile."""
+        bind_workspace(self.user.pk, self.lab)
+        lab = Lab.objects.select_for_update().filter(pk=self.lab).first() if self.lab else None
+        if lab:
+            record_calls(lab.pk, self.route, self.calls)
+            sent = {c["stage"] for c in self.calls}
+            # A call that was never sent costs nothing.
+            unsent = [{"stage": s, "usd": "0"} for s in self.holds if s not in sent]
+            settle(lab.pk, [*self.calls, *unsent], self.holds)
+        return self.permitted(lab)
+
+    def calling(self):
+        return run_access({}, frozenset(), self.check, self.reserve)
 
 
 def behind(request, lab, files):
@@ -217,7 +277,8 @@ def in_both(request, lab, entry, now):
     """The samples of a study that are also in the data of an earlier answer. See same_samples."""
     from . import repeats
 
-    return repeats.same_samples(behind(request, lab, entry["files"]), now)
+    named = dict.fromkeys(f["study"] for f in entry["files"] if f.get("study"))
+    return repeats.same_samples(behind(request, lab, entry["files"]), now, list(named))
 
 
 @sync_to_async
@@ -261,15 +322,14 @@ async def ask(request):
         not route or route.fingerprint != data.modelVersion or not route.accepts(data.reasoning)
     ):
         return error("The selected model changed. Review the model settings.", 409)
-    holds, calls = {}, []
-    found, told, refused = await opened(request, data, route, holds)
+    found, refused = await opened(request, data, route)
     if refused:
         return refused
     if found is None:
         return answer("none")
     if not found:
         return answer("several", SEVERAL)
-    allowed_still = True
+    paid, allowed_still = None, True
     try:
         if not (samples := found.get("samples")):
             raise groups.Unclear(
@@ -288,23 +348,33 @@ async def ask(request):
         about_both = {"same": repeats_text(first["same"])} if first else {}
         if data.rules:
             earlier = await sync_to_async(groups.card)(study, data.rules)
-        if not applying and not data.withoutGenes and (genes := lacking(study, data.question)):
-            place = {
-                "project": research_files.space_of(samples.file),
-                "folder": samples.file.folder,
-            }
-            return answer(
-                "genes", without(genes), genes=genes, study=study["accession"], place=place
-            )
+        if not applying and not data.withoutGenes:
+            if genes := lacking(study, data.question):
+                place = {
+                    "project": research_files.space_of(samples.file),
+                    "folder": samples.file.folder,
+                }
+                return answer(
+                    "genes", without(genes), genes=genes, study=study["accession"], place=place
+                )
+            if genes := unmeasured(study, data.question):
+                return answer("genes", NO_VALUES.format(named(genes)), genes=genes)
         if applying:
-            if first and (why := repeats_few(earlier)):
-                return answer("same", why)
+            # The groups stay on the screen, so that the change can be undone.
+            few = repeats_few(earlier) if first else ""
             return answer(
                 "groups" if len(data.rules.groups) > 1 else "samples",
                 card=shown(samples, found.get("values"), earlier, data.files),
                 **about_both,
+                **({"few": few} if few else {}),
             )
-        with collect_calls(calls):
+        # Nothing was paid for so far, and nobody's requests were counted.
+        paid = Paid(request, route, data.reasoning)
+        told, refused = await paid.begin(study["accession"])
+        if refused:
+            paid = None
+            return refused
+        with collect_calls(paid.calls), paid.calling():
             async with asyncio.timeout(SECONDS):
                 kind, why, card = await groups.propose(
                     route,
@@ -322,20 +392,26 @@ async def ask(request):
         return error("The samples table could not be read. Try again.", 503)
     except (ProviderError, TimeoutError):
         return error("The model didn’t answer. Try again or choose another model.", 502)
+    except BudgetDenied as exc:
+        return error(str(exc), 429)
+    except AccessChanged:
+        allowed_still = False
     finally:
-        if route:
-            allowed_still = await closed(request, route, calls, holds, data.reasoning)
+        if paid:
+            allowed_still = await paid.end() and allowed_still
     if not allowed_still:
         return error("The model settings changed. Review them and try again.", 403)
     if card and data.rules and data.rules.moves:
         # A move stays as long as the same samples still belong together.
-        kept = groups.moved(study, card, data.rules.moves)
+        kept = groups.moved(study, card, data.rules)
         card = dict(kept or card, note="" if kept else MOVED)
     if first and card and (few := repeats_few(card)):
-        return answer("same", few, calls=calls)
+        if not data.rules:
+            return answer("same", few, calls=paid.calls)
+        about_both["few"] = few
     if card:
         card = shown(samples, found.get("values"), card, data.files)
-    return answer(kind, why, card, calls, **about_both)
+    return answer(kind, why, card, paid.calls, **about_both)
 
 
 # A study for a finding
@@ -375,11 +451,12 @@ def search(request):
         with transaction.atomic():
             research_files.authorize(request)
             lab = enter(request, route, data.reasoning)
+            # A refusal undoes the count of this request.
             if GEO not in enabled_services(lab):
-                return error("GEO isn’t available in this workspace.", 403)
+                raise Refused(error("GEO isn’t available in this workspace.", 403))
             project = get_object_or_404(projects(request), pk=data.project)
             if not (found := studies.finding(request.user, lab, project.pk, data)):
-                return error("This finding is no longer in the project.", 404)
+                raise Refused(error("This finding is no longer in the project.", 404))
             entry, _, chosen = found
             first = repeats.record(entry, chosen)
             behind = {f["study"] for f in entry["files"] if f.get("study")}

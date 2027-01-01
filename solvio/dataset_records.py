@@ -19,7 +19,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET
 
 from . import cbioportal, cellxgene, geo_files, geo_records, study_lists
-from .access import allowed, error, is_guest, scope
+from .access import allowed, error, is_guest, limited, scope
 from .geo_records import Unusable
 from .models import PublicDataset
 from .search_policy import search_access
@@ -35,6 +35,9 @@ SOON = timedelta(seconds=15)
 LEASE = timedelta(minutes=5)
 SECONDS = 60
 PRIVATE = {"Cache-Control": "private, no-store"}
+# How many new studies one person may look up in a minute, and how many may wait for the worker.
+LOOKUPS = 30
+WAITING = 200
 # Rows of the samples table that the interface gets at once.
 SHOWN = 200
 
@@ -86,9 +89,13 @@ def keep(accession, record=None, problem=""):
     if record is not None:
         found["content"] = geo_records.pack(record)
     try:
-        PublicDataset.objects.update_or_create(pk=accession, defaults=found)
-    except DatabaseError as exc:
+        with transaction.atomic():
+            PublicDataset.objects.update_or_create(pk=accession, defaults=found)
+    except (DatabaseError, ValueError) as exc:
         log.warning("A public study was read but not stored (%s)", type(exc).__name__)
+        # Whoever waits for it hears that it failed.
+        waiting = PublicDataset.objects.filter(pk=accession)
+        waiting.update(asked=None, claimed=None, fetched=now, problem="record")
 
 
 def stored(accession):
@@ -241,6 +248,9 @@ def show(request, accession):
             return error(f"{kind.name} isn’t available in this workspace.", 403)
         row = PublicDataset.objects.filter(pk=accession).first()
         if not current(row) and not (row and row.asked):
+            waiting = PublicDataset.objects.filter(asked__isnull=False).count()
+            if limited(request, "dataset-records", LOOKUPS) or waiting >= WAITING:
+                return error("Too many studies are being looked up. Wait a minute.", 429)
             now = timezone.now()
             PublicDataset.objects.get_or_create(pk=accession, defaults=dict(asked=now, used=now))
             PublicDataset.objects.filter(pk=accession, asked=None).update(asked=now, used=now)

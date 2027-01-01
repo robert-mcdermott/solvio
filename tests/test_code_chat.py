@@ -660,6 +660,29 @@ def test_a_part_of_a_confirmed_group_is_counted_in_the_table_that_divides_it():
     assert problems(file="s_samples.csv", where=dict(BAP1="yes")) == []
 
 
+def test_a_confirmed_group_can_be_counted_in_people():
+    """Two polyps of one person are two rows, and the program compares people."""
+    data = b"sample,group,person\n1,adenoma,a\n2,adenoma,a\n3,adenoma,b\n4,serrated,c\n"
+
+    def problems(n, name="groups.csv"):
+        group = dict(label="adenoma", n=n, file=name, where=dict(group="adenoma"))
+        parsed = code_contract.Result.model_validate(
+            dict(
+                status="answered",
+                rows=[dict(file=name, read=4, used=4)],
+                estimates=[dict(name="x", value=1)],
+                groups=[group],
+            )
+        )
+        return code_contract.check_groups(parsed, {name: data})
+
+    assert problems(3) == problems(2) == []
+    # The condition has to stay, because every confirmed group must be listed.
+    (told,) = problems(1)
+    assert 'keep where and add each="person"' in told and "leave where empty" not in told
+    assert "leave where empty" in problems(2, "mine.csv")[0]
+
+
 def test_an_extra_part_of_the_people_needs_no_condition():
     data = b"group,person\nill,a\nill,b\nwell,c\nwell,a\n"
 
@@ -1230,6 +1253,9 @@ def test_a_program_that_cannot_be_read_goes_back_without_a_run(desk):
 
 def test_long_decimals_in_an_answer_are_rounded():
     short = code_contract.shortened
+    assert short("12,005.1234567 and 1,234,567.12345678 cells") == short(
+        "12005.1234567 and 1234567.12345678 cells"
+    )
     assert short("0.17952541633609737, p=0.0000111627908, -0.1964779005524862.") == (
         "0.1795, p=1.116e-05, -0.1965."
     )

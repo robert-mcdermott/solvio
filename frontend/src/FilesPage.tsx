@@ -46,7 +46,8 @@ import { PdfPages } from './PdfPages'
 import { alertLabels } from './publications'
 import { CellsPreview, type CellsFile } from './CellsPreview'
 import { FileOrigin } from './FileOrigin'
-import { AddDataset, DatasetPanel, StudyCopies } from './PublicDatasets'
+import { AddDataset, DatasetPanel, StudyCopies, refresh as refreshStudies } from './PublicDatasets'
+import { collectionOf } from './geoStudies'
 import { isCells, isKept, isSavedTable, keptProblem, MAX_BYTES } from './tableFiles'
 import { isWorkbook } from './workbook'
 import { libraryFile, MAX_READ, saveFile, type Entry, type Inventory, type Version } from './libraryInput'
@@ -212,6 +213,20 @@ export function FilesPage({ ws, start, ask, compare, openChat, back }: {
     return () => document.removeEventListener('click', outside)
   }, [menu])
 
+  useEffect(() => {
+    if (!study) return
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) setStudy('')
+    }
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  }, [study])
+  // Whether studies of the collection that a file came from can be looked up here.
+  const offered = (f: Entry) => {
+    const from = collectionOf(f.versions.find((v) => v.study)?.study ?? '')
+    return !!from && !!ws.publicDatasets?.collections.includes(from)
+  }
+
   const without = (id: string) =>
     setGone((list) => (Array.isArray(list) ? list.filter((f) => f.id !== id) : list))
 
@@ -223,6 +238,7 @@ export function FilesPage({ ws, start, ask, compare, openChat, back }: {
     setQuery('')
     setPicked([])
     setOpenId('')
+    setStudy('')
     setMenu('')
     setError('')
     setToast(undefined)
@@ -238,6 +254,7 @@ export function FilesPage({ ws, start, ask, compare, openChat, back }: {
       const next = await run()
       if (!live.current) return false
       if (next) setData(next)
+      if (ws.publicDatasets) void refreshStudies()
       setToast(done)
       return true
     } catch (e) {
@@ -656,7 +673,10 @@ export function FilesPage({ ws, start, ask, compare, openChat, back }: {
                           setPicked(e.target.checked ? [...picked, f.id] : picked.filter((id) => id !== f.id))
                         }
                       />
-                      <button type="button" className="file-name" onClick={() => setOpenId(f.id)}>
+                      <button type="button" className="file-name" onClick={() => {
+                        setStudy('')
+                        setOpenId(f.id)
+                      }}>
                         <Icon name={f.name} />
                         <span>
                           <b title={f.name}>{f.name}</b>
@@ -774,8 +794,8 @@ export function FilesPage({ ws, start, ask, compare, openChat, back }: {
           close={() => setOpenId('')}
           show={reveal}
           openChat={openChat}
-          showStudy={ws.publicDatasets ? setStudy : undefined}
-          renew={write && ws.publicDatasets?.save ? {
+          showStudy={offered(opened) ? setStudy : undefined}
+          renew={write && ws.publicDatasets?.save && offered(opened) ? {
             project: opened.project ?? (lab ? 'lab' : null), folder: opened.folder ?? '',
           } : undefined}
           ask={() => ask([opened])}
@@ -980,7 +1000,7 @@ function Details({ file, place, mine, worker, write, busy, close, show, openChat
   }, [])
   const latest = file.versions[0]
   // The newest version from a chat or a public study. A later one can be an upload.
-  const [traced, trace] = useState(file.versions.find((v) => v.made || v.study)?.id)
+  const [traced, trace] = useState('')
   const origin = file.versions.find((v) => v.id === traced) ?? file.versions.find((v) => v.made || v.study)
   const note = reading(file, latest.size, worker)
   return (
@@ -1034,7 +1054,8 @@ function Details({ file, place, mine, worker, write, busy, close, show, openChat
       )}
       {origin && (
         <FileOrigin
-          key={'from' + origin.id}
+          // The next version of a study keeps the message that it was found.
+          key={'from' + (origin.study ? 'study' : origin.id)}
           version={origin}
           current={origin === latest}
           show={show}

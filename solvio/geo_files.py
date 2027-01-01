@@ -5,6 +5,7 @@ pages. An interrupted copy continues where it stopped, if the file hasn't change
 """
 
 import asyncio
+import errno
 import json
 import os
 import re
@@ -58,6 +59,11 @@ async def send(client, url, *, method="GET", headers=None):
     await before_request(request)
     await pace()
     return await client.send(request, stream=True, auth=None, follow_redirects=False)
+
+
+def busy(exc):
+    """Whether the server may give this file a little later."""
+    return exc.response.status_code >= 500 or exc.response.status_code == 429
 
 
 def patient(read):
@@ -241,7 +247,12 @@ async def sequenced(client, record, samples):
         url = geo.author_folder(accession) + quote(file["name"])
         try:
             plan = geo.layout(await head(client, url, enough=3), samples)
-        except (httpx.HTTPStatusError, Unusable):
+        except httpx.HTTPStatusError as exc:
+            if busy(exc):
+                # The table may be fine. Without it, the study would look useless for a month.
+                raise
+            continue
+        except Unusable:
             continue
         if plan:
             found = {"source": "authors", "url": url, "size": file["size"], "lacking": []}
@@ -279,6 +290,8 @@ async def copy(client, url, path, *, most, progress=None, until=None, send=send)
             )
         except AWAY as exc:
             if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code < 500:
+                raise
+            if getattr(exc, "errno", None) == errno.ENOSPC:
                 raise
             after = path.stat().st_size if path.exists() else 0
             # A long file may lose its connection many times, as long as it gets further.
@@ -346,8 +359,11 @@ async def copy_once(client, url, path, *, most, progress, until, send):
         await response.aclose()
 
 
-async def copy_genes(client, record, table, place):
-    """The lists that name the genes of a table. Without them the table keeps its codes."""
+async def copy_genes(client, record, table, place, *, last=False):
+    """The lists that name the genes of a table. Without them the table keeps its codes.
+
+    While the server is busy, the copy is tried again, unless this is the last try.
+    """
     chips, lists = gene_lists(record, table)
     found = {}
     if chips:
@@ -355,7 +371,11 @@ async def copy_genes(client, record, table, place):
             path = place / re.sub(r"\W+", "_", url.rsplit("/", 1)[1])
             try:
                 await copy(client, url, path, most=400 * MiB, until=until)
-            except (httpx.HTTPStatusError, Unusable, zlib.error):
+            except httpx.HTTPStatusError as exc:
+                if busy(exc) and not last:
+                    raise
+                continue
+            except (Unusable, zlib.error):
                 continue
             found["genes"], found["list"] = str(path), url
             break

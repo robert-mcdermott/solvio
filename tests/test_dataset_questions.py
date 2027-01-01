@@ -1,18 +1,34 @@
 """Groups of a public study from the proposal to the answer: access, budget, confirmation, follow-ups."""
 
+import io
 import json
+import zipfile
+from dataclasses import replace
 from datetime import timedelta
+from decimal import Decimal
+from uuid import uuid4
 
 import pytest
+from asgiref.sync import sync_to_async
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 
+from solvio import code_files, dataset_questions, research_tasks, suggested_files
 from solvio import dataset_groups as groups
-from solvio import dataset_questions, research_tasks, suggested_files
 from solvio.catalog import routes
 from solvio.meter import Meter
-from solvio.models import CodeInput, LabEvent, LibraryVersion, Turn
+from solvio.models import (
+    CodeInput,
+    LabBudget,
+    LabEvent,
+    LabUsage,
+    LibraryVersion,
+    Membership,
+    Project,
+    Turn,
+)
+from solvio.outbound import before_inference, before_request
 from solvio.providers import ProviderError
 from solvio.sources import GEO, UNIPROT
 from tests.test_code_chat import desk, final, native_pool, program, result, shared  # noqa: F401
@@ -252,6 +268,125 @@ def test_a_lab_pays_and_keeps_a_record(table):
 # The question
 
 
+@pytest.fixture
+def paying(table, monkeypatch):
+    """A lab with a budget, its tables of a study, and calls that keep to it as real ones do."""
+    d = table
+    route = replace(routes()["default"], rates=(Decimal(1), Decimal(10)))
+    monkeypatch.setattr(dataset_questions, "routes", lambda: {"default": route})
+    today = timezone.now().date()
+    LabBudget.objects.create(lab=d.lab, allowance=100_000, reserve=10_000, day=today)
+    d.headers = {"HTTP_X_SOLVIO_LAB": str(d.lab.pk)}
+    d.during = None
+
+    async def generate(system, messages, **options):
+        await before_inference(options["stage"])
+        await before_request()
+        d.asked.append(options["stage"])
+        meter = Meter(options["route"], options["stage"])
+        if d.during:
+            await sync_to_async(d.during)()
+        yield json.dumps({"kind": "groups", "why": "", **d.said.pop(0)})
+        meter.report(1000, 100)
+
+    monkeypatch.setattr(groups, "generate", generate)
+
+    def save(name, data, **origin):
+        form = {"file": SimpleUploadedFile(name, data), "project": "lab", "folder": "a"}
+        answer = d.client.post("/api/files", form, **d.headers)
+        assert answer.status_code == 200, answer.json()
+        version = LibraryVersion.objects.order_by("-created").first()
+        version.origin = {"kind": "dataset", "accession": STUDY, "title": "Airways", **origin}
+        version.save(update_fields=["origin"])
+        return str(version.pk)
+
+    def budget():
+        d.lab.refresh_from_db()
+        row = LabBudget.objects.get(lab=d.lab)
+        return {"held": row.held, "spent": row.spent, "requests": d.lab.usage_count}
+
+    d.put, d.budget = save, budget
+    return d
+
+
+def test_nothing_is_paid_when_no_model_is_asked(paying):
+    d, tumors = paying, "blca_made_2020"
+    saved = d.put(
+        "t.csv",
+        b"sample,Patient,TP53 mutated\nS1,P1,yes\nS2,P2,no\n",
+        table="samples",
+        accession=tumors,
+        collection="cBioPortal",
+        chosen=["TP53"],
+    )
+    asking = {"files": [saved], "question": "Do tumors with FGFR3 changes differ?"}
+    assert d.groups(**asking, headers=d.headers).json()["kind"] == "genes"
+    lonely = d.put("v.csv", VALUES, table="values", low=1, high=2)
+    assert d.groups([lonely], headers=d.headers).json()["kind"] == "unclear"
+    assert d.budget() == {"held": 0, "spent": 0, "requests": 0} and not d.asked
+
+
+def test_each_call_has_its_own_place_in_the_budget(paying):
+    d = paying
+    saved = d.put("s.csv", SAMPLES, table="samples", platform="GPL570")
+    d.said = [rules(), rules(compare=0), rules()]
+    assert d.groups([saved], headers=d.headers).json()["kind"] == "groups"
+    assert d.asked == list(groups.STAGES)
+    assert d.budget() == {"held": 0, "spent": 6000, "requests": 1}
+    # What is left is enough for one call and not for the one that checks it.
+    LabBudget.objects.update(allowance=17_000)
+    d.said = [rules(), rules()]
+    answer = d.groups([saved], headers=d.headers)
+    assert answer.status_code == 429 and "Insufficient lab budget" in answer.json()["error"]
+    assert d.budget() == {"held": 0, "spent": 8000, "requests": 2}
+
+
+def test_what_was_used_is_recorded_for_somebody_who_was_removed(paying, client):
+    d = paying
+    saved = d.put("s.csv", SAMPLES, table="samples", platform="GPL570")
+    bob = User.objects.create_user("bob")
+    seat = Membership.objects.create(lab=d.lab, user=bob, role="editor")
+    client.force_login(bob)
+    d.said, d.during = [rules(), rules()], lambda: seat.pk and seat.delete()
+    answer = d.groups([saved], client=client, headers=d.headers)
+    assert answer.status_code == 403
+    # The second call was not made any more.
+    assert d.asked == ["datasetGroups"] and LabUsage.objects.count() == 1
+    assert d.budget() == {"held": 0, "spent": 2000, "requests": 1}
+
+
+def test_a_refused_search_is_not_counted(paying):
+    d = paying
+    LabBudget.objects.update(allowance=None)
+    project = Project.objects.create(lab=d.lab, owner=d.user, title="Airways")
+    asking = {
+        "project": str(project.pk),
+        "entry": str(uuid4()),
+        "step": 1,
+        "estimate": "x",
+        "question": "Does it hold?",
+        "route": "default",
+        "modelVersion": routes()["default"].fingerprint,
+    }
+    answer = d.client.post(
+        "/api/public-datasets/search", asking, content_type="application/json", **d.headers
+    )
+    assert answer.status_code == 404, answer.json()
+    assert d.budget()["requests"] == 0
+
+
+def test_a_gene_that_the_study_did_not_test_is_told(table):
+    d, tumors = table, "blca_made_2020"
+    origin = {"accession": tumors, "collection": "cBioPortal", "chosen": ["TP53", "FGFR3"]}
+    text = b"sample,Patient,TP53 mutated\nS1,P1,yes\nS2,P2,no\n"
+    saved = d.save(tumors + "_samples.csv", text, "samples", **origin, unmeasured=["FGFR3"])
+    asking = {"files": [saved], "question": "Do tumors with FGFR3 changes differ by TP53?"}
+    answer = d.groups(**asking).json()
+    assert (answer["kind"], answer["genes"]) == ("genes", ["FGFR3"])
+    # Adding it once more would change nothing, so that isn't offered.
+    assert "no values for FGFR3" in answer["why"] and "place" not in answer
+
+
 def answered(**changes):
     """A result that rests on the confirmed groups."""
     sizes = {"current smokers": 3, "never smokers": 2, **changes}
@@ -297,6 +432,14 @@ def test_the_program_reads_the_confirmed_groups(table):
     assert "Left out: 1 of 6 samples." in turn.answer
     names = [c["name"] for c in plan["checks"]]
     assert groups.USED in names
+    # Nobody else has the confirmed samples, so the download brings them along.
+    packed = d.client.get(f"/api/code/analyses/{turn.pk}/bundle.zip").content
+    with zipfile.ZipFile(io.BytesIO(packed)) as archive:
+        assert archive.read("in/groups.csv") == code_files.contents(
+            CodeInput.objects.get(pk=file["input"])
+        )
+        assert "Only `groups.csv`" in archive.read("README.md").decode()
+        assert not [n for n in archive.namelist() if "samples" in n or "values" in n]
 
 
 def test_a_program_with_its_own_groups_has_to_correct_them(table):

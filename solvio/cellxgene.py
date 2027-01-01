@@ -202,6 +202,8 @@ class Labels:
     def __init__(self, node):
         self.node = node
         if node.parts is not None:
+            if "categories" not in node.parts:
+                raise hdf5.Unknown("Another kind of column")
             self.names = node["categories"].texts() if texts(node["categories"]) else None
             self.codes = node["codes"]
             if self.names is None:

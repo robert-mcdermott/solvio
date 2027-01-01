@@ -2049,6 +2049,10 @@ def pack(archive, turn, folder=""):
     if not result:
         return False
     program = "analysis." + ("R" if run.language == "r" else "py")
+    # Nobody else has the samples that the researcher confirmed, so they come along.
+    confirmed = next((f for f in plan["files"] if f.get("groups")), None)
+    chosen = CodeInput.objects.filter(pk=confirmed["input"]).first() if confirmed else None
+    beside = methods.attached(run.program) if run.language == "python" else {}
     files = "\n".join(
         f"- `in/{f['name']}` · {f['rows']:,} rows · SHA-256 `{f['sha256']}`"
         + (f" · uploaded as {f['original']}" if f["original"] != f["name"] else "")
@@ -2081,7 +2085,7 @@ def pack(archive, turn, folder=""):
 
 ## Repeat this analysis
 
-1. Place the input files in {"the" if methods.attached(run.program) else "a"} folder named `in`. They are not included here.
+1. Place the input files in {"the" if beside or chosen else "a"} folder named `in`. {f"Only `{confirmed['name']}`, the confirmed samples, is there already." if chosen else "They are not included here."}
 2. Run `{command}` with the packages below, or open `analysis.ipynb` in Jupyter to see the results and carry on from them. Both replace the saved files in `out`.
 {f"3. Compare `out/result.json` with `{notebooks.SAVED}`. The notebook does this for you." if saved else ""}
 {start_with(run)}
@@ -2096,9 +2100,10 @@ def pack(archive, turn, folder=""):
     if saved:
         archive.writestr(folder + notebooks.SAVED, saved.content())
     archive.writestr(folder + program, run.program)
-    beside = methods.attached(run.program) if run.language == "python" else {}
     for name, data in beside.items():
         archive.writestr(folder + "in/" + name, data)
+    if chosen:
+        archive.writestr(folder + "in/" + confirmed["name"], code_files.contents(chosen))
     archive.writestr(folder + "printed_output.txt", result.stdout)
     if result.stderr:
         archive.writestr(folder + "printed_errors.txt", result.stderr)

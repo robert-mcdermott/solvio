@@ -41,6 +41,22 @@ export function noLookup(text: string) {
   )
 }
 
+// Data of other people, unlike “our independent cohort” or “an external cohort that we collected”.
+const others =
+  /(?<!\b(?:my|our) (?:(?!(?:in|to|for|from|and|or|with|against|across|using|on|at|by|than|is|are)\b)[\w-]+ ){0,3})\b(?:another|other|independent|external|public(?:ly available)?) (?:[\w-]+ ){0,3}(?:stud(?:y|ies)|data ?sets?|cohorts?)\b(?! (?:that |which )?(?:we|i)(?: have| had)? (?!(?:can|could|may|might|should)\b)\w)(?! (?:from|at|in) (?:my|our)\b)/gi
+const search = [
+  /\b(?:holds?(?: up| true)?|replicate[sd]?|reproduce[sd]?|validated?|confirmed|generali[sz]es?|true|seen|found|present|visible|the same) (?:in|across|with|on|to) (?:an? |any |some |the )?ELSEWHERE/,
+  /(?<!\bhow (?:do|should|would) (?:i|we) )\b(?:check|test|validate|verify|replicate|reproduce|confirm|repeat) (?:[\w-]+ ){0,8}(?:in|on|with|using|against|across) (?:an? |any |some |the )?ELSEWHERE/i,
+  /\b(?:is|are) there (?:an? |any |some )?ELSEWHERE/i,
+  /(?<!\b(?:we|i) )\b(?:find|search|look|looking) (?:for |in |up |me )?(?:an? |any |some |the )?ELSEWHERE/i,
+  /\bwhich ELSEWHERE/i,
+]
+/** Whether a question asks to look for a result in other people’s data, and not only speaks of them. */
+function asksElsewhere(q: string) {
+  const named = q.replace(others, 'ELSEWHERE')
+  return search.some((pattern) => pattern.test(named))
+}
+
 // This is a per-message choice. An old answer's retrieval method is not a
 // preference for the next question. Explicit source limits are handled upstream.
 export function conversationRoute(
@@ -109,10 +125,7 @@ export function conversationRoute(
     )
   // “Our data show X. Does it hold in another dataset?” asks for a public study. The words of the
   // search come from the planner, as for any other question.
-  const elsewhere =
-    /\b(?:another|other|independent|external|public(?:ly available)?) (?:[\w-]+ ){0,3}(?:stud(?:y|ies)|data ?sets?|cohorts?)\b/i.test(
-      q,
-    ) && !/\b(?:private|confidential|patient id|uploaded|attached|this file|with (?:my|our))\b/i.test(q)
+  const elsewhere = asksElsewhere(q) && !/\b(?:private|confidential|patient id|uploaded|attached|this file|with (?:my|our))\b/i.test(q)
   if (personal && (elsewhere ? restricted : !namedDatabase || named.length)) return discussion
   if (!webRequest && !sources.size) {
     for (const source of named) sources.add(source)

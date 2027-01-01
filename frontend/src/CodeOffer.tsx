@@ -5,7 +5,7 @@ import type { Inventory } from './libraryInput'
 import { fileSize, type CodeLanguage, type CodeWorker } from './generatedCode'
 import { isCells, isKept, keptProblem } from './tableFiles'
 import { SampleGroups, useGroups, type StudyRequest } from './SampleGroups'
-import { confirmedOf } from './studyGroups'
+import { confirmedOf, wishOf } from './studyGroups'
 import { WorkerStatus } from './WorkerStatus'
 import { quoted } from './requestMatch'
 
@@ -100,7 +100,7 @@ export function CodeOffer({
   }, [several])
   const second = check ? models.find((m) => m.id === other) : undefined
   const parent = offer.parent
-  const groups = useGroups(study, { route: model.id, reasoning, modelVersion: model.version })
+  const groups = useGroups(study, { route: model.id, reasoning, modelVersion: model.version, name: model.model })
   const asked = question.trim()
   // A change to an earlier answer starts from the groups that it used.
   const before = study?.earlier
@@ -112,7 +112,7 @@ export function CodeOffer({
       {
         question: whole,
         rules: before?.rules,
-        comment: !before || same ? undefined : parent?.answered ? asked : 'Choose the samples that this question needs.',
+        comment: !before || same ? undefined : parent?.answered ? wishOf(asked) : 'Choose the samples that this question needs.',
         withoutGenes,
       },
       asked,
@@ -132,18 +132,29 @@ export function CodeOffer({
     read.current = versions
     chooseSamples()
   }, [versions])
+  const live = useRef(true)
+  useEffect(() => {
+    live.current = true
+    return () => {
+      live.current = false
+    }
+  }, [])
   async function newer(saved: { file: string; name: string }[]) {
     const { files } = await api<Inventory>('files')
-    renew(
-      offer.files.map((f) => {
-        const file = f.version && files.find((x) => x.name === f.name && saved.some((s) => s.file === x.id))
-        return file ? { ...f, version: file.versions[0].id, size: file.versions[0].size } : f
-      }),
-    )
+    // Another chat can be open by now.
+    if (!live.current) return
+    const next = offer.files.map((f) => {
+      const file = f.version && files.find((x) => x.name === f.name && saved.some((s) => s.file === x.id))
+      return file ? { ...f, version: file.versions[0].id, size: file.versions[0].size } : f
+    })
+    // A gene without any value changes no table. The answer then says so.
+    if (next.every((f, i) => f.version === offer.files[i].version)) chooseSamples()
+    else renew(next)
   }
   // The question changed since the samples were chosen, or they were never chosen.
   const unchosen =
-    !!study && !!asked && !groups.work && !groups.problem && !groups.skipped && groups.asked !== asked
+    !!study && !!asked && !groups.work && !groups.skipped && groups.asked !== asked &&
+    !(groups.problem && groups.failed === asked)
   const settled = groups.settled(asked)
   const confirmed = settled && !groups.skipped && groups.card
   const start = review ? 'Plan the steps' : 'Start research'

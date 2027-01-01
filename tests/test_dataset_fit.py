@@ -192,10 +192,60 @@ def test_words_that_every_study_has_are_not_searched(terms, kept):
         ("What do GSE12 and gse34 measure?", ["GSE12", "GSE34"]),
         ("Is there a study like GSE12?", []),
         ("Is GSE12 larger than another study?", []),
+        ("NQO1 is higher in GSE12. Does it hold in a different cohort?", []),
+        ("Does the difference in GSE12 hold in other cohorts?", []),
+        ("Can I replicate the finding of GSE12 elsewhere?", []),
+        ("NQO1 was up in GSE12. Is there a public dataset where I can check that?", []),
+        ("Find an independent study to confirm GSE12.", []),
+        ("Can GSE12 confirm that NQO1 is higher in smokers?", ["GSE12"]),
+        ("Is there survival data in GSE12?", ["GSE12"]),
+        ("Which study is larger, GSE12 or GSE34?", ["GSE12", "GSE34"]),
     ],
 )
 def test_a_question_can_name_its_studies(question, found):
     assert dataset_fit.named(question) == found
+
+
+@pytest.mark.parametrize(
+    ("question", "first"),
+    [
+        ("NQO1 was up in GSE900004. Does it hold in a different cohort of airway cells?", True),
+        ("Is there a study like GSE900004 of airway cells?", False),
+    ],
+)
+def test_a_search_for_other_data_does_not_ask_for_the_named_study(monkeypatch, question, first):
+    async def planned(*args, **kwargs):
+        return ["GSE900004", "smokers", "airway"], GEO, []
+
+    monkeypatch.setattr(evidence, "plan", planned)
+    found = asyncio.run(evidence.prepare("research", question, [], [GEO], None))
+    assert found["terms"] == ["smokers", "airway"]
+    assert found.get("analysed") == (["GSE900004"] if first else None)
+
+
+def test_values_that_differ_by_a_sign_are_counted_apart():
+    days = [[f"day: {d}" for d in (-7, -7, 0, 7, 7, 70)]]
+    week = [group("before", "-7", fact="day"), group("one week after", "7", fact="day")]
+    kept = judged({"groups": week}, record(facts=days))
+    assert [g["samples"] for g in kept["groups"]] == [2, 2]
+    cells = [[f"cells: {c}" for c in ("CD4-", "CD4-", "CD4+", "CD4", "non-smoker", "non smoker")]]
+    named = [group("negative", "CD4-", fact="cells"), group("others", "Non_Smoker", fact="cells")]
+    kept = judged({"groups": named}, record(facts=cells))
+    assert [g["samples"] for g in kept["groups"]] == [2, 2]
+
+
+def test_a_record_without_a_date_can_be_shown():
+    assert dataset_fit.about({**record(), "released": None})["year"] == ""
+
+
+def test_a_step_of_a_task_searches_as_its_plan_says(ncbi):
+    found = {"sources": [GEO], "lookups": [{"kind": GEO, "terms": ["smokers", "airway"]}]}
+
+    async def steps():
+        return [r async for r in evidence.collect({**found, "readDatasets": 12}, {})]
+
+    ((_, (attempts, records)),) = asyncio.run(steps())
+    assert [a["limit"] for a in attempts] == [12, 12] and len(records) == 4
 
 
 def plan(*terms, **more):

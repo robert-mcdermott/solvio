@@ -25,13 +25,18 @@ export function FileOrigin({ version, current, show, openChat, place, showStudy 
   const [problem, setProblem] = useState('')
   useEffect(() => {
     let live = true
+    setProblem('')
     api<Origin | DatasetOrigin>('files/versions/' + version.id + '/origin')
       .then((o) => live && setFound(o))
-      .catch((e: Error) => live && setProblem(e.message))
+      .catch((e: Error) => {
+        if (!live) return
+        setFound(undefined)
+        setProblem(e.message)
+      })
     return () => {
       live = false
     }
-  }, [])
+  }, [version.id])
   const study = answer?.kind === 'dataset' ? answer : undefined
   const found = answer?.kind === 'dataset' ? undefined : answer
   const from = found && sources(found.programs)

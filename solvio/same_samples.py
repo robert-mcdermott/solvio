@@ -161,24 +161,37 @@ def of_study(version):
     return origin if origin.get("kind") == "dataset" else None
 
 
+def recorded(accession):
+    """The samples of a study in its record in GEO, as far as Solvio has read it."""
+    stored = PublicDataset.objects.filter(pk=accession).exclude(content=None).first()
+    return geo.unpack(stored.content)["samples"] if stored else []
+
+
 def listed(version):
     """The samples of a saved table, with other numbers that GEO knows for them."""
     origin = of_study(version)
-    stored = PublicDataset.objects.filter(pk=origin["accession"]).exclude(content=None).first()
-    known = {s["sample"]: s for s in geo.unpack(stored.content)["samples"]} if stored else {}
+    known = {s["sample"]: s for s in recorded(origin["accession"])}
     return [known.get(n, {"sample": n}) for n in origin.get("samples", ())]
 
 
-def between(first, now):
+def between(first, now, named=()):
     """Samples of a study that are also in earlier data, by their numbers in the new study.
 
     first are the saved tables behind the earlier result, and now has the new ones, as {"samples": …,
-    "values": …}. Says which were found by number, which by their values, and whether values could be
-    compared.
+    "values": …}. named are the studies that the earlier result used. Their tables may have been
+    deleted since, and then their records say which samples they had. Says which samples were found by
+    number, which by their values, whether values could be compared, and of which studies nothing is
+    left.
     """
     studies = [v for v in first if of_study(v)]
     samples = listed(now["samples"])
-    old = [s for v in studies if of_study(v)["table"] == "samples" for s in listed(v)]
+    before = {}
+    for version in studies:
+        before.setdefault(of_study(version)["accession"], []).extend(listed(version))
+    for accession in named:
+        before[accession] = before.get(accession) or recorded(accession)
+    old = [s for own in before.values() for s in own]
+    missing = sorted(accession for accession, own in before.items() if not own)
     same = set(geo.shared(old, samples))
     alike, compared = set(), False
     if values := now.get("values"):
@@ -194,4 +207,9 @@ def between(first, now):
             if found is not None:
                 compared = True
                 alike |= {n for _, n in found} & known
-    return {"numbers": sorted(same), "values": sorted(alike - same), "compared": compared}
+    return {
+        "numbers": sorted(same),
+        "values": sorted(alike - same),
+        "compared": compared,
+        **({"missing": missing} if missing else {}),
+    }

@@ -107,17 +107,25 @@ def read(data, origin):
         samples.append({**own, "facts": facts})
     if not samples:
         raise Unclear("This table lists no samples.")
+    facts = [k for k in header if k and k not in geo.FIXED]
+    for fact in facts:
+        if "none" not in geo.blanks([s["facts"].get(fact) for s in samples]):
+            continue
+        for s in samples:
+            if s["facts"].get(fact, "").casefold() == "none":
+                del s["facts"][fact]
     return {
         "accession": origin.get("accession", ""),
         "collection": origin.get("collection", GEO),
         "title": origin.get("title", ""),
-        "facts": [k for k in header if k and k not in geo.FIXED],
+        "facts": facts,
         "samples": samples,
         # The columns here that name the donor and sample of a cell.
         "columns": origin.get("columns") or [],
         "genes": origin.get("chosen") or [],
         # Names that the collection doesn't know.
         "unknown": origin.get("unknown") or [],
+        "unmeasured": origin.get("unmeasured") or [],
     }
 
 
@@ -133,14 +141,22 @@ def whose(record):
 
 def value(sample, fact):
     """What is recorded for a sample, or None if it is blank or says that nothing is known."""
-    found = sample.get(fact) if fact in geo.FIXED else sample["facts"].get(fact)
-    return None if found is None or found.casefold() in geo.BLANK else found
+    if fact in geo.FIXED:
+        found, blank = sample.get(fact), geo.BLANK
+    else:
+        # A “none” that is a blank was removed when the table was read.
+        found, blank = sample["facts"].get(fact), geo.BLANK - {"none"}
+    return None if found is None or found.casefold() in blank else found
+
+
+# 1,200 and 5.0E-4 are numbers too.
+NUMBER = r"[-+]?(?:\d{1,3}(?:,\d{3})+(?![\d,])(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?"
 
 
 def leading(text):
     """The number that a value starts with, such as 45 in “45 years”."""
-    found = re.match(r"[-+]?\d+(?:\.\d+)?", text)
-    return float(found[0]) if found else None
+    found = re.match(NUMBER, text.replace("−", "-"))
+    return float(found[0].replace(",", "")) if found else None
 
 
 COUNTED = re.compile(
@@ -186,14 +202,10 @@ def named(record, fact):
     """The recorded fact that a model means, although it may have changed dashes or case."""
     names = ["title", "source", "description", "organism", *record["facts"]]
     exact = [n for n in names if n.casefold() == fact.casefold()]
-    found = exact or [n for n in names if alike(n) and alike(n) == alike(fact)]
+    found = exact or [n for n in names if geo.alike(n) and geo.alike(n) == geo.alike(fact)]
     if not found or found[0] in HIDDEN:
         raise Unclear(f"“{fact}” is not a recorded fact.")
     return found[0]
-
-
-def alike(text):
-    return " ".join(re.findall(r"[^\W_]+|[#+<>=≥≤]", text.casefold()))
 
 
 # Applying the rules
@@ -205,8 +217,16 @@ def numbered(pattern):
 
 
 def begins(part, text):
-    """Whether a word of the text begins with this part. “male” is not in “female”."""
-    for found in re.finditer(numbered(part), text, re.I):
+    """Whether a word of the text begins with this part. “male” is not in “female”.
+
+    A number has to be there as a whole, so “4 weeks” is not in “14 weeks”, and “day 1” not in “day 11”.
+    """
+    pattern = numbered(part)
+    if re.match(r"[\d#]", part):
+        pattern = r"(?<!\d)(?<!\d[.,])(?<!^[-−])(?<![\s(][-−])" + pattern
+    if re.search(r"[\d#]$", part):
+        pattern += r"(?!\d|\.\d|,\d{3})"
+    for found in re.finditer(pattern, text, re.I):
         before = text[: found.start()][-1:]
         if not before.isalpha() or before.islower() and text[found.start()].isupper():
             return True
@@ -242,14 +262,15 @@ def compiled(record, test):
     wanted = set()
     for said in test.values:
         words = " ".join(said.split())
-        same, plain, any_number = words.casefold(), alike(said), re.compile(numbered(words), re.I)
+        same, plain = words.casefold(), geo.alike(said)
+        any_number = re.compile(numbered(words), re.I)
         ways = (
             # “Current” and “current” are the same value.
             lambda v, same=same: " ".join(v.casefold().split()) == same,
             lambda v, find=any_number: find.fullmatch(" ".join(v.split())),
             # Long texts reach the model cut off.
             lambda v, find=any_number: len(v) > 160 and find.match(" ".join(v.split())),
-            lambda v, plain=plain: plain and alike(v) == plain,
+            lambda v, plain=plain: plain and geo.alike(v) == plain,
         )
         found = next((f for way in ways if (f := {v for v in values if way(v)})), None)
         if not found:
@@ -380,7 +401,7 @@ def told(record, fact, part, members):
         return {"fact": fact, "value": part}
     texts = [value(record["samples"][i], fact) for i in members]
     numbers = [leading(t) for t in texts]
-    if None not in numbers and all(re.fullmatch(r"[-+]?[\d.]+\D{0,12}", t) for t in texts):
+    if None not in numbers and all(re.fullmatch(NUMBER + r"\D{0,12}", t) for t in texts):
         low, high = min(numbers), max(numbers)
         return {"fact": fact, "value": f"{low:g}" if low == high else f"{low:g} to {high:g}"}
     common = Counter(shown(record, fact, t) for t in texts)
@@ -517,7 +538,11 @@ def scale(origin):
     else:
         kind = "plain"
     low, high = (f"{n:,.0f}" if abs(n) >= 1000 else f"{n:.4g}" for n in (low, high))
-    return SCALES[kind].format(low=low, high=high)
+    found = SCALES[kind].format(low=low, high=high)
+    if lost := origin.get("infinite"):
+        found += f". Besides, {lost:,} {'value is' if lost == 1 else 'values are'} -Inf or Inf, "
+        found += "as R writes the logarithm of zero"
+    return found
 
 
 def described(record, rules, kinds, people):
@@ -534,6 +559,9 @@ def described(record, rules, kinds, people):
             "titles": [samples[i].get("title", samples[i]["sample"])[:120] for i in members[:4]],
         }
 
+    def ids(members):
+        return [people[i] for i in members if people[i] is not None]
+
     groups = []
     for n, group in enumerate(rules.groups):
         own = [k for k in kinds if k["group"] == n]
@@ -544,6 +572,8 @@ def described(record, rules, kinds, people):
                 "rule": " and ".join(worded(record, t) for t in group.all) or "every sample",
                 "samples": len(members),
                 "people": people_in(members, people),
+                # Samples of people who have another one here, also if some samples name nobody.
+                "repeated": sum(n - 1 for n in Counter(ids(members)).values()),
                 "kinds": [line(k) for k in own],
                 # How many more the rule fits, which are also in the first data.
                 **(
@@ -584,10 +614,22 @@ def card(record, rules):
     return described(record, rules, *apply(record, rules))
 
 
-def moved(record, shown, moves):
-    """New rules with what the researcher moved before, or None if some of it no longer fits."""
+def moved(record, shown, before):
+    """New rules with what the researcher moved before, or None if some of it no longer fits.
+
+    A model may write the same groups in another order, so a move follows the name of its group.
+    """
     kinds = [k for g in shown["groups"] for k in g["kinds"]] + shown["left"]
-    if set(moves) - {k["id"] for k in kinds}:
+    if set(before.moves) - {k["id"] for k in kinds}:
+        return None
+    places = {g["name"].casefold(): n for n, g in enumerate(shown["rules"]["groups"])}
+    if len(before.groups) == len(places) == 1:
+        places = {before.groups[0].name.casefold(): 0}
+    moves = {
+        kind: -1 if to < 0 else places.get(before.groups[to].name.casefold())
+        for kind, to in before.moves.items()
+    }
+    if None in moves.values():
         return None
     try:
         return card(record, Rules.model_validate({**shown["rules"], "moves": moves}))
@@ -884,7 +926,12 @@ async def propose(
     comment what they want to change. repeats has the finding that the study should repeat, and the
     samples that are in its data too.
     """
-    asked = {"question": question[:4000]}
+    # A change to an earlier question stands at its end.
+    asked = {
+        "question": question
+        if len(question) <= 4000
+        else question[:2400] + " … " + question[-1500:]
+    }
     shared = repeats["shared"] if repeats else earlier["rules"].get("shared", ()) if earlier else ()
     if repeats:
         asked["repeats"] = REPEAT
@@ -1214,6 +1261,11 @@ def for_report(plan):
     return {"groups_that_the_researcher_confirmed": written(made)}
 
 
+def paired(person):
+    """Whether enough people are in several groups to compare each of them with themselves."""
+    return 0 < person["several"] >= person["count"] / 4
+
+
 def repeated(made):
     """What the program has to know about people with several samples."""
     person = made["person"]
@@ -1222,9 +1274,11 @@ def repeated(made):
             "The study doesn't record whether one person gave several samples. Treat the samples as "
             "separate people, and say so in the assumptions. "
         )
-    several = [g for g in made["groups"] if g["people"] and g["people"] < g["samples"]]
+    several = any(
+        g.get("repeated") or g["people"] and g["people"] < g["samples"] for g in made["groups"]
+    )
     text = ""
-    if 0 < person["several"] < person["count"] / 4:
+    if person["several"] and not paired(person):
         # A mixed model of so few repeats often ends at a boundary, with an interval that is far too narrow.
         text += (
             f"{person['several']} of {person['count']} people have samples in more than one group. That is "
@@ -1243,6 +1297,12 @@ def repeated(made):
             "Some people gave several samples to one group. Never count these as separate people: "
             "average them for each person, or use a model with the person as a random effect. "
         )
+    if lost := person.get("blank"):
+        text += (
+            f"{lost} {'sample has' if lost == 1 else 'samples have'} no person in the study. Treat "
+            f"{'it as a separate person' if lost == 1 else 'each as a separate person'}, and say so "
+            "in the assumptions. "
+        )
     return text
 
 
@@ -1257,7 +1317,7 @@ def kept(card, origin=None):
         "study": card["accession"],
         "title": card["title"],
         "groups": [
-            {k: g[k] for k in ("name", "rule", "samples", "people", "shared") if k in g}
+            {k: g[k] for k in ("name", "rule", "samples", "people", "repeated", "shared") if k in g}
             | {
                 # What a person added or took out isn't in the rule.
                 key: [

@@ -25,7 +25,14 @@ from solvio import (
     study_lists,
 )
 from solvio.catalog import routes
-from solvio.models import Conversation, DatasetCopy, LibraryVersion, PublicDataset, Turn
+from solvio.models import (
+    Conversation,
+    DatasetCopy,
+    Lab,
+    LibraryVersion,
+    PublicDataset,
+    Turn,
+)
 from solvio.search_policy import load_search, signature
 from solvio.sources import CBIO, CELLS
 from solvio.study_kinds import by_use
@@ -165,6 +172,37 @@ def test_genes_that_are_asked_for_while_a_copy_waits_are_not_lost(ann):
     assert DatasetCopy.objects.count() == 1
     work()
     assert {"TP53 mutated", "FGFR3 mutated"} <= set(table(ann, STUDY + "_samples.csv")[0])
+
+
+def test_genes_that_somebody_else_saved_meanwhile_are_kept(ann):
+    lab = Lab.objects.create(name="Lab", owner=ann.user)
+    bob = Person("bob", lab, "editor")
+    for person, gene in ((bob, "TP53"), (ann, "FGFR3")):
+        answer = person.client.post(
+            "/api/public-datasets/copies",
+            {"accession": STUDY, "genes": [gene], "project": "lab"},
+            content_type="application/json",
+            HTTP_X_SOLVIO_LAB=str(lab.pk),
+        )
+        assert answer.status_code == 200, answer.json()
+    work()
+    work()
+    newest = LibraryVersion.objects.filter(origin__table="samples").order_by("number").last()
+    assert (newest.number, newest.origin["chosen"]) == (2, ["TP53", "FGFR3"])
+
+
+def test_a_gene_that_the_study_did_not_look_at_is_not_offered_again(ann, web):
+    web.portal.profiles = web.portal.profiles[:1]
+    web.portal.tested["mutations"] = {s: "SMALL" for s in web.portal.tested["mutations"]}
+    save(ann, STUDY, "TP53")
+    work()
+    before = content(ann, STUDY + "_samples.csv")
+    save(ann, STUDY, "ERBB2")
+    work()
+    (copy,) = [c for c in call(ann, "get").json()["copies"] if "ERBB2" in c["genes"]]
+    assert copy["state"] == "ready" and content(ann, STUDY + "_samples.csv") == before
+    kept = origin(ann, STUDY + "_samples.csv")
+    assert (kept["chosen"], kept["unmeasured"]) == (["TP53", "ERBB2"], ["ERBB2"])
 
 
 def test_values_that_are_only_called_z_scores_are_not_described_as_such(ann, web):

@@ -165,11 +165,13 @@ class Study(solvio_v4.Study):
     def group(self, label, where, n, each="", least=1, file=""):
         """Report the size of a group. file is the one with these columns, such as groups.csv."""
         unit = self.unit
-        if not file and not (unit and unit["fixed"]):
+        # A cell type belongs to the cells and not to the donors in the file.
+        part = list(unit["fixed"].values()) if unit else []
+        if not file:
             if unit:
                 each, least = unit["patient"], unit["least"]
             if file := self._confirmed(where, int(n), each, least):
-                label = spelled(where["group"])
+                label = spelled(where["group"]) + (f", {' and '.join(part)}" if part else "")
         if not file:
             return super().group(label, where, n, each, least)
         entry = dict(label=str(label), file=Path(file).name, n=int(n))
@@ -177,7 +179,12 @@ class Study(solvio_v4.Study):
         if each:
             entry.update(each=str(each), least=int(least))
         # A method and the program itself can report the same group.
-        if not any(entry["where"] == g["where"] and entry["n"] == g["n"] for g in self.groups):
+        if not any(
+            entry["where"] == g["where"]
+            and entry["n"] == g["n"]
+            and (not part or entry["label"] == g["label"])
+            for g in self.groups
+        ):
             self.groups.append(entry)
 
     @staticmethod
@@ -229,4 +236,5 @@ class Study(solvio_v4.Study):
         near = np.minimum(
             abs(pool[(at - 1).clip(0)] - v), abs(pool[at.clip(max=len(pool) - 1)] - v)
         )
-        return (near <= 1e-9 * abs(v)).mean()
+        # Undoing the logarithm of a large plain value gives no number, which is no match.
+        return (np.isfinite(v) & (near <= 1e-9 * abs(v))).mean()

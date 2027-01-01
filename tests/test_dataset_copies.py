@@ -4,17 +4,27 @@ import asyncio
 import csv
 import gzip
 import io
+import threading
+import time
 from datetime import timedelta
 
 import httpx
 import pytest
-from asgiref.sync import async_to_sync
+from asgiref.sync import async_to_sync, sync_to_async
 from django.utils import timezone
 
-from solvio import dataset_copies, dataset_records, geo_files
+from solvio import dataset_copies, dataset_groups, dataset_records, geo_files
 from solvio import geo_records as geo
 from solvio import library_storage as storage
-from solvio.models import DatasetCopy, Lab, LibraryFile, LibraryVersion, Membership, PublicDataset
+from solvio.models import (
+    DatasetCopy,
+    Lab,
+    LibraryFile,
+    LibraryRemoval,
+    LibraryVersion,
+    Membership,
+    PublicDataset,
+)
 from solvio.search_policy import load_search
 from tests.geo_samples import Server, numbers, people, series
 from tests.test_file_spaces import Person, store  # noqa: F401
@@ -471,6 +481,207 @@ def test_large_files_go_to_a_bucket_in_parts(ann, monkeypatch, tmp_path):
     path = tmp_path / "values"
     path.write_bytes(b"abc")
     monkeypatch.setattr(storage, "remote", lambda version: True)
-    monkeypatch.setattr(storage, "send_file", lambda path, version: sent.append(path))
+    monkeypatch.setattr(storage, "send_file", lambda path, version, stop: sent.append(path))
     storage.store_file(path, LibraryVersion(suffix=".gz", store=storage.folder_id()))
     assert sent == [path]
+
+
+# Storing the tables
+
+
+def contents(store):  # noqa: F811
+    """The stored objects, without the working files of copies."""
+    return [p for p in store.rglob("*") if p.is_file() and "copies" not in p.parts]
+
+
+def test_nothing_else_waits_while_the_tables_are_stored(ann, monkeypatch):
+    real = storage.store_file
+
+    def slow(*args):
+        time.sleep(0.4)
+        real(*args)
+
+    monkeypatch.setattr(storage, "store_file", slow)
+    ask(ann)
+
+    async def both():
+        copying, longest = asyncio.create_task(dataset_copies.poll()), 0
+        while not copying.done():
+            start = time.monotonic()
+            await sync_to_async(lambda: None)()
+            longest = max(longest, time.monotonic() - start)
+            await asyncio.sleep(0.01)
+        await copying
+        return longest
+
+    assert asyncio.run(both()) < 0.3
+    assert DatasetCopy.objects.get().state == "ready"
+
+
+def test_a_copy_keeps_its_claim_while_its_tables_are_stored(ann, monkeypatch):
+    real, wait, others = storage.store_file, asyncio.wait, []
+    renew, renewed = dataset_copies.extend, threading.Event()
+    monkeypatch.setattr(
+        dataset_copies.asyncio, "wait", lambda tasks, timeout: wait(tasks, timeout=0.02)
+    )
+
+    def extend(row, fields):
+        if kept := renew(row, fields):
+            renewed.set()
+        return kept
+
+    def slow(*args):
+        # Only what is renewed from here on counts. Reading the claim in this thread could lock it.
+        renewed.clear()
+        others.append(renewed.wait(5))
+        real(*args)
+
+    monkeypatch.setattr(dataset_copies, "extend", extend)
+    monkeypatch.setattr(storage, "store_file", slow)
+    ask(ann)
+    work()
+    assert others == [True, True] and DatasetCopy.objects.get().state == "ready"
+
+
+def test_a_stopped_worker_ends_the_transfer_and_removes_what_arrived(ann, store, monkeypatch):  # noqa: F811
+    real, started, ended = storage.store_file, threading.Event(), []
+
+    def slow(path, version, stop):
+        real(path, version)
+        started.set()
+        ended.append(stop.wait(5))
+
+    monkeypatch.setattr(storage, "store_file", slow)
+    ask(ann)
+
+    async def stop():
+        copying = asyncio.create_task(dataset_copies.poll())
+        await asyncio.to_thread(started.wait, 5)
+        copying.cancel()
+        await asyncio.gather(copying, return_exceptions=True)
+
+    asyncio.run(stop())
+    row = DatasetCopy.objects.get()
+    assert (row.state, row.claimed, row.tries, row.result) == ("waiting", None, 0, None)
+    assert ended == [True] and not contents(store) and not LibraryRemoval.objects.exists()
+    monkeypatch.setattr(storage, "store_file", real)
+    work()
+    assert len(contents(store)) == 2
+
+
+def killed(monkeypatch, where):
+    """Let the worker die at this place, without a chance to clean up."""
+
+    class Dead(BaseException):
+        pass
+
+    def dying(*args):
+        where(*args)
+        raise Dead
+
+    monkeypatch.setattr(storage, "store_file", dying)
+    monkeypatch.setattr(dataset_copies, "unused", lambda *args: None)
+    with pytest.raises(Dead):
+        work()
+    monkeypatch.undo()
+
+
+def test_what_a_killed_worker_left_is_removed(ann, ncbi, store):  # noqa: F811
+    real = storage.store_file
+    ask(ann)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(geo_files, "WAIT", 0)
+        unused = dataset_copies.unused
+        killed(patch, real)
+    assert dataset_copies.unused is unused
+    assert len(contents(store)) == 1 and not LibraryFile.objects.exists()
+    (copy,) = call(ann, "get").json()["copies"]
+    assert copy["result"] is None
+    due()
+    call(ann, "delete", "copies/" + copy["id"])
+    assert not contents(store)
+
+
+def test_a_study_that_stops_the_worker_again_and_again_is_given_up(ann):
+    ask(ann)
+    for _ in range(dataset_copies.TRIES):
+        assert dataset_copies.claim()
+        due()
+    assert dataset_copies.claim() is None
+    row = DatasetCopy.objects.get()
+    assert (row.state, row.problem) == ("failed", dataset_copies.STATED["killed"])
+
+
+def test_all_tables_of_a_study_have_to_fit(ann, ncbi, settings):
+    ncbi.files.pop(MATRIX)
+    chips = [
+        series(STUDY, people(3, 1 + 3 * n), rows=numbers(["p1_at"] * 400, 3, n), platform=chip)
+        for n, chip in enumerate(["GPL570", "GPL96", "GPL97"])
+    ]
+    ncbi.study(STUDY, *chips)
+    settings.LIBRARY_QUOTA = 9_000
+    ask(ann)
+    work()
+    row = DatasetCopy.objects.get()
+    assert (row.state, row.problem) == ("failed", dataset_copies.files.NO_SPACE)
+    assert not LibraryFile.objects.exists()
+    settings.LIBRARY_QUOTA = 30_000
+    ask(ann)
+    work()
+    assert sum(LibraryVersion.objects.values_list("size", flat=True)) > 9_000
+
+
+def test_a_full_space_is_told_before_anything_is_copied(ann, ncbi, settings):
+    look(ann)
+    async_to_sync(dataset_records.poll)()
+    settings.LIBRARY_QUOTA = 1000
+    answer = ask(ann)
+    assert (answer.status_code, answer.json()["error"]) == (413, dataset_copies.files.NO_SPACE)
+    assert not DatasetCopy.objects.exists()
+
+
+def test_a_full_disk_says_so_and_is_not_kept_full(ann, monkeypatch):
+    def full(*args, **kwargs):
+        raise OSError(dataset_copies.errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(geo_files, "copy_once", full)
+    ask(ann)
+    work()
+    row = DatasetCopy.objects.get()
+    assert (row.state, row.problem) == ("failed", dataset_copies.STATED["disk"])
+    assert not (dataset_copies.workplace() / str(row.pk)).exists()
+
+
+def test_infinite_values_do_not_stop_a_study(ann, ncbi):
+    rows = [["p1_at", "-Inf", 2, 3], *ROWS[1:]]
+    ncbi.study(STUDY, series(STUDY, people(3), rows=rows, facts=FACTS))
+    ask(ann)
+    work()
+    assert DatasetCopy.objects.get().state == "ready"
+    origin = LibraryVersion.objects.get(origin__table="values").origin
+    assert origin["infinite"] == 1 and origin["low"] > 0
+    assert "1 value is -Inf or Inf" in dataset_groups.scale(origin)
+
+
+def test_a_record_with_a_zero_character_can_be_kept(ann, ncbi):
+    text = series(STUDY, people(3), rows=ROWS, facts=[["smoking: a\0b"] * 3])
+    ncbi.study(STUDY, text)
+    look(ann)
+    async_to_sync(dataset_records.poll)()
+    assert "\0" not in str(PublicDataset.objects.get().content)
+
+
+def test_looking_up_many_studies_has_a_limit(ann):
+    answers = [
+        call(ann, "get", f"GSE{n}").status_code for n in range(1, dataset_records.LOOKUPS + 2)
+    ]
+    assert answers[:-1] == [200] * dataset_records.LOOKUPS and answers[-1] == 429
+    # A study that is here or on its way can still be opened.
+    assert call(ann, "get", "GSE1").status_code == 200
+
+
+def test_a_record_that_can_not_be_kept_does_not_read_forever(ann, monkeypatch):
+    look(ann)
+    monkeypatch.setattr(geo, "pack", lambda record: {"bad": float("nan")})
+    async_to_sync(dataset_records.poll)()
+    assert look(ann)["state"] == "failed"

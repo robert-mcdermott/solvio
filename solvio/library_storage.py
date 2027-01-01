@@ -1,6 +1,7 @@
 """Private immutable objects. User-visible names never become storage paths."""
 
 import hashlib
+import io
 import os
 import shutil
 import time
@@ -282,10 +283,12 @@ def duplicate(source, version):
         new.chmod(0o600)
 
 
-def store_file(path, version):
-    """Keep a finished file of this server as the contents of a version."""
+def store_file(path, version, stop=None):
+    """Keep a finished file of this server as the contents of a version.
+
+    stop is an event that ends a long transfer to the bucket."""
     if remote(version):
-        send_file(path, version)
+        send_file(path, version, stop)
         return
     new = root() / key(version)
     new.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -301,11 +304,24 @@ def send(source, version):
     send_file(root() / key(source), version)
 
 
-def send_file(path, version):
+class Stoppable(io.BufferedReader):
+    """A file that can't be read any more after an event. Its transfer then ends with an error."""
+
+    def __init__(self, path, stop):
+        super().__init__(io.FileIO(path))
+        self.stop = stop
+
+    def read(self, size=-1, /):
+        if self.stop and self.stop.is_set():
+            raise OSError("The transfer was stopped")
+        return super().read(size)
+
+
+def send_file(path, version, stop=None):
     from boto3.exceptions import Boto3Error
     from boto3.s3.transfer import TransferConfig
 
-    with Path(path).open("rb") as stream:
+    with Stoppable(path, stop) as stream:
         try:
             client().upload_fileobj(
                 stream,
@@ -345,10 +361,12 @@ def remove(ticket):
 
 
 def schedule_removal(version):
-    ticket = LibraryRemoval.objects.create(
+    ticket, _ = LibraryRemoval.objects.get_or_create(
         pk=version.pk,
-        store=version.store,
-        suffix=version.suffix,
-        multipart=getattr(version, "multipart", ""),
+        defaults=dict(
+            store=version.store,
+            suffix=version.suffix,
+            multipart=getattr(version, "multipart", ""),
+        ),
     )
     transaction.on_commit(lambda: remove(ticket), robust=True)

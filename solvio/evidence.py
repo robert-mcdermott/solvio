@@ -1390,10 +1390,18 @@ async def prepare(mode, question, previous, tools, route):
             # Every number says itself which collection it is from.
             terms, kinds = numbers, dataset_fit.kinds_of(numbers, kinds)
         else:
+            # The planner puts a number first. With it, only that study would be found.
+            given = dataset_fit.mentioned(question)
+            own = {n.casefold() for n in given}
+            terms = [t for t in terms if t.casefold() not in own] or terms
             terms = dataset_fit.concepts(terms)
     if kinds == [REPORTER] and (spec := funding.scope(question, previous, terms)):
         return {"terms": [spec["recipient"]], "sources": kinds, "portfolio": spec}
     result = {"terms": terms, "sources": kinds}
+    if set(kinds) <= set(STUDIES) and dataset_fit.others_wanted(question):
+        if first := dataset_fit.mentioned(question):
+            # These can't show whether their own finding holds in other people.
+            result["analysed"] = first
     if (PUBMED in kinds or PMC in kinds) and (dates := publication_dates.window(question)):
         result["publicationDates"] = dates
     if mode in ("papers", "research") and kinds == [PUBMED]:
@@ -1560,7 +1568,11 @@ async def collect(plan, completed, *, fetch=None, save_batch=None, contrast=()):
     if "lookups" in plan:
         for name, kind, terms in lookups(plan):
             if name not in completed:
-                attempts, records = await (fetch or look_up)(kind, terms)
+                if kind in STUDIES and plan.get("readDatasets"):
+                    most = dataset_fit.each(plan)
+                    attempts, records = await (fetch or retrieve)(kind, terms, studies=most)
+                else:
+                    attempts, records = await (fetch or look_up)(kind, terms)
                 for trace in attempts:
                     trace["focus"] = name
                 yield name, (attempts, records)

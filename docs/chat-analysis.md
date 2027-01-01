@@ -174,7 +174,7 @@ A model writes the rules, and a program applies them to every sample. The model 
 
 Select **Reproduce** below an answer to run its program again on the same files. No model is used. Solvio compares the estimates, rows, group sizes and saved tables, and says what is the same and what isn’t. Uploads are removed after a day. If yours is gone, Solvio asks you to attach it again and accepts it only if the contents are the same.
 
-To repeat or extend the analysis outside Solvio, select **Download code and results**, open `analysis.ipynb` in Jupyter and put your files in a folder named `in`. The notebook already shows the saved output and figures. The README in the ZIP has the package versions and, for Python, a command that installs them. [What counts as reproduced](generated-analysis.md#reproducing-a-result).
+To repeat or extend the analysis outside Solvio, select **Download code and results**, open `analysis.ipynb` in Jupyter and put your files in a folder named `in`. For a public study, that folder already holds `groups.csv`, with the samples that you confirmed. The notebook already shows the saved output and figures. The README in the ZIP has the package versions and, for Python, a command that installs them. [What counts as reproduced](generated-analysis.md#reproducing-a-result).
 
 ### See which workers are connected
 
@@ -310,7 +310,7 @@ You don’t need data of your own for the repeat. Someone else may have measured
 **People in both studies.** Labs often add people to an earlier study and deposit everything again, sometimes under new numbers. If the finding came from a public study too, Solvio compares the samples before you confirm the groups, first by their number in GEO and then by their values.
 
 - **Samples in both are left out.** The card and the report say how many, and how they were found.
-- **Too few remain.** If a group has fewer than five people without them, Solvio refuses the repeat. Choose another study.
+- **Too few remain.** If a group has fewer than five people without them, Solvio refuses the repeat. Choose another study. If a change of yours made the group too small, the card says so and you can undo it.
 - **Your own data.** Solvio can’t tell if your samples are also in a public study, and says so. If you deposited them, choose another one.
 - **Not every overlap can be found.** Read in both papers who took part. If only a few samples look alike, it can be chance, and the card says that too.
 

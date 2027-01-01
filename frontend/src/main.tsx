@@ -1852,7 +1852,9 @@ function App() {
   async function repeatOn(study: string) {
     const kept = [...turns].reverse().find((t) => t.plan.finding)?.plan.finding
     const at = kept?.project ?? project!.id
+    const serial = generation.current
     const { entries } = await api<Study>('projects/' + at + '/study')
+    if (serial !== generation.current) return
     const entry = entries.find((e) => e.findings?.length && (kept ? e.id === kept.entry : e.thread === thread))
     if (!entry)
       throw Error(kept ? 'This finding is no longer in the project.' : 'This chat has no clear result to repeat yet.')
@@ -4033,6 +4035,12 @@ function App() {
     }
     setWs((w) => ({ ...w, threads: [item, ...w.threads.filter((t) => t.id !== item.id)] }))
     if (!current()) return false
+    // A repeat or a search for a study starts its own chat, also from inside another one.
+    if (thread && accepted.thread !== thread) {
+      const unsent = text
+      navigate('')
+      setText(unsent)
+    }
     setTurns((old) => [...old, {
       attachment: null, route, reasoning, ...accepted, mode: accepted.mode ?? 'chat', tools: accepted.tools ?? [],
       contextVersion: target?.version, project_origin: destination ?? null,
@@ -6804,7 +6812,7 @@ function App() {
             focus()
           } : undefined}
           top={reading.top}
-          study={ws.publicDatasets ? (study, top) => setReading({ ...reading, study, top }) : undefined}
+          study={ws.publicDatasets?.collections.includes('GEO') ? (study, top) => setReading({ ...reading, study, top }) : undefined}
           close={() => setReading(null)}
         />
       )}

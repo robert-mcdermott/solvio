@@ -54,6 +54,10 @@ FILE_NAME = (
     "underscores, parentheses or hyphens."
 )
 NO_ROOM = "The server is almost out of disk space. Ask your administrator to make room."
+NO_SPACE = (
+    "There is not enough space left here. Earlier versions, recently deleted files and "
+    "unfinished uploads count too."
+)
 TOO_MANY_FOLDERS = f"A space can have up to {MAX_FOLDERS} folders."
 
 
@@ -387,8 +391,16 @@ def log(lab, user, action, file, version):
     )
 
 
-def allocate(request, space, folder, name, previous, version, *, upload=None):
-    """Validate under lock both before storing bytes and before publishing metadata."""
+def in_use(place, upload=None):
+    """Bytes of a space that are in use, or promised to other uploads."""
+    arriving = LibraryUpload.objects.filter(**place).exclude(pk=upload.pk if upload else None)
+    return sum(used_by_space(LibraryFile.objects.filter(**place), arriving).values())
+
+
+def allocate(request, space, folder, name, previous, version, *, upload=None, beside=()):
+    """Validate under lock both before storing bytes and before publishing metadata.
+
+    beside has the other new versions that are added in the same step."""
     lab = authorize(request, write=True)
     place = locate(request, lab, space)
     if place is None:
@@ -397,16 +409,9 @@ def allocate(request, space, folder, name, previous, version, *, upload=None):
         return error(FOLDER_NAME)
     if not lab or lab.role == "owner":
         purge(**place)
-    files = LibraryFile.objects.filter(**place)
-    arriving = LibraryUpload.objects.filter(**place).exclude(pk=upload.pk if upload else None)
-    used = sum(used_by_space(files, arriving).values())
-    if used + version.size > limit(place):
-        return error(
-            "There is not enough space left here. Earlier versions, recently deleted files and "
-            "unfinished uploads count too.",
-            413,
-        )
-    files = files.filter(deleted=None)
+    if in_use(place, upload) + version.size + sum(v.size for v in beside) > limit(place):
+        return error(NO_SPACE, 413)
+    files = LibraryFile.objects.filter(**place, deleted=None)
     file = files.filter(folder=folder, name=name).first()
     if file:
         latest = file.versions.first()
@@ -427,7 +432,7 @@ def allocate(request, space, folder, name, previous, version, *, upload=None):
     else:
         if previous:
             return error("Select the same filename for a new version.", 409)
-        if files.count() >= MAX_FILES:
+        if files.count() + sum(v.number == 1 for v in beside) >= MAX_FILES:
             return error(FULL)
         file = LibraryFile(name=name, folder=folder, **place)
         version.number = 1

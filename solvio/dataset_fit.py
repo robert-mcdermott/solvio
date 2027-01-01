@@ -210,7 +210,7 @@ def about(record):
         "title": record["title"][:300],
         "samples": len(record["samples"]),
         "method": method(record),
-        "year": record["released"][:4] or record.get("year", ""),
+        "year": (record["released"] or "")[:4] or record.get("year", ""),
         "size": sum(t["size"] for t in record["tables"]),
         **({"donors": donors(record), "cells": record["cells"]} if "counted" in record else {}),
         **({"paper": record["paper"][:200]} if record.get("paper") else {}),
@@ -285,15 +285,10 @@ def values_of(record, name):
     return [s["facts"].get(name, "")[:80] for s in record["samples"]]
 
 
-def same(text):
-    """A name or value for comparing, because models change spaces, dashes and underscores."""
-    return " ".join(re.findall(r"[^\W_]+|[#+<>=≥≤]", text.casefold()))
-
-
 def fact_named(record, name):
     names = [*record["facts"], "source", "title", "description"]
     exact = [n for n in names if n.casefold() == name.strip().casefold()]
-    return next(iter(exact or [n for n in names if same(n) == same(name)]), None)
+    return next(iter(exact or [n for n in names if geo.alike(n) == geo.alike(name)]), None)
 
 
 def having(record, item):
@@ -302,21 +297,23 @@ def having(record, item):
         return None
     fact, values = item.get("fact"), item.get("values")
     fact = fact_named(record, fact) if isinstance(fact, str) else None
-    values = [same(v) for v in values if isinstance(v, str)] if isinstance(values, list) else []
-    has = [same(v) for v in values_of(record, fact)] if fact else []
+    values = (
+        [geo.alike(v) for v in values if isinstance(v, str)] if isinstance(values, list) else []
+    )
+    has = [geo.alike(v) for v in values_of(record, fact)] if fact else []
     if not values or "" in values or not set(values) <= set(has):
         return None
     return [v in values for v in has]
 
 
-def grouped(record, item, question):
+def grouped(record, item, given):
     """The groups that the model named, with their sizes if the record has everything it named."""
     listed = item["groups"][:4] if isinstance(item.get("groups"), list) else []
     names = [g.get("name") if isinstance(g, dict) else None for g in listed]
     if not all(isinstance(n, str) and re.match(r"\s*[^\W\d]", n) for n in names):
         return []
     # A model may write its own count into a name, such as "tumors (n=32)".
-    if any(not supported(n, record, question) for n in names):
+    if any(not supported(n, given) for n in names):
         return []
     groups = [{"name": " ".join(n.split())[:80]} for n in names]
     members = [having(record, g) for g in listed]
@@ -332,19 +329,24 @@ def grouped(record, item, question):
     return groups
 
 
-def supported(text, record, question, others=()):
-    """The model's words, or "" if they hold a number that isn't a part of the record's text.
-
-    They may name the other studies of the list."""
+def numbers_of(record, question):
+    """Every number in the question and in the text of a record. A large one takes a moment."""
     given = json.dumps(
         [question, record["title"], record["summary"], record["design"], record["facts"]]
         + [record.get("paper", ""), record.get("cell_types", [])]
         + [v for n in [*record["facts"], "source", "title"] for v in set(values_of(record, n))],
         ensure_ascii=False,
     )
+    return set(NUMBER.findall(given))
+
+
+def supported(text, given, others=()):
+    """The model's words, or "" if they hold a number that isn't among the given ones.
+
+    They may name the other studies of the list."""
     text = " ".join(str(text or "").split())
     counted = re.sub(r"\b\w+\b", lambda m: "" if m[0] in others else m[0], text)
-    return "" if set(NUMBER.findall(counted)) - set(NUMBER.findall(given)) else text
+    return "" if set(NUMBER.findall(counted)) - given else text
 
 
 def plainly(record, uses):
@@ -376,13 +378,14 @@ def judged(raw, records, question):
         named = item["uses"] if isinstance(item.get("uses"), list) else []
         uses = [fact_named(record, name) for name in named if isinstance(name, str)]
         uses = list(dict.fromkeys(u for u in uses if u))[:4]
-        groups = grouped(record, item, question)
-        why = supported(item.get("why"), record, question, known)[:200]
+        given = numbers_of(record, question)
+        groups = grouped(record, item, given)
+        why = supported(item.get("why"), given, known)[:200]
         found[n] = {
             "fit": item["fit"],
             "groups": groups,
             "why": why or ("" if groups else plainly(record, uses)),
-            "note": supported(item.get("note"), record, question, known)[:400],
+            "note": supported(item.get("note"), given, known)[:400],
             "uses": uses,
         }
     need = data.get("need")
@@ -453,7 +456,8 @@ async def judge(turn, route, records, history):
     system = JUDGE.replace("{collections}\n", "".join(COLLECTIONS[k] for k in held))
     genes = genes_of(turn.question)
     for sizes in ((12, 40, 900), (8, 20, 500), (5, 10, 250)):
-        studies = printed(records, sizes, genes, turn.question)
+        # Other questions go on while the facts of thousands of samples are counted.
+        studies = await asyncio.to_thread(printed, records, sizes, genes, turn.question)
         message = json.dumps({**asked, "studies": studies}, ensure_ascii=False)
         if tokens(message) <= space(route):
             break
@@ -473,7 +477,7 @@ async def judge(turn, route, records, history):
             if len(raw) > 40_000:
                 raise ProviderError("Too many words")
         try:
-            return judged(raw, records, turn.question)
+            return await asyncio.to_thread(judged, raw, records, turn.question)
         except (ValueError, TypeError, RecursionError):
             continue
     raise ProviderError("The model’s judgment couldn’t be read")
@@ -599,13 +603,30 @@ TUMORS = re.compile(
 )
 
 
+LIKE = re.compile(r"\b(?:like|similar)\b", re.I)
+DATA = r"(?:data|data ?sets?|stud(?:y|ies)|cohorts?|series|collections?)\b"
+ANY = r"(?:public|open|other|different|independent|new|second|external|suitable|further|more)"
+# A question that asks for other data than those it names.
+ELSEWHERE = re.compile(
+    rf"\b(?:elsewhere|another|besides|other than|instead of)\b|\b(?:other|different|independent|second|external|further) (?:\w+ )?{DATA}|"
+    rf"\b(?:other|different) (?:patients|people|samples|smokers|donors)\b|"
+    rf"\b(?:is|are) there (?:(?:an?|any|some|{ANY}) )+(?:\w+ )?(?:data ?sets?|stud(?:y|ies)|cohorts?)\b|"
+    rf"\b(?:find|look for|search for|know of) (?:(?:an?|any|some|{ANY}) )+(?:\w+ )?{DATA}",
+    re.I,
+)
+
+
+def others_wanted(question):
+    """Whether a question asks if something holds in other data than those that it names."""
+    return bool(ELSEWHERE.search(question)) and not LIKE.search(question)
+
+
 def named(question):
     """The studies that a question is about, by their numbers. All are from one collection."""
-    words = (
-        r"\b(?:like|similar|besides|other than|another|instead of)\b|\bother (public )?(data|stud)"
-    )
-    if re.search(words, question, re.I):
-        return []
+    return [] if LIKE.search(question) or others_wanted(question) else mentioned(question)
+
+
+def mentioned(question):
     if numbers := re.findall(r"\bGSE\d{1,8}\b", question, re.I):
         return list(dict.fromkeys(n.upper() for n in numbers))
     if numbers := re.findall(KINDS[CELLS].pattern.pattern, question.casefold()):
@@ -688,7 +709,7 @@ async def read_all(turn, route, history=(), *, seconds=SECONDS):
         source = turn.sources[n - 1]
         turn.sources[n - 1] = {
             **source,
-            "excerpt": excerpt(record, source["excerpt"], turn.question),
+            "excerpt": await asyncio.to_thread(excerpt, record, source["excerpt"], turn.question),
         }
     records = dict(sorted(records.items()))
     if records:

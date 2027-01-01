@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  alsoApart, confirmedOf, geneValues, groupWarnings, groupingLines, kindText, moveKind, peopleText, sizeOf, titlesText,
+  alsoApart, confirmedOf, geneValues, groupWarnings, groupingLines, kindText, moveKind, peopleText, sizeOf, titlesText, wishOf,
 } from '../src/studyGroups.ts'
 
 const kind = (more = {}) => ({
@@ -45,6 +45,9 @@ test('people with several samples are said', () => {
   assert.match(peopleText(person({ known: false }), []), /doesn’t record/)
   assert.equal(peopleText(person(), [{ samples: 5, people: 5 }]), 'Every sample comes from a different person.')
   assert.match(peopleText(person({ several: 1 }), []), /^One person has samples in more than one group/)
+  assert.match(peopleText(person({ several: 1, count: 2 }), []), /has to compare each person with themselves\.$/)
+  assert.match(peopleText(person({ several: 1 }), []), /too few to compare each person with themselves/)
+  assert.match(peopleText(person({ blank: 1 }), [{ samples: 5, people: null, repeated: 2 }]), /^Some people gave several samples/)
   assert.match(peopleText(person({ blank: 1 }), [{ samples: 5, people: 4 }]), /counts once\. For 1 sample, the study doesn’t say whose it is\.$/)
 })
 
@@ -67,6 +70,11 @@ test('warnings name what else differs and which group is small', () => {
 test('what is confirmed is what was on the screen', () => {
   const card = { samples: 'v1', rules: rules(), groups: [{ samples: 3 }, { samples: 2 }], add: [{ version: 'v2' }] }
   assert.deepEqual(confirmedOf(card), { samples: 'v1', rules: rules(), sizes: [3, 2], add: ['v2'] })
+})
+
+test('a long change goes along with the question only', () => {
+  assert.equal(wishOf('women only'), 'women only')
+  assert.ok(wishOf('women only '.repeat(100)).length < 1000)
 })
 
 test('an answer lists its groups with their rules', () => {

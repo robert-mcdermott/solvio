@@ -104,7 +104,7 @@ def matrix_files(accession, files):
 
 
 def unquoted(cell):
-    cell = cell.strip()
+    cell = cell.replace("\0", "").strip()
     if len(cell) > 1 and cell[0] == cell[-1] == '"':
         cell = cell[1:-1]
     return " ".join(cell.split())
@@ -335,8 +335,7 @@ def single_cells(record, files=()):
     if sum("single cell" in s or "single nuc" in s for s in said) > len(said) / 2:
         return True
     return any(
-        re.search(r"(?:barcodes|matrix)\.(?:tsv|mtx)|\.h5(?:ad)?(?:\.gz)?$|\.mtx", f["name"], re.I)
-        for f in files
+        re.search(r"barcodes\.tsv|\.h5(?:ad)?(?:\.gz)?$|\.mtx", f["name"], re.I) for f in files
     )
 
 
@@ -377,6 +376,21 @@ def rows(record, samples, extra=None):
 # What the record says, in short
 
 
+# A minus before a number or after a name is a part of the value, as in day -7 and CD4-.
+PARTS = re.compile(r"[^\W_]+|[#+<>=≥≤]|(?<![^\W_])-(?=\d)|(?<=[^\W_])-(?![\w-])|(?<=\d)\.(?=\d)")
+
+
+def alike(text):
+    """A name or value for comparing, because models change spaces, dashes and underscores."""
+    return " ".join(PARTS.findall(re.sub("[−–]", "-", text.casefold())))
+
+
+def blanks(values):
+    """What stands for a blank in a column. Among words, “none” is an answer, such as no treatment."""
+    words = [v for v in values if v and v.casefold() not in BLANK]
+    return BLANK - {"none"} if any(number(v) is None for v in words) else BLANK
+
+
 def number(text):
     try:
         value = float(text)
@@ -403,7 +417,8 @@ def outline(record, *, labels=12, facts=60):
         ]
         if donors:
             values = [v for _, v in dict.fromkeys(zip(donors, values, strict=True))]
-        present = [v for v in values if v is not None and v.casefold() not in BLANK]
+        blank = BLANK if name == "source" else blanks(values)
+        present = [v for v in values if v is not None and v.casefold() not in blank]
         if not present:
             continue
         counts = Counter(present)
@@ -443,28 +458,36 @@ def shared(one, other):
 
 AUTHOR = re.compile(r"\.(?:txt|tsv|csv|tab)(?:\.gz)?$", re.I)
 NOT_VALUES = re.compile(
-    r"filelist|read_?me|_raw\.|metadata|clinical|annot|phenotype|sample_?(?:info|sheet|char)|"
-    r"(?:de|dif)f?_?(?:genes?|express)|barcodes|features",
+    r"filelist|read_?me|metadata|clinical|phenotype|sample_?(?:info|sheet|char)|"
+    r"(?<![a-z])(?:de|dif)f?_?(?:genes?|express)|barcodes|features",
     re.I,
 )
+# What such a name says about the kind of values. Counts can be used for every later analysis, so
+# they come before scaled values.
+WORDS = ("count", "raw"), ("tpm", "fpkm", "rpkm", "cpm"), ("norm", "express", "matrix")
 
 
 def author_tables(files):
     """Files that may hold the values of all samples, the likeliest first."""
 
+    def kind(name):
+        return next((i for i, w in enumerate(WORDS) if any(x in name for x in w)), len(WORDS))
+
     def order(file):
         name = file["name"].casefold()
-        # Counts can be used for every later analysis, so they come before scaled values.
-        words = ("count", "raw"), ("tpm", "fpkm", "rpkm", "cpm"), ("norm", "express", "matrix")
-        rank = next((i for i, w in enumerate(words) if any(x in name for x in w)), len(words))
+        rank = kind(name)
         if rank == 0 and "norm" in name:
             rank = 1
         # One row for each gene is what the other tables have too.
         parts = any(word in name for word in ("transcript", "isoform", "exon", "junction"))
         return parts, rank, -file["size"]
 
-    found = [f for f in files if AUTHOR.search(f["name"]) and not NOT_VALUES.search(f["name"])]
-    return sorted(found, key=order)
+    def holds(name):
+        # A table of counts can have annotated genes. Other files with such a name have genes only.
+        only_genes = "annot" in name and kind(name) == len(WORDS)
+        return AUTHOR.search(name) and not NOT_VALUES.search(name) and not only_genes
+
+    return sorted((f for f in files if holds(f["name"].casefold())), key=order)
 
 
 def plain(text):
@@ -489,34 +512,57 @@ def layout(head, samples):
     if len(lines) < 3 or not lines[0].strip():
         return None
     delimiter = max("\t,;", key=lines[1].count)
-    top, row = (cells_of(x, delimiter) for x in lines[:2])
+    top, row, next_row = (cells_of(x, delimiter) for x in lines)
     if len(row) == len(top) + 1:
+        if not row[-1].strip() and not next_row[-1].strip():
+            # Each row ends with a delimiter, and the top line doesn't.
+            found = matched(top, samples)
+            if found and min(found) > 0:
+                return columns_of(top, found, delimiter, ended=True)
         # Written by R, which leaves out the name of the first column.
         top = ["", *top]
-    if len(row) != len(top) or len(top) <= len(samples):
+    if len(row) != len(top):
         return None
-    names = [plain(c) for c in top]
-    for keys in identities(samples):
-        found = {}
-        for i, name in enumerate(names):
-            if name in keys:
-                if keys[name] in found:
-                    # Two columns for one sample. The file isn't a plain table of samples.
-                    break
-                found[keys[name]] = i
-        else:
-            if len(found) == len(samples):
-                return dict(
-                    delimiter=delimiter,
-                    columns=[found[s["sample"]] for s in samples],
-                    labels=[top[i].strip() for i in range(len(top)) if i not in found.values()],
-                    others=[i for i in range(len(top)) if i not in found.values()],
-                )
-    return None
+    found = matched(top, samples)
+    return columns_of(top, found, delimiter) if found else None
+
+
+def columns_of(top, found, delimiter, *, ended=False):
+    others = [i for i in range(len(top)) if i not in found]
+    return dict(
+        delimiter=delimiter,
+        columns=found,
+        labels=[top[i].strip() for i in others],
+        others=others,
+        ended=ended,
+    )
+
+
+def matched(top, samples):
+    """The column of each sample, or None. A sample may have one column only."""
+    if len(top) <= len(samples):
+        return None
+    names, kept = [plain(c) for c in top], None
+    for sure, keys in identities(samples):
+        at = [i for i, name in enumerate(names) if name in keys]
+        found = {keys[names[i]]: i for i in at}
+        if len(at) != len(samples) or len(found) != len(samples):
+            continue
+        columns = [found[s["sample"]] for s in samples]
+        if sure:
+            return columns
+        if kept and kept != columns:
+            # Such as “1” for the first title and for the third patient. Nobody can tell.
+            return None
+        kept = columns
+    return kept
 
 
 def identities(samples):
-    """Texts that name each sample of a study, as {text: sample number}."""
+    """Texts that name each sample of a study, as {text: sample number}.
+
+    The number of a sample and its whole title are made for this, so they come first and are sure.
+    """
     names = {name for s in samples for name in s["facts"]}
     texts = [
         lambda s: s["sample"],
@@ -524,13 +570,13 @@ def identities(samples):
         lambda s: s.get("description", ""),
         *(lambda s, n=n: s["facts"].get(n, "") for n in sorted(names)),
     ]
-    for text in texts:
+    for n, text in enumerate(texts):
         keys = {plain(text(s)): s["sample"] for s in samples}
         if len(keys) == len(samples) and all(keys):
-            yield keys
+            yield n < 2, keys
             # R puts an X before a name that starts with a digit.
             if any(k[0].isdigit() for k in keys):
-                yield {("x" + k if k[0].isdigit() else k): v for k, v in keys.items()}
+                yield n < 2, {("x" + k if k[0].isdigit() else k): v for k, v in keys.items()}
     # A title often holds the name of the column between other words.
     parts = [re.split(r"[\s,;:()\[\]|]+", s.get("title", "")) for s in samples]
     parts += [re.split(r"[\s,;:()\[\]|]+", s.get("description", "")) for s in samples]
@@ -540,4 +586,4 @@ def identities(samples):
                 plain(w[position]): s["sample"] for w, s in zip(words, samples, strict=True) if w
             }
             if len(keys) == len(samples) and all(keys):
-                yield keys
+                yield False, keys

@@ -6,10 +6,11 @@ from types import SimpleNamespace
 import pytest
 from asgiref.sync import async_to_sync
 from django.test import Client
+from django.utils import timezone
 
-from solvio import dataset_fit, dataset_questions, repeats, research_tasks
+from solvio import dataset_fit, dataset_questions, geo_records, repeats, research_tasks
 from solvio.catalog import routes
-from solvio.models import LibraryVersion, Project, Turn
+from solvio.models import LibraryFile, LibraryVersion, Project, PublicDataset, Turn
 from solvio.sources import GEO
 from tests.test_code_chat import desk, final, native_pool, program, result, shared  # noqa: F401
 from tests.test_dataset_questions import confirmed, rules, table  # noqa: F401
@@ -166,6 +167,33 @@ def test_samples_of_the_first_data_are_left_out_of_the_groups(smokers):
     assert [g["shared"] for g in applied["groups"]["groups"]] == [1, 1]
 
 
+@pytest.mark.parametrize("known", [True, False])
+def test_shared_samples_are_found_after_the_first_tables_were_deleted(smokers, known):
+    d = smokers
+    two = d.study("GSE900011", 114)
+    if known:
+        own = [{"sample": f"GSM{n}", "title": "", "facts": {}} for n in range(100, 116)]
+        content = geo_records.pack({"facts": [], "samples": own})
+        PublicDataset.objects.create(pk="GSE900010", content=content, used=timezone.now())
+    for file in LibraryFile.objects.filter(versions__in=d.one):
+        answer = d.client.delete(
+            f"/api/files/{file.pk}",
+            {"previous": str(file.versions.first().pk)},
+            content_type="application/json",
+        )
+        assert answer.status_code == 200, answer.json()
+    answer = d.propose(two, repeat=d.again)
+    if known:
+        # The record of the study still says which samples it had.
+        assert answer["same"].startswith("2 of the 16 samples in this study are also")
+        assert answer["groups"]["rules"]["shared"] == ["GSM114", "GSM115"]
+    else:
+        assert answer["same"].startswith(
+            "The first data were from GSE900010, and its tables are no"
+        )
+        assert "your own data" not in answer["same"]
+
+
 def test_what_a_model_counted_is_not_shown(smokers):
     d = smokers
     two = d.study("GSE900011", 200)
@@ -183,6 +211,21 @@ def test_a_study_with_the_same_people_is_refused(smokers):
     assert "10 of the 14 samples" in answer["why"] and "too few for a repeat" in answer["why"]
     answer = d.propose(d.one, repeat=d.again)
     assert (answer["kind"], answer["why"]) == ("same", repeats.SAME)
+
+
+def test_a_change_that_leaves_too_few_people_can_be_undone(smokers):
+    d = smokers
+    two = d.study("GSE900011", 114)
+    card = d.propose(two, repeat=d.again)["groups"]
+    never = card["groups"][1]["kinds"][0]["id"]
+    small = {**card["rules"], "moves": {never: 0}}
+    answer = d.groups(files=list(two), repeat=d.again, rules=small).json()
+    # The groups stay with the reason, and the next change starts from them.
+    assert answer["kind"] == "groups" and "too few for a repeat" in answer["few"]
+    assert [g["samples"] for g in answer["groups"]["groups"]] == [14, 0]
+    back = {**answer["groups"]["rules"], "moves": {}}
+    answer = d.groups(files=list(two), repeat=d.again, rules=back).json()
+    assert "few" not in answer and [g["samples"] for g in answer["groups"]["groups"]] == [7, 7]
 
 
 def test_a_finding_that_is_gone_can_not_be_repeated(smokers):

@@ -511,6 +511,18 @@ def with_genes(record, genes, found, looked):
     }
 
 
+def unmeasured(genes, found, looked):
+    """The names of those genes for which no sample of the study has a value of any kind."""
+    sequenced = looked.get("mutations", {})
+
+    def known(gene):
+        return any(was_tested(sequenced, s, gene["id"]) for s in sequenced) or any(
+            values[gene["name"]] for values in found.values()
+        )
+
+    return [g["name"] for g in genes if not known(g)]
+
+
 def expression(record, genes, found):
     """The rows of a table of expression, or None. Samples without any value are left out."""
     measured = found.get("expression", {})

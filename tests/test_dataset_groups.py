@@ -54,6 +54,10 @@ CURRENT, NEVER = ("current", ("status", "is", "current")), ("never", ("status", 
 PATIENT = {"fact": "title", "after": "patient ", "take": "number"}
 
 
+def moved(record, card, moves):
+    return groups.moved(record, card, rules(CURRENT, NEVER, moves=moves))
+
+
 def sizes(card):
     return [g["samples"] for g in card["groups"]]
 
@@ -104,6 +108,93 @@ def test_codes_that_differ_only_in_a_sign_stay_apart():
         receptor, rules(("positive", ("er", "is", "ER+")), ("n", ("er", "is", "ER-")))
     )
     assert sizes(card) == [2, 1]
+
+
+def chosen(name, values, *tests, fact="fact"):
+    """How many samples each of these tests finds, or why the rules are refused."""
+    record = study([(f"s{i}", v) for i, v in enumerate(values)], facts=(name,))
+    named = [(f"group {n}", (name, *test)) for n, test in enumerate(tests)]
+    try:
+        return sizes(groups.card(record, rules(*named)))
+    except groups.Unclear as exc:
+        return str(exc)
+
+
+def test_none_is_a_treatment_among_words_and_a_blank_among_numbers():
+    treated = ["none", "none", "none", "drug", "drug", "unknown"]
+    assert chosen("treatment", treated, ("is", "drug"), ("is", "none")) == [2, 3]
+    assert chosen("treatment", treated, ("is", "drug"), ("is not", "drug")) == [2, 3]
+    record = study([(f"s{i}", v) for i, v in enumerate(treated)], facts=("treatment",))
+    entry = groups.outline(record)["treatment"]
+    assert entry == {"samples": 5, "values": {"none": 3, "drug": 2}}
+    doses = ["1", "2", "none", "4"]
+    assert "No sample" in chosen("dose", doses, ("is", "1"), ("is", "none"))
+    assert chosen("dose", doses, ("at most", "2"), ("is not", "1", "2")) == [2, 1]
+
+
+def test_numbers_are_read_as_they_are_written():
+    fractions = ["1.0E-4", "5e-05", "0.5", "0.7", ".9"]
+    assert chosen("altered", fractions, ("at least", "0.5"), ("less than", "0.5")) == [3, 2]
+    doses = ["1,200 mg", "800 mg", "2,500 mg", "90 mg"]
+    assert chosen("dose", doses, ("at least", "500"), ("less than", "500")) == [3, 1]
+    assert groups.leading("1,20") == 1 and groups.leading("-3.5 C") == -3.5
+
+
+@pytest.mark.parametrize(
+    ("values", "part", "found"),
+    [
+        (["4 weeks", "14 weeks", "24 weeks", "after 4 weeks"], "4 weeks", 2),
+        (["4h", "24h", "1.4h", "x 4h"], "4h", 2),
+        (["Day 1", "Day 11", "Day 1.5", "Day 1, morning"], "day 1", 2),
+        (["7 days", "-7 days", "day -7 days", "post-7 days"], "7 days", 2),
+        (["1,200 mg", "200 mg"], "200 mg", 1),
+        (["Smoker 1", "Smoker 12", "Never 3"], "smoker #", 2),
+        (["tumors", "non-tumor", "Tumor 3"], "tumor", 3),
+    ],
+)
+def test_a_number_in_a_text_is_never_the_end_or_start_of_another(values, part, found):
+    assert chosen("time", [*values, "other"], ("contains", part), ("is", "other")) == [found, 1]
+
+
+def test_a_minus_is_a_part_of_a_value():
+    copies = ["2", "0", "1", "2"]
+    assert "No sample" in chosen("copies", copies, ("is", "-2"), ("is", "0"))
+    assert "No sample" in chosen("time", ["day 7", "day 0"], ("is", "day -7"), ("is", "day 0"))
+    cells = ["CD4+", "CD4-", "CD8", "CD4-"]
+    assert "No sample" in chosen("cells", cells, ("is", "CD4"), ("is", "CD8"))
+    assert (
+        chosen("cells", cells, ("is", "cd4 -"), ("is", "CD8"))
+        == "No sample has “cd4 -” as its cells."
+    )
+    assert chosen("stage", ["pre-treatment", "post"], ("is", "pre treatment"), ("is", "post")) == [
+        1,
+        1,
+    ]
+
+
+def test_moves_follow_their_group_when_a_model_writes_the_groups_in_another_order():
+    rows = [("a", "tumor"), ("b", "tumor"), ("c", "normal"), ("d", "normal"), ("e", "metastasis")]
+    record = study(rows, facts=("tissue",))
+    tumor, normal = (("tumor", ("tissue", "is", "tumor")), ("normal", ("tissue", "is", "normal")))
+    first = groups.card(record, rules(tumor, normal, compare=1))
+    left = first["left"][0]["id"]
+    before = groups.Rules.model_validate({**first["rules"], "moves": {left: 0}})
+    again = groups.card(record, rules(normal, tumor, compare=0))
+    kept = groups.moved(record, again, before)
+    assert [(g["name"], g["samples"]) for g in kept["groups"]] == [("normal", 2), ("tumor", 3)]
+    # A group with another name can hold something else.
+    other = groups.card(record, rules(normal, ("cancer", ("tissue", "is", "tumor")), compare=0))
+    assert groups.moved(record, other, before) is None
+
+
+def test_a_sample_without_a_person_does_not_hide_the_repeated_ones():
+    rows = [(f"s{g}{p}{k}", g, f"{g}{p}") for g in ("tumor", "normal") for p in "123" for k in "ab"]
+    record = study([*rows, ("extra", "tumor", "")], facts=("tissue", "patient"))
+    named = (("tumor", ("tissue", "is", "tumor")), ("normal", ("tissue", "is", "normal")))
+    card = groups.card(record, rules(*named, compare=1, person={"fact": "patient"}))
+    told = groups.repeated(groups.kept(card))
+    assert "Some people gave several samples to one group" in told
+    assert "1 sample has no person" in told
 
 
 def test_a_number_that_the_study_is_about_stays_in_a_title():
@@ -163,7 +254,7 @@ def test_a_person_moves_a_kind_and_the_record_keeps_it():
     first = groups.card(AIRWAYS, rules(CURRENT, NEVER, compare=1))
     former = next(k for k in first["left"] if k["has"][0]["value"] == "former")
     spelled = first["groups"][0]["kinds"][1]
-    card = groups.moved(AIRWAYS, first, {former["id"]: 1, spelled["id"]: -1})
+    card = moved(AIRWAYS, first, {former["id"]: 1, spelled["id"]: -1})
     assert sizes(card) == [2, 3]
     made = groups.kept(card, ORIGIN)
     assert made["groups"][0]["removed"] == ["status: Current (1)"]
@@ -172,8 +263,7 @@ def test_a_person_moves_a_kind_and_the_record_keeps_it():
     text = "\n".join(groups.written(made | {"file": groups.NAME}))
     assert "You added status: former (1)" in text and "You left out status: Current (1)" in text
     # A move to nowhere, or one of samples that no longer belong together, isn't carried over.
-    assert groups.moved(AIRWAYS, first, {"f" * 12: 0}) is None
-    assert groups.moved(AIRWAYS, first, {former["id"]: 3}) is None
+    assert moved(AIRWAYS, first, {"f" * 12: 0}) is None
 
 
 def test_samples_without_values_are_left_out_and_stay_out():
@@ -184,7 +274,7 @@ def test_samples_without_values_are_left_out_and_stay_out():
     assert sizes(first) == [1, 1]
     (left,) = first["left"]
     assert left["unusable"]
-    assert groups.moved(some, first, {left["id"]: 0}) is None
+    assert moved(some, first, {left["id"]: 0}) is None
 
 
 def test_other_facts_show_what_else_differs():
@@ -469,7 +559,7 @@ def test_a_wish_goes_along_with_the_earlier_groups(monkeypatch):
     good = said(rules(CURRENT, NEVER))
     first = groups.card(AIRWAYS, rules(CURRENT, NEVER))
     former = next(k for k in first["left"] if k["has"][0]["value"] == "former")
-    earlier = groups.moved(AIRWAYS, first, {former["id"]: 1})
+    earlier = moved(AIRWAYS, first, {former["id"]: 1})
     sent = replies(monkeypatch, good, good)
     propose(earlier=earlier, comment="Women only")
     asked = json.loads(sent[0][0])

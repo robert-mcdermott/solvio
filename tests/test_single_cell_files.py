@@ -445,6 +445,50 @@ def test_a_donor_with_too_few_cells_leaves_a_confirmed_group(study):
     assert "no row of groups.csv" in check_groups(read, contents)[0]
 
 
+@pytest.mark.parametrize("samples", [1, 2])
+@pytest.mark.parametrize("read_it", [True, False])
+def test_confirmed_donors_can_be_compared_within_cell_types(study, read_it, samples):
+    import solvio_v5
+
+    data = made()
+    written(Path("in"), data=data)
+    people = data[0].groupby("donor_id", observed=True)["disease"].first().astype(str)
+    named = people.map({"asthma": "ill", "normal": "healthy"})
+    pd.DataFrame(
+        {"sample": f"{d} | S{n}", "group": named[d], "person": d, "donor_id": d}
+        for d in named.index
+        for n in range(samples)
+    ).to_csv("in/groups.csv", index=False)
+    s = solvio_v5.Study()
+    listed = s.read("groups.csv") if read_it else pd.read_csv("in/groups.csv")
+    c = s.cells("lung.h5ad")
+    of = listed.drop_duplicates("donor_id").set_index("donor_id")["group"]
+    c["group"] = c["donor_id"].astype(str).map(of)
+    d, x = s.per_donor(c, "donor_id", by="cell_type", keep=["group"], least=10, mean=True)
+    for kind in ("B cell", "T cell"):
+        one = d[d["cell_type"] == kind]
+        s.differential(one, x, "group", high="ill", low="healthy")
+    s.save()
+    _, read = result()
+    assert {(g.label, g.file, g.each, g.least) for g in read.groups} == {
+        (f"{name}, {kind}", "groups.csv", "donor_id", 10)
+        for name in ("ill", "healthy")
+        for kind in ("B cell", "T cell")
+    }
+    contents = {"groups.csv": Path("in/groups.csv").read_bytes()}
+    assert check_groups(read, contents, {"lung.h5ad": []}) == []
+    read.groups[0].n = 7
+    assert "has 7" in check_groups(read, contents, {"lung.h5ad": []})[0]
+
+
+def test_large_plain_values_are_not_taken_for_logarithms(study):
+    import solvio_v5
+
+    plain = np.array([320.5, 410.25, 900.0])
+    for undo in solvio_v5.LOGS.values():
+        assert solvio_v5.Study._found(undo, plain, np.array([1.0, 2.0, 3.0])) == 0
+
+
 def test_one_donor_in_both_groups_is_no_dead_end(study):
     import solvio_v5
 

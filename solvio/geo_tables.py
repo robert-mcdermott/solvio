@@ -7,10 +7,12 @@ NCBI or of the chip's maker. Rows are read one by one, so a large study needs li
 """
 
 import csv
+import errno
 import gzip
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import sys
@@ -23,7 +25,7 @@ MAX_GENES = 3_000_000
 # The share of its probes that a list of genes has to name.
 FEW = 0.05
 NUMBERS = re.compile(rb"[-+0-9.eE]*(?:\t[-+0-9.eE]*)*")
-MISSING = {b"", b"na", b"n/a", b"nan", b"null", b"none", b"#n/a", b"-", b"--"}
+MISSING = {b"", b"na", b"n/a", b"nan", b"-nan", b"null", b"none", b"#n/a", b"-", b"--"}
 START, END = b"!series_matrix_table_begin", b"!series_matrix_table_end"
 ENSEMBL = re.compile(r"ENSG\d{11}")
 GENE_LIST_START, GENE_LIST_END = b"!platform_table_begin", b"!platform_table_end"
@@ -151,6 +153,8 @@ def chip_genes(path, entrez, ensembl):
         for n, k in enumerate(keys)
         if k in ("mrnaassignment", "spotid", "spotid1", "description")
     ]
+    # “Gene” is the number of a gene in one list and its symbol in another.
+    ways += [(n, by_symbol(entrez)) for n, k in enumerate(keys) if k in ("gene", "geneid")]
     # Yeast and other small genomes name a gene by its reading frame.
     ways += [(n, symbols) for n, k in enumerate(keys) if k == "orf"]
     found = [{} for _ in ways]
@@ -177,8 +181,21 @@ def chip_genes(path, entrez, ensembl):
 
 def by_number(entrez):
     def read(cell):
+        if re.search(r"[^\d\s/|;,.-]", cell):
+            # The digits of TP53 are no gene number.
+            return ""
         found = [entrez.get(n) for n in re.split(r"\D+", cell) if n]
         return "; ".join(dict.fromkeys(filter(None, found)))
+
+    return read
+
+
+def by_symbol(entrez):
+    known = set(entrez.values())
+
+    def read(cell):
+        found = [s for s in symbols(cell).split("; ") if s in known or not known]
+        return "; ".join(s for s in found if re.search(r"[^\W\d]", s))
 
     return read
 
@@ -207,7 +224,7 @@ class Names:
         self.way = None
 
     def choose(self, ids):
-        """Pick the list that knows most of these rows."""
+        """Pick the list that knows most of these rows. Without one, the next rows decide."""
         everyone = set(self.entrez.values())
         ways = {
             "chip": lambda name: self.known.get(name, ""),
@@ -218,8 +235,8 @@ class Names:
             ways = {"number": lambda name: self.entrez.get(name, "")}
         score = {way: sum(1 for name in ids if find(name)) for way, find in ways.items()}
         best = max(score, key=score.get)
-        self.way = best if score[best] else ""
-        self.find = ways[best] if self.way else lambda name: ""
+        self.way = best if score[best] else None
+        self.find = ways[best]
 
     def by_id(self, name):
         found = ENSEMBL.match(name)
@@ -279,7 +296,7 @@ def authors(spec):
     symbol = next(
         (i for i, label in zip(others, plan["labels"], strict=True) if key(label) in SYMBOL), None
     )
-    first = others[0]
+    first, ended = others[0], plan.get("ended")
 
     def body():
         for row in rows:
@@ -293,6 +310,11 @@ def authors(spec):
                 cells = [c.encode() for c in next(said, [])]
             else:
                 cells = row.split(delimiter)
+            if ended and not cells.pop().strip():
+                # Nothing follows the delimiter at the end of the row.
+                pass
+            elif ended:
+                raise Damaged("layout")
             if len(cells) != width:
                 raise Damaged("layout")
             gene = symbols(text(cells[symbol])) if symbol is not None and symbol != first else ""
@@ -360,7 +382,7 @@ def convert(spec):
     # Columns whose samples have had no value so far.
     empty = set(range(width))
     out = Counted(spec["out"])
-    total = blank = named = 0
+    total = blank = named = infinite = 0
     low, high, whole = float("inf"), float("-inf"), True
     waiting = []
     first = "gene_id" if spec["kind"] != "matrix" else "probe"
@@ -369,12 +391,17 @@ def convert(spec):
         packed.write((",".join([first, "gene", *head]) + "\n").encode())
 
         def write(row):
-            nonlocal total, blank, named, low, high, whole
+            nonlocal total, blank, named, infinite, low, high, whole
             name, gene, rest = row
             if not name:
                 name = f"row {total + 1}"
             gene = gene or names.find(name)
             raw, found, missing = numbers(rest, width)
+            if found and not (math.isfinite(min(found)) and math.isfinite(max(found))):
+                # R writes the logarithm of zero as -Inf.
+                infinite += len(found)
+                found = [n for n in found if math.isfinite(n)]
+                infinite -= len(found)
             if found:
                 low, high = min(low, min(found)), max(high, max(found))
             if whole and (b"." in raw or b"e" in raw or b"E" in raw):
@@ -391,21 +418,22 @@ def convert(spec):
                 f"{quoted(name)},{quoted(gene)},".encode() + raw.replace(b"\t", b",") + b"\n"
             )
 
-        for row in rows:
-            if names.way is None:
-                waiting.append(row)
-                if len(waiting) < 400:
-                    continue
-                names.choose([r[0] for r in waiting])
-                for held in waiting:
-                    write(held)
-                waiting = []
-                continue
-            write(row)
-        if names.way is None:
+        def decide():
             names.choose([r[0] for r in waiting])
             for held in waiting:
                 write(held)
+            waiting.clear()
+
+        for row in rows:
+            if names.way is None:
+                # A chip can start with thousands of controls, which no list names.
+                waiting.append(row)
+                if len(waiting) == 400:
+                    decide()
+                continue
+            write(row)
+        if waiting:
+            decide()
     out.flush()
     os.fsync(out.file.fileno())
     out.file.close()
@@ -416,8 +444,9 @@ def convert(spec):
         "rows": total,
         "first": first,
         "blank": blank,
+        "infinite": infinite,
         "named": named,
-        "names": names.way,
+        "names": names.way or "",
         "column": names.column if names.way == "chip" else "",
         "trouble": names.trouble,
         "low": low,
@@ -435,6 +464,10 @@ def main():
         said = convert(json.load(sys.stdin))
     except Damaged as exc:
         said = {"error": str(exc)}
+    except OSError as exc:
+        if exc.errno != errno.ENOSPC:
+            raise
+        said = {"error": "disk"}
     json.dump(said, sys.stdout)
 
 

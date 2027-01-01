@@ -54,7 +54,8 @@ function take(next: StudyList) {
     timer = window.setTimeout(() => void refresh(), 1500)
   for (const tell of listeners) tell()
 }
-async function refresh() {
+/** Reads the list again, for example after files were deleted. */
+export async function refresh() {
   const n = ++asked
   try {
     const next = await api<StudyList>('public-datasets/copies')
@@ -69,14 +70,28 @@ async function refresh() {
 }
 export async function change(path: string, method: string, data?: unknown) {
   asked++
-  const next = await api<StudyList & { copy?: string }>(path, method, data)
-  asked++
-  take(next)
-  return next
+  try {
+    const next = await api<StudyList & { copy?: string }>(path, method, data)
+    asked++
+    take(next)
+    return next
+  } catch (e) {
+    // The list can be why it failed, and an answer on its way was no longer waited for.
+    void refresh()
+    throw e
+  }
 }
+let soon = false
 function subscribe(tell: () => void) {
   listeners.add(tell)
-  if (listeners.size === 1) void refresh()
+  // Files can have changed since the list was read. Parts that open together ask once.
+  if (!soon) {
+    soon = true
+    queueMicrotask(() => {
+      soon = false
+      if (listeners.size) void refresh()
+    })
+  }
   return () => {
     listeners.delete(tell)
     if (!listeners.size) clearTimeout(timer)
@@ -677,11 +692,25 @@ function SaveBar({ study, genes, ws, project, write, ask, repeat, openFile }: {
         <p>{ws.publicDatasets?.save ? 'You can read files here, but not add any.' : 'Public datasets can’t be saved on this server.'}</p>
       </div>
     )
+  const live = useRef(true)
+  useEffect(() => {
+    live.current = true
+    return () => {
+      live.current = false
+    }
+  }, [])
   if (study.problem && !here.length) return null
   async function start(s: SavedStudy) {
     setProblem('')
     try {
-      ask!(mentionsOf(s.files, await api<Inventory>('files'), !!ws.generatedCode?.enabled))
+      const files = mentionsOf(s.files, await api<Inventory>('files'), !!ws.generatedCode?.enabled)
+      // Another chat can be open by now.
+      if (!live.current) return
+      if (!files.length) {
+        void refresh()
+        throw Error('The files of this study are no longer in Files.')
+      }
+      ask!(files)
     } catch (e) {
       setProblem(problemOf(e))
     }
@@ -1127,6 +1156,7 @@ export function DatasetFacts({ from, at, sha256, show }: {
             <dt>Genes</dt>
             <dd>
               {from.chosen.join(', ')}
+              {!!from.unmeasured?.length && '. The study has no values for ' + from.unmeasured.join(', ')}
               {!!from.unknown?.length && '. ' + kind + ' doesn’t know ' + from.unknown.join(', ')}
             </dd>
           </div>

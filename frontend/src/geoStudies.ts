@@ -166,6 +166,8 @@ export type DatasetOrigin = {
   rows?: number
   first?: string
   named?: number
+  // Values that are -Inf or Inf.
+  infinite?: number
   // The list of gene names couldn't be read.
   trouble?: boolean
   genes?: string | null
@@ -174,6 +176,8 @@ export type DatasetOrigin = {
   // Of a tumor study: the saved genes, those that cBioPortal doesn't know, and the names of the measurements there.
   chosen?: string[]
   unknown?: string[]
+  // Saved genes for which the study has no value of any kind.
+  unmeasured?: string[]
   measured?: Partial<Record<'mutations' | 'copies' | 'expression', string>>
   scaled?: boolean
   cells?: number
@@ -450,5 +454,8 @@ export function valuesText(from: DatasetOrigin) {
             ? 'There is no list of gene names for this chip.'
             : ''
   const rows = (from.rows ?? 0).toLocaleString('en-US') + (from.first === 'probe' ? ' probes' : ' genes')
-  return `${rows}, ${source[from.source]}. ${genes}`.trim()
+  const lost = from.infinite
+    ? ` ${amount(from.infinite, 'value')} ${from.infinite === 1 ? 'is' : 'are'} infinite, as R writes the logarithm of zero.`
+    : ''
+  return `${rows}, ${source[from.source]}. ${genes}`.trim() + lost
 }

@@ -159,7 +159,7 @@ export function RepeatFinding({
       files: tables.map((f) => f.version),
       repeat: { project: offer.project, entry: offer.entry, step: finding.step, estimate: finding.estimate },
     },
-    { route: model.id, reasoning, modelVersion: model.version },
+    { route: model.id, reasoning, modelVersion: model.version, name: model.model },
   )
   const asked = 'Repeat this finding in other people: ' + finding.estimate
   // The groups belong to one finding and one study.

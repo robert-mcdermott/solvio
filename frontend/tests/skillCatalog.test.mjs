@@ -253,9 +253,19 @@ test('a question that looks for public data does not start a table tool', () => 
     'Is there a public dataset of bladder tumors to compare survival by FGFR3 mutation?',
     'Find a dataset that can show survival by stage',
     'Compare survival by TP53 mutation in cBioPortal',
+    'In our data, survival differs by stage. Is there a public dataset to check that?',
   ])
     assert.equal(chatSkill(q), undefined, q)
   // One’s own table still opens the tool.
+  for (const q of [
+    'Plot survival by arm for any patient cohort in this table',
+    'Show a Kaplan-Meier curve for the public data in my table',
+    'Run a survival analysis by treatment, are there differences between the cohorts?',
+  ])
+    assert.equal(chatSkill(q), 'kaplan_meier', q)
+  assert.equal(
+    chatSkill('Make a volcano plot of differentially expressed genes, which dataset column is used?'), 'differential_expression',
+  )
   assert.equal(chatSkill('Compare survival by treatment in my dataset'), 'kaplan_meier')
   // The samples of a saved public study are confirmed first.
   const asked = ' Show the Kaplan-Meier curves for both groups'

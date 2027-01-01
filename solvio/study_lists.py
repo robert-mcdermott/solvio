@@ -24,7 +24,7 @@ from .geo_records import Unusable
 from .models import StudyList
 from .outbound import AccessChanged, run_access, services
 from .sources import CBIO, CELLS, record
-from .study_kinds import page
+from .study_kinds import kind_of, page
 from .tool_registry import validate_result
 
 log = logging.getLogger(__name__)
@@ -48,7 +48,7 @@ _away = {}
 
 async def fetch(kind, client):
     if kind == CELLS:
-        return await cellxgene.read_list(client)
+        return [e for e in await cellxgene.read_list(client) if kind_of(e["key"])]
     rows = await cbioportal.patiently(client, "studies?projection=DETAILED&pageSize=100000")
     recorded = await cbioportal.recorded(client)
     return [
@@ -64,7 +64,8 @@ async def fetch(kind, client):
             **recorded.get(r["studyId"], {}),
         }
         for r in rows
-        if r.get("publicStudy")
+        # A name of another form can't be opened, because it doesn't say whose study it is.
+        if r.get("publicStudy") and kind_of(r["studyId"])
     ]
 
 
@@ -181,7 +182,7 @@ async def poll():
                     listed = await fetch(kind, client)
         before = await sync_to_async(stored)(kind)
         # A list that lost most of its studies is a fault of the service and no news.
-        if before and len(listed) < len(before[1]) / 2:
+        if not listed or before and len(listed) < len(before[1]) / 2:
             log.warning("The new list of a collection is much shorter, so it was not used")
             return
         await sync_to_async(store)(kind, listed)

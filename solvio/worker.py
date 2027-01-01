@@ -1094,10 +1094,11 @@ class Repeated:
             self.task = asyncio.create_task(self.start())
             self.due = monotonic() + self.pause
 
-    async def stop(self):
+    def stop(self):
+        """Tell the work to end. What it returns waits until it has."""
         if self.task is not None:
             self.task.cancel()
-            await asyncio.gather(self.task, return_exceptions=True)
+        return asyncio.gather(*filter(None, [self.task]), return_exceptions=True)
 
 
 async def serve():
@@ -1138,7 +1139,8 @@ async def serve():
                 await asyncio.sleep(2)
             await asyncio.sleep(0.4)
     finally:
-        await asyncio.gather(*(chore.stop() for chore in chores))
+        # Questions are saved first, because ending the transfer of a large file can take a while.
+        ending = [chore.stop() for chore in chores]
         for _, task in workers.values():
             task.cancel()
         await asyncio.gather(*(task for _, task in workers.values()), return_exceptions=True)
@@ -1148,3 +1150,4 @@ async def serve():
             except Exception as exc:
                 # One question must not keep the others from being saved.
                 log.error("Shutdown failed (%s)", type(exc).__name__)
+        await asyncio.gather(*ending)

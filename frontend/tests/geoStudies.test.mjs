@@ -147,6 +147,8 @@ test('a saved table says where its values and gene names came from', () => {
   assert.match(say({ source: 'counts', first: 'gene_id', genes: files + 'rnaseq_counts/annot/Human.GRCh38.p13.annot.tsv.gz' }), /counted by NCBI .* human genes/)
   assert.match(say({ named: 0, trouble: true }), /damaged, so there are none/)
   assert.match(say({ named: 0 }), /no list of gene names for this chip/)
+  assert.match(say({ infinite: 1200 }), / 1,200 values are infinite, as R writes the logarithm of zero\.$/)
+  assert.match(say({ infinite: 1, named: 0 }), /for this chip\. 1 value is infinite/)
 })
 
 test('GEO numbers in a text can be opened', () => {

@@ -28,50 +28,58 @@ export type StudyRequest = {
   // The finding that the study should repeat. Then the groups have to be confirmed.
   repeat?: { project: string; entry: string; step: number; estimate: string }
 }
-export type AskingModel = { route: string; reasoning: string; modelVersion?: string }
+export type AskingModel = { route: string; reasoning: string; modelVersion?: string; name: string }
 type Wish = { question: string; rules?: Rules; comment?: string; withoutGenes?: boolean }
 
 // Asks for the groups, applies changes and knows which question they were made for.
-export function useGroups(study: StudyRequest | undefined, model: AskingModel) {
+export function useGroups(study: StudyRequest | undefined, { name, ...model }: AskingModel) {
   const [answer, setAnswer] = useState<GroupAnswer>()
   const [problem, setProblem] = useState('')
   const [work, setWork] = useState<'' | 'asking' | 'changing'>('')
   const [asked, setAsked] = useState('')
+  // The question that got no answer, and the model that wrote the rules on the card.
+  const [failed, setFailed] = useState('')
+  const [author, setAuthor] = useState(name)
   const [skipped, skip] = useState(false)
+  // The question for which the researcher goes on without a gene that wasn't saved.
+  const without = useRef<string>(undefined)
   const latest = useRef(0)
   useEffect(() => () => void latest.current++, [])
 
   async function send(wish: Wish, about: string) {
     const n = ++latest.current
     const applying = !!wish.rules && !wish.comment
+    if (wish.withoutGenes) without.current = about
     setWork(applying ? 'changing' : 'asking')
     setProblem('')
     try {
       const found = await api<GroupAnswer>('public-datasets/groups', 'POST', {
         files: study!.files, question: wish.question, ...model,
         ...(wish.rules && { rules: wish.rules }), ...(wish.comment && { comment: wish.comment }),
-        ...(study!.repeat && { repeat: study!.repeat }), ...(wish.withoutGenes && { withoutGenes: true }),
+        ...(study!.repeat && { repeat: study!.repeat }), ...(without.current === about && { withoutGenes: true }),
       })
       if (n !== latest.current) return
       // A change of the rules asks no model, so what it said about the first groups stays.
       setAnswer((was) => (applying && found.groups && was?.why ? { ...found, why: was.why } : found))
+      if (!applying) setAuthor(name)
       setAsked(about)
       setWork('')
       return true
     } catch (e) {
       if (n !== latest.current) return
       setProblem(e instanceof Error ? e.message : 'The samples could not be read. Try again.')
+      setFailed(about)
       setWork('')
     }
   }
   const card = answer?.groups ?? undefined
   return {
-    answer, card, problem, work, asked, skipped, skip, send,
+    answer, card, problem, work, asked, failed, author, skipped, skip, send,
     unsure: !!study?.unsure && !answer,
     must: !!study?.repeat,
     // Nothing is left to choose for this question.
     settled: (question: string) =>
-      !study || (!work && (skipped || (asked === question && (answer?.kind === 'none' || !!card)))),
+      !study || (!work && (skipped || (asked === question && !answer?.few && (answer?.kind === 'none' || !!card)))),
   }
 }
 export type GroupWork = ReturnType<typeof useGroups>
@@ -86,7 +94,7 @@ export function SampleGroups({ groups, model, question, busy, fresh, renew }: {
   // Takes the new tables of a study to which genes were added.
   renew?: (files: { file: string; name: string }[]) => Promise<void>
 }) {
-  const { answer, card, problem, work, skipped } = groups
+  const { answer, card, problem, work, author, skipped } = groups
   const [wish, setWish] = useState('')
   const still = busy || !!work
   const waiting = work === 'asking' && (
@@ -176,7 +184,7 @@ export function SampleGroups({ groups, model, question, busy, fresh, renew }: {
       <div>
         <strong>{card.groups.length > 1 ? 'Check the groups' : 'Check the samples'}</strong>
         <p>
-          {model} wrote these rules, and a program applied them to all {card.total.toLocaleString('en-US')} samples of{' '}
+          {author} wrote these rules, and a program applied them to all {card.total.toLocaleString('en-US')} samples of{' '}
           {studyLabel(card.accession, card.title)}. A wrong group is the one mistake that no later check can find.{' '}
           <button className="link" type="button" disabled={still} onClick={() => fresh()}>
             Propose again
@@ -186,10 +194,11 @@ export function SampleGroups({ groups, model, question, busy, fresh, renew }: {
       {answer.same && <p className="sample-same">{answer.same}</p>}
       {answer.why && (
         <p className="sample-same">
-          <b>Compared with the first groups, says {model}:</b> {answer.why}
+          <b>Compared with the first groups, says {author}:</b> {answer.why}
         </p>
       )}
       <Groups card={card} still={still} apply={(rules) => void groups.send({ question, rules }, groups.asked)} />
+      {answer.few && <p role="alert">{answer.few}</p>}
       {problem && <p role="alert">{problem}</p>}
       {card.note && <p role="status">{card.note}</p>}
       {correct}
@@ -234,7 +243,9 @@ function MissingGenes({ answer, still, problem, without, renew }: {
   return (
     <section className="sample-groups" aria-label="Genes to add">
       <div>
-        <strong>The saved study lacks {genes.length > 1 ? 'genes' : 'a gene'}</strong>
+        <strong>
+          The {answer.place ? 'saved study lacks' : 'study has no values for'} {genes.length > 1 ? 'genes' : 'a gene'}
+        </strong>
         <p>{answer.why}</p>
         {(trouble || problem || copy?.state === 'failed') && <p role="alert">{trouble || problem || copy?.problem}</p>}
       </div>
@@ -288,6 +299,25 @@ const SHOWN = 6
 
 function Groups({ card, still, apply }: { card: GroupCard; still: boolean; apply: (rules: Rules) => void }) {
   const [every, setEvery] = useState(false)
+  // A change replaces the menu that it was made in, so the focus goes to the one that took its place.
+  const body = useRef<HTMLDivElement>(null)
+  const changed = useRef<{ menu: string; before: GroupCard; said: string }>(undefined)
+  const [said, say] = useState('')
+  useEffect(() => {
+    const last = changed.current
+    if (still || !last) return
+    const menu = [...(body.current?.querySelectorAll('select') ?? [])].find((s) => s.dataset.menu === last.menu)
+    // It may be in the part of the list that isn't shown.
+    if (!menu && !every && card.left.length > SHOWN) return setEvery(true)
+    changed.current = undefined
+    menu?.focus()
+    if (card !== last.before) say(last.said)
+  }, [still, card, every])
+  function change(menu: string, said: string, rules: Rules) {
+    changed.current = { menu, before: card, said }
+    say('')
+    apply(rules)
+  }
   const several = card.groups.length > 1
   const names = card.groups.map((g) => g.name)
   const place = (kind: Kind, at: number) => (
@@ -301,9 +331,17 @@ function Groups({ card, still, apply }: { card: GroupCard; still: boolean; apply
       {!kind.unusable && !kind.shared && (
         <select
           aria-label={'Where these samples go: ' + kindText(kind)}
+          data-menu={kind.id}
           value={at}
           disabled={still}
-          onChange={(e) => apply(moveKind(card.rules, kind, at, +e.target.value))}
+          onChange={(e) => {
+            const to = +e.target.value
+            change(
+              kind.id,
+              kindText(kind) + (to < 0 ? ': left out.' : ': moved to ' + names[to] + '.'),
+              moveKind(card.rules, kind, at, to),
+            )
+          }}
         >
           {names.map((n, i) => (
             <option key={i} value={i}>
@@ -346,7 +384,10 @@ function Groups({ card, still, apply }: { card: GroupCard; still: boolean; apply
     </div>
   )
   return (
-    <>
+    <div className="sample-body" ref={body}>
+      <p className="sample-said" role="status">
+        {said}
+      </p>
       <div className="sample-columns">
         {card.groups.map((g, i) => (
           <section key={i} aria-label={g.name}>
@@ -363,9 +404,12 @@ function Groups({ card, still, apply }: { card: GroupCard; still: boolean; apply
         <label className="sample-compare">
           <ArrowLeftRight size={16} aria-hidden="true" /> Compared with{' '}
           <select
+            data-menu="compare"
             value={card.rules.compare}
             disabled={still}
-            onChange={(e) => apply({ ...card.rules, compare: +e.target.value })}
+            onChange={(e) =>
+              change('compare', 'Compared with ' + names[+e.target.value] + '.', { ...card.rules, compare: +e.target.value })
+            }
           >
             {names.map((n, i) => (
               <option key={i} value={i}>
@@ -405,6 +449,6 @@ function Groups({ card, still, apply }: { card: GroupCard; still: boolean; apply
           {table(facts.slice(main.length))}
         </details>
       )}
-    </>
+    </div>
   )
 }

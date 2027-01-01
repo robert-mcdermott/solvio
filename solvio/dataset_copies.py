@@ -11,6 +11,7 @@ genes. A dataset from CELLxGENE has its original file and a table of its donors.
 
 import asyncio
 import csv
+import errno
 import gzip
 import hashlib
 import io
@@ -19,6 +20,7 @@ import logging
 import shutil
 import sys
 import tempfile
+import threading
 import uuid
 import zlib
 from datetime import timedelta
@@ -82,7 +84,12 @@ STATED = {
     "storage": "The storage for files is unavailable. Try again later.",
     "access": "You can no longer add files here.",
     "setup": "Something went wrong while saving. The log of the server says more.",
+    "killed": "Saving this study stopped Solvio’s worker several times, so Solvio gave up. The server "
+    "may have too little memory for it.",
 }
+
+
+CHANGED = "These files changed meanwhile. Try again."
 
 
 class Refused(Exception):
@@ -185,7 +192,7 @@ def extend(row, fields):
 
 
 async def held(work, progress):
-    """Wait for a long step while the claim is kept."""
+    """Do the work of a copy while its claim is kept, however long a single step takes."""
     task = asyncio.ensure_future(work)
     try:
         while not (await asyncio.wait({task}, timeout=20))[0]:
@@ -196,10 +203,27 @@ async def held(work, progress):
         await asyncio.gather(task, return_exceptions=True)
 
 
-async def make(row, client):
+def place_of(row):
+    """Where a copy goes, as research_files.locate says it."""
+    ids = {k: getattr(row, k + "_id") for k in ("owner", "project", "lab")}
+    return {k: v for k, v in ids.items() if v}
+
+
+def crowded(place, folder, accession, size):
+    """Whether a study surely won't fit. It is better to hear that before hours of copying."""
+    here = LibraryFile.objects.filter(**place, folder=folder, deleted=None)
+    if here.filter(versions__origin__accession=accession).exists():
+        # Only what changed needs space.
+        return False
+    # Only a file that stays as it is has a known size. Another table takes about as much as its source.
+    needed = size if kind_of(accession).name == CELLS else size // 3
+    return files.in_use(place) + needed > files.limit(place)
+
+
+async def make(row, client, progress):
     """Copy, check and convert a study. Returns the tables to save."""
-    progress, kind = Progress(row), kind_of(row.accession).name
-    record = await held(read_study(client, row.accession), progress)
+    kind = kind_of(row.accession).name
+    record = await read_study(client, row.accession)
     await sync_to_async(keep)(row.accession, record)
     if record["problem"]:
         raise Unusable(record["problem"])
@@ -214,6 +238,8 @@ async def make(row, client):
         raise Unusable("large")
     if (1.2 if kind == CELLS else 3) * total > await asyncio.to_thread(room, place):
         raise Unusable("disk")
+    if await sync_to_async(crowded)(place_of(row), row.folder, row.accession, total):
+        raise Refused(files.NO_SPACE)
     if kind == CELLS:
         return await cells(client, record, place, progress)
     made = []
@@ -229,9 +255,9 @@ async def make(row, client):
         )
         progress.before += about["done"]
         await progress.say(stage="genes", done=progress.before)
-        lists = await geo_files.copy_genes(client, record, table, folder)
+        lists = await geo_files.copy_genes(client, record, table, folder, last=row.tries >= TRIES)
         await progress.say(stage="checking")
-        facts = await held(convert(table, folder, lists), progress)
+        facts = await convert(table, folder, lists)
         made += await asyncio.to_thread(described, record, table, folder, about, lists, facts)
     await progress.say(stage="saving")
     return record, made
@@ -273,7 +299,13 @@ def written(path, rows, *, packed=False):
 async def tumors(row, client, record, progress):
     """The clinical facts of a tumor study with what was measured for the chosen genes."""
     await progress.say(title=record["title"][:500], stage="genes", done=0, size=0)
-    genes, unknown = await cbioportal.genes_named(client, row.genes[: cbioportal.MAX_GENES])
+    # Somebody else may have saved this study with other genes since this copy was asked for.
+    wanted = together(
+        await sync_to_async(saved_genes)(place_of(row), row.folder, row.accession), row.genes
+    )
+    if len(wanted) > cbioportal.MAX_GENES:
+        raise Refused(TOO_MANY_GENES)
+    genes, unknown = await cbioportal.genes_named(client, wanted)
 
     async def tell(done, steps):
         await progress.say(done=done, size=steps)
@@ -284,7 +316,12 @@ async def tumors(row, client, record, progress):
     place = workplace() / str(row.pk)
     place.mkdir(mode=0o700, parents=True, exist_ok=True)
     stem, use = study_kinds.stem(record), record["tables"][0]["use"]
-    named = {"chosen": [g["name"] for g in genes], "unknown": unknown}
+    named = {
+        "chosen": [g["name"] for g in genes],
+        "unknown": unknown,
+        # The study looked at other genes only. Saving it again wouldn't help.
+        "unmeasured": cbioportal.unmeasured(genes, found, looked),
+    }
     origin = begun(record, record["tables"][0], **named)
     origin["measured"] = {what: p["name"] for what, p in use.items() if what in found}
     file = await asyncio.to_thread(
@@ -351,7 +388,7 @@ async def cells(client, record, place, progress):
     with (place / "cells.h5ad").open("rb") as source:
         if source.read(8) != b"\x89HDF\r\n\x1a\n" or copied["done"] != table["size"]:
             raise Unusable("record")
-    file = await held(asyncio.to_thread(sized, place / "cells.h5ad"), progress)
+    file = await asyncio.to_thread(sized, place / "cells.h5ad")
     donors = [s["facts"].get(cellxgene.DONOR) for s in record["samples"]]
     donors = list(dict.fromkeys(d for d in donors if d))
     stem = study_kinds.stem(record)
@@ -465,6 +502,8 @@ def described(record, table, folder, about, lists, facts):
     }
     kept = ("rows", "first", "blank", "named", "trouble", "low", "high", "whole")
     values = {k: facts[k] for k in kept}
+    if facts["infinite"]:
+        values["infinite"] = facts["infinite"]
     genes = lists.get("list") if facts["names"] == "chip" else None
     if facts["named"] and not genes and facts["names"]:
         genes = geo_records.HUMAN_GENES if facts["names"] != "same" else None
@@ -500,6 +539,10 @@ def versions_of(request, space, row, made):
     lab = files.authorize(request, write=True)
     place = files.locate(request, lab, space)
     found = []
+    chosen = {g.casefold() for g in [*made[0]["origin"].get("chosen", ())]}
+    chosen |= {g.casefold() for g in made[0]["origin"].get("unknown", ())}
+    if {g.casefold() for g in saved_genes(place, row.folder, row.accession)} - chosen:
+        raise Refused("This study was just saved with other genes. Try again to add yours.")
     for item in made:
         name = item["name"]
         same = files.LibraryFile.objects.filter(
@@ -524,7 +567,13 @@ def versions_of(request, space, row, made):
             columns=item["columns"],
         )
         answer = files.allocate(
-            request, space, row.folder, name, str(latest.pk) if latest else None, version
+            request,
+            space,
+            row.folder,
+            name,
+            str(latest.pk) if latest else None,
+            version,
+            beside=[other for _, other, new in found if new],
         )
         if isinstance(answer, JsonResponse):
             raise refusal(answer)
@@ -532,53 +581,99 @@ def versions_of(request, space, row, made):
     return lab, found
 
 
-def publish(row, record, made):
-    """Store both tables and add them in one step."""
-    for item in made:
-        with item["path"].open("rb") as stream:
-            item["columns"] = column_names(item["name"], stream)
+def allocated(row, made):
+    """The new versions whose contents have to be stored.
+
+    The copy remembers them, so that nothing stays behind if the worker is killed meanwhile."""
     request, space = requester(row)
     with transaction.atomic():
         _, found = versions_of(request, space, row, made)
-    stored = []
+        new = [(item, version) for item, version, fresh in found if fresh]
+        storing = [dict(pk=str(v.pk), store=v.store, suffix=v.suffix) for _, v in new]
+        if not extend(row, {"result": {"storing": storing}}):
+            raise Gone
+    for item, version in new:
+        item["pk"] = version.pk
+        if files.full_disk(version, version.size):
+            raise Refused(files.NO_ROOM)
+    return new
+
+
+async def stored(item, version):
+    """Store the contents of a version. If the worker stops, the transfer ends, too."""
+    stop = threading.Event()
+    sending = asyncio.ensure_future(
+        asyncio.to_thread(storage.store_file, item["path"], version, stop)
+    )
     try:
-        # Never hold a lock while the contents travel to the bucket.
-        for item, version, new in found:
-            if new:
-                item["pk"] = version.pk
-                if files.full_disk(version, version.size):
-                    raise Refused(files.NO_ROOM)
-                stored.append(version)
-                storage.store_file(item["path"], version)
-        with transaction.atomic():
-            lab, found = versions_of(request, space, row, made)
-            for item, version, new in found:
-                if new and (
-                    problem := files.enter(request, lab, space, version, item["description"])
-                ):
-                    raise refusal(problem)
-            done = DatasetCopy.objects.filter(pk=row.pk, claimed=row.claimed, state="waiting")
-            if not done.update(
-                state="ready",
-                stage="",
-                claimed=None,
-                problem="",
-                finished=timezone.now(),
-                result={
-                    "files": [
-                        {"file": str(version.file_id), "name": item["name"], "new": new}
-                        for item, version, new in found
-                    ],
-                    "without": len(record.get("without", [])),
-                    "unknown": record.get("unknown", []),
-                },
-            ):
-                raise Gone
-        kept = {version.pk for _, version, _ in found}
-        stored = [v for v in stored if v.pk not in kept]
+        await asyncio.shield(sending)
     finally:
-        for version in stored:
-            storage.schedule_removal(version)
+        stop.set()
+        await asyncio.gather(sending, return_exceptions=True)
+
+
+def entered(row, record, made, storing):
+    """Add all tables in one step. Then nothing in storing may be removed any more."""
+    request, space = requester(row)
+    with transaction.atomic():
+        lab, found = versions_of(request, space, row, made)
+        for item, version, new in found:
+            if new and "pk" not in item:
+                # The file was there a moment ago, so its contents were not stored again.
+                raise Refused(CHANGED)
+            if new:
+                if problem := files.enter(request, lab, space, version, item["description"]):
+                    raise refusal(problem)
+            elif "chosen" in item["origin"]:
+                # A gene without any value changes no table, and it must not be asked for again.
+                genes = {k: item["origin"][k] for k in ("chosen", "unknown", "unmeasured")}
+                version.origin = {**version.origin, **genes}
+                version.save(update_fields=["origin"])
+        done = DatasetCopy.objects.filter(pk=row.pk, claimed=row.claimed, state="waiting")
+        if not done.update(
+            state="ready",
+            stage="",
+            claimed=None,
+            problem="",
+            finished=timezone.now(),
+            result={
+                "files": [
+                    {"file": str(version.file_id), "name": item["name"], "new": new}
+                    for item, version, new in found
+                ],
+                "without": len(record.get("without", [])),
+                "unknown": record.get("unknown", []),
+            },
+        ):
+            raise Gone
+    storing.clear()
+
+
+def unused(row, storing):
+    """Remove contents that were stored for a copy and didn't become a file."""
+    for about in storing:
+        if not LibraryVersion.objects.filter(pk=about["pk"]).exists():
+            storage.schedule_removal(LibraryVersion(**{**about, "pk": uuid.UUID(about["pk"])}))
+    mine(row).update(result=None)
+
+
+async def publish(row, record, made):
+    """Store the tables and add them in one step. Nothing else waits while the contents travel."""
+
+    def look():
+        for item in made:
+            with item["path"].open("rb") as stream:
+                item["columns"] = column_names(item["name"], stream)
+
+    await asyncio.to_thread(look)
+    storing = []
+    try:
+        for item, version in await sync_to_async(allocated)(row, made):
+            storing.append(dict(pk=str(version.pk), store=version.store, suffix=version.suffix))
+            await stored(item, version)
+        await sync_to_async(entered)(row, record, made, storing)
+    finally:
+        await asyncio.shield(sync_to_async(unused)(row, storing))
 
 
 async def run(row):
@@ -593,10 +688,11 @@ async def run(row):
 
     try:
         kind = kind_of(row.accession)
+        progress = Progress(row)
         with run_access({kind.name: kind.service}, frozenset(), guard, no_inference):
             async with httpx.AsyncClient(timeout=30, trust_env=False) as client:
-                record, made = await make(row, client)
-        await sync_to_async(publish)(row, record, made)
+                record, made = await held(make(row, client, progress), progress)
+        await held(publish(row, record, made), progress)
     except Gone:
         pass
     except asyncio.CancelledError:
@@ -617,8 +713,12 @@ async def run(row):
     except (httpx.HTTPError, TimeoutError):
         await sync_to_async(later)(row)
     except IntegrityError:
-        await fail("These files changed meanwhile. Try again.")
+        await fail(CHANGED)
     except (*storage.ERRORS, zlib.error) as exc:
+        if getattr(exc, "errno", None) == errno.ENOSPC:
+            # The unfinished files would keep the disk full.
+            await asyncio.to_thread(shutil.rmtree, workplace() / str(row.pk), True)
+            return await fail(STATED["disk"])
         log.warning("A public study could not be stored (%s)", type(exc).__name__)
         await fail(STATED["storage"])
     except Exception:
@@ -668,6 +768,12 @@ def claim():
     if not taken:
         return None
     row.claimed, row.tries = now, row.tries + 1
+    if row.result:
+        unused(row, row.result["storing"])
+    if row.tries > TRIES:
+        # Each try ended without a word, so the program itself was stopped.
+        failed(row, STATED["killed"])
+        return None
     return row
 
 
@@ -711,7 +817,7 @@ def state(row):
         "done": row.done,
         "size": row.size,
         "problem": row.problem,
-        "result": row.result,
+        "result": row.result if row.state == "ready" else None,
         "genes": row.genes,
     }
 
@@ -777,6 +883,9 @@ def titled(accession):
     return cellxgene.named(entry) if kind == CELLS else entry["title"]
 
 
+TOO_MANY_GENES = f"A study can be saved with up to {cbioportal.MAX_GENES} genes."
+
+
 def saved_genes(place, folder, accession):
     """The genes of a tumor study that is already in this folder."""
     file = LibraryFile.objects.filter(
@@ -823,12 +932,14 @@ def copies(request):
         # Saving a study again adds to its genes.
         genes = together(saved_genes(place, folder, accession), genes)
         if len(genes) > cbioportal.MAX_GENES:
-            return error(f"A study can be saved with up to {cbioportal.MAX_GENES} genes.")
+            return error(TOO_MANY_GENES)
     waiting = DatasetCopy.objects.filter(state="waiting", uploader=request.user.pk)
     row = waiting.filter(accession=accession, folder=folder, **place).first()
     if row and set(genes) - set(row.genes):
         # It starts again with all of them.
-        DatasetCopy.objects.filter(pk=row.pk).update(genes=together(row.genes, genes), claimed=None)
+        DatasetCopy.objects.filter(pk=row.pk).update(
+            genes=together(row.genes, genes), claimed=None, tries=0
+        )
     if not row:
         if waiting.count() >= MAX_WAITING:
             return error(f"{MAX_WAITING} studies are waiting already. Let one finish first.", 429)
@@ -839,13 +950,16 @@ def copies(request):
             row.genes = genes
             row.save()
         else:
+            size = sum(t["size"] for t in known.content["tables"]) if known else 0
+            if crowded(place, folder, accession, size):
+                return error(files.NO_SPACE, 413)
             row = DatasetCopy.objects.create(
                 accession=accession,
                 folder=folder,
                 genes=genes,
                 uploader=request.user.pk,
-                title=known.content["title"] if known else "",
-                size=sum(t["size"] for t in known.content["tables"]) if known else 0,
+                title=known.content["title"][:500] if known else "",
+                size=size,
                 **place,
             )
     return answer(request, lab, copy=str(row.pk))
@@ -856,5 +970,11 @@ def copies(request):
 def cancel(request, pk):
     """Stop a copy, or put away the message about one that ended."""
     lab = files.authorize(request, write=True)
-    get_object_or_404(own(request, lab), pk=pk).delete()
+    row = get_object_or_404(own(request, lab), pk=pk)
+    left = row.result["storing"] if row.state == "waiting" and row.result else []
+    if left and (not row.claimed or row.claimed < timezone.now() - LEASE):
+        # A worker that was killed left these. One that still works removes them itself.
+        if mine(row).delete()[0]:
+            unused(row, left)
+    DatasetCopy.objects.filter(pk=pk).delete()
     return answer(request, lab)

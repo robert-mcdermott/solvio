@@ -133,6 +133,7 @@ When you save a study from cBioPortal, type the genes that you need, or choose *
 | `brca_metabric_samples.csv` | One row per tumor sample, with everything recorded about the sample and the patient, such as age, stage, treatment and survival. For each gene, three columns say whether it is mutated, how, and its copy number |
 | `brca_metabric_values.csv.gz` | The expression of the same genes, if the study measured it. One row per gene and one column per sample |
 
+- **Genes without values.** If the study has no values for a gene that you chose, its details say so.
 - **Blank means not tested.** Many studies read only some of the genes, and not the same ones in every sample. Such a sample is blank under `TP53 mutated`, and never **no**. Three columns say which samples were tested at all.
 - **Several samples of one patient.** The `Patient` column tells them apart. When you ask a question, Solvio counts each patient once or says so.
 - **Clinical facts keep the authors’ words.** Solvio adds something in two cases. It writes the meaning beside the numbers for copy number and for smoking in TCGA, such as `2: current smoker`. And where two facts have the same name, such as the clinical and the pathologic stage, it says which is which.
